@@ -14,6 +14,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
+import { chooseOption } from '@/test/select';
 import type { Character } from '../../../../types';
 
 vi.mock('@/hooks/queries', () => ({
@@ -226,7 +227,7 @@ describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
     expect(screen.getByLabelText('Feature 1 recharge')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Feature 1 uses'), { target: { value: '1' } });
     fireEvent.blur(screen.getByLabelText('Feature 1 uses'));
-    fireEvent.change(screen.getByLabelText('Feature 1 recharge'), { target: { value: 'short' } });
+    chooseOption(screen.getByLabelText('Feature 1 recharge'), 'short');
     fireEvent.change(screen.getByLabelText('Feature 2 uses'), { target: { value: '0' } });
     fireEvent.blur(screen.getByLabelText('Feature 2 uses'));
 

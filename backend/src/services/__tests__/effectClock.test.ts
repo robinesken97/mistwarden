@@ -6,12 +6,16 @@
  * - Rounds count down at the turn start of the clock token, and a row ends
  *   at 0. A row whose clock token is not in the order counts at the round's wrap.
  * - The turn hooks heal, damage and speak at the turn start or end of the creature.
+ * - A save hook is said in the `effects` automation's `manual`, rolled in
+ *   `suggest` and `auto`, and a success ends the effect in `auto` alone, its
+ *   condition with it.
  * - `time.pass` counts ten rounds a minute, and a rest ends what lasts until it.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
 
 import { randomUUID } from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -34,6 +38,13 @@ let player: ClientSocket;
 type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: number };
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Polls `read` until it gives `want` (or `ms` pass) and returns the last value: the clock runs after the initiative state is sent, so a fixed sleep races it on a slow runner. */
+const until = async <T>(read: () => Promise<T> | T, want: T, ms = 5000): Promise<T> => {
+  const end = Date.now() + ms;
+  let got = await read();
+  while (!isDeepStrictEqual(got, want) && Date.now() < end) { await sleep(50); got = await read(); }
+  return got;
+};
 const effect = (name: string, extra: Record<string, unknown> = {}) => ({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], ...extra });
 const rounds = async (id: string) => (await prisma.activeEffect.findUnique({ where: { id } }))?.remainingRounds;
 const combatant = (tokenId: string, characterId: string | null): CombatantEntry => ({
@@ -57,6 +68,8 @@ beforeAll(async () => {
     prisma.user.create({ data: { email: `clock-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Clock ${name}` } })));
   [gmId, playerId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Clock ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  // A mundane item (no rarity): its effect's damage is nonmagical.
+  await prisma.itemTemplate.create({ data: { name: 'Thorn Snare', campaignId } });
   charA = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Aria', hp: { current: 10, maximum: 10, temporary: 0 } }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
@@ -68,7 +81,9 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre'), tok('bystander')]),
+    tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander'),
+      // Saves that cannot miss DC 13, or make DC 30.
+      tok('sage', { statBlock: { savingThrows: { wis: 30 } } }), tok('dolt', { statBlock: { savingThrows: { wis: -10 } } })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -79,6 +94,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
   await setHp(10);
   clearState(campaignId);
   order();
@@ -101,16 +117,16 @@ describe('the turn clock', () => {
     const id = await apply({ effect: effect('Hold Person', { duration: { rounds: 3 } }), sourceCharacterId: charA });
     expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).clockTokenId).toBe('tokA');
     await start();
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // the goblin
     await next(); // the ogre
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // Aria again, round 2
-    expect(await rounds(id)).toBe(1);
+    expect(await until(() => rounds(id), 1)).toBe(1);
     await next(); await next();
     const gone = waitForEvent<{ effects: unknown[] }>(player, 'effects.state');
     await next(); // Aria, round 3: the third turn start
-    expect(await rounds(id)).toBeUndefined();
+    expect(await until(() => rounds(id), undefined)).toBeUndefined();
     expect((await gone).effects).toEqual([]);
   });
 
@@ -118,15 +134,15 @@ describe('the turn clock', () => {
     const id = await apply({ effect: effect('Bane', { duration: { rounds: 2 } }), clockTokenId: 'bystander' });
     await start();
     await next(); await next();
-    expect(await rounds(id)).toBe(2);
+    expect(await until(() => rounds(id), 2)).toBe(2);
     await next(); // wrap: round 2
-    expect(await rounds(id)).toBe(1);
+    expect(await until(() => rounds(id), 1)).toBe(1);
     await next(); await next();
     await next(); // wrap: round 3
-    expect(await rounds(id)).toBeUndefined();
+    expect(await until(() => rounds(id), undefined)).toBeUndefined();
   });
 
-  it('does not count a row that has no round clock, or a proposal waiting for the GM', async () => {
+  it('does not count a row that has no round clock, or a proposal waiting for the DM', async () => {
     const manual = await apply({ effect: effect('Bless', { duration: { until: 'manual' } }), sourceCharacterId: charA });
     const held = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'gob', clockTokenId: 'tokA', remainingRounds: 2, pending: true, effect: effect('Bane', { duration: { rounds: 2 } }) } });
     await start();
@@ -144,20 +160,27 @@ describe('turn hooks', () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Regeneration', { hooks: [hook('turnStart', { heal: 3 })] }) });
     const updated = waitForEvent<{ characterId: string; hp: { current: number } }>(gm, 'character.hp.updated');
     const told = waitForEvent<{ text: string; characterId: string }>(player, 'effect.hook');
+    const toldGm = waitForEvent(gm, 'effect.hook', 5000);
     await start();
     expect((await updated).hp.current).toBe(8);
     expect(await hp()).toBe(8);
     expect((await told).text).toBe('Regeneration: heals 3');
+    await toldGm;
 
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Burning', { hooks: [hook('turnEnd', { damage: { count: 1, sides: 4 }, type: 'fire' })] }) });
+    // The line comes after the change: wait for it, or it leaks into the next test.
+    const burned = [waitForEvent(gm, 'effect.hook', 5000), waitForEvent(player, 'effect.hook', 5000)];
     await next(); // Aria's turn ends
+    await Promise.all(burned);
     const left = await hp();
     expect(left).toBeGreaterThanOrEqual(4);
     expect(left).toBeLessThanOrEqual(7);
   });
 
-  it('a prompt and a save are said to the GM and the target\'s owner, a hook on a token to the GM', async () => {
+  it('a prompt and a save are said to the DM and the target\'s owner, a hook on a token to the DM', async () => {
+    // `manual`: a save is only said.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
     await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Dread', { hooks: [hook('turnStart', { save: { ability: 'wis', dc: 13 }, onSuccess: 'end' })] }) });
     await call(gm, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Poisoned Wound', { hooks: [{ at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: 'poison' } }] }) });
     const [toOwner, toGm] = [waitForEvent<{ text: string }>(player, 'effect.hook'), waitForEvent<{ text: string }>(gm, 'effect.hook')];
@@ -168,12 +191,28 @@ describe('turn hooks', () => {
     await next(); // the goblin
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
   });
+
+  it.each([
+    ['an immunity of its stat block takes it all', 'spell', 'poison', /^Wound: takes 0 poison damage \(Immune: poison ×0 \(\d → 0\)\) \(apply it by hand\)$/],
+    ["a spell's damage gets through a resistance to nonmagical attacks", 'spell', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
+    ["a feature's does not", 'feature', 'slashing', /^Wound: takes [0-2] slashing damage \(Resisted: slashing ×½ \(\d → [0-2]\)\) \(apply it by hand\)$/],
+    ["a mundane library item's does not", 'item:Thorn Snare', 'slashing', /^Wound: takes [0-2] slashing damage \(Resisted: slashing ×½ \(\d → [0-2]\)\) \(apply it by hand\)$/],
+    ['an item the library does not hold counts as magical', 'item:Ember Charm', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
+  ] as const)('a damage hook on a token works out its stat block for the DM: %s', async (_name, from, type, text) => {
+    const [kind, name = 'Wound'] = from.split(':');
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'ogre' }], effect: { ...effect('Wound', { hooks: [hook('turnStart', { damage: { count: 1, sides: 4 }, type })] }), source: { kind, name } } });
+    await start();
+    await next(); // the goblin
+    const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await next(); // the ogre
+    expect((await told).text).toMatch(text);
+  });
 });
 
 describe('time.pass', () => {
-  it('counts ten rounds a minute, for the GM alone', async () => {
+  it('counts ten rounds a minute, for the DM alone', async () => {
     const id = await apply({ effect: effect('Longstrider', { duration: { rounds: 25 } }) });
-    expect(await call(player, 'time.pass', { minutes: 1 })).toMatchObject({ ok: false, error: 'Only the GM can let time pass' });
+    expect(await call(player, 'time.pass', { minutes: 1 })).toMatchObject({ ok: false, error: 'Only the DM can let time pass' });
     expect(await rounds(id)).toBe(25);
     expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true, ended: 0 });
     expect(await rounds(id)).toBe(15);
@@ -201,5 +240,124 @@ describe('time.pass', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 4 });
     expect(await alive()).toEqual([manual]);
     expect(short).toBeDefined();
+  });
+});
+
+describe('save hooks follow the effects automation', () => {
+  const holdPerson = (dc: number, extra: Record<string, unknown> = {}) => ({
+    name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, duration: { rounds: 10 },
+    modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
+    hooks: [{ at: 'turnStart', of: 'target', action: { save: { ability: 'wis', dc }, onSuccess: 'end' } }],
+    ...extra,
+  });
+  const setMode = (effects: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
+  const seats = () => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('sage', null), combatant('dolt', null)] });
+  const tokenConditions = async (id: string) => {
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; conditions: string[] }>;
+    return tokens.find((t) => t.id === id)!.conditions;
+  };
+  /** Collects what a socket is sent of one event until read. */
+  const collect = <T>(socket: ClientSocket, event: string) => {
+    const got: T[] = [];
+    const on = (payload: T) => { got.push(payload); };
+    socket.on(event, on);
+    return { got, stop: () => socket.off(event, on) };
+  };
+  const applyTo = async (tokenId: string, dc: number, extra: Record<string, unknown> = {}) => {
+    const answer = await call(gm, 'effect.apply', { targets: [{ tokenId }], effect: holdPerson(dc), ...extra });
+    expect(answer.ok).toBe(true);
+    await sleep(200);
+    return answer.applied![0];
+  };
+
+  beforeEach(async () => {
+    clearState(campaignId);
+    seats();
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => ({ ...t, conditions: [] }))) } });
+  });
+
+  it('auto: rolled from the stat block and posted; a success ends the effect and its condition', async () => {
+    await setMode('auto');
+    const id = await applyTo('sage', 13);
+    expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
+    const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string }>(player, 'dice.rolled');
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start(); // the sage's turn starts
+    await until(() => told.got.some((t) => /a success\. It ends\.$/.test(t.text)), true);
+    rolls.stop(); told.stop();
+    expect(rolls.got).toHaveLength(1);
+    expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage' });
+    expect(rolls.got[0].expression).toBe('1d20+30');
+    expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success\. It ends\.$/));
+    expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
+    expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
+  });
+
+  it('auto: a failure keeps the effect; a hidden effect\'s roll is secret, never sent to a player', async () => {
+    await setMode('auto');
+    const id = await applyTo('dolt', 30, { hidden: true });
+    const toPlayer = collect<unknown>(player, 'dice.rolled');
+    const toGm = collect<{ secret: boolean; result: number }>(gm, 'dice.rolled');
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start(); // the sage
+    await next(); // the dolt
+    await until(() => told.got.some((t) => /a failure\.$/.test(t.text)), true);
+    await sleep(300); // a settle window for the negative check: nothing may reach the player
+    toPlayer.stop(); toGm.stop(); told.stop();
+    expect(toPlayer.got).toHaveLength(0);
+    expect(toGm.got).toHaveLength(1);
+    expect(toGm.got[0].secret).toBe(true);
+    expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 30: -?\d+, a failure\.$/));
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+    expect(await tokenConditions('dolt')).toEqual(['Paralyzed']);
+  });
+
+  it('suggest: rolled and posted, and a success is left to the DM', async () => {
+    await setMode('suggest');
+    const id = await applyTo('sage', 13);
+    const rolls = collect<unknown>(gm, 'dice.rolled');
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start();
+    await until(() => told.got.some((t) => /the DM may end it\.$/.test(t.text)), true);
+    rolls.stop(); told.stop();
+    expect(rolls.got).toHaveLength(1);
+    expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success: the DM may end it\.$/));
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+    expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
+  });
+
+  it('manual: only said, never rolled', async () => {
+    await setMode('manual');
+    const id = await applyTo('sage', 13);
+    const rolls = collect<unknown>(gm, 'dice.rolled');
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start();
+    await until(() => told.got.some((t) => /A success ends it\.$/.test(t.text)), true);
+    rolls.stop(); told.stop();
+    expect(rolls.got).toHaveLength(0);
+    expect(told.got.map((t) => t.text)).toContain('Hold Person: make a Wisdom saving throw, DC 13. A success ends it.');
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+  });
+
+  it('a creature with no save to read is told to roll by hand', async () => {
+    await setMode('auto');
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('gob', null)] });
+    await applyTo('gob', 13);
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start();
+    await until(() => told.got.some((t) => /\(roll it by hand\)$/.test(t.text)), true);
+    told.stop();
+    expect(told.got.map((t) => t.text)).toContain('Hold Person: make a Wisdom saving throw, DC 13. A success ends it. (roll it by hand)');
+  });
+
+  it('the round clock\'s end clears the condition the effect set', async () => {
+    await setMode('manual');
+    const id = await applyTo('sage', 13, { clockTokenId: 'sage' });
+    await prisma.activeEffect.update({ where: { id }, data: { remainingRounds: 1 } });
+    expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
+    await start(); // the sage's turn starts: its last round
+    expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
+    expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
   });
 });

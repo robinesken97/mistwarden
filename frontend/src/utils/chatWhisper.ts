@@ -25,7 +25,7 @@
 
 import { CampaignRole } from '@/types';
 import type { CampaignMembership, Character } from '@/types';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 
 /** A member someone may whisper to, with the name the chat shows for them. */
 export interface WhisperTarget {
@@ -72,7 +72,7 @@ export function whisperTargets(memberships: readonly CampaignMembership[], chara
   for (const group of equalGroups(all, (l) => l.displayName)) {
     for (const l of group) {
       const m = l.membership;
-      l.parts.push(CAMPAIGN_ROLE_LABEL[m.role]);
+      l.parts.push(CAMPAIGN_ROLE_SHORT[m.role]);
       if (m.role === CampaignRole.PLAYER) {
         const characterId = m.characterIds.find((id) => characters.some((c) => c.id === id && c.userId === m.userId));
         const character = characters.find((c) => c.id === characterId);

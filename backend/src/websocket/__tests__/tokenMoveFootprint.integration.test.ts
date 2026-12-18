@@ -43,7 +43,7 @@ const storedPosition = async (mapId: string) =>
   readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens)[0].position;
 
 beforeAll(async () => {
-  const gm = await prisma.user.create({ data: { email: `drop-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Drop GM' } });
+  const gm = await prisma.user.create({ data: { email: `drop-dm-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Drop DM' } });
   const player = await prisma.user.create({ data: { email: `drop-pl-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: 'Drop Player' } });
   gmId = gm.id;
   playerId = player.id;
@@ -83,7 +83,7 @@ it('refuses a player\'s drop between squares on a map whose tokens snap, and the
   player.disconnect();
 });
 
-it('takes the GM\'s drop between squares on a map whose tokens snap, to hundredths', async () => {
+it('takes the DM\'s drop between squares on a map whose tokens snap, to hundredths', async () => {
   const token = ogre();
   const mapId = await newMap([token]);
   const gm = await server.connectAndAuth(gmCookie, campaignId);
@@ -110,7 +110,7 @@ it('takes a player\'s drop between squares on a map whose tokens do not snap, to
   player.disconnect();
 });
 
-it('refuses even the GM\'s drop between hexes, whatever the column says', async () => {
+it('refuses even the DM\'s drop between hexes, whatever the column says', async () => {
   const token = { ...ogre(), position: { x: 1, y: 1 }, size: { width: 1, height: 1 } };
   const mapId = await newMap([token], { gridType: 'hexPointy', snapTokens: false });
   const gm = await server.connectAndAuth(gmCookie, campaignId);
@@ -157,7 +157,7 @@ describe('drag frames', () => {
     player.disconnect();
   });
 
-  it('relays a player\'s frame back to where a token the GM placed between squares stands, as a cancelled hold sends', async () => {
+  it('relays a player\'s frame back to where a token the DM placed between squares stands, as a cancelled hold sends', async () => {
     const token = { ...ogre(playerId), position: { x: 1.25, y: 1 } };
     const mapId = await newMap([token]);
     const gm = await server.connectAndAuth(gmCookie, campaignId);

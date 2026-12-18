@@ -64,7 +64,7 @@ const save = (audio: string | null) =>
 beforeAll(async () => {
   const stamp = Date.now();
   const [d, o] = await Promise.all([
-    createTestUser({ email: `vibesave-dm-${stamp}@test.mistwarden.local`, displayName: 'VibeSave GM' }),
+    createTestUser({ email: `vibesave-dm-${stamp}@test.mistwarden.local`, displayName: 'VibeSave DM' }),
     createTestUser({ email: `vibesave-outsider-${stamp}@test.mistwarden.local`, displayName: 'VibeSave Outsider' }),
   ]);
   gmId = d.id;
@@ -93,7 +93,7 @@ afterAll(async () => {
 });
 
 describe('saving vibe periods with audio', () => {
-  it("accepts the GM's own track, a campaign track, and no track", async () => {
+  it("accepts the DM's own track, a campaign track, and no track", async () => {
     for (const audio of [ownTrackId, campaignTrackId, null]) {
       const res = await save(audio);
       expect(res.status).toBe(200);
@@ -103,7 +103,7 @@ describe('saving vibe periods with audio', () => {
     expect(periods[0].audio).toBeNull();
   });
 
-  it('refuses a track the GM cannot open to the room, naming the period', async () => {
+  it('refuses a track the DM cannot open to the room, naming the period', async () => {
     for (const audio of [strangersTrackId, otherCampaignTrackId, randomUUID()]) {
       const res = await save(audio);
       expect(res.status).toBe(400);

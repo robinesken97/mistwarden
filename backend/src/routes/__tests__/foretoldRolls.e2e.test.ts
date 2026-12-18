@@ -110,7 +110,7 @@ describe('spending a foretold d20 in a roll', () => {
     expect(await held()).toEqual([17, 4]);
   });
 
-  it('refreshes the sheets open: the owner and the GM see the new list, another player none', async () => {
+  it('refreshes the sheets open: the owner and the DM see the new list, another player none', async () => {
     const [ownerSocket, gmSocket, otherSocket] = [await connect(owner), await connect(gm), await connect(other)];
     type Update = { character?: { data: Record<string, unknown> } };
     const [toOwner, toGm, toOther] = [waitForEvent<Update>(ownerSocket, 'character.updated'), waitForEvent<Update>(gmSocket, 'character.updated'), waitForEvent<Update>(otherSocket, 'character.updated')];
@@ -173,7 +173,7 @@ describe('spending a foretold d20 in a roll', () => {
     expect(dice[1].sides).toBe(4);
   });
 
-  it('is the owner\'s or the GM\'s to spend, not another player\'s', async () => {
+  it('is the owner\'s or the DM\'s to spend, not another player\'s', async () => {
     const intruder = await connect(other);
     expect((await spend(intruder, 17)).ok).toBe(false);
     expect(await held()).toEqual([17, 17, 4]);
@@ -197,7 +197,7 @@ describe('spending a value without a roll', () => {
   const spendOver = (who: { agent: ReturnType<typeof request.agent> }, value: unknown, id = characterId) =>
     who.agent.post(`/api/characters/${id}/foretold/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ value });
 
-  it('takes one occurrence out of the list and sends the owner and the GM the rest', async () => {
+  it('takes one occurrence out of the list and sends the owner and the DM the rest', async () => {
     const res = await spendOver(owner, 17);
     expect(res.status).toBe(200);
     expect(res.body.character.data.foretoldRolls).toEqual([17, 4]);
@@ -206,7 +206,7 @@ describe('spending a value without a roll', () => {
     expect(await held()).toEqual([17]);
   });
 
-  it('refuses a value the sheet does not hold, a value that is no d20, and anyone but the owner and the GM', async () => {
+  it('refuses a value the sheet does not hold, a value that is no d20, and anyone but the owner and the DM', async () => {
     expect((await spendOver(owner, 9)).status).toBe(400);
     for (const value of [0, 21, 1.5, '17', null]) expect((await spendOver(owner, value)).status).toBe(400);
     expect((await spendOver(other, 17)).status).toBe(404);
@@ -232,7 +232,7 @@ describe('spending a value without a roll', () => {
 });
 
 describe('reading and saving the list', () => {
-  it('sends it to the owner and the GM and to no other player', async () => {
+  it('sends it to the owner and the DM and to no other player', async () => {
     expect((await owner.agent.get(`/api/characters/${characterId}`)).body.character.data.foretoldRolls).toEqual([17, 17, 4]);
     expect((await gm.agent.get(`/api/characters/${characterId}`)).body.character.data.foretoldRolls).toEqual([17, 17, 4]);
     const asOther = await other.agent.get(`/api/characters/${characterId}`);

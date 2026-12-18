@@ -13,7 +13,7 @@ import { FEATURE_KINDS, GRANT_WHATS } from '../utils/rules/effects/srdFeatures';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { featureEffectFields, formulaSchema } from './effects';
-import { damageRiderSchema, dieActionSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
+import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 export const featureMappingSchema = z.object({
   uses: z.object({
@@ -27,6 +27,7 @@ export const featureMappingSchema = z.object({
   reroll: rerollRuleSchema.optional(),
   rider: damageRiderSchema.optional(),
   die: dieActionSchema.optional(),
+  cost: featureCostSchema.optional(),
   effects: featureEffectFields.effects,
   learn: z.object({
     pick: z.object({ count: z.number().int().min(1).max(5), level: z.number().int().min(0).max(9), list: z.string().trim().min(1).max(60).optional() }).strict().optional(),
@@ -43,18 +44,40 @@ export const featureMappingSchema = z.object({
     level: z.literal('expertise').optional(),
   }).strict().refine((g) => !!g.give !== !!g.pick, { message: 'A grant gives or lets the player pick' })).min(1).max(6).optional(),
   level: z.number().int().min(1).max(20).optional(),
+  alwaysSpells: z.array(z.object({
+    level: z.number().int().min(1).max(20),
+    spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
+  }).strict()).min(1).max(20).optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 
-/** Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it. */
+/** The only block a spell's mapping holds: the one effect the spell puts on its targets (srdSpells.ts spellEffectFor). */
+const SPELL_MAPPING_KEYS = ['effects'];
+
+/**
+ * Writing one mapping: its key, lower cased (the name without its parenthesis), and the mapping, or null to delete it.
+ * A spell (`spell:<name>`) has no owner: it is stored as `*`, and its mapping is one effect and nothing else.
+ */
 export const FeatureMappingWriteSchema = z.object({
   kind: z.enum(FEATURE_KINDS),
-  owner: keyPart.transform((s) => s.toLowerCase()),
+  owner: keyPart.transform((s) => s.toLowerCase()).optional(),
   name: keyPart.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
   source: z.string().trim().min(1).max(100).optional(),
   mapping: featureMappingSchema.nullable(),
-}).strict();
+}).strict().superRefine((w, ctx) => {
+  if (w.kind !== 'spell') {
+    if (w.owner === undefined) ctx.addIssue({ code: 'custom', path: ['owner'], message: 'An owner is required' });
+    return;
+  }
+  if (w.owner !== undefined && w.owner !== '*') ctx.addIssue({ code: 'custom', path: ['owner'], message: 'A spell has no owner: leave it out, or send *' });
+  if (w.mapping === null) return;
+  if (Object.keys(w.mapping).some((k) => !SPELL_MAPPING_KEYS.includes(k)) || w.mapping.effects?.length !== 1) {
+    ctx.addIssue({ code: 'custom', path: ['mapping'], message: 'A spell maps to effects: [one effect] and nothing else' });
+  } else if (w.mapping.effects[0].source.kind !== 'spell') {
+    ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'source', 'kind'], message: 'A spell\'s effect has source kind spell' });
+  }
+}).transform((w) => ({ ...w, owner: w.kind === 'spell' ? '*' : (w.owner as string) }));
 export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;
 
 /** POST /api/characters/:id/feature-sync */

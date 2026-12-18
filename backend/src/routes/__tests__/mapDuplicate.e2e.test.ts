@@ -92,7 +92,7 @@ beforeAll(async () => {
   const stamp = randomUUID().slice(0, 8);
   const gmUser = await createTestUser({ email: `dup-gm-${stamp}@test.mistwarden.local`, displayName: 'GM' });
   const playerUser = await createTestUser({ email: `dup-player-${stamp}@test.mistwarden.local`, displayName: 'Player' });
-  const otherUser = await createTestUser({ email: `dup-other-${stamp}@test.mistwarden.local`, displayName: 'Other GM' });
+  const otherUser = await createTestUser({ email: `dup-other-${stamp}@test.mistwarden.local`, displayName: 'Other DM' });
   gmId = gmUser.id;
   playerId = playerUser.id;
   otherGmId = otherUser.id;
@@ -222,7 +222,7 @@ describe('what the copy leaves out when asked', () => {
 });
 
 describe('refusals', () => {
-  it('refuses a player, and the GM of another campaign', async () => {
+  it('refuses a player, and the DM of another campaign', async () => {
     const source = await makeSource();
     expect((await duplicate(player, source.id)).status).toBe(403);
     // Through their own campaign the map is not there.

@@ -27,6 +27,22 @@ export function npcWalkSpeed(speed: unknown): number | null {
   return walk ? Number(walk[1]) : null;
 }
 
+/** A stat block's speed of one kind ("30 ft., climb 30 ft., swim 40 ft." gives 30 for climb), or null where it lists none. */
+export function npcSpeedOf(speed: unknown, kind: 'fly' | 'swim' | 'climb' | 'burrow'): number | null {
+  if (typeof speed !== 'string') return null;
+  const found = new RegExp(`\\b${kind}\\s+(\\d+)`, 'i').exec(speed);
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * Whether a sheet's effects give it a speed of `kind` (a feature's `set` or `bonus` on `speed.climb`): the speed's
+ * number is the sheet's to show, this only says it has one, for what moving that way costs (utils/movementCost.ts).
+ */
+export function sheetHasSpeed(mods: readonly SourcedModifier[], kind: 'fly' | 'swim' | 'climb' | 'burrow'): boolean {
+  const target: StatTarget = `speed.${kind}`;
+  return mods.some(({ modifier: m }) => (m.kind === 'set' || m.kind === 'bonus') && m.target === target);
+}
+
 /** The stored value of a stat: its total as printed, a save derived from the ability score where it lists none. */
 function stored(statBlock: unknown, stat: NpcStat): number | null {
   const block = rec(statBlock);

@@ -20,7 +20,7 @@ const seesNothing = () => false;
 const seesAll = () => true;
 
 describe('offeredDoorAt', () => {
-  it('offers the GM a door under the pointer, seen or not', () => {
+  it('offers the DM a door under the pointer, seen or not', () => {
     expect(offeredDoorAt(walls, 125, 102, 12, { role: 'GM', lightingEnabled: true, canSee: seesNothing })).toBe(door);
   });
 
@@ -48,7 +48,7 @@ describe('offeredDoorAt', () => {
       expect(offeredDoorAt(walls, 125, 102, 12, player([0, 41, 43]))).toBeUndefined();
     });
 
-    it('offers the GM every door', () => {
+    it('offers the DM every door', () => {
       expect(offeredDoorAt(walls, 125, 102, 12, { role: 'GM', lightingEnabled: false, canSee: seesAll, fog: { grid, isRevealed: () => false } })).toBe(door);
     });
   });

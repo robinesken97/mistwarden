@@ -189,14 +189,14 @@ describe('what a key asks the map for', () => {
     expect(mapKeyAction(key('?', { shiftKey: true, metaKey: true }))).toBeNull();
   });
 
-  it('shows or hides the GM\'s walls and lights with W alone', () => {
+  it('shows or hides the DM\'s walls and lights with W alone', () => {
     expect(mapKeyAction(key('w'))).toEqual({ kind: 'markers' });
     expect(mapKeyAction(key('W', { shiftKey: true }))).toEqual({ kind: 'markers' });
     expect(mapKeyAction(key('w', { metaKey: true }))).toBeNull();
     expect(mapKeyAction(key('w', { ctrlKey: true }))).toBeNull();
   });
 
-  it('turns the GM\'s lighting preview on or off with V alone', () => {
+  it('turns the DM\'s lighting preview on or off with V alone', () => {
     expect(mapKeyAction(key('v'))).toEqual({ kind: 'lighting' });
     expect(mapKeyAction(key('V', { shiftKey: true }))).toEqual({ kind: 'lighting' });
     expect(mapKeyAction(key('v', { metaKey: true }))).toBeNull();

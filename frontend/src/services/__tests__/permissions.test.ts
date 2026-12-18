@@ -30,7 +30,7 @@ describe('canRollAsCharacter', () => {
     ).toBe(true);
   });
 
-  it('lets the GM roll for anyone, so they can cover an absent player', () => {
+  it('lets the DM roll for anyone, so they can cover an absent player', () => {
     expect(
       canRollAsCharacter(user(OTHER), character(OWNER), membership(CampaignRole.GM))
     ).toBe(true);
@@ -74,7 +74,7 @@ describe('canEditCharacter', () => {
     expect(canEditCharacter(user(OWNER), character(OWNER), membership(CampaignRole.PLAYER))).toBe(true);
   });
 
-  it('lets the GM edit anyone\'s', () => {
+  it('lets the DM edit anyone\'s', () => {
     expect(canEditCharacter(user(OTHER), character(OWNER), membership(CampaignRole.GM))).toBe(true);
   });
 
@@ -111,7 +111,7 @@ describe('canEditCharacterIn', () => {
     expect(canEditCharacterIn(user(OWNER), character(OWNER), null)).toBe(true);
   });
 
-  it("lets the campaign's GM edit someone else's character, and nobody else", () => {
+  it("lets the campaign's DM edit someone else's character, and nobody else", () => {
     expect(canEditCharacterIn(user(OTHER), character(OWNER), campaign(CampaignRole.GM))).toBe(true);
     expect(canEditCharacterIn(user(OTHER), character(OWNER), campaign(CampaignRole.PLAYER))).toBe(false);
   });
@@ -126,7 +126,7 @@ describe('characterEditRefusal', () => {
   });
 
   it('tells anyone else who may edit', () => {
-    expect(characterEditRefusal(user(OTHER), character(OWNER))).toMatch(/owner or the GM/);
+    expect(characterEditRefusal(user(OTHER), character(OWNER))).toMatch(/owner or the DM/);
   });
 });
 
@@ -135,7 +135,7 @@ describe('characterEditRefusal', () => {
 // people. The roster passes the viewer's membership of the campaign the
 // character is in.
 describe('canRemoveCharacterFromCampaign', () => {
-  it('offers it to the owner and to the GM', () => {
+  it('offers it to the owner and to the DM', () => {
     expect(canRemoveCharacterFromCampaign(user(OWNER), character(OWNER), membership(CampaignRole.PLAYER))).toBe(true);
     expect(canRemoveCharacterFromCampaign(user(OTHER), character(OWNER), membership(CampaignRole.GM))).toBe(true);
   });

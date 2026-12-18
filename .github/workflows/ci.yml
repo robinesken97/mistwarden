@@ -33,6 +33,47 @@ permissions:
   contents: read
 
 jobs:
+  # Mistwarden, 2026-12-14: a pull request into dev that changes nothing but
+  # frontend/src has no use for the backend jobs, which were the longest in the
+  # run. Everything else runs them: a push to dev or main, a manual start, any
+  # pull request into main (the gate before a release is deployed) and any
+  # change outside frontend/src. Anything that goes wrong here (no diff, an
+  # unreadable one, a path not listed) runs them too: only 'true' skips.
+  #
+  # Skipped: Backend checks and the Backend tests shards. The backend tests
+  # that read frontend files (backend/cross-project-tests.txt) are in
+  # Cross-project checks, which always runs.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend_skip: ${{ steps.paths.outputs.backend_skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          skip=false
+          if [ "$EVENT" = pull_request ] && [ "$BASE" = dev ]; then
+            # --no-renames: a file moved out of backend/ must list its old path too.
+            if files=$(git diff --no-renames --name-only "origin/$BASE...HEAD") && [ -n "$files" ]; then
+              skip=true
+              while IFS= read -r file; do
+                case "$file" in
+                  frontend/src/*) ;;
+                  *) skip=false; echo "runs the backend jobs: $file"; break ;;
+                esac
+              done <<< "$files"
+            fi
+          fi
+          echo "event=$EVENT base=$BASE backend_skip=$skip"
+          echo "backend_skip=$skip" >> "$GITHUB_OUTPUT"
+
   frontend:
     name: Frontend
     runs-on: ubuntu-24.04
@@ -84,6 +125,9 @@ jobs:
 
   backend-checks:
     name: Backend checks
+    needs: changes
+    # !cancelled() keeps this running when `changes` itself failed.
+    if: ${{ !cancelled() && needs.changes.outputs.backend_skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -137,11 +181,17 @@ jobs:
       - run: npm run lint
 
   # Mistwarden, 2026-12-12: the suite took 27 of 30 minutes in one job, so it
-  # runs in three shards, each with its own PostgreSQL. Type check, lint and the
+  # runs in shards, each with its own PostgreSQL. Type check, lint and the
   # schema comparison run once, in backend-checks. Coverage is a report per
   # shard, with no merge, as it has no threshold.
+  #
+  # 2026-12-14: four shards, dealt out by file size (jest.sequencer.js; jest's
+  # own split gave one shard twice the test time of another). The tests in
+  # backend/cross-project-tests.txt are not in them: see the next job.
   backend-tests:
-    name: Backend tests (${{ matrix.shard }}/3)
+    name: Backend tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.backend_skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -152,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:15-alpine
@@ -176,6 +226,42 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npx jest --shard=${{ matrix.shard }}/${{ strategy.job-total }} --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+      - name: Coverage summary
+        run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+
+  # Mistwarden, 2026-12-14: the backend tests that read the frontend's files
+  # (backend/cross-project-tests.txt: byte-for-byte copies, the stored names,
+  # the documented facts and the like). A change to frontend/src can break
+  # them, so they run on every pull request, also when the shards above are
+  # skipped as a frontend-only change. They are in no shard.
+  cross-project-tests:
+    name: Cross-project checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: cozyvtt
+          POSTGRES_PASSWORD: cozyvtt
+          POSTGRES_DB: cozyvtt_test
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://cozyvtt:cozyvtt@localhost:55433/cozyvtt_test
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -185,9 +271,9 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npx jest --shard=${{ matrix.shard }}/3 --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+      - run: npx jest --runTestsByPath $(grep -vE '^(#|$)' cross-project-tests.txt) --coverage --coverageReporters=text-summary --coverageReporters=json-summary
       - name: Coverage summary
-        run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/3" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+        run: python3 ../scripts/coverage-summary.py "Backend cross-project" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
   # Mistwarden, 2026-11-27: the MCP server in mcp/, which runs on the GM's
   # own computer. Its scene-building test against a live stack runs in the

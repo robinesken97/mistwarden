@@ -5,9 +5,9 @@
  * make (derivePreset); picking a preset is the caller's to save.
  */
 
-import CheckChip from '@/components/ui/CheckChip';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RULE_CHOICES, RULE_SWITCHES, withDefaults, type Ruleset } from '@/constants/ruleset';
+import { BLOCK_ROW, OnOff, ROW, RowLabel, SEG_ROW, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 import type { RuleParams } from '@/types/librarySources';
 
@@ -53,32 +53,16 @@ export function RulesetSegments({ value, onPick, customLocked, disabled2024, cla
           disabled={locked(v)}
           aria-describedby={disabled2024 && v === '2024' ? 'rules-2024-hint' : undefined}
           onClick={() => onPick(v)}
-          className={cn(SEGMENT_BUTTON, 'min-h-10 text-[15px]', v === value ? SEGMENT_ON : SEGMENT_OFF)}
+          className={cn(SEGMENT_BUTTON, v === value ? SEGMENT_ON : SEGMENT_OFF)}
         >
-          {text}
+          <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
         </button>
       ))}
     </div>
   );
 }
 
-/** A row with an On/Off pill at its right. */
-const ROW = 'flex min-h-[60px] items-center justify-between gap-4 border-t border-ink/10 text-[15px] text-ink';
-/** A row whose segment sits at its right from the tablet up, under its label on a phone. */
-const SEG_ROW = 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink md:min-h-[60px] md:flex-row md:items-center md:justify-between md:gap-4 md:py-2';
-const SEG = 'w-full md:w-[240px] md:shrink-0 [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10';
-const SUB_LINE = 'text-[13px] text-ink-muted';
-
-/** The same badge the automation rows carry: nothing at the table reads these parameters yet. */
-const Label = ({ title, note }: { title: string; note: string }) => (
-  <span className="flex flex-col gap-1">
-    <span className="flex flex-wrap items-center gap-2.5">
-      {title}
-      <span className="inline-flex h-[22px] items-center rounded-full border border-warning/50 px-2.5 text-[12.5px] font-semibold text-warning-ink">With the rules build</span>
-    </span>
-    <span className={SUB_LINE}>{note}</span>
-  </span>
-);
+const SEG = cn('w-full md:w-[240px] md:shrink-0', TRACK_SEG);
 
 interface RuleRowsProps {
   rules?: Partial<RuleParams>;
@@ -86,19 +70,18 @@ interface RuleRowsProps {
   disabled?: boolean;
   /** Always one column, the control under its label, for the create dialog. */
   stacked?: boolean;
-  /** Two columns from 1280 px, filled column by column. */
-  columns?: boolean;
 }
 
-/** The six rule parameters as rows: three segmented choices, three On/Off pills. */
-export function RuleParameterRows({ rules, onChange, disabled, stacked, columns }: RuleRowsProps) {
+/** The six rule parameters as rows: three segmented choices, three switches. */
+export function RuleParameterRows({ rules, onChange, disabled, stacked }: RuleRowsProps) {
   const value = withDefaults(rules);
-  const segRow = stacked ? 'flex flex-col gap-2.5 border-t border-ink/10 py-3 text-[15px] text-ink' : SEG_ROW;
+  // The row primitive's stacked form (the control under its label at every width), or under it on a phone only.
+  const segRow = stacked ? BLOCK_ROW : SEG_ROW;
   return (
-    <div className={cn(columns && 'grid grid-flow-col grid-rows-[repeat(6,auto)] gap-x-8 xl:grid-rows-[repeat(3,auto)]')}>
+    <div>
       {RULE_CHOICES.map(({ key, label, note, options }) => (
         <div key={key} className={segRow}>
-          <Label title={label} note={note} />
+          <RowLabel label={label} hint={note} tag="With the rules build" />
           <ChoiceSegments
             label={label}
             hideLabel
@@ -106,16 +89,14 @@ export function RuleParameterRows({ rules, onChange, disabled, stacked, columns 
             onChange={(v) => onChange({ [key]: v })}
             options={options as readonly (readonly [RuleParams[typeof key], string])[]}
             disabled={disabled}
-            className={stacked ? 'w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10' : SEG}
+            className={stacked ? cn('w-full', TRACK_SEG) : SEG}
           />
         </div>
       ))}
       {RULE_SWITCHES.map(({ key, label, note }) => (
         <div key={key} className={ROW}>
-          <Label title={label} note={note} />
-          <CheckChip aria-label={label} checked={value[key]} disabled={disabled} onChange={(e) => onChange({ [key]: e.target.checked })} className="w-20">
-            {value[key] ? 'On' : 'Off'}
-          </CheckChip>
+          <RowLabel label={label} hint={note} tag="With the rules build" />
+          <OnOff label={label} checked={value[key]} disabled={disabled} onChange={(on) => onChange({ [key]: on })} />
         </div>
       ))}
     </div>

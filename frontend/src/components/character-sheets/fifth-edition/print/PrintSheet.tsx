@@ -6,6 +6,7 @@
  * the biography when there is one. Styles: styles/print.css.
  */
 
+import { showsItemWeight } from '@/utils/encumbrance';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
@@ -32,6 +33,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { inspirationCount } from '@/utils/inspiration';
 import { listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { itemDisplayName } from '@/utils/libraryRowContent';
 import type { DerivedAttack } from '@/utils/rules/effects';
 
 const ABILITIES = [
@@ -52,6 +54,8 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
 export function PrintSheet({ character, derived }: { character: Character; derived?: DerivedAttack[] }) {
   const data = character.data as FifthEditionCharacterData;
+  // Weight only where the character's campaign tracks encumbrance (p12).
+  const weighs = showsItemWeight(character.campaign);
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
   const features = collectSheetFeatures(data);
@@ -180,7 +184,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                   {attacks.map((attack, idx) => (
                     <tr key={idx}>
                       <td>
-                        {attack.name}
+                        {itemDisplayName(attack.name)}
                         {attack.properties && attack.properties.length > 0 && <div className="pp-muted">{attack.properties.join(', ')}</div>}
                         {attack.notes && <div className="pp-muted">{attack.notes}</div>}
                       </td>
@@ -240,17 +244,17 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
         <h2 className="pp-h print-heading">Equipment</h2>
         {inventory.length > 0 ? (
           <table className="pp-table">
-            <thead><tr><th>Qty</th><th>Item</th><th>Weight</th><th>Notes</th></tr></thead>
+            <thead><tr><th>Qty</th><th>Item</th>{weighs && <th>Weight</th>}<th>Notes</th></tr></thead>
             <tbody>
               {inventory.map((item, idx) => (
                 <tr key={idx}>
                   <td>{item.quantity ?? 1}</td>
                   <td>
-                    {item.name}
+                    {itemDisplayName(item.name)}
                     {item.equipped && <span className="pp-tag">equipped</span>}
                     {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
                   </td>
-                  <td>{item.weight != null ? `${item.weight} lb` : ''}</td>
+                  {weighs && <td>{item.weight != null ? `${item.weight} lb` : ''}</td>}
                   <td className="pp-text">{item.notes ?? ''}</td>
                 </tr>
               ))}

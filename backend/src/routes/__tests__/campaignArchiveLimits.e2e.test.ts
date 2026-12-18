@@ -164,7 +164,7 @@ describe('each user may import 20 campaigns an hour', () => {
   }, 60_000);
 });
 
-describe('each GM may export 20 campaigns an hour', () => {
+describe('each DM may export 20 campaigns an hour', () => {
   it('answers the 21st with 429', async () => {
     const { agent, user, cookie } = await signedIn('exporter');
     const campaignId = (await createTestCampaign(user.id, { name: 'Exported often' })).id;

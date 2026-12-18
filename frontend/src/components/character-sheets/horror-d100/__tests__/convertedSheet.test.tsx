@@ -55,7 +55,7 @@ describe('a converted Horror d100 sheet holding every field', () => {
     }
   });
 
-  it('is shown whole on the read-only sheet, to the owner or the GM', () => {
+  it('is shown whole on the read-only sheet, to the owner or the DM', () => {
     render(<HorrorD100CharacterView character={character} showOriginalValues />);
     expect(missingFrom(everyTab())).toEqual([]);
   });

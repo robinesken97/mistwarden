@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { chooseOption, optionLabels } from '@/test/select';
 import NewCharacterModal from '../NewCharacterModal';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import { GameSystem } from '@/types';
@@ -59,14 +60,14 @@ describe('the game system', () => {
     });
     show();
     const campaignBox = screen.getByLabelText(/^Campaign/);
-    await screen.findByRole('option', { name: /Freeform/ });
+    await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Freeform/.test(l))).toBe(true));
     const systemBox = screen.getByLabelText(/^Game System/);
 
-    fireEvent.change(campaignBox, { target: { value: 'camp-lantern' } });
+    chooseOption(campaignBox, 'camp-lantern');
     await waitFor(() => expect(systemBox).toHaveValue('FIFTH_EDITION'));
     fireEvent.click(screen.getByRole('radio', { name: /Level 1 Fighter/ }));
 
-    fireEvent.change(campaignBox, { target: { value: 'camp-flex' } });
+    chooseOption(campaignBox, 'camp-flex');
     await waitFor(() => expect(systemBox).toHaveValue(''));
 
     typeName('Aldra');
@@ -81,8 +82,8 @@ describe('the game system', () => {
   it('cannot be changed once a Flexible campaign is chosen', async () => {
     listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-flex', name: 'Freeform', gameSystem: null }] });
     show();
-    await screen.findByRole('option', { name: /Freeform/ });
-    fireEvent.change(screen.getByLabelText(/^Campaign/), { target: { value: 'camp-flex' } });
+    await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Freeform/.test(l))).toBe(true));
+    chooseOption(screen.getByLabelText(/^Campaign/), 'camp-flex');
     await waitFor(() => expect(screen.getByLabelText(/^Game System/)).toBeDisabled());
   });
 });
@@ -93,8 +94,8 @@ describe('a campaign of a system this build does not have', () => {
   it('chooses Flexible, held, and creates a Flexible character in it', async () => {
     listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-old', name: 'Old Campaign', gameSystem: 'SOMETHING_ELSE' }] });
     show();
-    await screen.findByRole('option', { name: /Old Campaign/ });
-    fireEvent.change(screen.getByLabelText(/^Campaign/), { target: { value: 'camp-old' } });
+    await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Old Campaign/.test(l))).toBe(true));
+    chooseOption(screen.getByLabelText(/^Campaign/), 'camp-old');
     await waitFor(() => expect(screen.getByLabelText(/^Game System/)).toBeDisabled());
 
     typeName('Aldra');
@@ -207,5 +208,52 @@ describe('Create & Publish as Template', () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onSuccess.mock.calls[0][1]).toBeUndefined();
+  });
+});
+
+// Enter in the name field makes the browser click the form's default button: the first submit button of the form,
+// the footer's too, since they belong to it by form=. jsdom has no implicit submission, so do what the browser does.
+const pressEnter = () => {
+  const form = screen.getByLabelText(/Character Name/).closest('form') as HTMLFormElement;
+  const submit = Array.from(form.elements).find((el) => el instanceof HTMLButtonElement && el.type === 'submit') as HTMLButtonElement;
+  if (!submit.disabled) fireEvent.click(submit);
+};
+
+describe('Enter in the name field', () => {
+  it('creates the character and publishes nothing', async () => {
+    show();
+    typeName('Aldra');
+    pressEnter();
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledTimes(1));
+    expect(createCharacterTemplate).not.toHaveBeenCalled();
+  });
+
+  it('publishes nothing after a publish click that the form blocked', async () => {
+    show();
+    typeName('Aldra');
+    // The browser's own check stops the submit before it fires: requestSubmit returns without a submit event.
+    const field = screen.getByLabelText(/Character Name/) as HTMLInputElement;
+    field.setCustomValidity('blocked');
+    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    expect(createCharacter).not.toHaveBeenCalled();
+    field.setCustomValidity('');
+    pressEnter();
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledTimes(1));
+    expect(createCharacterTemplate).not.toHaveBeenCalled();
+  });
+});
+
+describe('the publish button', () => {
+  it('is a plain button, after Create Character, and publishes once', async () => {
+    show();
+    const buttons = screen.getAllByRole('button');
+    const create = screen.getByRole('button', { name: /Create Character/ });
+    const publish = screen.getByRole('button', { name: /Create & Publish as Template/ });
+    expect(publish).toHaveAttribute('type', 'button');
+    expect(buttons.indexOf(publish)).toBeGreaterThan(buttons.indexOf(create));
+    typeName('Aldra');
+    fireEvent.click(publish);
+    await waitFor(() => expect(createCharacterTemplate).toHaveBeenCalledTimes(1));
+    expect(createCharacter).toHaveBeenCalledTimes(1);
   });
 });

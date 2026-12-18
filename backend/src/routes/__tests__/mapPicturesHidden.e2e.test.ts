@@ -112,7 +112,7 @@ async function makeMap(name: string, layers: { image?: string; base?: string; sp
 beforeAll(async () => {
   const stamp = Date.now();
   const [gmUser, playerUser, spectatorUser, adminUser] = await Promise.all([
-    createTestUser({ email: `pictures-dm-${stamp}@test.mistwarden.local`, displayName: 'Pictures GM' }),
+    createTestUser({ email: `pictures-dm-${stamp}@test.mistwarden.local`, displayName: 'Pictures DM' }),
     createTestUser({ email: `pictures-player-${stamp}@test.mistwarden.local`, displayName: 'Pictures Player' }),
     createTestUser({ email: `pictures-spec-${stamp}@test.mistwarden.local`, displayName: 'Pictures Spectator' }),
     createTestUser({ email: `pictures-admin-${stamp}@test.mistwarden.local`, displayName: 'Pictures Admin', role: 'ADMIN' }),
@@ -256,7 +256,7 @@ describe('while the table is on the village', () => {
     }
   });
 
-  it('lists and opens everything for the GM', async () => {
+  it('lists and opens everything for the DM', async () => {
     expect([...(await listings(gm))].sort()).toEqual([...ALL].sort());
     for (const name of ALL) await filesAnswer(gm, name, 200);
   });

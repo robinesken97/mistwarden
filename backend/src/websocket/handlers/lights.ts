@@ -50,7 +50,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
         return;
       }
       if (socket.role !== 'GM') {
-        refuse('Only GMs can add light sources');
+        refuse('Only DMs can add light sources');
         return;
       }
 
@@ -103,7 +103,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (!socket.campaignId) return;
       if (!mapEditLimiter.check(limiterKey(socket), MAP_EDITS_PER_SECOND, 1000)) return; // flood ceiling, per user
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can remove light sources' });
+        socket.emit('error', { message: 'Only DMs can remove light sources' });
         return;
       }
 
@@ -145,7 +145,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (!socket.campaignId) return;
       if (!mapEditLimiter.check(limiterKey(socket), MAP_EDITS_PER_SECOND, 1000)) return; // flood ceiling, per user
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can update light sources' });
+        socket.emit('error', { message: 'Only DMs can update light sources' });
         return;
       }
 
@@ -203,7 +203,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (!socket.campaignId) return;
       if (!mapEditLimiter.check(limiterKey(socket), MAP_EDITS_PER_SECOND, 1000)) return; // flood ceiling, per user
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can replace light sources' });
+        socket.emit('error', { message: 'Only DMs can replace light sources' });
         return;
       }
 

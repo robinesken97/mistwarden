@@ -1,0 +1,57 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// The item editor mock (itemedit, approved by Robin on 14.12.) with sample
+// data, for ui-check at the five widths: a dev-only route (/dev/item-editor,
+// App.tsx, never in a production build). The real ItemForm, saving nowhere,
+// in a campaign that tracks encumbrance. Each state has its own URL:
+//   /dev/item-editor          New item: +1 Trident, magical, silvered, versatile, thrown (mock 1 to 15)
+//   /dev/item-editor?plate    Edit Plate: heavy armor, Strength 15, Stealth (mock 16 to 20)
+//   /dev/item-editor?cloak    Edit Cloak of Protection: wondrous, attunement, note empty (mock 21 to 23)
+//   /dev/item-editor?shield   Edit Shield: AC bonus +2 (mock 24, 25)
+// Item names are SRD 5.1.
+// ============================================
+
+import { ItemForm } from '@/components/campaign/ItemEditor';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import type { ItemSummary } from '@/types/items';
+
+const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary => ({
+  ...EMPTY_STRUCTURE, id, name, source: 'custom', gameSystem: null, campaignId: 'dev-campaign', kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
+  attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
+  stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-14T00:00:00.000Z', ...over,
+});
+
+const STATES: Record<string, { item: ItemSummary; description: string; isNew?: boolean }> = {
+  trident: {
+    isNew: true,
+    item: item('trident', '+1 Trident', {
+      kind: 'weapon', rarity: 'uncommon', bonus: 1, material: 'silvered', weaponCategory: 'simple', weaponRange: 'melee', damageDice: '1d6', damageType: 'piercing',
+      hands: 'versatile', versatileDie: '1d8', properties: ['Thrown (range 20/60)', 'Versatile (1d8)'], rangeNormal: 20, rangeLong: 60, costCp: 100_000, weightLb: 4,
+    }),
+    description: 'A silvered trident. You have a +1 bonus to attack and damage rolls made with this magic weapon.',
+  },
+  plate: {
+    item: item('plate', 'Plate', { kind: 'armor', subtype: 'Heavy Armor', armorClass: '18', armorCategory: 'heavy', baseAc: 18, strengthReq: 15, stealthDisadvantage: true, costCp: 150_000, weightLb: 65 }),
+    description: 'Plate consists of shaped, interlocking metal plates to cover the entire body.',
+  },
+  cloak: {
+    item: item('cloak', 'Cloak of Protection', { kind: 'wondrous', subtype: 'Wondrous item', rarity: 'uncommon', bonus: 1, requiresAttunement: true, costCp: 350_000, weightLb: 1 }),
+    description: 'You gain a +1 bonus to AC and saving throws while you wear this cloak.',
+  },
+  shield: {
+    item: item('shield', 'Shield', { kind: 'shield', subtype: 'Shield', armorClass: '+2', shieldAc: 2, costCp: 1000, weightLb: 6 }),
+    description: 'A shield is made from wood or metal and is carried in one hand.',
+  },
+};
+
+const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+const STATE = STATES[['plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
+
+export default function ItemEditorPage() {
+  return (
+    <main className="min-h-page bg-canvas">
+      <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin="campaign" showWeight
+        onSave={async () => {}} onClose={() => {}} />
+    </main>
+  );
+}

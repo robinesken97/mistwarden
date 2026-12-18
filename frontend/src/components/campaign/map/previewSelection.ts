@@ -15,7 +15,7 @@ import { TokenLayer, TokenType } from '@/types';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { tokenCentre } from '@/utils/tokenCentre';
 import { viewportFrame, type ViewportGrid } from './layers/types';
-import { tokenSentTo } from '@/utils/tokenMask';
+import { tokenSentTo, hiddenByInvisibility } from '@/utils/tokenMask';
 
 /** The plane a previewed viewer is on: what they are sent, and see through. */
 export type PreviewPlane = 'material' | 'spirit';
@@ -187,7 +187,7 @@ function ownByKind(selection: ResolvedPreviewSelection): (t: Token) => boolean {
 export function tokensShownInPreview(
   tokens: ReadonlyArray<Token>,
   viewerOwn: (t: Token) => boolean,
-  canSee: ((cx: number, cy: number) => boolean) | null,
+  canSee: ((cx: number, cy: number, invisible?: boolean) => boolean) | null,
   viewport: ViewportGrid,
   plane: PreviewPlane
 ): Token[] {
@@ -195,7 +195,7 @@ export function tokensShownInPreview(
     if (!onViewersPlane(t, plane)) return false;
     if (viewerOwn(t) || !canSee) return true;
     const centre = tokenCentre(t, viewportFrame(viewport));
-    return canSee(centre.x, centre.y);
+    return canSee(centre.x, centre.y, hiddenByInvisibility(t));
   });
 }
 
@@ -212,7 +212,7 @@ export function previewTokens(
   tokens: ReadonlyArray<Token>,
   viewerOwn: (t: Token) => boolean,
   viewerControls: (t: Token) => boolean,
-  canSee: ((cx: number, cy: number) => boolean) | null,
+  canSee: ((cx: number, cy: number, invisible?: boolean) => boolean) | null,
   viewport: ViewportGrid,
   plane: PreviewPlane,
   viewerRevealed: (t: Token) => boolean = () => false

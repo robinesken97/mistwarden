@@ -41,8 +41,11 @@ export async function issueResetToken(
   db: Prisma.TransactionClient = prisma
 ): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
+  // createdAt from the same reading as expiresAt: a link then lasts exactly
+  // ttlMs, never longer, whatever the database's clock says (wasInvitation in routes/auth.ts).
+  const now = Date.now();
   await db.passwordResetToken.create({
-    data: { userId, token: hashResetToken(token), expiresAt: new Date(Date.now() + ttlMs) },
+    data: { userId, token: hashResetToken(token), createdAt: new Date(now), expiresAt: new Date(now + ttlMs) },
   });
   return token;
 }

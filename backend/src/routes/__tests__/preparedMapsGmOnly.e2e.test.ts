@@ -51,7 +51,7 @@ describe('a prepared map', () => {
   const lamp = { id: 'l1', x: 50, y: 50, brightRadius: 2, dimRadius: 4, color: '#ffcc88', enabled: true };
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Prepared Maps GM' });
+    const gmUser = await createTestUser({ displayName: 'Prepared Maps DM' });
     const playerUser = await createTestUser({ displayName: 'Prepared Maps Player' });
     gmId = gmUser.id;
     playerId = playerUser.id;
@@ -85,7 +85,7 @@ describe('a prepared map', () => {
 
   const ids = (maps: Array<{ id: string }>) => maps.map((m) => m.id).sort();
 
-  it('is left out of the map list a player is sent, and listed to the GM', async () => {
+  it('is left out of the map list a player is sent, and listed to the DM', async () => {
     const theirs = await player.get(`/api/campaigns/${campaignId}/maps`);
     expect(theirs.status).toBe(200);
     expect(ids(theirs.body.maps)).toEqual([shownId]);
@@ -95,7 +95,7 @@ describe('a prepared map', () => {
 
   // Edit Map read the whole map, tokens, walls and fog included, for this one
   // field. The list carries it for the GM; a player is never sent it here.
-  it('carries the spirit layer picture in the list for the GM alone', async () => {
+  it('carries the spirit layer picture in the list for the DM alone', async () => {
     await prisma.map.update({ where: { id: shownId }, data: { spiritLayerUrl: '/api/assets/maps/spirit-picture' } });
     try {
       const mine = await gm.get(`/api/campaigns/${campaignId}/maps`);
@@ -107,7 +107,7 @@ describe('a prepared map', () => {
     }
   });
 
-  it('is not found for a player, and fetched whole by the GM', async () => {
+  it('is not found for a player, and fetched whole by the DM', async () => {
     expect((await player.get(`/api/campaigns/${campaignId}/maps/${shownId}`)).status).toBe(200);
     const theirs = await player.get(`/api/campaigns/${campaignId}/maps/${preparedId}`);
     expect(theirs.status).toBe(404);
@@ -153,7 +153,7 @@ describe('a prepared map', () => {
     expect(theirs.status).toBe(200);
   });
 
-  it('reaches the player once the GM switches to it', async () => {
+  it('reaches the player once the DM switches to it', async () => {
     expect((await gm.put(`/api/campaigns/${campaignId}/maps/${preparedId}/set-current`)).status).toBe(200);
     const theirs = await player.get(`/api/campaigns/${campaignId}/maps/${preparedId}`);
     expect(theirs.status).toBe(200);

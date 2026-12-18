@@ -18,23 +18,27 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
+import { Block, BlockHeader } from '@/components/ui/Block';
+import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { cn } from '@/utils/cn';
 
 type Step = 'password' | 'scan' | 'backup-codes';
 
 /** What the last press of a Copy button did; 'idle' once its note has gone. */
 type CopyState = 'idle' | 'copied' | 'failed';
 
-export default function MFASetupPage() {
+/** `sample`: the page on a later step with sample data, for the dev page only (/dev/profile?setup=scan). */
+export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCodeUrl: string; secret: string; backupCodes: string[] } }) {
   const navigate = useNavigate();
   const { authenticated, loading, serverUnreachable, retryAuthCheck, setupMFA, completeMFASetup } = useAuth();
 
   // Setup data
-  const [qrCodeUrl, setQrCodeUrl] = useState('');
-  const [secret, setSecret] = useState('');
-  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [qrCodeUrl, setQrCodeUrl] = useState(sample?.qrCodeUrl ?? '');
+  const [secret, setSecret] = useState(sample?.secret ?? '');
+  const [backupCodes, setBackupCodes] = useState<string[]>(sample?.backupCodes ?? []);
 
   // UI state
-  const [step, setStep] = useState<Step>('password');
+  const [step, setStep] = useState<Step>(sample?.step ?? 'password');
   const [password, setPassword] = useState('');
   const [starting, setStarting] = useState(false);
   const [passwordError, setPasswordError] = useState('');
@@ -172,10 +176,10 @@ export default function MFASetupPage() {
               Enter your current password to begin. This stops anyone else who has your
               account open from setting up an authenticator of their own.
             </p>
-            <div>
-              <label htmlFor="mfa-setup-password" className="block text-sm font-medium text-stone-gray mb-1.5">
+            <Block>
+              <FieldLabel htmlFor="mfa-setup-password">
                 Current password
-              </label>
+              </FieldLabel>
               <input
                 id="mfa-setup-password"
                 type="password"
@@ -190,9 +194,9 @@ export default function MFASetupPage() {
                 autoComplete="current-password"
               />
               {passwordError && (
-                <p className="mt-1 text-xs text-danger-ink">{passwordError}</p>
+                <p className={cn('text-xs text-danger-ink', CAP)}>{passwordError}</p>
               )}
-            </div>
+            </Block>
 
             <div className="flex gap-3">
               <Button
@@ -242,8 +246,8 @@ export default function MFASetupPage() {
             </div>
 
             {/* Manual Secret Key */}
-            <div>
-              <p className="text-xs font-medium text-stone-gray mb-1.5">Manual entry key</p>
+            <Block>
+              <FieldLabel as="div">Manual entry key</FieldLabel>
               <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
                 <code className="flex-1 text-sm font-mono text-brand-ink break-all">{secret}</code>
                 <button
@@ -259,18 +263,18 @@ export default function MFASetupPage() {
                 </button>
               </div>
               {secretCopy === 'failed' && (
-                <p role="status" className="mt-1 text-xs text-danger-ink">
+                <p role="status" className={cn('text-xs text-danger-ink', CAP)}>
                   Copy failed. Select the key and copy it by hand.
                 </p>
               )}
-            </div>
+            </Block>
 
             {/* Verification Form */}
             <form onSubmit={handleVerify} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-stone-gray mb-1.5">
+              <Block>
+                <FieldLabel>
                   Verification Code
-                </label>
+                </FieldLabel>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -289,9 +293,9 @@ export default function MFASetupPage() {
                   autoComplete="one-time-code"
                 />
                 {tokenError && (
-                  <p className="mt-1 text-xs text-danger-ink">{tokenError}</p>
+                  <p className={cn('text-xs text-danger-ink', CAP)}>{tokenError}</p>
                 )}
-              </div>
+              </Block>
 
               <div className="flex gap-3">
                 <Button
@@ -351,9 +355,7 @@ export default function MFASetupPage() {
             {/* Backup code grid */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                  Backup Codes (10 single-use)
-                </p>
+                <BlockHeader as="div" tone="sub">Backup codes (10 single-use)</BlockHeader>
                 <button
                   onClick={copyBackupCodes}
                   className="flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"

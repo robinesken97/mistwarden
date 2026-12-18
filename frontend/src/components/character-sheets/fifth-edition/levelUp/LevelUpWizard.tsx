@@ -15,16 +15,20 @@
  * root font's growth from 2200 px scales them.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRight, Award, BicepsFlexed, BookOpen, Box, Brain, Check, ChevronsUp, Dices, Eye, Feather, Heart, HeartPlus, Library, Loader2,
-  MessageCircle, Minus, Mountain, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X, type LucideIcon,
+  ArrowLeft, ArrowRight, Award, BookOpen, Box, Check, ChevronsUp, Dices, Heart, HeartPlus, Library, Loader2,
+  Minus, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X,
 } from 'lucide-react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -61,9 +65,13 @@ import '@/styles/note-markdown.css';
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A label's symbol: a line icon, or an ability's own. */
+type LabelIcon = ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>;
+const abilityIcon = (ability: Ability): LabelIcon => function Icon({ className }) { return <AbilityIcon ability={ability} className={className} />; };
 /** One symbol per ability, shared with the character builder. */
-export const ABILITY_ICONS: Record<Ability, LucideIcon> = {
-  strength: BicepsFlexed, dexterity: Feather, constitution: Mountain, intelligence: Brain, wisdom: Eye, charisma: MessageCircle,
+export const ABILITY_ICONS: Record<Ability, LabelIcon> = {
+  strength: abilityIcon('strength'), dexterity: abilityIcon('dexterity'), constitution: abilityIcon('constitution'),
+  intelligence: abilityIcon('intelligence'), wisdom: abilityIcon('wisdom'), charisma: abilityIcon('charisma'),
 };
 /** A label's decorative symbol: 14 px, muted. */
 const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
@@ -123,7 +131,7 @@ const TILE = 'rounded-[0.625rem] bg-surface-light p-u8 text-center';
 const TILE_LABEL = 'flex items-center justify-center gap-1 whitespace-nowrap text-[0.6875rem] leading-[0.875rem] text-ink-muted';
 const TILE_VALUE = 'mt-0.5 whitespace-nowrap text-sm leading-5 font-bold text-ink';
 const SECTION = 'border-t-2 border-brand/50 pt-u8';
-const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-[0.6875rem] text-[0.8125rem]';
+const PILL = 'inline-flex h-[1.625rem] shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[0.8125rem]';
 const CLASS_PILL = 'border-info-ink/60 bg-info-ink/15 text-info-ink';
 const BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-ink/12 px-u16 text-sm text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand';
 const ACCENT_BUTTON = 'inline-flex h-11 shrink-0 items-center justify-center gap-u8 whitespace-nowrap rounded-[0.625rem] border border-brand px-u16 text-sm text-brand-ink';
@@ -162,12 +170,12 @@ export function Stepper({ label, value, min, max, onChange, note }: {
 
 /** A 110-px stat card: its label, a big serif value (before → after when given), a note. */
 function Stat({ label, icon: Icon, before, value, note, dim = false, className }: {
-  label: string; icon?: LucideIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
+  label: string; icon?: LabelIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
 }) {
   // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
   return (
-    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-[0.875rem] text-center sm:px-u16', dim && 'opacity-55', className)}>
+    <div className={cn(CARD, 'flex h-[6.875rem] min-w-0 flex-col items-center justify-between px-u8 py-3 text-center sm:px-u16', dim && 'opacity-55', className)}>
       <div className={cn(CAP, 'flex min-w-0 max-w-full items-center justify-center gap-1')}>{Icon && <Icon className={LABEL_ICON} aria-hidden="true" />}<span className="truncate text-[0.6875rem] sm:text-xs max-sm:tracking-normal">{label}</span></div>
       <div className={cn('whitespace-nowrap font-heading font-bold leading-none text-ink', long ? 'text-[1.625rem]' : 'text-[2.0625rem]')}>
         {before !== undefined && <>{before}<span className="mx-[0.375rem] font-normal text-ink-muted">→</span></>}{value}
@@ -182,7 +190,7 @@ function DotList({ items }: { items: Array<{ key: string; dot?: string; children
   return (
     <ul className="mt-[0.375rem] flex flex-col gap-[0.375rem]">
       {items.map((item) => (
-        <li key={item.key} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-[0.375rem] text-[0.84375rem] leading-[1.1875rem] text-ink">
+        <li key={item.key} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-[0.375rem] text-[0.875rem] leading-[1.1875rem] text-ink">
           <span className={cn('mt-[0.34375rem] size-2 rounded-full', item.dot ?? 'bg-info-ink')} aria-hidden="true" />
           <span className="min-w-0">{item.children}</span>
         </li>
@@ -209,18 +217,25 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     enabled: !!campaignId,
   });
   const library: ClassListRow[] = useMemo(() => listQuery.data?.classes ?? [], [listQuery.data]);
+  // The campaign's optional rules (Campaign.optionalRules): without Feats no feat in place of the improvement, without Multiclassing no new class.
+  // shortcut: kept by the wizard and the builder only; the server saves a sheet with a feat or a second class all the same. Refuse it there if a player edits round it.
+  const shownCampaign = useOptionalCampaign()?.campaign;
+  const optional = optionalRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.optionalRules : character.campaign?.optionalRules);
   const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);
 
   const needsSplit = !sheet.classes?.length;
   const [split, setSplit] = useState<FifthEditionClassLevel[] | null>(null);
   const proposed = useMemo(() => (library.length ? proposeClassSplit(sheet, library) : null), [sheet, library]);
   const classes: FifthEditionClassLevel[] = useMemo(() => (needsSplit ? split ?? proposed?.classes ?? [] : sheet.classes!), [needsSplit, split, proposed, sheet.classes]);
+  // Without Multiclassing a character with a class levels in its own classes only.
+  const offered = useMemo(() => (optional.multiclassing || classes.length === 0 ? library : library.filter((c) => classes.some((x) => sameName(x.name, c.name)))), [optional.multiclassing, library, classes]);
 
   const [classId, setClassId] = useState<string | null>(null);
   const [subclassName, setSubclassName] = useState('');
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
   const [roll, setRoll] = useState(1);
-  const [improvement, setImprovement] = useState<ImprovementMode>('two');
+  const [chosenImprovement, setImprovement] = useState<ImprovementMode>('two');
+  const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState({ name: '', description: '' });
   const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
@@ -233,7 +248,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   // The class levelled: the one chosen, else the character's own when it has one.
   const ownRow = classes.length === 1 ? library.find((c) => sameName(c.name, classes[0].name)) : undefined;
-  const classRow = library.find((c) => c.id === classId) ?? ownRow;
+  const classRow = offered.find((c) => c.id === classId) ?? ownRow;
   const detailQuery = useQuery({
     queryKey: ['campaign-class', campaignId, classRow?.id],
     queryFn: () => api.getCampaignClass(campaignId!, classRow!.id),
@@ -258,6 +273,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ? Object.fromEntries(placed) : undefined;
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
+  // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
+  const spellLibrary = useCampaignSpellsQuery(campaignId ?? null, !!campaignId).data;
   const choices: LevelUpChoices | null = cls ? {
     cls,
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
@@ -270,6 +287,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     subclasses: subclassRows,
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
+    ...(spellLibrary?.length ? { spellLibrary } : {}),
     ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
 
@@ -289,6 +307,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     if (!choices) return [];
     try { return learnOffers(sheet, choices).filter((o) => o.pick); } catch { return []; }
   })();
+  // A pick from a class's list (Bonus Cantrip: druid) narrows the picker to that list, with the levelled class's own beside it for the spells the class itself learns.
+  const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
+  const spellLists = pickLists.length && castCls ? [...new Set([...pickLists, ...(castCls.progression.casterKind !== 'none' ? [castCls.name.trim().toLowerCase()] : [])])] : undefined;
   const caster = !!castCls && (castCls.progression.casterKind !== 'none' || slotChips(sheet).length > 0 || picks.length > 0);
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
   const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
@@ -362,7 +383,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       : 'Choose the class that gains the level.',
     hp: <><span className="max-sm:hidden">Roll your hit die or take the average; Constitution is added either way.</span><span className="sm:hidden">Roll or take the average; Constitution is added.</span></>,
     features: `What level ${classLevel} brings. The texts go onto the sheet as shown here.`,
-    asi: <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your GM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>,
+    asi: optional.feats
+      ? <><span className="max-sm:hidden">{ASI_FEATURE}: place two points, or take a feat your DM allows.</span><span className="sm:hidden">Place two points, or take a feat.</span></>
+      : <><span className="max-sm:hidden">{ASI_FEATURE}: place two points. This campaign plays without feats.</span><span className="sm:hidden">Place two points.</span></>,
     spells: 'Spell slots at the new level, and the spells you add.',
     summary: classRow && classes.length === 1 && current
       ? `${name} becomes a level ${nextLevel} ${classRow.name}.`
@@ -411,7 +434,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             {step === 'class' && (
               <ClassStep
                 sheet={sheet}
-                library={library}
+                library={offered}
                 classes={classes}
                 selected={classRow}
                 detailTexts={detailQuery.data}
@@ -440,6 +463,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 placed={pointsPlaced}
                 feat={feat}
                 onFeat={setFeat}
+                featsAllowed={optional.feats}
               />
             )}
             {step === 'spells' && !notNeeded && (
@@ -489,6 +513,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               campaignId={campaignId}
               maxLevel={spellLevelLimit}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
+              classLists={spellLists}
               onClose={() => setPicking(false)}
               onPick={(s) => {
                 if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
@@ -622,7 +647,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
               <ClassMark name={c.name} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-semibold leading-5">{c.name}</span>
-                <span className="mt-[0.375rem] truncate text-[0.78125rem] leading-[1.125rem] text-ink-muted">
+                <span className="mt-[0.375rem] truncate text-[0.8125rem] leading-[1.125rem] text-ink-muted">
                   d{c.progression.hitDie} · {has ? `level ${has.level + 1}` : 'new class'}
                 </span>
               </span>
@@ -660,7 +685,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
                 { key: 'new', dot: prereqMet(prereq) ? 'bg-success' : 'bg-danger', children: <>{selected.name}: {prereqText(prereq)}</> },
                 ...ownPrereqs.map((p, i) => ({ key: `own-${i}`, dot: prereqMet(p) ? 'bg-success' : 'bg-danger', children: <>{classes[i]?.name}: {prereqText(p)}</> })),
               ]} />
-              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the GM decides.</p>
+              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the DM decides.</p>
             </div>
           )}
           {preview.subclassDue && (
@@ -694,10 +719,10 @@ function HpChoice({ on, name, description, value, control, onClick }: {
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-[0.875rem] text-center sm:p-u16')}
+      className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-3 text-center sm:p-u16')}
     >
       <span className="font-heading text-base font-bold leading-6 sm:text-[1.1875rem]">{name}</span>
-      <span className="-mt-u8 text-[0.84375rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
+      <span className="-mt-u8 text-[0.875rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
       <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
       <span className="flex">{control}</span>
     </button>
@@ -766,7 +791,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
   // Origin by colour, never a source pill: the class's and subclass's features blue, a feat (the player's own) amber.
   const cards = [
     ...preview.features.map((name) => ({ key: `c-${name}`, name, border: 'border-info-ink/60', text: featureDescription(cls, name) })),
-    ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, border: 'border-info-ink/60', text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your GM may allow a feat instead.', next: true }] : []),
+    ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, border: 'border-info-ink/60', text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your DM may allow a feat instead.', next: true }] : []),
     ...subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, border: 'border-info-ink/60', text: featureDescription(sub!, f.name) })),
     ...(feat ? [{ key: 'feat', name: feat.name, border: 'border-warning-ink/60', text: feat.description }] : []),
   ];
@@ -829,18 +854,20 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
-function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }: {
+function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, featsAllowed = true }: {
   sheet: FifthEditionCharacterData;
   mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
   points: Partial<Record<Ability, number>>; onPoints: (p: Partial<Record<Ability, number>>) => void; placed: number;
   feat: { name: string; description: string }; onFeat: (f: { name: string; description: string }) => void;
+  /** The campaign's Feats rule: off, no feat segment. */
+  featsAllowed?: boolean;
 }) {
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
   const perScore = mode === 'one' ? 2 : 1;
-  const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ['feat', 'A feat instead', 'A feat']];
+  const segments: Array<[ImprovementMode, string, string]> = [['two', '+1 to two scores', '+1 to two'], ['one', '+2 to one score', '+2 to one'], ...(featsAllowed ? [['feat', 'A feat instead', 'A feat'] as [ImprovementMode, string, string]] : [])];
   return (
     <>
-      <div role="radiogroup" aria-label="Improvement" className="grid grid-cols-3 gap-u4 rounded-xl border border-ink/12 bg-canvas p-u4">
+      <div role="radiogroup" aria-label="Improvement" className={cn('grid gap-u4 rounded-xl border border-ink/12 bg-canvas p-u4', featsAllowed ? 'grid-cols-3' : 'grid-cols-2')}>
         {segments.map(([value, label, short]) => (
           <button
             key={value}
@@ -849,7 +876,7 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
             aria-label={label}
             aria-checked={mode === value}
             onClick={() => onMode(value)}
-            className={cn('h-10 truncate rounded-[0.5625rem] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
+            className={cn('h-10 truncate rounded-[10px] px-u4 text-sm', mode === value ? 'bg-brand font-bold text-brand-text' : 'text-ink-muted hover:text-ink')}
           >
             <span className="max-sm:hidden">{label}</span><span className="sm:hidden">{short}</span>
           </button>
@@ -901,10 +928,10 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat }
   );
 }
 
-/** "Bonus Cantrip: add 1 cantrip, from the Druid list (the library does not filter by class yet)". */
+/** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
 function offerLine(feature: string, pick: { count: number; level: number; list?: string }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list (the library does not filter by class yet)` : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
 }
 
 function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel, offers }: {
@@ -1017,7 +1044,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
   const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
   const hdBefore = hitDice(sheet);
   const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
-  const tiles: Array<{ key: string; label: string; icon: LucideIcon; was: React.ReactNode; now: React.ReactNode }> = [
+  const tiles: Array<{ key: string; label: string; icon: LabelIcon; was: React.ReactNode; now: React.ReactNode }> = [
     { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
     ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: Dices, was: hdBefore, now: hdAfter }] : []),
@@ -1049,7 +1076,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
           <div className={CAP}>New on the sheet</div>
           <DotList items={lines} />
         </div>
-        <p className="text-[0.84375rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
+        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
           Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.
         </p>
       </div>

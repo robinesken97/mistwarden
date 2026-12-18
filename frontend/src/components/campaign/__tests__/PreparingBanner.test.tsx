@@ -138,7 +138,7 @@ describe('Bring everyone here', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.getMap).toHaveBeenCalledWith('campaign-1', 'village');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Hero' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hero' }));
     await act(async () => { fireEvent.click(within(dialog).getByText('Switch Map')); });
     expect(h.moveTokens).toHaveBeenCalledWith('campaign-1', 'village', ['hero'], 'crypt');
     expect(h.setCurrentMap).toHaveBeenCalledWith('campaign-1', 'crypt');
@@ -230,7 +230,7 @@ describe('what the banner says beyond the two buttons', () => {
     expect(region()).toHaveTextContent('Atmosphere, the time of day and the session controls');
   });
 
-  it('tells the GM why preparing ended when it ended from elsewhere', () => {
+  it('tells the DM why preparing ended when it ended from elsewhere', () => {
     h.preparing = false;
     h.ended = { mapName: 'Crypt', reason: 'deleted' };
     render(<PreparingBanner />);

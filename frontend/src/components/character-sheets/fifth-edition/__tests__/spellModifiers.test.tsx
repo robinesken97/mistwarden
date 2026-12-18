@@ -42,19 +42,21 @@ describe('a spell chip with Empowered Evocation', () => {
   it('rolls the Intelligence modifier and names it', () => {
     const onRollDamage = show(['Empowered Evocation']);
     fireEvent.click(screen.getByRole('button', { name: 'Roll Damage 8d6+5 fire for Fireball' }));
-    expect(onRollDamage).toHaveBeenCalledWith('8d6+5', 'Fireball Damage (Empowered Evocation +5)');
+    expect(onRollDamage).toHaveBeenCalledWith('8d6+5', 'Fireball Damage (Empowered Evocation +5)', [{ expression: '8d6+5', type: 'fire' }]);
   });
   it('rolls the spell as written without the feature', () => {
     const onRollDamage = show([]);
     fireEvent.click(screen.getByRole('button', { name: 'Roll Damage 8d6 fire for Fireball' }));
-    expect(onRollDamage).toHaveBeenCalledWith('8d6', 'Fireball Damage');
+    expect(onRollDamage).toHaveBeenCalledWith('8d6', 'Fireball Damage', [{ expression: '8d6', type: 'fire' }]);
   });
   it('rolls the bonus on a cast at a higher slot as well', () => {
     const cast = vi.fn();
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     show(['Empowered Evocation'], { live });
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Cast at 4th level.*rolls 9d6\+5 damage/ }));
-    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ damage: { expression: '9d6+5', purpose: 'Fireball Damage (4th level, Empowered Evocation +5)' } }));
+    fireEvent.click(screen.getByRole('radio', { name: '4th' }));
+    expect(screen.getByRole('button', { name: 'Roll damage 9d6+5 fire for Fireball' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ damage: { expression: '9d6+5', purpose: 'Fireball Damage (4th level, Empowered Evocation +5)', damageParts: [{ expression: '9d6+5', type: 'fire' }] } }));
   });
 });

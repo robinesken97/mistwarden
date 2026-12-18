@@ -1,21 +1,25 @@
 // Added for Mistwarden on 2026-12-05.
 // ============================================
 // What a Library row (components/campaign/LibraryRow.tsx) shows on each tab:
-// the source pill, the type pill (a spell's school, an item's rarity), line
+// the source's word, the type pill (a spell's school, an item's rarity), line
 // 2's bold value and facts, and the symbol with its ring. Creatures: CR |
 // size and type. Spells: level | range. Items: kind | price. Tokens: plane |
 // who controls it, hidden. Plus every value a column may show, so its width
 // does not change with a search (LibraryRow's useLibraryColumns).
 // ============================================
 
+import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import { ITEM_KINDS, type ItemSummary } from '@/types/items';
-import { CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
+import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
-import { levelInWords, spellScope } from '@/utils/spells';
+import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
+import { filledStructure } from '@/utils/rules/effects/itemFields';
+import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
+import type { DamageType } from '@/utils/rules/effects/model';
 
-/** The source pill: a book's tag in capitals; the campaign's own entry (`own`) has none, its label is for screen readers. */
+/** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
   label: string;
   own: boolean;
@@ -35,7 +39,7 @@ export interface RowLine {
 
 const IMPORTED = 'custom:';
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const tagOf = (source: string) => source.slice(IMPORTED.length).toUpperCase();
+const tagOf = (source: string) => sourceAbbreviation(source.slice(IMPORTED.length));
 
 export function creatureSource(c: Pick<CreatureTemplate, 'source' | 'campaignId'>): RowSource {
   if (c.campaignId !== null) return { label: 'Campaign', own: true };
@@ -58,22 +62,62 @@ export function itemSource(i: Pick<ItemSummary, 'source' | 'campaignId' | 'baseI
   return { label: i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server', own: false };
 }
 
-/** A source filter's entry per import among `sources`: the source as stored ("custom:tome") and its pill's tag (TOME), by tag. */
-export function importedSourceOptions(sources: Iterable<string>): Array<{ value: string; label: string }> {
+/**
+ * A source filter's entry per import among `sources`: the source as stored ("custom:tome"), the book's title an
+ * administrator gave (`titles`, by source), else its pill's tag (TOME), and the tag as the closed filter's short word; by label.
+ */
+export function importedSourceOptions(sources: Iterable<string>, titles?: ReadonlyMap<string, string | null>): Array<{ value: string; label: string; short: string }> {
   return [...new Set(sources)]
     .filter((source) => source.startsWith(IMPORTED))
-    .map((value) => ({ value, label: tagOf(value) }))
+    .map((value) => ({ value, label: titles?.get(value) || tagOf(value), short: tagOf(value) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Spells' and Creatures' source filter words in a narrow row. */
-export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports' };
+/** The source filter's words in the narrow filter row. */
+export const SCOPE_WORDS: Record<string, string> = { campaign: 'Own', instance: 'Server', srd: 'SRD', imported: 'Imports', changed: 'Changed', hidden: 'Hidden' };
 
-/** A source filter's choice as a narrow row's select shows it: "Source" for none, an import's tag, else the tab's own short word. */
+/** A source filter's choice as the closed filter shows it: "Source" for none, an import's tag, else its short word. */
 export function shortSourceFilter(value: string, words: Record<string, string>): string {
   if (!value) return 'Source';
   return value.startsWith(IMPORTED) ? tagOf(value) : (words[value] ?? value);
 }
+
+/** One row of the source filter's menu: its value, its words, the closed filter's short word. */
+export interface SourceChoice { value: string; label: string; short: string }
+/** A group of the source filter's menu; `state` is Items' Changed and Hidden, which are no sources (pickSource). */
+export interface SourceGroup { label: string; choices: SourceChoice[]; state?: boolean }
+
+/**
+ * The source filter's groups: the origins a tab has, then the books among `sources` by edition. A book whose edition is not
+ * known (the campaign's sources not read yet, or not readable) stands under "Books". A group with nothing in it is left out.
+ */
+export function sourceGroups(scopes: readonly SpellScopeName[], sources: Iterable<string>, titles: ReadonlyMap<string, string | null>, editions: ReadonlyMap<string, string>): SourceGroup[] {
+  const books = importedSourceOptions(sources, titles);
+  const known = ['2014', '2024'];
+  return [
+    { label: 'Origin', choices: scopes.map((k) => ({ value: k, label: SPELL_SCOPE_LABELS[k], short: SCOPE_WORDS[k] })) },
+    ...known.map((edition) => ({ label: `${edition} books`, choices: books.filter((b) => editions.get(b.value) === edition) })),
+    { label: 'Books', choices: books.filter((b) => !known.includes(editions.get(b.value) ?? '')) },
+  ].filter((group) => group.choices.length > 0);
+}
+
+/** The menu value of a group's head. */
+export const sourceHead = (group: SourceGroup) => `group:${group.label}`;
+
+/**
+ * The source filter's picks after a press on `value` in its menu: a choice is added or taken away; a group's head takes its
+ * whole group along (checks it, or clears it once all of it is checked); '' (All sources) clears the sources, the states stay.
+ */
+export function pickSource(groups: readonly SourceGroup[], picks: readonly string[], value: string): string[] {
+  if (value === '') return picks.filter((v) => groups.some((g) => g.state && g.choices.some((c) => c.value === v)));
+  const group = groups.find((g) => sourceHead(g) === value);
+  const values = group ? group.choices.map((c) => c.value) : [value];
+  return values.every((v) => picks.includes(v)) ? picks.filter((v) => !values.includes(v)) : [...new Set([...picks, ...values])];
+}
+
+/** Whether the picked sources let a row through: none picked is every source, else any of them. */
+export const fromSources = (from: Pick<SpellSummary, 'source' | 'campaignId'>, picks: readonly string[]) =>
+  picks.length === 0 || picks.includes(spellScope(from)) || picks.includes(from.source);
 
 /** A tab's sort: by name A–Z, or by its main value (a spell's level, a creature's CR) lowest or highest first. */
 export type LibrarySort = 'name' | 'up' | 'down';
@@ -125,9 +169,135 @@ export function spellLine(s: Pick<SpellSummary, 'level' | 'range'>): RowLine {
   return { value: levelInWords(s.level), facts: [rangeInBrief(s.range)] };
 }
 
-/** Kind | price; the rarity is the type pill. */
+/** An item's kind as a word: "Wondrous item", else the kind itself ("Armor"). */
+export const itemKindWord = (kind: string) => (kind === 'wondrous' ? 'Wondrous item' : capital(kind));
+
+/** The builder's shopping columns: kind | price, the kind in the meta line's words (itemKindWord); the rarity is the ring. */
 export function itemLine(i: Pick<ItemSummary, 'kind' | 'costCp'>): RowLine {
-  return { value: capital(i.kind), facts: [priceInBrief(i.costCp)] };
+  return { value: itemKindWord(i.kind), facts: [priceInBrief(i.costCp)] };
+}
+
+/** "Heavy armor" is "Heavy", "Weapon (any sword that deals slashing damage)" is "Sword": what a subtype says beyond its kind. */
+function subtypeWord(subtype: string): string {
+  const inner = /\(([^)]*)\)/.exec(subtype)?.[1];
+  const word = inner ? inner.replace(/^any\s+/i, '').split(/\s+that\s+/i)[0] : subtype.replace(/\s+(?:armou?r|weapons?)$/i, '');
+  return capital(word.trim());
+}
+
+/** A magic item's name as it is shown (effects/attacks.ts, beside magicNameBonus, which the rules read on the stored name). */
+export { itemDisplayName } from '@/utils/rules/effects/attacks';
+
+/** One part of an item's meta line; a weapon's die carries its damage type, drawn as the type's symbol before it. */
+export interface MetaPart {
+  text: string;
+  damageType?: DamageType;
+}
+
+/** What an item's meta line is made of, from the Library row or a sheet's row (libraryItemFacts, libraryRows.ts inventoryFacts). */
+export interface ItemFacts {
+  /** The Library's kind; '' for a row typed by hand. */
+  kind: string;
+  subtype?: string | null;
+  weaponCategory?: string | null;
+  damageDice?: string | null;
+  damageType?: DamageType | null;
+  /** Body armor's weight class and AC, a shield's AC, the magic bonus included. */
+  armor?: { kind: 'light' | 'medium' | 'heavy' | 'shield'; base: number; bonus?: number } | null;
+  /** A base-dependent armor (Adamantine, Mithral): the weight classes its base may be, "Medium or heavy". */
+  baseWeights?: string | null;
+  useRoll?: string | null;
+  /** "7 charges"; a sheet's row its charges left, "5 / 7 charges". */
+  charges?: string | null;
+  attunement?: 'needs' | 'attuned' | null;
+  weightLb?: number | null;
+}
+
+const pounds = (lb: number) => `${Number(lb.toFixed(2))} lb`;
+const armorWord = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? capital(f.armor.kind) : f.baseWeights ?? null);
+const acPart = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? `AC ${f.armor.base + (f.armor.bonus ?? 0)}` : null);
+const diePart = (f: ItemFacts): MetaPart | null => (f.damageDice ? { text: f.damageDice, ...(f.damageType && { damageType: f.damageType }) } : null);
+const attunementWord = (f: ItemFacts) => (f.attunement === 'attuned' ? 'Attuned' : f.attunement ? 'Attunement' : null);
+const usesPart = (f: ItemFacts) => f.charges ?? (f.subtype ? subtypeWord(f.subtype) : null);
+
+/**
+ * The meta line per kind (Robin 14.12.): one line of key facts, the same schema for every item of a kind, never a sentence.
+ * It must fit at 360 px beside the row's trailing columns (the inventory's text column is 112 px there), so each kind keeps
+ * its one or two facts that decide play; the rest (a weapon's properties, an armor's "+ Dex", weight in the inventory) is in the open row.
+ *   weapon     category | die with its damage type's symbol     Martial | 1d8 (a base-dependent weapon: its subtype, Sword)
+ *              A magic weapon's bonus is in its shown name (Longsword +2), not repeated here.
+ *   armor      weight class | AC                                Heavy | AC 17 (Adamantine, Mithral: Medium or heavy)
+ *   shield     AC                                               AC +2
+ *   potion     the roll it makes (an SRD healing potion's in the Library)   2d4+2
+ *   scroll     (no spell level is stored: the kind word)        Scroll
+ *   wand, rod, staff   charges                                  7 charges, on a sheet 5 / 7 charges
+ *   ring, wondrous     attunement                               Attunement, on a sheet Attuned
+ *   gear, tool, ...    its charges, else its subtype            Ammunition
+ * A kind with none of its facts shows its kind word ("Potion"). `weight` (the campaign tracks encumbrance) adds the weight.
+ */
+const KIND_FACTS: Record<string, (f: ItemFacts) => Array<MetaPart | string | null | undefined>> = {
+  weapon: (f) => [f.weaponCategory ? capital(f.weaponCategory) : f.subtype && /\(/.test(f.subtype) ? subtypeWord(f.subtype) : null, diePart(f)],
+  armor: (f) => [armorWord(f), acPart(f)],
+  shield: (f) => [f.armor ? `AC +${f.armor.base + (f.armor.bonus ?? 0)}` : null],
+  potion: (f) => [f.useRoll],
+  scroll: () => [],
+  wand: (f) => [f.charges],
+  rod: (f) => [f.charges],
+  staff: (f) => [f.charges],
+  ring: (f) => [attunementWord(f)],
+  // A row typed by hand: the one fact it holds as data, its charges, else the damage its notes name, else its attunement.
+  '': (f) => [f.charges ?? diePart(f) ?? attunementWord(f)],
+};
+KIND_FACTS.wondrous = KIND_FACTS.ring;
+
+export function itemMeta(facts: ItemFacts, options: { weight?: boolean } = {}): MetaPart[] {
+  const read = KIND_FACTS[facts.kind] ?? ((f: ItemFacts) => [usesPart(f)]);
+  const parts = read(facts).filter((p): p is MetaPart | string => !!p).map((p) => (typeof p === 'string' ? { text: p } : p));
+  if (!parts.length && facts.kind) parts.push({ text: itemKindWord(facts.kind) });
+  if (options.weight && facts.weightLb) parts.push({ text: pounds(facts.weightLb) });
+  return parts;
+}
+
+/** "Armor (medium or heavy, but not hide)": the weight classes it names, "Medium or heavy"; null for none. */
+function baseWeightsOf(subtype: string | null): string | null {
+  const named = (/\(([^)]*)\)/.exec(subtype ?? '')?.[1] ?? '').toLowerCase().match(/\b(?:light|medium|heavy)\b/g);
+  return named ? capital(named.join(' or ')) : null;
+}
+
+/** A Library item's facts: its structured fields (read from its text where the backfill has not reached it), its AC with the bonus, an SRD wand's charges. */
+/** SRD 5.1 healing potions: the hit points each restores, the roll a Library potion row shows (the Library stores no use roll). */
+const SRD_POTION_ROLLS: Record<string, string> = {
+  'potion of healing': '2d4+2', 'potion of greater healing': '4d4+4', 'potion of superior healing': '8d4+8', 'potion of supreme healing': '10d4+20',
+};
+
+export function libraryItemFacts(i: ItemSummary): ItemFacts {
+  const s = filledStructure(i, { ...i, properties: i.properties ?? [] });
+  const armor = armorOf({ ...i, ...s });
+  const charged = srdChargedItem(i.name);
+  return {
+    kind: i.kind,
+    subtype: i.subtype,
+    weaponCategory: s.weaponCategory,
+    damageDice: s.damageDice,
+    damageType: s.damageType,
+    armor: armor ? { kind: armor.kind, base: armor.base, bonus: armor.bonus } : null,
+    baseWeights: i.kind === 'armor' && !armor ? baseWeightsOf(i.subtype) : null,
+    charges: charged ? `${charged.charges.max} charges` : null,
+    useRoll: SRD_POTION_ROLLS[i.name.trim().toLowerCase()] ?? null,
+    attunement: i.requiresAttunement ? 'needs' : null,
+    weightLb: i.weightLb,
+  };
+}
+
+/**
+ * Where an item (or a spell, a creature, an option) comes from, in full, for the last line of its open row: the campaign's own ("This campaign"), else the title an administrator gave
+ * its book (`titles`, by the source as stored), the SRD's own name, the book's tag without one, or "Server". A campaign's changed version keeps its base's source.
+ */
+export function itemSourceTitle(i: Pick<ItemSummary, 'source' | 'campaignId'> & Partial<Pick<ItemSummary, 'baseItemId'>>, titles: ReadonlyMap<string, string | null>): string {
+  if (i.campaignId !== null && !i.baseItemId) return 'This campaign';
+  const title = titles.get(i.source);
+  if (title) return title;
+  if (i.source === 'srd') return 'System Reference Document 5.1';
+  return i.source.startsWith(IMPORTED) ? tagOf(i.source) : 'Server';
 }
 
 /** Material or Spirit | who controls it ("Player: Ana"), and Hidden. */
@@ -137,7 +307,7 @@ export function tokenLine(spirit: boolean, controller: { kind: string; name?: st
   return { value: spirit ? 'Spirit' : 'Material', facts: [capital([who, !visible && 'hidden'].filter(Boolean).join(', '))] };
 }
 
-// ── Symbols: game-icons.net, CC BY 3.0 (THIRD_PARTY_CREDITS.md) ──
+// ── Symbols: game-icons.net, CC BY 3.0, and five classes' own (THIRD_PARTY_CREDITS.md) ──
 
 const ICON_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob('../assets/library-icons/*.svg', { eager: true, query: '?url', import: 'default' }))
@@ -197,10 +367,10 @@ export function featType(halfFeat: boolean): RowType {
 export const CLASS_ICON_KEYS = ['axe', 'book', 'bow', 'dagger', 'fist', 'flame', 'gear', 'harp', 'hat', 'leaf', 'shield', 'sigil', 'swords', 'tentacles'] as const;
 export type ClassIconKey = (typeof CLASS_ICON_KEYS)[number];
 
-/** The twelve SRD classes' symbols, by name. */
-const SRD_CLASS_ICONS: Record<string, ClassIconKey> = {
-  barbarian: 'axe', bard: 'harp', cleric: 'sigil', druid: 'leaf', fighter: 'swords', monk: 'fist',
-  paladin: 'shield', ranger: 'bow', rogue: 'dagger', sorcerer: 'flame', warlock: 'tentacles', wizard: 'hat',
+/** The twelve SRD classes' symbols, by name: five drawn for their class (Robin 15.12.), the same picture as its token; not keys to pick. */
+const SRD_CLASS_ICONS: Record<string, ClassIconKey | 'cleric' | 'druid' | 'paladin' | 'rogue' | 'warlock'> = {
+  barbarian: 'axe', bard: 'harp', cleric: 'cleric', druid: 'druid', fighter: 'swords', monk: 'fist',
+  paladin: 'paladin', ranger: 'bow', rogue: 'rogue', sorcerer: 'flame', warlock: 'warlock', wizard: 'hat',
 };
 
 /** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
@@ -225,7 +395,7 @@ export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string;
 
 export const CR_WORDS = [...CHALLENGE_RATINGS.map((cr) => `CR ${cr}`), NO_CR];
 export const LEVEL_WORDS = Array.from({ length: 10 }, (_, level) => levelInWords(level));
-export const KIND_WORDS = ITEM_KINDS.map(capital);
+export const KIND_WORDS = ITEM_KINDS.map(itemKindWord);
 export const TOKEN_PLANES = ['Material', 'Spirit'];
 export const SCHOOL_WORDS = Object.keys(SCHOOL_COLOURS).map(capital);
 export const RARITY_WORDS = Object.keys(RARITY_COLOURS).map((r) => itemType(r).label);

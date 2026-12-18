@@ -70,6 +70,51 @@ describe('the active-turn banner', () => {
   });
 });
 
+// Whose turn it is: the row on the lighter fill and a ring round the picture, and for a reader who sees neither, aria-current.
+describe("the current combatant's row", () => {
+  const rowOf = (name: string) => screen.getByText(name).closest('.row') as HTMLElement;
+
+  it('is marked aria-current, on the lighter fill, with no tint and no frame; the others are not', () => {
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), entry('h', 'Hero', 12)],
+    });
+
+    render(<InitiativeTracker />);
+
+    expect(rowOf('Hero')).toHaveAttribute('aria-current', 'true');
+    expect(rowOf('Hero').className).toContain('before:bg-fill-on');
+    expect(rowOf('Hero').className).not.toMatch(/warm-amber|before:ring/);
+    expect(rowOf('Unknown creature')).not.toHaveAttribute('aria-current');
+  });
+
+  it("rings the picture in the accent, 2 px apart, in the row's fill; the others have no ring", () => {
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), { ...entry('h', 'Hero', 12), imageUrl: '/api/assets/tokens/hero' }],
+    });
+
+    render(<InitiativeTracker />);
+
+    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-accent)"]');
+    expect(ring(rowOf('Hero'))).not.toBeNull();
+    expect(ring(rowOf('Hero'))?.className).toContain('0_0_0_2px_var(--color-fill-on)');
+    expect(ring(rowOf('Unknown creature'))).toBeNull();
+  });
+
+  it('has no ring or mark before the fight starts', () => {
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: 'h',
+      combatants: [entry('v', '', 18), entry('h', 'Hero', 12)],
+    });
+
+    render(<InitiativeTracker />);
+
+    expect(rowOf('Hero')).not.toHaveAttribute('aria-current');
+    expect(document.querySelector('[class*="var(--color-accent)"]')).toBeNull();
+  });
+});
+
 describe('the tracker from the keyboard', () => {
   const threeReady = () => useGameStore.getState().setCombatState({
     active: false, round: 0, currentTokenId: null,
@@ -96,10 +141,10 @@ describe('the tracker from the keyboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Combatant' }));
 
-    expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: 'Orc NPC' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: /^Orc ?NPC$/ })).toBeInTheDocument();
   });
 
-  it('lets the GM edit a value from a button that says what it holds', () => {
+  it('lets the DM edit a value from a button that says what it holds', () => {
     seat.role = 'GM';
     threeReady();
     render(<InitiativeTracker />);
@@ -165,7 +210,7 @@ describe('the tracker from the keyboard', () => {
   // checked: the buttons sit over the row's picture, take no room, and show
   // while a button in the row has the keyboard's focus. A click with a mouse
   // gives a button no visible focus, so it brings no arrows.
-  describe("the GM's Up and Down buttons with a mouse and a keyboard", () => {
+  describe("the DM's Up and Down buttons with a mouse and a keyboard", () => {
     // The grip is draggable too: the row is the draggable around it.
     const rowOf = (name: string) => screen.getByRole('button', { name: `Move ${name}` }).parentElement?.closest('[draggable]') as HTMLElement;
 
@@ -227,7 +272,7 @@ describe('the tracker from the keyboard', () => {
   // token": a screen reader moving through the order heard the same two
   // buttons on every row.
   describe("a combatant's die and bin", () => {
-    it("name the combatant for the GM", () => {
+    it("name the combatant for the DM", () => {
       seat.role = 'GM';
       threeReady();
       render(<InitiativeTracker />);
@@ -248,5 +293,25 @@ describe('the tracker from the keyboard', () => {
       expect(screen.queryByRole('button', { name: /^Roll initiative for Goblin/ })).toBeNull();
       expect(screen.queryByRole('button', { name: /from initiative$/ })).toBeNull();
     });
+  });
+});
+
+// A row's second line is whole parts (Down, the hit points), so one that does not fit beside the other wraps whole to the next
+// line (index.css .library-row-parts) instead of running into the symbols.
+describe("a combatant's second line", () => {
+  it('is a part each for Down and the hit points, the hit points alone for a fighter still up', () => {
+    useGameStore.getState().setTokens([token('h', 'Hero'), token('g', 'Goblin')]);
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'g',
+      combatants: [
+        { ...entry('h', 'Hero', 18), hp: { current: 0, max: 22, temp: 0 } },
+        { ...entry('g', 'Goblin', 12), hp: { current: 7, max: 7, temp: 0 } },
+      ],
+    });
+    render(<InitiativeTracker />);
+
+    const parts = (name: string) => [...screen.getByText(name).closest('.row')!.querySelectorAll('.row-line > .library-row-parts > *')].map((p) => p.textContent);
+    expect(parts('Hero')).toEqual(['Down', 'HP 0/22']);
+    expect(parts('Goblin')).toEqual(['HP 7/7']);
   });
 });

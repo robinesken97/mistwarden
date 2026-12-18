@@ -17,15 +17,22 @@ import type {
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
-import { applyHitPointChange } from '@/utils/rules/hitPoints';
+import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { defendedDamage, type DamageType, type DefenseResult, type Effect } from '@/utils/rules/effects';
+import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
+import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { isRaging } from '@/utils/rules/effects/turn';
+import { canEquip } from '@/utils/libraryRows';
+import type { ItemSummary } from '@/types/items';
 
-import { fifthEditionArmorClass, fifthEditionSpeed, type EffectiveStat } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaValue, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
+import {
+  equipPlaces, equipSlotUse, fifthEditionArmorClass, fifthEditionSpeed, handsFilled, rowName, rowWeapon, takeOffRows, takenOffRow,
+  type EffectiveStat, type EquipPlaces, type EquipTakeOff,
+} from '@/utils/rules/fifthEdition';
+import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, revivalPenaltyModifiers, revivalPenaltyNote, revivalPenaltyOf, REVIVAL_PENALTY_NAME } from '@/utils/rules/effects';
 
-export { spellCostKind, type SpellCostKind } from '@/utils/rules/fifthEdition';
+export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, equipPlaces, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
 /** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
 export const ATTUNEMENT_MAX = 3;
@@ -132,10 +139,10 @@ export function consumeItem(sheet: Sheet, index: number): Sheet {
   return { ...sheet, inventory: sheet.inventory!.filter((_, i) => i !== index) };
 }
 
-/** The sheet with the item equipped, or taken off. */
+/** The sheet with the item equipped, or taken off; in no hand of its choosing either way (rules/fifthEdition.ts equipPlaces). */
 export function toggleEquip(sheet: Sheet, index: number): Sheet {
   const row = item(sheet, index);
-  return withItem(sheet, index, { ...row, equipped: !row.equipped });
+  return withItem(sheet, index, { ...takenOffRow(row), equipped: !row.equipped });
 }
 
 /** The sheet with the item attuned, or no longer. Past ATTUNEMENT_MAX is the table's call: the sheet warns, nothing refuses. */
@@ -163,14 +170,16 @@ const hpOf = (sheet: Sheet) => {
  * Same rules as the server's roster buttons (utils/rules/hitPoints.ts).
  * With `buffers`, damage first meets the sheet's buffer pools (Arcane Ward,
  * effects/buffers.ts), which the sheet then shows as spent.
+ * The maximum is the one the effects in force read (Aid: +5): the sheet's own
+ * and `applied`, the table's on the creature. The stored maximum stays.
  */
-export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false): Sheet {
+export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', amount: number, buffers = false, applied?: readonly Effect[]): Sheet {
   if (!Number.isInteger(amount) || amount < 1) throw new Error('Enter a whole number of hit points, 1 or more.');
   const { hp, current, temp } = hpOf(sheet);
   if (kind === 'temp') return { ...sheet, hp: { ...hp, current, temporary: Math.max(temp, amount) } };
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, amount) : null;
   const delta = warded ? -warded.damage : kind === 'damage' ? -amount : amount;
-  const next = applyHitPointChange({ current, max: hp.maximum, temp }, delta);
+  const next = applyHitPointChange({ current, max: effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet, applied }))), temp }, delta);
   return { ...(warded?.data ?? sheet), hp: { ...hp, current: next.current, temporary: next.temp } };
 }
 
@@ -180,11 +189,11 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
  * the creature (the sheet only knows its own). Without a type the damage is
  * as it is: nothing says what the creature resists.
  */
-export interface DamageAgainst { type: DamageType | null | undefined; magical?: boolean; applied?: readonly Effect[] }
+export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[] }
 
 /** `amount` of damage after the sheet's defenses against the hit (rules/effects/res.ts); the amount itself where the hit names no type. */
 export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: DamageAgainst | undefined): DefenseResult {
-  return defendedDamage(sheet, against?.applied, amount, against?.type, against?.magical);
+  return defendedDamage(sheet, against?.applied, amount, against?.type, against);
 }
 
 /** The sheet with a new hit point maximum (1 or more); the current hit points never stay above it. */
@@ -223,7 +232,7 @@ export function changeHitPointsWithDeathSaves(
   const dealt = said && buffers ? said.amount : amount;
   // Damage the defenses took whole is no hit: no hit points lost, no death save, nothing for the buffer pools.
   if (said && dealt < 1) return { sheet, deathSave: null, defense: said };
-  const changed = changeHitPoints(sheet, kind, dealt, buffers);
+  const changed = changeHitPoints(sheet, kind, dealt, buffers, against?.applied);
   if (kind === 'temp') return { sheet: changed, deathSave: null, defense: null };
   const before = hpOf(sheet);
   const warded = kind === 'damage' && buffers ? damageThroughBuffers(sheet, dealt).absorbed : 0;
@@ -247,6 +256,23 @@ export type SlotAutomation = 'auto' | 'suggest' | 'manual';
 
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it and for a sheet without a campaign. */
 export const slotsOnCastMode = (automation: { slotsOnCast?: SlotAutomation } | null | undefined): SlotAutomation => automation?.slotsOnCast ?? 'auto';
+
+/**
+ * Campaign.automation.ammoCharges (ammunition and charges): `auto` where the campaign never set it (the Rules tab's
+ * default, the owner's decision of 14.12.) and for a sheet without a campaign. The page spends as cast does: auto always,
+ * suggest when the player said yes, manual never (the player counts by hand).
+ */
+export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | null | undefined): SlotAutomation => automation?.ammoCharges ?? 'auto';
+
+/**
+ * What using an item with charges does under the ammunition and charges rule, the same for one-tap Use and a wand's
+ * Spend charges die: auto spends them (`spend`), suggest asks first (`ask`: Spend or Just roll), manual only rolls (`roll`).
+ */
+export const chargeSpendChoice = (mode: SlotAutomation): 'spend' | 'ask' | 'roll' => (mode === 'auto' ? 'spend' : mode === 'suggest' ? 'ask' : 'roll');
+
+/** The line under a charged item's use, with the rule's tile (AutomationHint ammoCharges). */
+export const chargesHint = (mode: SlotAutomation): string =>
+  (mode === 'auto' ? 'The app takes the charges off.' : mode === 'suggest' ? 'The app asks before it takes the charges off.' : 'You count the charges by hand.');
 
 /** Campaign.automation.effectClock (durations, rests and passed time); `auto` where the campaign never set it and for a sheet without a campaign. */
 export const effectClockMode = (automation: { effectClock?: SlotAutomation } | null | undefined): SlotAutomation => automation?.effectClock ?? 'auto';
@@ -289,16 +315,201 @@ function itemNamed(sheet: Sheet, index: number, name: string): FifthEditionInven
   return row;
 }
 
+/** What a pick leaves too many of: the rows to take off, and a versatile weapon held in both hands that goes to one (`oneHand`). */
+export interface EquipConflict { reason: string; takeOff: EquipTakeOff[]; oneHand?: EquipTakeOff }
+const names = (conflict: EquipConflict) => {
+  const all = conflict.takeOff.map((t) => t.name);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
+};
+
+/** What the Auto rule says it did: "Shield taken off: Greatsword needs both hands". */
+export const takenOffLine = (conflict: EquipConflict) =>
+  `${[conflict.takeOff.length && `${names(conflict)} taken off`, conflict.oneHand && `${conflict.oneHand.name} held in one hand`].filter(Boolean).join(' and ')}: ${conflict.reason}`;
+
+/** What Suggest asks: "Greatsword needs both hands. Take off the Shield?" */
+export const takeOffQuestion = (conflict: EquipConflict) => {
+  const ask = [conflict.takeOff.length && `take off the ${names(conflict)}`, conflict.oneHand && `hold the ${conflict.oneHand.name} in one hand`].filter(Boolean).join(' and ');
+  const upper = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
+  return `${upper(conflict.reason)}. ${upper(ask)}?`;
+};
+
+// ── The equipment places (Mistwarden, 2026-12-15): what a pick in one of them does. Each sets, never flips: applied again after a 409 it changes nothing more. ──
+
+/** An inventory row as the player saw it; a pick checks both (itemNamed). */
+export interface ItemRef { index: number; name: string }
+export type Hand = 'main' | 'off';
+/** The item picked for a hand; `grip` is the hands a versatile weapon is held in. */
+export type HandPick = ItemRef & { grip?: 1 | 2 };
+/** `makeRoom`: what no longer fits comes off too (the Auto rule, and Suggest's yes); without it everything stays and equipSlotWarnings says so. */
+export interface PickOptions { makeRoom?: boolean }
+
+/** Neither worn on the body nor held: its place is the attuned or the worn one. */
+const slotless = (row: FifthEditionInventoryItem) => { const use = equipSlotUse(row); return !use.body && use.hands === 0; };
+
+/** An armor place: `pick` on and `from`, what was in it, off; null empties it. With room made, every other body armor comes off too. */
+export function pickArmor(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null, { makeRoom = false }: PickOptions = {}): Sheet {
+  if (from) itemNamed(sheet, from.index, from.name);
+  if (pick) itemNamed(sheet, pick.index, pick.name);
+  const worn = equipPlaces(sheet.inventory ?? []).armor;
+  return {
+    ...sheet,
+    inventory: (sheet.inventory ?? []).map((row, i) => {
+      if (i === pick?.index) return { ...row, equipped: true };
+      return worn.includes(i) && (i === from?.index || (makeRoom && pick)) ? takenOffRow(row) : row;
+    }),
+  };
+}
+
+/** The inventory with `pick` in the hand and what was there off, the other hand's item stored with its own so it stays there. Nothing else comes off. */
+function withHandPick(inventory: readonly FifthEditionInventoryItem[], asked: Hand, pick: HandPick | null): FifthEditionInventoryItem[] {
+  const places = equipPlaces(inventory);
+  let hand = asked;
+  let picked: FifthEditionInventoryItem | null = null;
+  if (pick) {
+    const row = inventory[pick.index];
+    const weapon = rowWeapon(row);
+    // The off hand holds a versatile weapon in one hand, whatever its grip was.
+    const hands = asked === 'off' && weapon?.versatile ? 1 : (weapon && pick.grip) || row.hands;
+    picked = { ...row, equipped: true, ...(hands && { hands }) };
+    const both = equipSlotUse(picked).hands === 2;
+    // What needs both hands is the main hand's, wherever it was picked.
+    if (both) hand = 'main';
+    const inOther = places[hand === 'main' ? 'off' : 'main'] === pick.index;
+    picked.hand = inOther && !both && (row.quantity ?? 1) >= 2 ? 'each' : hand;
+  }
+  const other = hand === 'main' ? 'off' : 'main';
+  return inventory.map((row, i) => {
+    if (picked && i === pick!.index) return picked;
+    if (i === places[other]) return { ...row, hand: other };
+    if (i === places[hand]) return takenOffRow(row);
+    // Past the hands: no claim on one, so it never takes the hand from the pick.
+    return places.moreHeld.includes(i) ? { ...takenOffRow(row), equipped: true } : row;
+  });
+}
+
+/** Both hands' items stored with the hand they are in, one that slid into a free hand too, so the next pick finds them there. */
+function withHandsKept(inventory: readonly FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+  const { main, off } = equipPlaces(inventory);
+  return inventory.map((row, i) => (i === main ? { ...row, hand: i === off ? 'each' : 'main' } : i === off ? { ...row, hand: 'off' } : row));
+}
+
 /**
- * An item's two independent states: Equip, and, for an item that needs it,
- * Attune. One tap changes one of them and never the other (attuning does not
- * equip, taking it off does not end the attunement). Throws on a fourth attunement.
+ * A hand: `pick` in it, and what was there off; null empties it. One item in
+ * the other hand moves, one of two or more (`quantity`) is then in each. The
+ * other hand's item stays in its hand. `from` is what the player saw in the
+ * hand: give it when emptying one, as an item held past the hands takes the
+ * free one and would come off next.
  */
-export function toggleItemStatus(sheet: Sheet, index: number, name: string, kind: 'equip' | 'attune'): Sheet {
-  const row = itemNamed(sheet, index, name);
-  if (kind === 'equip') return toggleEquip(sheet, index);
-  if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
-  return toggleAttune(sheet, index);
+export function pickHand(sheet: Sheet, hand: Hand, pick: HandPick | null, { from, makeRoom = false }: PickOptions & { from?: ItemRef | null } = {}): Sheet {
+  const inventory = sheet.inventory ?? [];
+  if (from) itemNamed(sheet, from.index, from.name);
+  if (!pick) {
+    const at = equipPlaces(inventory)[hand];
+    return at === null || (from && from.index !== at) ? sheet : { ...sheet, inventory: withHandsKept(withHandPick(inventory, hand, null)) };
+  }
+  const row = itemNamed(sheet, pick.index, pick.name);
+  if (equipSlotUse(row).hands === 0) throw new Error(`${row.name} is not held in a hand.`);
+  const conflict = makeRoom ? handConflict(inventory, hand, pick) : null;
+  const held = takeOffRows(withHandPick(inventory, hand, pick), conflict?.takeOff ?? []);
+  return { ...sheet, inventory: withHandsKept(held.map((r, i) => (i === conflict?.oneHand?.index ? { ...r, hands: 1 } : r))) };
+}
+
+/**
+ * What a pick in a hand leaves too many of, past the item it replaces: the
+ * other hand's item stays where there is a hand for it, a versatile weapon in
+ * both hands goes to one, and the rest is to come off. Null where it fits.
+ */
+export function handConflict(inventory: readonly FifthEditionInventoryItem[], hand: Hand, pick: HandPick | null): EquipConflict | null {
+  if (!pick || inventory[pick.index]?.name !== pick.name) return null;
+  const held = withHandPick(inventory, hand, pick);
+  const { main, off, moreHeld } = equipPlaces(held);
+  const takes = handsFilled(held[pick.index]);
+  let free = 2 - takes;
+  const takeOff: EquipTakeOff[] = [];
+  let oneHand: EquipTakeOff | undefined;
+  for (const index of new Set([main, off, ...moreHeld])) {
+    if (index === null || index === pick.index) continue;
+    const filled = handsFilled(held[index]);
+    const row = { index, name: rowName(held[index]) };
+    if (filled <= free) free -= filled;
+    else if (free > 0 && rowWeapon(held[index])?.versatile) { oneHand = row; free -= 1; }
+    else takeOff.push(row);
+  }
+  if (!takeOff.length && !oneHand) return null;
+  return { reason: `${rowName(held[pick.index])} needs ${takes === 2 ? 'both hands' : 'a free hand'}`, takeOff, ...(oneHand && { oneHand }) };
+}
+
+/** An item held past the two hands, taken off. */
+export function takeOffHeld(sheet: Sheet, held: ItemRef): Sheet {
+  return withItem(sheet, held.index, takenOffRow(itemNamed(sheet, held.index, held.name)));
+}
+
+/**
+ * An attuned place: `pick` attuned and `from`, what was in it, no longer;
+ * null empties it. An item that is neither armor nor held is put on and taken
+ * off with it. Throws for one that needs no attunement.
+ */
+export function pickAttuned(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+  let out = sheet;
+  if (from) {
+    const row = itemNamed(sheet, from.index, from.name);
+    if (row.attuned && from.index !== pick?.index) out = withItem(out, from.index, { ...(slotless(row) ? takenOffRow(row) : row), attuned: false });
+  }
+  if (pick) {
+    const row = itemNamed(sheet, pick.index, pick.name);
+    if (!row.requiresAttunement && !row.attuned) throw new Error(`${row.name} needs no attunement.`);
+    out = withItem(out, pick.index, { ...row, attuned: true, ...(slotless(row) && { equipped: true }) });
+  }
+  return out;
+}
+
+/** A worn place: `pick` on and `from`, what was in it, off; null empties it. Attunement is not touched. */
+export function pickWorn(sheet: Sheet, from: ItemRef | null, pick: ItemRef | null): Sheet {
+  let out = sheet;
+  if (from) {
+    const row = itemNamed(sheet, from.index, from.name);
+    if (from.index !== pick?.index && equipPlaces(sheet.inventory ?? []).worn.includes(from.index)) out = withItem(out, from.index, takenOffRow(row));
+  }
+  return pick ? withItem(out, pick.index, { ...itemNamed(sheet, pick.index, pick.name), equipped: true }) : out;
+}
+
+/** One entry of a place's menu; `grip` on a versatile weapon in the main hand, which is there once for each. */
+export type PlaceOption = HandPick;
+
+/**
+ * What a place's menu offers, in inventory order: the rows that fit it and
+ * can be equipped (libraryRows.ts canEquip, which reads the linked library
+ * item of each row and the sheet's attacks), and always what is in it. `own`
+ * is the row in this one of several like places (armor, attuned, worn,
+ * moreHeld); without it, the free place. What another like place holds is
+ * left out; a hand offers the other one's item, which moves.
+ */
+export function placeOptions(
+  inventory: readonly FifthEditionInventoryItem[], place: keyof EquipPlaces,
+  { own = null, linked = [], attacks = [] }: { own?: number | null; linked?: ReadonlyArray<ItemSummary | null | undefined>; attacks?: ReadonlyArray<{ name: string }> } = {},
+): PlaceOption[] {
+  const places = equipPlaces(inventory);
+  const holds = place === 'main' || place === 'off' ? places[place] : own;
+  const key = (name: string) => name.trim().toLowerCase();
+  const equips = (row: FifthEditionInventoryItem, index: number) => canEquip(row, linked[index], attacks.some((a) => key(a.name) === key(row.name)));
+  // Both grips: a versatile weapon, and any other one-handed weapon a sheet holds in two (its row has no other way back to one).
+  const grips = (row: FifthEditionInventoryItem) => { const weapon = rowWeapon(row); return !!weapon && (weapon.versatile || (row.hands === 2 && !weapon.twoHanded)); };
+  const fits = (row: FifthEditionInventoryItem, index: number): boolean => {
+    const use = equipSlotUse(row);
+    switch (place) {
+      case 'armor': return use.body && !places.armor.includes(index) && equips(row, index);
+      case 'main': return use.hands > 0 && !!rowWeapon(row) && equips(row, index);
+      case 'off': return (use.hands === 1 || !!rowWeapon(row)?.versatile) && (index !== places.main || (row.quantity ?? 1) >= 2) && equips(row, index);
+      case 'attuned': return !!row.requiresAttunement && !row.attuned;
+      case 'worn': return slotless(row) && !places.worn.includes(index) && !(row.equipped && row.attuned) && equips(row, index);
+      default: return false;
+    }
+  };
+  return inventory.flatMap((row, index): PlaceOption[] => {
+    if (index !== holds && !fits(row, index)) return [];
+    const option = { index, name: row.name };
+    return place === 'main' && grips(row) ? [{ ...option, grip: 1 }, { ...option, grip: 2 }] : [option];
+  });
 }
 
 /**
@@ -316,10 +527,17 @@ export function setPrepared(sheet: Sheet, index: number, name: string, on: boole
   return { ...sheet, spellcasting: { ...sheet.spellcasting, spells: spells.map((spell, i) => (i === index ? { ...spell, prepared: on } : spell)) } };
 }
 
-/** One of the item used up (a potion drunk), the row checked as `toggleItemStatus` checks it. */
+/** One of the item used up (a potion drunk), the row checked by its name. */
 export function consumeNamedItem(sheet: Sheet, index: number, name: string): Sheet {
   itemNamed(sheet, index, name);
   return consumeItem(sheet, index);
+}
+
+/** An item's quantity set from its row's quantity select (Mistwarden, p12): a whole number, at least one; the row checked by its name. */
+export function setItemQuantity(sheet: Sheet, index: number, name: string, quantity: number): Sheet {
+  const row = itemNamed(sheet, index, name);
+  if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Enter a whole number of at least one.');
+  return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
 }
 
 /** A coin count changed by `delta`, never below none. */
@@ -356,6 +574,22 @@ export function awardXp(sheet: Sheet, amount: number): Sheet {
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
 }
 
+/**
+ * One hit die of the pool at `index` spent and its roll's `total` healed, off the table (the play
+ * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):
+ * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum.
+ * Throws as spendHitDie does.
+ */
+export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): Sheet {
+  const spent = spendHitDie(sheet, index);
+  const hp = spent.hp;
+  if (!hp || typeof hp.maximum !== 'number') return spent;
+  const current = typeof hp.current === 'number' ? hp.current : hp.maximum;
+  // Off a table only the sheet's own effects count toward the maximum (Aid: +5).
+  const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet })));
+  return { ...spent, hp: { ...hp, current: Math.min(max, current + hitDieHealing(sheet, Math.max(0, total))) } };
+}
+
 /** One hit die of the pool at `index` spent; throws when there is none left, as the server's `character.hitdice.spend` refuses it. */
 export function spendHitDie(sheet: Sheet, index: number): Sheet {
   const pool = sheet.hitDice?.[index];
@@ -372,7 +606,7 @@ export function chargesLine(row: Pick<FifthEditionInventoryItem, 'charges'>): st
   return uses ? `${uses.max - uses.used} / ${uses.max} charges` : null;
 }
 
-/** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked as `toggleItemStatus` checks it. Throws for an item without charges. */
+/** The item's charges set to `used` spent (0 to its maximum), by hand; the row checked by its name. Throws for an item without charges. */
 export function setItemCharges(sheet: Sheet, index: number, name: string, used: number): Sheet {
   const row = itemNamed(sheet, index, name);
   const uses = readFeatureUses(row.charges);
@@ -381,10 +615,50 @@ export function setItemCharges(sheet: Sheet, index: number, name: string, used: 
   return withItem(sheet, index, { ...row, charges: { ...row.charges, used: Math.min(uses.max, Math.max(0, used)) } });
 }
 
-/** One charge of the item at `index` spent, the row checked as `toggleItemStatus` checks it. */
-export function spendNamedItemCharge(sheet: Sheet, index: number, name: string): Sheet {
+/** The charges spent of the item at `index`; 0 where it keeps none (or the row is gone). */
+export function itemChargesUsed(sheet: Sheet, index: number): number {
+  return readFeatureUses(sheet.inventory?.[index]?.charges)?.used ?? 0;
+}
+
+/** `n` charges (default one) of the item at `index` spent, the row checked by its name. */
+export function spendNamedItemCharge(sheet: Sheet, index: number, name: string, n = 1): Sheet {
   itemNamed(sheet, index, name);
-  return spendItemCharge(sheet, index);
+  return spendItemCharge(sheet, index, n);
+}
+
+/** Dice and a flat part, added up: "3d4+3" and "2d4+2" are "5d4+5". Null for a roll these few terms cannot hold. */
+function diceTerms(expression: string): { dice: Map<number, number>; flat: number } | null {
+  const text = expression.replace(/\s+/g, '');
+  const terms = text.match(/[+-]?(\d+d\d+|\d+)/g);
+  if (!terms || terms.join('') !== text) return null;
+  const dice = new Map<number, number>();
+  let flat = 0;
+  for (const term of terms) {
+    const sign = term.startsWith('-') ? -1 : 1;
+    const [count, sides] = term.replace(/^[+-]/, '').split('d').map(Number);
+    if (sides === undefined) flat += sign * count;
+    else if (sign < 0) return null;
+    else dice.set(sides, (dice.get(sides) ?? 0) + count);
+  }
+  return { dice, flat };
+}
+
+/**
+ * What using an item with `n` charges rolls: its `useRoll`, and
+ * `useRollPerCharge` once for each charge past the first (SRD 5.1 Wand of
+ * Magic Missiles: 1 charge "3d4+3", 3 charges "5d4+5"). One charge, or an
+ * item without a per-charge roll, rolls `useRoll` as it is; null without one.
+ */
+export function chargedUseRoll(row: Pick<FifthEditionInventoryItem, 'useRoll' | 'useRollPerCharge'>, n = 1): string | null {
+  if (!row.useRoll) return null;
+  if (n <= 1 || !row.useRollPerCharge) return row.useRoll;
+  const base = diceTerms(row.useRoll);
+  const more = diceTerms(row.useRollPerCharge);
+  if (!base || !more) return [row.useRoll, ...Array<string>(n - 1).fill(row.useRollPerCharge)].join('+');
+  for (const [sides, count] of more.dice) base.dice.set(sides, (base.dice.get(sides) ?? 0) + count * (n - 1));
+  const flat = base.flat + more.flat * (n - 1);
+  const parts = [...[...base.dice].sort(([a], [b]) => b - a).map(([sides, count]) => `${count}d${sides}`), ...(flat ? [String(flat)] : [])];
+  return parts.join('+').replace('+-', '-') || '0';
 }
 
 /** What a campaign's concentration rule does; `suggest` where it never set it (the Rules tab's default). */
@@ -418,8 +692,12 @@ const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'a
   'mage armor': { acBase: 13 },
 };
 
-/** The sheet with the effect added. Throws on an empty name or a full list. */
-export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet {
+/**
+ * The sheet with the effect added. Throws on an empty name or a full list. A Rage put on a sheet not
+ * raging yet takes the temporary hit points its features give as a rage starts (featureTempHp.ts), the
+ * higher of those and what it holds.
+ */
+export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides)): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
   if (held.length >= FIFTH_EDITION_ACTIVE_EFFECTS_MAX) throw new Error(`A sheet keeps at most ${FIFTH_EDITION_ACTIVE_EFFECTS_MAX} effects.`);
@@ -428,7 +706,8 @@ export function addEffect(sheet: Sheet, effect: FifthEditionActiveEffect): Sheet
   // The revival spells' penalty by name (Raise Dead, Resurrection): it fades with long rests, so it never ends by `until`.
   const penalty = revival(name)?.penalty;
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
-  return { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
+  return !isRaging(sheet) && isRaging(added) ? withFeatureTempHp(added, 'rageStart', rollDie).sheet : added;
 }
 
 /** The sheet without the effect; one already gone (ended elsewhere meanwhile) is no error. */

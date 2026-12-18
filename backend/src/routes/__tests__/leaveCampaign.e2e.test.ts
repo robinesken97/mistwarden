@@ -76,7 +76,7 @@ let gm: Person;
 let stranger: Person;
 
 beforeAll(async () => {
-  gm = await person('Leave GM');
+  gm = await person('Leave DM');
   stranger = await person('Leave stranger');
   server = await createWsTestServer();
 });
@@ -165,9 +165,9 @@ describe('a spectator', () => {
 });
 
 describe('who may not leave', () => {
-  it('refuses the GM, who must hand the seat over first', async () => {
+  it('refuses the DM, who must hand the seat over first', async () => {
     const owner = await person('Owner at the table');
-    const runner = await person('Sitting GM');
+    const runner = await person('Sitting DM');
     const campaignId = await campaignOf(owner.id, [[owner.id, 'PLAYER'], [runner.id, 'GM']]);
 
     const res = await leave(runner, campaignId);
@@ -175,14 +175,14 @@ describe('who may not leave', () => {
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
       error: 'Conflict',
-      message: "You run this campaign. Hand the GM seat to someone else in the campaign's settings, then leave it.",
+      message: "You run this campaign. Hand the DM seat to someone else in the campaign's settings, then leave it.",
     });
     expect(await membership(runner.id, campaignId)).toEqual({ role: 'GM' });
   });
 
   it('refuses the owner sitting as a player', async () => {
     const owner = await person('Owner as player');
-    const runner = await person('Their GM');
+    const runner = await person('Their DM');
     const campaignId = await campaignOf(owner.id, [[owner.id, 'PLAYER'], [runner.id, 'GM']]);
 
     const res = await leave(owner, campaignId);
@@ -196,7 +196,7 @@ describe('who may not leave', () => {
   });
 
   // Handing the seat over and asking again would only be refused for owning it.
-  it('tells an owner in the GM seat that they own the campaign', async () => {
+  it('tells an owner in the DM seat that they own the campaign', async () => {
     const campaignId = await campaignOf(gm.id, [[gm.id, 'GM']]);
 
     const res = await leave(gm, campaignId);
@@ -280,7 +280,7 @@ describe('what everyone is told', () => {
   });
 
   // The GM's Remove shares the notices, and gained the same presence.state.
-  it('tells the table who is online after the GM removes someone', async () => {
+  it('tells the table who is online after the DM removes someone', async () => {
     const player = await person('Removed online');
     const campaignId = await campaignOf(gm.id, [[gm.id, 'GM'], [player.id, 'PLAYER']]);
     const table = await server.connectAndAuth(await server.loginAs(gm.id), campaignId);

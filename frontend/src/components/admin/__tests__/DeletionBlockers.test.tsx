@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import DeletionBlockers from '../DeletionBlockers';
 import { apiDeletionBlockers } from '@/utils/errors';
 import type { DeletionBlocker } from '@/types';
@@ -33,8 +34,8 @@ describe('DeletionBlockers', () => {
   it('hands a campaign to the member the admin picks', async () => {
     const onCleared = vi.fn();
     render(<DeletionBlockers campaigns={blockers} onCleared={onCleared} onError={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('New GM for Friday Game'), { target: { value: 'cy' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make GM' }));
+    chooseOption(screen.getByLabelText('New DM for Friday Game'), 'cy');
+    fireEvent.click(screen.getByRole('button', { name: 'Make DM' }));
     await waitFor(() => expect(transferGM).toHaveBeenCalledWith('shared', 'cy'));
     expect(onCleared).toHaveBeenCalledWith('shared');
   });
@@ -55,7 +56,7 @@ describe('DeletionBlockers', () => {
     const onCleared = vi.fn();
     const onError = vi.fn();
     render(<DeletionBlockers campaigns={blockers} onCleared={onCleared} onError={onError} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Make GM' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make DM' }));
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Not a member'));
     expect(onCleared).not.toHaveBeenCalled();
   });

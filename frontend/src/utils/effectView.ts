@@ -14,5 +14,5 @@ export function effectLeft(view: Pick<EffectView, 'remainingRounds' | 'effect'>)
 /** The grey line under an effect's name, its parts joined by " · ". */
 export function effectMeta(view: EffectView): string {
   const source = view.effect.source.name;
-  return [view.pending ? 'Waiting for the GM' : effectLeft(view), source !== view.effect.name ? source : ''].filter(Boolean).join(' · ');
+  return [view.pending ? 'Waiting for the DM' : effectLeft(view), source !== view.effect.name ? source : ''].filter(Boolean).join(' · ');
 }

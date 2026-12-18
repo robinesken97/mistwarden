@@ -45,6 +45,8 @@ const GM_ONLY = [
   'DELETE /api/campaigns/:campaignId/documents/:assetId',
   'POST /api/campaigns/:campaignId/gallery',
   'PATCH /api/campaigns/:campaignId/documents/:assetId',
+  'PUT /api/campaigns/:campaignId/gallery/folders',
+  'PATCH /api/campaigns/:campaignId/gallery/folders/rename',
   'PATCH /api/campaigns/:campaignId/gallery/:pictureId',
   'DELETE /api/campaigns/:campaignId/gallery/:pictureId',
   'POST /api/campaigns/:campaignId/ai/write',
@@ -127,8 +129,17 @@ const GM_ONLY = [
   'PUT /api/campaigns/:campaignId/maps/:id/lighting',
 ];
 
+/** Routes a GM or a player may use, spectators not: players' AI writing help. */
+const GM_OR_PLAYER = [
+  'GET /api/campaigns/:campaignId/ai/player-help',
+  'POST /api/campaigns/:campaignId/ai/backstory',
+  'POST /api/campaigns/:campaignId/ai/session-summary',
+];
+
 /** Routes any member of the campaign may use, spectators included. */
 const ANY_MEMBER = [
+  // The drafts the AI wrote: all of them for the GM, a player's own for anyone else (campaignAiPlayers.e2e.test.ts).
+  'GET /api/campaigns/:campaignId/ai/drafts',
   // A player too, while the GM lets players add to the music queue; refused in the handler otherwise (youtube.e2e.test.ts).
   'POST /api/campaigns/:campaignId/youtube/lookup',
   'GET /api/campaigns/:campaignId',
@@ -171,6 +182,8 @@ const ANY_MEMBER = [
 const app = createTestApp();
 const routes = mountedRoutes(app);
 const gmOnly = routes.filter((r) => runs(r, requireGM));
+const gmOrPlayer = routes.filter((r) => runs(r, requireGMOrPlayer));
+// The routes that turn spectators away also run the member guard, so they are in this list too.
 const anyMember = routes.filter((r) => runs(r, requireCampaignMember));
 
 const users: string[] = [];
@@ -200,7 +213,7 @@ beforeAll(async () => {
   player = await member('PLAYER', campaignId);
   spectator = await member('SPECTATOR', campaignId);
 
-  const elsewhereOwner = await createTestUser({ displayName: 'Other GM' });
+  const elsewhereOwner = await createTestUser({ displayName: 'Other DM' });
   users.push(elsewhereOwner.id);
   const elsewhere = await createTestCampaign(elsewhereOwner.id);
   campaigns.push(elsewhere.id);
@@ -240,9 +253,8 @@ it('has the guards written down here', () => {
   // A difference is a route whose guard changed, or a new one. Make sure the
   // change is meant, then move or add the route in the lists above.
   expect(gmOnly.map(routeKey).sort()).toEqual([...GM_ONLY].sort());
-  expect(anyMember.map(routeKey).sort()).toEqual([...ANY_MEMBER].sort());
-  // Not used by any route today. When one is, give it a case below.
-  expect(routes.filter((r) => runs(r, requireGMOrPlayer)).map(routeKey)).toEqual([]);
+  expect(anyMember.map(routeKey).sort()).toEqual([...ANY_MEMBER, ...GM_OR_PLAYER].sort());
+  expect(gmOrPlayer.map(routeKey).sort()).toEqual([...GM_OR_PLAYER].sort());
 });
 
 it('has every campaign route guarded, or listed as deciding in its own handler', () => {
@@ -281,12 +293,12 @@ describe('DELETE /api/campaigns/:campaignId, the owner\'s or an admin\'s alone,'
   });
 });
 
-describe.each(gmOnly.map((r) => [routeKey(r), r] as const))('%s, the GM\'s alone,', (_key, route) => {
+describe.each(gmOnly.map((r) => [routeKey(r), r] as const))('%s, the DM\'s alone,', (_key, route) => {
   it('refuses a player and a spectator', async () => {
     for (const agent of [player, spectator]) {
       const res = await send(agent, route);
       expect(res.status).toBe(403);
-      expect(res.body.message).toBe('This action requires the GM role');
+      expect(res.body.message).toBe('This action requires the DM role');
     }
   });
 
@@ -304,5 +316,13 @@ describe.each(anyMember.map((r) => [routeKey(r), r] as const))('%s, for members,
     expect(outsider.status).toBe(403);
     expect(outsider.body.message).toBe('You are not a member of this campaign');
     expect((await send(null, route)).status).toBe(401);
+  });
+});
+
+describe.each(gmOrPlayer.map((r) => [routeKey(r), r] as const))('%s, for the DM and players,', (_key, route) => {
+  it('refuses a spectator', async () => {
+    const res = await send(spectator, route);
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('This action is not available to spectators');
   });
 });

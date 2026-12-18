@@ -8,6 +8,7 @@
 // roll log in this browser.
 // ============================================
 
+import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -137,7 +138,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     const settings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (data?.campaignId !== character.campaignId) return;
       setCampaign((previous) => (previous ? {
-        ...previous, name: data.name, inspirationAsPoints: data.inspirationAsPoints, inspirationEffect: data.inspirationEffect, requireLevelUpApproval: data.requireLevelUpApproval,
+        ...previous, name: data.name, inspirationAsPoints: data.inspirationAsPoints, inspirationEffect: data.inspirationEffect, requireLevelUpApproval: data.requireLevelUpApproval, trackEncumbrance: data.trackEncumbrance,
         advancement: data.advancement as Advancement, automation: data.automation as CampaignAutomation, rules: data.rules as Partial<RuleParams>,
       } : previous));
     };
@@ -158,6 +159,10 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     canEdit,
     isGm,
     hitDiceBySave: true,
+    // At the table the server rolls the die and heals, Song of Rest included; off it the page rolls and saves (hitDiceBySave).
+    spendHitDie: canRoll && rolls.atTable && joined && socket
+      ? (index) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: character.name }))
+      : undefined,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
     rollForetold: canRoll ? rolls.rollForetold : undefined,
     rollWithDie: canRoll ? rolls.rollWithDie : undefined,

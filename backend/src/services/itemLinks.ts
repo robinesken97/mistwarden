@@ -21,6 +21,7 @@ import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { campaignLibrary } from './librarySources';
+import { isItemFamily } from '../utils/rules/effects/itemVariants';
 
 export interface ItemReader {
   userId: string;
@@ -32,6 +33,8 @@ export const ITEM_LIST_SELECT = {
   id: true, name: true, source: true, gameSystem: true, campaignId: true, kind: true, subtype: true, rarity: true,
   requiresAttunement: true, attunementNote: true, costCp: true, weightLb: true, damage: true, properties: true,
   armorClass: true, strengthReq: true, bonus: true, stealthDisadvantage: true, hidden: true, baseItemId: true, updatedAt: true,
+  material: true, weaponCategory: true, weaponRange: true, rangeNormal: true, rangeLong: true, damageDice: true, damageType: true,
+  hands: true, versatileDie: true, armorCategory: true, baseAc: true, shieldAc: true,
 } as const satisfies Prisma.ItemTemplateSelect;
 
 type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }>;
@@ -46,8 +49,10 @@ const rowsOf = (data: unknown, list: 'inventory' | 'spells'): Record<string, unk
 const idsIn = (rows: Record<string, unknown>[], keys: string[]): string[] =>
   rows.flatMap((r) => keys.map((k) => r[k]).filter((v): v is string => typeof v === 'string'));
 
+/** The keys of an inventory row that hold an Item Library id: the row given, the row applied, and a variant's base (itemGive.ts). */
+const ITEM_LINK_KEYS = ['libraryItemId', 'libraryAppliedId', 'libraryBaseItemId'];
 /** The Item Library ids a sheet's inventory links to. */
-export const sheetItemLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'inventory'), ['libraryItemId', 'libraryAppliedId']);
+export const sheetItemLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'inventory'), ITEM_LINK_KEYS);
 /** The Spell Library ids a sheet's spells link to. */
 export const sheetSpellLinks = (data: unknown): string[] => idsIn(rowsOf(data, 'spells'), ['librarySpellId', 'libraryAppliedId']);
 
@@ -79,6 +84,17 @@ export async function campaignItems(campaignId: string | null, reader: ItemReade
   const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
   return rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) : shownTo(r, held)));
 }
+
+/**
+ * A row with `family` worked out from its name: true for a generic family
+ * entry ("Armor, +1, +2, or +3", utils/rules/effects/itemVariants.ts), which
+ * is no item of its own (Mistwarden, 2026-12-14).
+ */
+export const withFamily = <T extends { name: string }>(row: T): T & { family: boolean } => ({ ...row, family: isItemFamily(row.name) });
+
+/** The library list as a reader is shown it: without the family entries, which are given only on a base item (itemGive.ts). */
+export const listedItems = <T extends { name: string }>(rows: T[]): Array<T & { family: boolean }> =>
+  rows.map(withFamily).filter((r) => !r.family);
 
 /**
  * One row as the campaign's reader sees it: an instance row overridden in
@@ -160,7 +176,7 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
   };
   const out: Record<string, unknown> = { ...data };
   if (Array.isArray(data.inventory)) {
-    out.inventory = data.inventory.map((r: unknown) => keep(r, ['libraryItemId', 'libraryAppliedId'], linkable, ['libraryItemId', 'libraryAppliedId', 'librarySyncedAt']));
+    out.inventory = data.inventory.map((r: unknown) => keep(r, ITEM_LINK_KEYS, linkable, [...ITEM_LINK_KEYS, 'librarySyncedAt', 'libraryBonus']));
   }
   if (isObject(data.spellcasting) && Array.isArray(data.spellcasting.spells)) {
     out.spellcasting = {
@@ -205,8 +221,8 @@ export async function hiddenLinkFilter(campaignId: string | null, data: unknown)
     return {
       ...data,
       inventory: data.inventory.map((row: unknown) => {
-        if (!isObject(row) || !idsIn([row], ['libraryItemId', 'libraryAppliedId']).some((id) => secret.has(id))) return row;
-        const { libraryItemId: _i, libraryAppliedId: _a, librarySyncedAt: _s, ...rest } = row;
+        if (!isObject(row) || !idsIn([row], ITEM_LINK_KEYS).some((id) => secret.has(id))) return row;
+        const { libraryItemId: _i, libraryAppliedId: _a, librarySyncedAt: _s, libraryBaseItemId: _b, libraryBonus: _n, ...rest } = row;
         return rest;
       }),
     };

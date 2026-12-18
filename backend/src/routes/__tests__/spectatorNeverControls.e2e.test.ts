@@ -41,7 +41,7 @@ describe('a spectator never controls a token', () => {
   let spectator: ReturnType<typeof request.agent>;
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Spectator Test GM' });
+    const gmUser = await createTestUser({ displayName: 'Spectator Test DM' });
     const playerUser = await createTestUser({ displayName: 'Spectator Test Player' });
     const spectatorUser = await createTestUser({ displayName: 'Spectator Test Spectator' });
     const outsiderUser = await createTestUser({ displayName: 'Spectator Test Outsider' });
@@ -188,7 +188,7 @@ describe('a spectator never controls a token', () => {
       expect(row.name).toBe('Aldra');
     });
 
-    it('can still be edited by the GM', async () => {
+    it('can still be edited by the DM', async () => {
       const res = await gm.put(`/api/characters/${spectatorCharacterId}`).send({ name: 'Aldra the Watched' });
       expect(res.status).toBe(200);
     });

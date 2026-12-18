@@ -51,7 +51,7 @@ describe('GmToolPanelContainer', () => {
       </GmToolPanelContainer>
     );
     const classes = screen.getByTitle(/Drag to move the panels/).className.split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['pointer-coarse:h-6', 'touch-none']));
+    expect(classes).toContain('touch-none');
   });
 
   // Its corner sat under the map's toolbar wherever the toolbar reached it:
@@ -78,12 +78,12 @@ describe('GmToolPanelContainer', () => {
 
   // Mistwarden, 2026-11-27: one card in the toolbar's style, headed, its
   // grip in the heading in place of a bar of its own.
-  it('is one card in the toolbar\'s style, headed GM tools, the heading its handle', () => {
+  it('is one card in the toolbar\'s style, headed DM tools, the heading its handle', () => {
     const { container } = render(
       <GmToolPanelContainer containerRef={createRef<HTMLDivElement>()}><p>Fog of War</p></GmToolPanelContainer>
     );
     expect(classesOf(container.firstElementChild as Element)).toEqual(expect.arrayContaining(['glass-panel', 'p-2', 'bg-parchment/90']));
-    expect(screen.getByTitle(/Drag to move the panels/)).toHaveTextContent('GM tools');
+    expect(screen.getByTitle(/Drag to move the panels/)).toHaveTextContent('DM tools');
   });
 
   it('gives the heading it is told, for a player\'s Draw panel', () => {
@@ -149,7 +149,7 @@ function renderInMap(extra: { topLimit?: number } = {}) {
 // A dragged stack was fixed to the window: it stayed where it was dropped
 // when the map moved or shrank, and could be left outside the map with no
 // way back but a reload.
-describe('moving the GM tool panels', () => {
+describe('moving the DM tool panels', () => {
   beforeAll(() => {
     // jsdom has no pointer capture
     HTMLElement.prototype.setPointerCapture = () => {};
@@ -227,17 +227,14 @@ describe('moving the GM tool panels', () => {
     expect(screen.queryByRole('button', { name: 'Reset position' })).toBeNull();
   });
 
-  // On a touch screen the 44-pixel button stood out of the 24-pixel bar, its
-  // top cut off by the stack and its foot over the first panel's title.
-  it('lets the bar grow to hold Reset position on a touch screen, and keeps it 24 pixels tall in its corner', () => {
+  // The heading is a PanelHeader: it wraps and grows to hold Reset position's 44 pixels on a touch screen.
+  it('keeps Reset position in the heading once the stack is moved', () => {
     const { handle, drag } = renderInMap();
-    expect(handle.className.split(/\s+/)).toContain('pointer-coarse:h-6');
+    expect(within(handle).queryByRole('button', { name: 'Reset position' })).toBeNull();
 
     drag(-300, 100);
 
-    const classes = handle.className.split(/\s+/);
-    expect(classes).toContain('pointer-coarse:min-h-6');
-    expect(classes).not.toContain('pointer-coarse:h-6');
+    expect(within(handle).getByRole('button', { name: 'Reset position' })).toBeInTheDocument();
   });
 
   it('starts no drag from Reset position, which is as big as a finger', () => {
@@ -301,8 +298,6 @@ describe('the stack behind Tools', () => {
 
     expect(handle).toContainElement(hide);
     expect(classesOf(hide)).toContain('size-11');
-    expect(classesOf(handle)).toContain('min-h-11');
-    expect(classesOf(handle)).not.toContain('pointer-coarse:h-6');
     fireEvent.pointerDown(hide, { clientX: 500, clientY: 200, pointerId: 3 });
     fireEvent.click(hide);
     expect(onHide).toHaveBeenCalledTimes(1);
@@ -361,7 +356,7 @@ describe('a stack headed by its panel', () => {
 
   it('has no header of its own; the panel\'s header is the handle, kept in view', () => {
     render(<Headed onSave={vi.fn()} />);
-    expect(screen.queryByText('GM tools')).toBeNull();
+    expect(screen.queryByText('DM tools')).toBeNull();
     const handles = screen.getAllByTitle(/Drag to move the panels/);
     expect(handles).toHaveLength(1);
     expect(handles[0]).toHaveTextContent('Mapmaker');

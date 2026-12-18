@@ -30,7 +30,7 @@ const source = (tag: string, name: string | null, more: Partial<CampaignLibraryS
 });
 const SRD = source('srd', 'SRD 5.1', { builtIn: true });
 
-const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], ...more }) as unknown as Campaign;
+const campaign = (more: Partial<Campaign> = {}) => ({ id: 'c1', name: 'The Keep', memberships: [], gameSystem: 'FIFTH_EDITION', ...more }) as unknown as Campaign;
 
 function show(sources: CampaignLibrarySource[], more: Partial<Campaign> = {}) {
   current = campaign(more);
@@ -101,17 +101,17 @@ describe('the rule parameters', () => {
     show([SRD]);
     expect(within(screen.getByRole('region', { name: 'Rule parameters' })).getAllByText('With the rules build')).toHaveLength(6);
     expect(within(row('Exhaustion')).getByRole('radio', { name: 'Levels' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).not.toBeChecked();
     fireEvent.click(within(row('Grapple')).getByRole('radio', { name: 'Save' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: {
       exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2024-save', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
     } }));
   });
 
-  it('turns a parameter on with a pill', async () => {
+  it('turns a parameter on with a switch', async () => {
     show([SRD], { rules: { bloodied: true } });
-    expect(screen.getByRole('checkbox', { name: 'Bloodied marker' })).toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Heroic inspiration' }));
+    expect(screen.getByRole('switch', { name: 'Bloodied marker' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Heroic inspiration' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: expect.objectContaining({ bloodied: true, heroicInspiration: true }) }));
   });
 });
@@ -126,8 +126,24 @@ describe('the content policy', () => {
   });
 });
 
+describe('another game system', () => {
+  it('shows no ruleset, rule parameters, content policy or books, and no empty card, but keeps the rest', async () => {
+    show([SRD], { gameSystem: null });
+    await screen.findAllByText('At the table');
+    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
+    expect(screen.queryByText('Ruleset')).toBeNull();
+    expect(screen.queryByText('Rule parameters')).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
+    expect(screen.getAllByText('At the table').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Books in this campaign')).toBeNull();
+    expect(screen.queryByText('SRD 5.1')).toBeNull();
+    expect(api.getCampaignSources).not.toHaveBeenCalled();
+    expect(updateCampaign).not.toHaveBeenCalled();
+  });
+});
+
 describe('the ability score methods', () => {
-  const pill = (name: string) => within(screen.getByRole('group', { name: 'Ability scores' })).getByRole('checkbox', { name });
+  const pill = (name: string) => within(screen.getByRole('group', { name: 'Ability scores' })).getByRole('switch', { name });
 
   it('saves the whole list, in its order', async () => {
     show([SRD], { abilityMethods: ['standard', 'manual'] });
@@ -159,13 +175,14 @@ describe('the automation', () => {
     show([SRD], { automation: { deathSaves: 'manual' } });
     expect(within(group('Attack and damage')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
     expect(within(group('Conditions on rolls')).getByRole('radio', { name: 'Auto' })).toBeChecked();
-    expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'By hand' })).toBeChecked();
+    expect(within(group('Ammunition and charges')).getByRole('radio', { name: 'Auto' })).toBeChecked();
     expect(within(group('Death saves')).getByRole('radio', { name: 'By hand' })).toBeChecked();
 
     fireEvent.click(within(group('Attack and damage')).getByRole('radio', { name: 'Auto' }));
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: {
-      ...AUTOMATION_DEFAULTS, attackDamage: 'auto', deathSaves: 'manual',
+      // Every rule this campaign had stored was by hand: the Movement rule came in off.
+      ...AUTOMATION_DEFAULTS, attackDamage: 'auto', deathSaves: 'manual', movement: 'manual',
     } }));
   });
 
@@ -177,10 +194,10 @@ describe('the automation', () => {
     expect(within(group('Rolls')).getByRole('radio', { name: 'In app' })).toBeChecked();
     expect(within(group('Reactions')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
     // Spell slots are read by the sheet, reactions by nothing yet.
-    expect(group('Spell slots on cast').closest('.relative')).not.toHaveTextContent('Coming');
-    expect(group('Reactions').closest('.relative')).toHaveTextContent('Coming');
+    expect(group('Spell slots on cast').parentElement!.parentElement).not.toHaveTextContent('Coming');
+    expect(group('Reactions').parentElement!.parentElement).toHaveTextContent('Coming');
     // Effects on others is read by the server's effect store.
-    expect(group('Effects on others').closest('.relative')).not.toHaveTextContent('Coming');
+    expect(group('Effects on others').parentElement!.parentElement).not.toHaveTextContent('Coming');
   });
 
   it('saves every setting of a preset at once, and reads the preset back from the values', async () => {
@@ -190,7 +207,8 @@ describe('the automation', () => {
     expect(preset('Digital')).toBeEnabled();
     expect(preset('Custom')).toBeEnabled();
     fireEvent.click(preset('Hybrid'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: AUTOMATION_PRESETS.hybrid }));
+    // The time to react is no preset's: it is kept as it was.
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.hybrid, reactionTimeout: 'none' } }));
     expect(preset('Hybrid')).toBeChecked();
     expect(screen.getByText(/^Hybrid: dice at the table/)).toBeInTheDocument();
     expect(within(group('Rolls')).getByRole('radio', { name: 'At the table' })).toBeChecked();
@@ -203,7 +221,7 @@ describe('the automation', () => {
     show([SRD], { automation: AUTOMATION_PRESETS.table });
     expect(preset('Table')).toBeChecked();
     fireEvent.click(within(group('Reactions')).getByRole('radio', { name: 'Suggest' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactions: 'suggest' } }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactionTimeout: 'none', reactions: 'suggest' } }));
     await waitFor(() => expect(preset('Custom')).toBeChecked());
   });
 
@@ -223,18 +241,18 @@ describe('the automation', () => {
 });
 
 describe('the books', () => {
-  const books = (title: string) => within(screen.getByRole('group', { name: title })).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'));
+  const books = (title: string) => within(screen.getByRole('group', { name: title })).getAllByRole('switch').map((c) => c.getAttribute('aria-label'));
 
   it('lists the built-in book first, then by name without a leading "The"', async () => {
     show([source('custom:zed', 'Zed Atlas'), source('custom:the', 'The Middle Book'), SRD, source('custom:abc', null)]);
     await screen.findByText('SRD 5.1');
     expect(books('2014 books')).toEqual(['Allow SRD 5.1', 'Allow ABC', 'Allow The Middle Book', 'Allow Zed Atlas']);
-    expect(screen.getByText('4 · 4 allowed')).toBeInTheDocument();
+    expect(screen.getByText('4 of 4 allowed')).toBeInTheDocument();
   });
 
   it('turns a book off at once, and back on with a toast when the server refuses', async () => {
     show([SRD, source('custom:abc', 'Abc Book')]);
-    const abc = await screen.findByRole('checkbox', { name: 'Allow Abc Book' });
+    const abc = await screen.findByRole('switch', { name: 'Allow Abc Book' });
     // What the server lists once the book is off.
     api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [SRD, source('custom:abc', 'Abc Book', { allowed: false })] });
     fireEvent.click(abc);
@@ -242,15 +260,104 @@ describe('the books', () => {
     await waitFor(() => expect(api.setCampaignSource).toHaveBeenCalledWith('c1', 'custom:abc', false));
 
     api.setCampaignSource.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { data: { message: 'No such book' } } }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow Abc Book' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Allow Abc Book' })).not.toBeChecked());
+    fireEvent.click(screen.getByRole('switch', { name: 'Allow Abc Book' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('No such book', 'error'));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow Abc Book' })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Allow Abc Book' })).not.toBeChecked());
   });
 
   it('shows 2024 books under 2014 only, but not to allow', async () => {
     show([SRD, source('custom:new', 'New Book', { edition: '2024', allowed: false })]);
-    expect(await screen.findByRole('checkbox', { name: 'Allow New Book' })).toBeDisabled();
+    expect(await screen.findByRole('switch', { name: 'Allow New Book' })).toBeDisabled();
     expect(screen.getByText('Not with 2014 only')).toBeInTheDocument();
+  });
+});
+
+// Mistwarden, 2026-12-14: the optional rules, one switch each, saved with the rest of the map.
+describe('the optional rules', () => {
+  const sw = (name: string) => within(screen.getByRole('group', { name: 'Optional rules' })).getByRole('switch', { name });
+
+  it('shows feats and multiclassing on and cover and flanking off for a campaign that never set them', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(sw('Cover')).not.toBeChecked();
+    expect(sw('Flanking')).not.toBeChecked();
+    expect(sw('Feats')).toBeChecked();
+    expect(sw('Multiclassing')).toBeChecked();
+  });
+
+  it('saves a switch with the others as stored', async () => {
+    show([SRD], { optionalRules: { cover: false } });
+    await screen.findByText('SRD 5.1');
+    expect(sw('Cover')).not.toBeChecked();
+    fireEvent.click(sw('Flanking'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true } }));
+    expect(showToast).toHaveBeenCalledWith('Flanking gives advantage now', 'success');
+  });
+
+  it('is not shown for another game system', () => {
+    show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
+    expect(screen.queryByRole('group', { name: 'Optional rules' })).toBeNull();
+  });
+});
+
+describe('changing equipment in combat', () => {
+  const group = (name: string) => screen.getByRole('radiogroup', { name });
+  const pick = (name: string, option: string) => fireEvent.click(within(group(name)).getByRole('radio', { name: option }));
+
+  it('reads the defaults for a campaign that never set them', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Weapons')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(within(group('Free weapon changes')).getByRole('radio', { name: '1' })).toBeChecked();
+    expect(within(group('Shields')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(within(group('Rings, cloaks and other worn items')).getByRole('radio', { name: 'Action' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Change armor in combat' })).not.toBeChecked();
+  });
+
+  it('reads what is stored', async () => {
+    show([SRD], { rules: { equipCostWeapon: 'bonus', freeWeaponChanges: 2, equipCostShield: 'none', equipCostWorn: 'bonus', armorInCombat: true } });
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Weapons')).getByRole('radio', { name: 'Bonus action' })).toBeChecked();
+    expect(within(group('Free weapon changes')).getByRole('radio', { name: '2' })).toBeChecked();
+    expect(within(group('Shields')).getByRole('radio', { name: 'None' })).toBeChecked();
+    expect(within(group('Rings, cloaks and other worn items')).getByRole('radio', { name: 'Bonus action' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Change armor in combat' })).toBeChecked();
+  });
+
+  it('saves each setting as its own key and nothing else', async () => {
+    show([SRD], { rules: { bloodied: true, equipCostShield: 'none' } });
+    await screen.findByText('SRD 5.1');
+    const saved = async (expected: object) => {
+      await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: expected }));
+      expect(updateCampaign).toHaveBeenCalledTimes(1);
+      updateCampaign.mockClear();
+    };
+    pick('Weapons', 'None');
+    await saved({ equipCostWeapon: 'none' });
+    pick('Free weapon changes', '2');
+    await saved({ freeWeaponChanges: 2 });
+    pick('Shields', 'Bonus action');
+    await saved({ equipCostShield: 'bonus' });
+    pick('Rings, cloaks and other worn items', 'Bonus action');
+    await saved({ equipCostWorn: 'bonus' });
+    fireEvent.click(screen.getByRole('switch', { name: 'Change armor in combat' }));
+    await saved({ armorInCombat: true });
+  });
+
+  it('is left alone by a ruleset pick, and does not make Custom', async () => {
+    show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })], { rules: { equipCostWeapon: 'none', freeWeaponChanges: 0, armorInCombat: true } });
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2014 rules')).toBeChecked();
+    fireEvent.click(ruleset('2024 rules'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalled());
+    const rules = updateCampaign.mock.calls[0][1].rules as Record<string, unknown>;
+    for (const key of ['equipCostWeapon', 'equipCostShield', 'equipCostWorn', 'freeWeaponChanges', 'armorInCombat']) expect(rules).not.toHaveProperty(key);
+  });
+
+  it('is not shown for another game system', () => {
+    show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
+    expect(screen.queryByRole('region', { name: 'Changing equipment in combat' })).toBeNull();
   });
 });

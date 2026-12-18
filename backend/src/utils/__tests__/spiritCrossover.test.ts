@@ -24,7 +24,7 @@ const spiritToken = (id: string, controlledBy: string) => ({
 });
 
 beforeAll(async () => {
-  gmId = (await createTestUser({ displayName: 'Crossover GM' })).id;
+  gmId = (await createTestUser({ displayName: 'Crossover DM' })).id;
   playerId = (await createTestUser({ displayName: 'Crossover Player' })).id;
   spectatorId = (await createTestUser({ displayName: 'Crossover Spectator' })).id;
   campaignId = (await createTestCampaign(gmId, { name: 'Crossover' })).id;

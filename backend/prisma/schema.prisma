@@ -155,6 +155,7 @@ model User {
   featTemplates       FeatTemplate[]       @relation("FeatTemplateAuthor")
   itemTemplates       ItemTemplate[]       @relation("ItemTemplateAuthor")
   personalNotes       PersonalNote[]
+  aiDrafts            AiDraft[]
   diceMacros          DiceMacro[]
   mapExplorations     MapExploration[]
   drawings            MapDrawing[]
@@ -246,11 +247,30 @@ model Campaign {
   // block's size; off, it starts at 1x1.
   useCreatureSize Boolean @default(false)
 
+  // Mistwarden, 2026-12-13: whether the sheets track what a character carries
+  // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
+  // and nothing changes otherwise. Off for a new campaign since 2026-12-14 (C-p12);
+  // campaigns made before keep theirs, and an older archive imports with it on.
+  trackEncumbrance Boolean @default(false)
+
+  // Mistwarden, 2026-12-13: whether players may ask the server's AI for a draft
+  // (a character backstory, a session summary), and how many drafts each player
+  // gets per UTC day in this campaign. Off by default; the GM turns it on.
+  playersMayUseAi Boolean @default(false)
+  aiDraftsPerDay  Int     @default(10)
+  aiDrafts        AiDraft[]
+
   // Mistwarden, 2026-12-06: players may read the text of a library row
   // imported from Markdown (services/libraryText.ts); off, only the GM and an
   // admin do. Today it covers spells only; later class, species, background
   // and feat texts; never creatures or items.
   playersReadImportedTexts Boolean @default(false)
+
+  // Mistwarden, 2026-12-13: whether players are told a creature's damage
+  // defenses (resistance, immunity, vulnerability, "11 becomes 5"). Off, only
+  // the GM is, and a player's own character's owner; the server filters it
+  // (websocket/handlers/characters.ts, sendHpUpdated).
+  playersSeeDefenses Boolean @default(false)
 
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
@@ -273,14 +293,19 @@ model Campaign {
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
   // ammoCharges, effectClock, damageDefenses, opportunityAttacks, reactions,
-  // effects to "auto", "suggest" or "manual", and dice to "app" or "table"
+  // effects, equipSlots, movement to "auto", "suggest" or "manual", and dice to "app" or "table"
   // (validators/campaigns.ts). A key left out has its default (the Rules tab's
   // constants/automation.ts), so no migration was needed for the new keys.
   // Read: slotsOnCast and concentration (the 5E sheet, utils/sheetMechanics.ts),
   // deathSaves (utils/rules/hitPoints.ts, on the server and the sheet) and
   // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts) and
   // effects (a player's effect on a creature they do not control,
-  // services/effects.ts). The rest are stored and shown only so far.
+  // services/effects.ts) and equipSlots (the 5E sheet's Equipped switch, and
+  // one body armor on a save, routes/characters.ts) and movement (the feet
+  // moved on a turn and the limit, services/movement.ts; left out, it is
+  // manual where every stored rule is and else auto, utils/movementCost.ts
+  // movementRule). The rest are stored and
+  // shown only so far.
   automation Json @default("{}")
 
   // Mistwarden, 2026-12-11: the ability score methods the character builder
@@ -298,7 +323,23 @@ model Campaign {
   // (validators/campaigns.ts). A parameter left out has its 2014 value.
   // `exhaustion` is read by the roll rules (utils/rules/fifthEdition.ts);
   // the others are stored and shown only so far.
+  // Mistwarden, 2026-12-15: five house settings for changing equipment in a
+  // fight sit in the same map, flat and outside the ruleset presets:
+  // equipCostWeapon, equipCostShield, equipCostWorn ("none", "bonus" or
+  // "action"), freeWeaponChanges (0, 1 or 2) and armorInCombat (true or false).
+  // A key left out has its default (utils/rules/equipCosts.ts equipRulesOf).
   rules Json @default("{}")
+
+  // Mistwarden, 2026-12-14: the optional and variant rules a campaign plays
+  // with, a map of cover, flanking, feats and multiclassing to true or false
+  // (validators/campaigns.ts). A rule left out has its default
+  // (utils/rules/optionalRules.ts: cover, feats and multiclassing on,
+  // flanking off), so a campaign made before plays as it did, with cover.
+  // Read: cover and flanking by an attack's roll (frontend
+  // rules/targetContext.ts) and cover by an area's Dexterity save
+  // (services/areaZones.ts); feats and multiclassing by the builder and the
+  // level-up.
+  optionalRules Json @default("{}")
 
   // Mistwarden, 2026-12-11: which books' content the campaign lists:
   // "2014-only", "2024-strict" or "2024-legacy-fallback" (a String, as
@@ -324,6 +365,11 @@ model Campaign {
   // omits it from every read (config/prismaClient.ts), so a campaign sent to
   // a player never carries it; only a query that selects it reads it.
   sceneFolderOrder Json @default("[]")
+
+  // Mistwarden, 2026-12-14: the order of the gallery's folders, as a list of
+  // folder names (GalleryPicture.folder). The GM's alone, omitted from every
+  // read (config/prismaClient.ts) like sceneFolderOrder.
+  galleryFolderOrder Json @default("[]")
 
   // Mistwarden, 2026-12-12: the initiative tracker's state (round, whose
   // turn, the combatants, which a player has rolled for), as
@@ -681,6 +727,12 @@ model ActiveEffect {
   pending           Boolean    @default(false)
   // The effect as the sheet's effect model reads it (validators/effects.ts).
   effect            Json
+  // The conditions this row put on its target (a `condition` modifier, services/effectConditions.ts), cleared when it ends.
+  setConditions     String[]   @default([])
+  // The control it hands over (Dominate Person): { controlledBy, returnsTo, endsOnDamage, held } (services/effectControl.ts). Null: none, or given back.
+  control           Json?
+  // Rounds left of that control, counted on the row's clock; null: as long as the effect.
+  controlRounds     Int?
   createdAt         DateTime   @default(now())
 
   @@index([campaignId])
@@ -814,6 +866,9 @@ model Map {
   globalIllumination Boolean @default(true) // Everything in line of sight is lit; off = lights and darkvision decide
   explorationEnabled Boolean @default(true) // Players' explored areas are remembered (greyed in) on this map
   lights             Json    @default("[]") // Array of LightSource objects
+  // Mistwarden, 2026-12-14 (C-p08): squares of difficult terrain the DM painted, [{ x, y }] grid cells as token
+  // positions are counted (bottom-left origin). A move into one costs double (utils/movementCost.ts). Sent to everyone.
+  difficultCells     Json    @default("[]")
 
   // Metadata
   createdAt DateTime @default(now())
@@ -873,33 +928,56 @@ model MapDrawing {
 /// the pivot, cone apex and cube squares are worked out from it and the grid
 /// as it is drawn. Who may place, erase and be sent one is utils/drawingRules.ts.
 model MapArea {
-  id        String          @id @default(uuid())
-  mapId     String
-  map       Map             @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  id                  String          @id @default(uuid())
+  mapId               String
+  map                 Map             @relation(fields: [mapId], references: [id], onDelete: Cascade)
   /// Null once the author's account is deleted; the area stays, the GM's to erase.
-  authorId  String?
-  author    User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  audience  DrawingAudience @default(ALL)
+  authorId            String?
+  author              User?           @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  audience            DrawingAudience @default(ALL)
   /// sphere, cylinder, cone, line or cube (validators/areaLimits.ts)
-  shape     String
+  shape               String
   /// Map pixels from the top-left corner: where it was placed
-  anchorX   Float
-  anchorY   Float
+  anchorX             Float
+  anchorY             Float
   /// Radians, clockwise from pointing right (y down): a cone's or a line's aim
-  angle     Float           @default(0)
+  angle               Float           @default(0)
   /// A sphere's or cylinder's radius, a cone's or line's length, a cube's side
-  sizeFt    Int
+  sizeFt              Int
   /// A line's width; null for every other shape
-  widthFt   Int?
+  widthFt             Int?
   /// Placed freely, off the grid, rather than on the square it was placed in
-  exact     Boolean         @default(false)
+  exact               Boolean         @default(false)
   /// How it looks, not a damage type (validators/areaLimits.ts AREA_ELEMENTS)
-  element   String          @default("none")
-  animated  Boolean         @default(true)
-  label     String?
+  element             String          @default("none")
+  animated            Boolean         @default(true)
+  label               String?
   /// The SpellTemplate it was cast from, a reference only: the area keeps its own copy of what it needs
-  spellId   String?
-  createdAt DateTime        @default(now())
+  spellId             String?
+  /// The token it moves with (an aura, Spirit Guardians); its anchor is that token's centre (services/areaZones.ts)
+  followTokenId       String?
+  /// Rounds left on the effect clock (services/effectClock.ts): ticked at the followed token's turn, else as the round wraps; null lasts until ended
+  remainingRounds     Int?
+  /// What it does to creatures inside: none, slowed, damage, difficult, heavilyObscured, magicalDarkness or protection (validators/areaLimits.ts AREA_EFFECTS)
+  effect              String          @default("none")
+  /// Dice dealt on entering and at turn start, as "3d8"; with damageType, saveAbility and saveDc
+  damage              String?
+  damageType          String?
+  saveAbility         String?
+  saveDc              Int?
+  /// A wall (a line): whether it blocks sight, and movement
+  blocksSight         Boolean         @default(false)
+  blocksMovement      Boolean         @default(false)
+  /// Its squares are difficult terrain while it lasts (Spike Growth, Web): a move into one whose centre is inside costs double (services/movement.ts)
+  difficultTerrain    Boolean         @default(false)
+  /// area or trigger (p10); the trigger fields below are read by triggers only
+  kind                String          @default("area")
+  /// any or kind (a creature type, triggerCreatureType)
+  triggerFiresOn      String?
+  triggerCreatureType String?
+  onceOnly            Boolean         @default(true)
+  hiddenFromPlayers   Boolean         @default(false)
+  createdAt           DateTime        @default(now())
 
   @@index([mapId])
 }
@@ -1177,6 +1255,8 @@ model SpellTemplate {
   attackType      String?
   /// Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10")
   higherLevel     String?
+  /// Hit points the spell gives back: dice, a flat bonus and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15", "70"); grown by higherLevel like damage
+  healing         String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
   castingTimeKind String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known
@@ -1288,6 +1368,31 @@ model ItemTemplate {
   /// A magic item's bonus, -5 to +5: "+1 Longsword" (the import reads it from the name); null for none
   bonus               Int?
   stealthDisadvantage Boolean        @default(false)
+  // Mistwarden (2026-12-14): the item editor's structured fields
+  // (utils/rules/effects/itemFields.ts). The text fields above stay, written
+  // from these on every save, so older readers keep working.
+  /// none, silvered (a weapon), adamantine or mithral (an armor)
+  material            String         @default("none")
+  /// simple or martial
+  weaponCategory      String?
+  /// melee or ranged
+  weaponRange         String?
+  /// A thrown or ammunition weapon's range in feet: 20 / 60
+  rangeNormal         Int?
+  rangeLong           Int?
+  /// "1d8"; the type apart, one of the 13 damage types
+  damageDice          String?
+  damageType          String?
+  /// one, two or versatile
+  hands               String?
+  /// A versatile weapon's die in two hands: "1d10"
+  versatileDie        String?
+  /// light, medium or heavy
+  armorCategory       String?
+  /// Body armor's AC before Dexterity: 18 for plate
+  baseAc              Int?
+  /// What a shield adds to AC: 2
+  shieldAc            Int?
   description         String         @default("")
   /// A campaign item players are not shown until a character of theirs holds it
   hidden              Boolean        @default(false)
@@ -1609,7 +1714,7 @@ model FeatTemplate {
 /// (services/featureMappings.ts).
 model FeatureMapping {
   id        String   @id @default(uuid())
-  /// class | subclass | species | background | feat | item
+  /// class | subclass | species | background | feat | item | spell (owner "*": what the spell puts on its targets)
   kind      String
   /// Lower case: "life domain"; "*" for any owner
   owner     String
@@ -1622,4 +1727,27 @@ model FeatureMapping {
   updatedAt DateTime @updatedAt
 
   @@unique([kind, owner, name])
+}
+
+// Mistwarden, 2026-12-13: a draft the server's AI wrote for a player (kind
+// backstory or session-summary). Kept when it is written, not when the player
+// uses it: it counts against the player's daily limit and the campaign's GM
+// reads it. The player sees only their own.
+model AiDraft {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind  String // AI_KINDS: 'backstory' or 'session-summary'
+  /// What the draft is for, e.g. the character's name or the session note's title.
+  label String?
+  text  String  @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([campaignId, userId, createdAt])
 }

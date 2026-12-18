@@ -60,7 +60,7 @@ const size = async (res: request.Response) => {
 };
 
 beforeAll(async () => {
-  const gmUser = await createTestUser({ displayName: 'Levels GM' });
+  const gmUser = await createTestUser({ displayName: 'Levels DM' });
   const playerUser = await createTestUser({ displayName: 'Levels Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;

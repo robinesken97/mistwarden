@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { type Settings, writePrivateJson } from './config.ts';
-import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, topRowOf } from './coords.ts';
+import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
 import { readTextFile, searchFiles, walkFiles } from './files.ts';
 import {
   assertBackedUp, assertEditable, assertNewName, assertNotLive, assertPlayable, assertTableAction, assertUuid, GuardError, inMap, Manifest, resolveInRoot,
@@ -54,7 +54,7 @@ interface Creature {
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
-interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; classes?: string[] }
+interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; classes?: string[] }
 interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
@@ -481,11 +481,11 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return asset.id;
   };
 
-  tool('add_token', `Add a token to a map. Hidden from players by default (visible: false). ${COORDS} Size is in squares (1 = medium, 2 = large, 3 = huge). Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
+  tool('add_token', `Add a token to a map. Hidden from players by default (visible: false). ${COORDS} Size is in squares (1 = medium, 2 = large, 3 = huge, 0.5 = tiny) of the map's feetPerSquare: a creature's footprint in feet divided by it, so on a 10 ft map a large creature is 1. Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200),
     ...tokenPosition,
-    size: z.number().int().min(1).max(10).optional().describe('Squares per side, default 1.'),
+    size: z.number().min(0.25).max(10).multipleOf(0.25).optional().describe('Squares per side, default 1; 0.5 for a Tiny creature (four share a square and snap to half squares).'),
     imagePath: z.string().optional().describe('Token picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP). Without it the token shows its symbol (see icon).'),
     visible: z.boolean().optional().describe('Seen by players. Default false (GM only).'),
     darkvision: z.number().min(0).max(200).optional().describe('Darkvision radius in squares.'),
@@ -517,7 +517,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     tokenId: z.string().min(1).max(100).describe('Token id (from get_map or list_tokens).'),
     name: z.string().min(1).max(200).optional(),
     x: tokenPosition.x.optional(), y: tokenPosition.y.optional(), origin: tokenPosition.origin,
-    size: z.number().int().min(1).max(10).optional(),
+    size: z.number().min(0.25).max(10).multipleOf(0.25).optional(),
     visible: z.boolean().optional(),
     darkvision: z.number().min(0).max(200).optional(),
     visionEnabled: z.boolean().optional().describe('false: the token gives its controller no sight (a familiar, a mount, someone unconscious); it is still drawn.'),
@@ -873,7 +873,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return ctx.api.json('GET', `/api/campaigns/${campaignId}/creatures/${creatureId}`);
   }, true);
 
-  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (else 1x1, the default); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
+  tool('place_creature', `Put a creature on a map as a token, as the creature library does: its picture, stat block, full hit points and hit point bar, and its size when the campaign's useCreatureSize is on (its footprint in feet over the map's feetPerSquare; else 1x1, the default); the symbol comes from the stat block. Hidden from players by default. ${COORDS} Not on the map players currently see unless MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.`, {
     campaignId: campaignIdArg, mapId: mapIdArg, creatureId: id('Creature id (from search_creatures).'),
     ...tokenPosition,
     name: z.string().min(1).max(200).optional().describe('Default: the creature\'s name.'),
@@ -886,8 +886,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const map = await getMap(ctx, a.campaignId, a.mapId);
     const c = await ctx.api.json<Creature>('GET', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`);
     // The campaign's "Use creature size from stat block", as the creature library follows it.
-    const size = (campaign.useCreatureSize && c.size) || { width: 1, height: 1 };
-    const position = toCell(map, a.x, a.y, a.origin, size.width);
+    // A footprint in feet, so a Large creature is one square on a 10 ft map and a Tiny one half a square.
+    const size = campaign.useCreatureSize && c.size ? sizeOnMap(c.size, map.feetPerSquare ?? 5) : { width: 1, height: 1 };
+    const position = toCell(map, a.x, a.y, a.origin, size.height);
     const hpMax = c.statBlock?.hpMax ?? 10;
     const { token } = await ctx.api.json<{ token: TokenRow }>('POST', `/api/campaigns/${a.campaignId}/maps/${a.mapId}/tokens`, {
       json: {
@@ -905,7 +906,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;
   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
-  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
+  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), healing (the hit points a healing spell gives back: "1d8+mod" is 1d8 plus the spellcasting ability modifier, "4d8+15", "70"), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
     campaignId: campaignIdArg,
     query: z.string().max(200).optional().describe('Part of the name.'),
     level: z.number().int().min(0).max(9).optional().describe('0 for cantrips.'),
@@ -918,7 +919,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       total: found.length,
       spells: found.slice(0, limit ?? 50).map((s) => ({
         id: s.id, name: s.name, source: s.source, level: s.level, school: s.school, area: s.area, element: s.element, concentration: s.concentration,
-        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, classes: s.classes ?? [],
+        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, healing: s.healing ?? null, classes: s.classes ?? [],
       })),
     };
   }, true);
@@ -1349,9 +1350,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   tool('list_feature_mappings', `List the instance's own feature and item mappings: what a library feature does (uses, pool, grant, reroll, rider, die, effects), keyed by kind, owner and name, and read before the SRD's own when a sheet's features are re-synced. ${INSTANCE}`, {}, async () => ctx.api.json('GET', '/api/admin/feature-mappings'), true);
 
-  tool('set_feature_mapping', `Write what a library feature or item does on this instance, or delete it with mapping: null. Keyed by kind, owner (the class, subclass, species, background or feat it comes from, lower case, or "*" for any) and name (lower case, without a parenthesis), so it outlasts deleting and re-importing its book. mapping is the SRD table's shape: { uses?: { max: Formula, recharge }, pool?, grant?, reroll?, rider?, die?: { do: 'add' | 'reduce' | 'set20' | 'reroll' (the d20 test rolled again, the new roll counts; no die), on: ('attack' | 'check' | 'save' | 'damage')[], die?: 4 | 6 | 8 | 10 | 12 or a level formula, whose: 'own' | 'other', from?: name of another feature whose uses pay, amount?: pool points } (a die added to or taken off a roll, or a d20 that counts as 20; charged from the feature's pool, else its uses), effects?: Effect[], learn?: { pick?: { count, level, list? }, cantrips?: string[] }, grants?: { what: 'skill' | 'save' | 'tool' | 'weapon' | 'armor' | 'language', give?: string[] (outright, by name), pick?: { count, from?: string[], fromClassList?: true } (the player's choice), level?: 'expertise' (a skill held, doubled) }[], level? }. An effect's modifier of kind rest holds a rest hook: { do: 'heal', die: { count, sides } } (extra healing once for each creature that spends Hit Dice in a short rest), { do: 'regain', pool, amount } (points back in a short rest), { do: 'slots', budget: Formula or 'all', maxLevel, only?: 'pact' } (an action giving spent slots back, once until a long rest), { do: 'hitDie', minCon } (a Hit Die heals at least that many times the Constitution modifier). learn is what a level-up lets the character learn from the feature: spells to pick (count, up to spell level, from a class's list) and cantrips given outright. grants are the proficiencies and expertise the level-up and the character builder write into the sheet once when the feature is gained (never later, never taken away); a class row named 'multiclass proficiencies' is what a first level in that class gives after another class. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). Book data stays on the instance: never put it in the repository. ${INSTANCE}`, {
-    kind: z.enum(['class', 'subclass', 'species', 'background', 'feat', 'item']),
-    owner: z.string().min(1).max(100),
+  tool('set_feature_mapping', `Write what a library feature or item does on this instance, or delete it with mapping: null. Keyed by kind, owner (the class, subclass, species, background or feat it comes from, lower case, or "*" for any) and name (lower case, without a parenthesis), so it outlasts deleting and re-importing its book. mapping is the SRD table's shape: { uses?: { max: Formula, recharge }, pool?, grant?, reroll?, rider?, die?: { do: 'add' | 'reduce' | 'set20' | 'reroll' (the d20 test rolled again, the new roll counts; no die), on: ('attack' | 'check' | 'save' | 'damage')[], die?: 4 | 6 | 8 | 10 | 12 or a level formula, whose: 'own' | 'other', from?: name of another feature whose uses pay, amount?: pool points } (a die added to or taken off a roll, or a d20 that counts as 20; charged from the feature's pool, else its uses), cost?: { from: feature name or up to 4 names, amount?: number or level formula } (what using the feature costs, spent from another feature's pool, else its uses: sorcery points, luck points; a dice action without its own from pays this way), effects?: Effect[], learn?: { pick?: { count, level, list? }, cantrips?: string[] }, grants?: { what: 'skill' | 'save' | 'tool' | 'weapon' | 'armor' | 'language', give?: string[] (outright, by name), pick?: { count, from?: string[], fromClassList?: true } (the player's choice), level?: 'expertise' (a skill held, doubled) }[], level? }. An effect's modifier of kind rest holds a rest hook: { do: 'heal', die: { count, sides } } (extra healing once for each creature that spends Hit Dice in a short rest), { do: 'regain', pool, amount } (points back in a short rest), { do: 'slots', budget: Formula or 'all', maxLevel, only?: 'pact' } (an action giving spent slots back, once until a long rest), { do: 'hitDie', minCon } (a Hit Die heals at least that many times the Constitution modifier). Stat targets a bonus or set may name include speed.fly/swim/climb/burrow (a set gives the base: value in feet, or asWalk: true for the walking speed), carry (sizes larger for carrying capacity, each doubling it), attunementMax, passive.perception/investigation/insight. A tempHp modifier with on: 'rest' | 'longRest' | 'rageStart' | 'turnStart' is a feature's own temporary hit points on that trigger (the higher counts, never added). A spellMod damage may say cantrip: true. A rider's dice.sides may be a level formula with steps (the die steps up at those levels). The when tag inSunlight waits on the roll popup's In direct sunlight switch. A sense modifier (darkvision, blindsight, truesight) reaches the character's tokens when the sheet is saved by the GM. learn is what a level-up lets the character learn from the feature: spells to pick (count, up to spell level, from a class's list) and cantrips given outright. grants are the proficiencies and expertise the level-up and the character builder write into the sheet once when the feature is gained (never later, never taken away); a class row named 'multiclass proficiencies' is what a first level in that class gives after another class. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). Book data stays on the instance: never put it in the repository. ${INSTANCE} learn is what a level-up lets the character learn from the feature: spells to pick (count, up to spell level, from a class's list) and cantrips given outright. grants are the proficiencies and expertise the level-up and the character builder write into the sheet once when the feature is gained (never later, never taken away); a class row named 'multiclass proficiencies' is what a first level in that class gives after another class. A sheet picks it up on its next feature re-sync (POST /api/characters/:id/feature-sync). kind 'spell' (no owner, key spell:<name>) is what a spell puts on its targets when the DM applies it from the map, read before the SRD's own table: mapping is { effects: [one Effect with source { kind: 'spell', name }] }; that effect may carry upcast: { base (the spell's level), every?, dice?, amount?, rounds?: [{ from, rounds }] } and onEnd (an effect put on the target as it ends). Book data stays on the instance: never put it in the repository. ${INSTANCE}`, {
+    kind: z.enum(['class', 'subclass', 'species', 'background', 'feat', 'item', 'spell']),
+    owner: z.string().min(1).max(100).optional().describe('Required except for kind spell, which has none.'),
     name: z.string().min(1).max(100),
     source: z.string().max(100).optional().describe('The library source it was written for, such as custom:abc; informational.'),
     mapping: z.record(z.string(), z.unknown()).nullable().describe('The mapping, checked by the server; null deletes it.'),

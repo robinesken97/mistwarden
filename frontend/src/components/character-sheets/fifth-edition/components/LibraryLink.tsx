@@ -183,7 +183,7 @@ export function ItemDetails({ campaignId, item }: { campaignId: string | null; i
       </dl>
       {full.isLoading && <p className="text-xs text-ink-muted">Loading description...</p>}
       {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{full.data.description}</Markdown></div>}
-      {full.data && full.data.description === null && <p className="text-xs text-ink-muted italic">Description available to the GM</p>}
+      {full.data && full.data.description === null && <p className="text-xs text-ink-muted italic">Description available to the DM</p>}
     </div>
   );
 }

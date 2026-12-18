@@ -132,7 +132,7 @@ describe('spirit_layer.token.toggle', () => {
     player.disconnect();
   });
 
-  it('revealing a token the player can see sends it without the GM\'s notes', async () => {
+  it('revealing a token the player can see sends it without the DM\'s notes', async () => {
     await resetMap(false);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -190,7 +190,7 @@ describe('spirit_layer.token.toggle', () => {
     player.disconnect();
   });
 
-  it('the GM still gets the toggle event with the token', async () => {
+  it('the DM still gets the toggle event with the token', async () => {
     await resetMap(true);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
 
@@ -206,7 +206,7 @@ describe('spirit_layer.token.toggle', () => {
 });
 
 describe('spirit_layer.token.toggle on a map the table is not on', () => {
-  it('sends the player nothing, and the GM the toggle', async () => {
+  it('sends the player nothing, and the DM the toggle', async () => {
     const prepared = await prisma.map.create({
       data: {
         campaignId, name: 'Prepared Toggle Map', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',

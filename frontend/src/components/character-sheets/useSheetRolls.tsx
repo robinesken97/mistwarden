@@ -5,8 +5,8 @@
  *   attack) rolls it in the sheet's Roll mode; one on a damage roll or a hit
  *   die rolls it as written, since advantage is a rule for tests only.
  * - A right-click on a test, or a finger held on it for half a second, opens
- *   the roll menu (SheetRollPopup) there, whose choice is the roll's mode
- *   whatever Roll mode is set to.
+ *   the roll menu (SheetRollPopup) there, whose die rolls in the mode chosen
+ *   there whatever Roll mode is set to.
  *
  * The press is told apart at the sheet's root, for every row that carries
  * `rollTarget`'s attributes, so a row in a list needs no handler of its own
@@ -20,14 +20,17 @@
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
+import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { rollKindLabel } from '@/utils/rollKinds';
-import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
+import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { type DieRow, type DieUse } from '@/utils/featureBlocks';
-import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
+import type { AttackReach } from '@/utils/rules/effects/attacks';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
 
-/** Roll at the table; resolves whether the roll was made, when the host can tell. */
-export type SheetRollHandler = (expression: string, purpose: string) => void | Promise<boolean>;
+/** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
+export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
 
 /** What marks an element as a d20 test the roll menu offers. */
 const ROLL_TARGET = '[data-roll]';
@@ -38,12 +41,14 @@ const ROLL_TARGET = '[data-roll]';
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
  * held finger selects no text and iOS shows no callout.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach) {
   const labels = getModeLabels(gameSystem);
   const hint = `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`;
   return {
     'data-roll': expression,
     'data-roll-purpose': purpose,
+    // A weapon attack's reach and range, for the menu's range, cover and flanking (rules/targetContext.ts attackSituation).
+    ...(attack ? { 'data-roll-attack': JSON.stringify(attack) } : {}),
     // How the bonus is made up, for the menu a press opens (no hover on touch).
     ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
     title: breakdown ? `${breakdown}\n${hint}` : hint,
@@ -76,10 +81,28 @@ export function notARoll(problem: string) {
 /** What a d20 test is, for the conditions that change it. */
 export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
 
-/** The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules. */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'>;
+/**
+ * The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules;
+ * its id, for its token on the map, where an attack's target is picked.
+ */
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'> & {
+  characterId?: string;
+  /** The test a roll is, by its purpose (a skill's check names its skill and ability), so the menu's die rolls what a click rolls. */
+  testOf?: (purpose: string) => RollTest | undefined;
+};
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string }
+interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; attack?: AttackReach }
+
+/** The reach and range `rollTarget` wrote on a row; undefined where it wrote none or it does not read. */
+function readAttack(json: string | undefined): AttackReach | undefined {
+  if (!json) return undefined;
+  try {
+    const value: unknown = JSON.parse(json);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as AttackReach) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** For the sheet's root element. */
 export interface SheetRollRootProps {
@@ -92,7 +115,7 @@ export interface SheetRollRootProps {
 
 export interface SheetRolls {
   /** Rolls as written: a damage roll, a hit die. Closes the menu. */
-  roll: (expression: string, purpose: string) => void | Promise<boolean>;
+  roll: SheetRollHandler;
   /**
    * Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode, with
    * the character's conditions and exhaustion counted where `test` says what
@@ -109,12 +132,12 @@ export function useSheetRolls(
   onRoll: SheetRollHandler | undefined,
   gameSystem: string | null,
   rollMode: RollMode = 'normal',
-  /** Spends one inspiration; given, the menu offers "Advantage (use Inspiration)", which rolls first and spends only if the roll was made. */
+  /** Spends one inspiration; given, the menu offers an Inspiration switch (advantage), whose roll is made first and spends only if it was. */
   spendInspiration?: () => void,
   /**
    * The character's conditions and exhaustion with the campaign's rules: a
-   * test rolled by click or tap counts them. The roll menu rolls as the
-   * player chooses there, whatever they say.
+   * test rolled by click or tap counts them. The roll menu selects the mode
+   * they give for an attack or a check (Auto), and a tap there overrules it.
    */
   conditions?: SheetRollConditions,
   /** The character's unused foretold d20s: the menu of a plain d20 test offers each as the d20, in place of rolling (utils/foretold.ts). */
@@ -127,9 +150,9 @@ export function useSheetRolls(
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
-  const roll = (expression: string, purpose: string) => {
+  const roll = (...given: Parameters<SheetRollHandler>) => {
     setOpen(null);
-    return onRoll?.(expression, purpose);
+    return onRoll?.(...given);
   };
 
   const rollTest = (expression: string, purpose: string, test?: RollTest) => {
@@ -139,9 +162,10 @@ export function useSheetRolls(
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
-    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
-    setOpen({ at, expression, purpose, breakdown });
+    const attack = readAttack(rollAttack);
+    setOpen({ at, expression, purpose, breakdown, ...(attack && { attack }) });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -162,18 +186,23 @@ export function useSheetRolls(
     },
   } : {};
 
-  // The one-taps of the roll menu where the rules count (not manual): the fear source in sight for a frightened
-  // character's attack or check, a prone target's distance for an attack. Each rolls as the rules make it.
-  const situations = (() => {
-    if (!open || !conditions || gameSystem !== 'FIFTH_EDITION' || conditionsOnRollsMode(conditions.automation) === 'manual') return [];
+  // The rules on the menu's roll (5E, an attack or a check, as the purpose names it): the mode the app sets and why, what the table tells.
+  const rules: RollRules | undefined = (() => {
+    if (!open || !conditions || gameSystem !== 'FIFTH_EDITION') return undefined;
     const { kind } = rollKindLabel({ purpose: open.purpose });
-    if (kind !== 'attack' && kind !== 'check') return [];
-    const frightened = (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
-    const told: Array<[string, RollSituation]> = [
-      ...(frightened ? [['Fear source in sight', { fearSourceInSight: true }] as [string, RollSituation]] : []),
-      ...(kind === 'attack' ? [['Prone target within 5 ft', { targetProne: 'within5ft' }], ['Prone target farther', { targetProne: 'farther' }]] as Array<[string, RollSituation]> : []),
-    ];
-    return told.map(([label, situation]) => ({ label, ...applyRollMode(open.expression, open.purpose, 'normal', gameSystem, { ...conditions, kind, situation }) }));
+    if (kind !== 'attack' && kind !== 'check') return undefined;
+    const { characterId, testOf, ...counted } = conditions;
+    const test = testOf?.(open.purpose);
+    return {
+      kind,
+      automation: conditionsOnRollsMode(conditions.automation),
+      frightened: (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
+      sunlight: waitsOnContext(conditions.effects ?? [], 'inSunlight'),
+      roll: (mode, situation, target) => applyRollMode(open.expression, open.purpose, mode, gameSystem, { ...counted, kind, ...(test?.kind === kind && test), situation, target }),
+      sheet: conditions.sheet,
+      characterId,
+      ...(kind === 'attack' && open.attack && { attack: open.attack }),
+    };
   })();
 
   const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
@@ -185,7 +214,7 @@ export function useSheetRolls(
       breakdown={open.breakdown}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
-      situations={situations}
+      rules={rules}
       dice={dieRows}
       onDie={(key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice?.use(row.use, open.expression, open.purpose); } }}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}

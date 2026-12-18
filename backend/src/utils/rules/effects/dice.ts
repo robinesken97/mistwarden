@@ -11,6 +11,8 @@
 
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '../../featureEntries';
 import {
+  costAmount,
+  costPayerNames,
   dieActionSides,
   poolRemaining,
   readFeaturePool,
@@ -35,13 +37,66 @@ export interface DieChoice {
   problem?: string;
 }
 
-/** The feature that pays for the action at `index`, with what it pays from: the feature itself, or the one `from` names. */
+/** The first feature on the sheet that goes by one of `names`, or a problem in words. */
+function namedPayer(features: readonly FeatureEntry[], names: readonly string[]): { at: number; name: string } | string {
+  const wanted = names.map(baseFeatureName);
+  const at = features.findIndex((f) => wanted.includes(baseFeatureName(f.name)));
+  return at < 0 ? `${names[0]} is not on the sheet` : { at, name: features[at].name };
+}
+
+/** The feature that pays for the action at `index`, with what it pays from: the feature itself, the one `from` names, or the one its `cost` names. */
 function payerOf(features: readonly FeatureEntry[], index: number): { at: number; name: string } | string {
   const action = features[index]?.die;
   if (!action) return `${features[index]?.name ?? 'The feature'} rolls no die`;
-  if (!action.from) return { at: index, name: features[index].name };
-  const at = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(action.from!));
-  return at < 0 ? `${action.from} is not on the sheet` : { at, name: features[at].name };
+  if (action.from) return namedPayer(features, [action.from]);
+  const cost = features[index].cost;
+  return cost ? namedPayer(features, costPayerNames(cost)) : { at: index, name: features[index].name };
+}
+
+/** `amount` charged to the payer at `at`: from its pool, else one use per point; a problem where it has too little left or counts nothing. */
+function charge(features: readonly FeatureEntry[], payer: { at: number; name: string }, amount: number, sheet: unknown): FeatureEntry | { problem: string } | null {
+  const entry = features[payer.at];
+  const pool = readFeaturePool(entry.pool);
+  if (pool) {
+    const left = poolRemaining(pool, sheet);
+    if (left < amount) return { problem: `${payer.name} has ${left} left, and this costs ${amount}` };
+    return { ...entry, pool: spendFromPool(pool, amount, sheet).pool };
+  }
+  const uses = readFeatureUses(entry.uses);
+  if (uses) {
+    if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} uses left, and this costs ${amount}` };
+    return { ...entry, uses: { ...uses, used: uses.used + amount } };
+  }
+  return null;
+}
+
+/**
+ * The sheet's features after feature `index` is used, where its `cost` names
+ * another feature to pay (rules/fifthEdition.ts FeatureCost): the amount from
+ * that feature's pool, else from its uses. A problem in words where the feature
+ * has no cost, the payer is not on the sheet, counts nothing, or has too little left.
+ */
+export function featureCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
+  const cost = features[index]?.cost;
+  if (!cost) return { problem: `${features[index]?.name ?? 'The feature'} costs nothing` };
+  const payer = namedPayer(features, costPayerNames(cost));
+  if (typeof payer === 'string') return { problem: payer };
+  const amount = costAmount(cost, sheet);
+  const charged = charge(features, payer, amount, sheet);
+  if (!charged) return { problem: `${payer.name} counts no uses` };
+  if ('problem' in charged) return charged;
+  return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
+}
+
+/** What a feature's cost leaves to pay with, as the sheet holds it now: "2 Sorcery Points (5 left)"; undefined for a feature without a cost. */
+export function featureCostText(features: readonly FeatureEntry[], index: number, sheet: unknown): string | undefined {
+  const cost = features[index]?.cost;
+  if (!cost) return undefined;
+  const payer = namedPayer(features, costPayerNames(cost));
+  const amount = costAmount(cost, sheet);
+  if (typeof payer === 'string') return `${amount} ${costPayerNames(cost)[0]} (not on the sheet)`;
+  const left = leftOf(features[payer.at], sheet);
+  return `${amount} ${payer.name}${left === undefined ? '' : ` (${left} left)`}`;
 }
 
 /** What a payer has left: pool points, else uses; undefined where it counts neither. */
@@ -63,23 +118,14 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
   const payer = payerOf(features, index);
   if (typeof payer === 'string') return { problem: payer };
   const action = features[index].die!;
+  const cost = !action.from ? features[index].cost : undefined;
   const entry = features[payer.at];
-  const amount = action.amount ?? 1;
-  const pool = readFeaturePool(entry.pool);
-  const uses = readFeatureUses(entry.uses);
-  let charged: FeatureEntry;
-  if (pool) {
-    const left = poolRemaining(pool, sheet);
-    if (left < amount) return { problem: `${payer.name} has ${left} left, and this costs ${amount}` };
-    charged = { ...entry, pool: spendFromPool(pool, amount, sheet).pool };
-  } else if (uses) {
-    if (uses.used >= uses.max) return { problem: `No uses of ${payer.name} left` };
-    charged = { ...entry, uses: { ...uses, used: uses.used + 1 } };
-  } else if (payer.at !== index) {
-    return { problem: `${payer.name} counts no uses` };
-  } else {
-    return { features: [...features] };
-  }
+  // A pool pays the points; uses pay one, unless the feature's cost says how many.
+  const usesAmount = cost ? costAmount(cost, sheet) : 1;
+  const amount = action.amount ?? (cost ? costAmount(cost, sheet) : 1);
+  const charged = charge(features, payer, readFeaturePool(entry.pool) ? amount : usesAmount, sheet);
+  if (charged === null) return payer.at !== index ? { problem: `${payer.name} counts no uses` } : { features: [...features] };
+  if ('problem' in charged) return charged;
   return { features: features.map((f, i) => (i === payer.at ? charged : f)) };
 }
 

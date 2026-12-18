@@ -22,6 +22,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { BottomSheet } from '@/components/campaign/compact/BottomSheet';
 import { tokenPublicName } from '@/utils/tokenDisplayName';
 import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
+import { BlockHeader } from '@/components/ui/Block';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -63,9 +64,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false
   if (rolls.length === 0) return null;
   return (
     <div>
-      <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-warm-gray bg-parchment/40">
-        {title}
-      </div>
+      <div className="px-3 pt-4 pb-3"><BlockHeader as="h4" tone="sub">{title}</BlockHeader></div>
       {rolls.map((opt, i) => (
         <button
           key={i}
@@ -217,18 +216,17 @@ export default function NpcRollPicker({
         {hasAnyRolls && (
           <div className="divide-y divide-moss-green/10">
             <Section title="Abilities"     rolls={rolls.abilities}    onRoll={handleRollOption} compact={compact} />
-            <Section title="Saving Throws" rolls={rolls.savingThrows} onRoll={handleRollOption} compact={compact} />
+            <Section title="Saving throws" rolls={rolls.savingThrows} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills"        rolls={rolls.skills}       onRoll={handleRollOption} compact={compact} />
             <Section title="Combat"        rolls={rolls.combat}       onRoll={handleRollOption} compact={compact} />
             {/* Always empty for a creature — a stat block has no pool to spend —
                 but listed so the two pickers show the same categories. */}
-            <Section title="Hit Dice"      rolls={rolls.hitDice}      onRoll={handleRollOption} compact={compact} />
+            <Section title="Hit dice"      rolls={rolls.hitDice}      onRoll={handleRollOption} compact={compact} />
           </div>
         )}
       </div>
 
       <CustomRollFooter
-        compact={compact}
         onRoll={(expression, purpose) => { onRoll(expression, purpose, tokenPublicName(token)); onClose(); }}
       />
     </>
@@ -253,7 +251,7 @@ export default function NpcRollPicker({
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   260,
           maxWidth:   320,
-          maxHeight:  560,
+          maxHeight:  'min(620px, calc(100dvh - 2rem))',
         }}
       >
         {/* Header */}

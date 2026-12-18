@@ -49,7 +49,7 @@ describe('inspiration on the sheet', () => {
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull();
   });
 
-  it('lets the GM give and take one', () => {
+  it('lets the DM give and take one', () => {
     const onAdjust = vi.fn();
     render(<FifthEditionCharacterView character={withInspiration(true)} inspirationAsPoints onAdjustInspiration={onAdjust} />);
     expect(shown()).toBe('Inspiration 1');
@@ -59,7 +59,7 @@ describe('inspiration on the sheet', () => {
   });
 });
 
-describe('the GM\'s control in the header, as in the GM overview', () => {
+describe('the DM\'s control in the header, as in the DM overview', () => {
   it('without points: a pill that gives and takes one, never "No" beside minus and plus', () => {
     const onAdjust = vi.fn();
     const { unmount } = render(<FifthEditionCharacterView character={withInspiration(false)} onAdjustInspiration={onAdjust} />);
@@ -95,8 +95,8 @@ describe('rulesPreset', () => {
   });
 });
 
-describe('Advantage (use Inspiration) in the roll menu', () => {
-  const OPTION = 'Advantage (use Inspiration)';
+describe('Inspiration in the roll popup: a Situation switch, advantage, spent with the roll', () => {
+  const OPTION = 'Inspiration';
   const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth'), { clientX: 40, clientY: 40 });
 
   it.each([
@@ -108,7 +108,7 @@ describe('Advantage (use Inspiration) in the roll menu', () => {
   ] as const)('effect %s, inspiration %i, may use %s: offered %s', (effect, count, mayUse, offered) => {
     render(<FifthEditionCharacterView character={withInspiration(count)} onRoll={vi.fn()} inspirationEffect={effect} onUseInspiration={mayUse ? vi.fn() : undefined} />);
     openMenu();
-    expect(!!screen.queryByRole('menuitem', { name: OPTION })).toBe(offered);
+    expect(!!screen.queryByRole('switch', { name: OPTION })).toBe(offered);
   });
 
   it('rolls with advantage, then spends one; nothing spent when the roll is refused', async () => {
@@ -116,11 +116,15 @@ describe('Advantage (use Inspiration) in the roll menu', () => {
     const onRoll = vi.fn(async (expression: string) => { order.push(`roll ${expression}`); return order.length === 1; });
     const onUse = vi.fn(() => order.push('use'));
     render(<FifthEditionCharacterView character={withInspiration(2)} onRoll={onRoll} inspirationEffect="advantage" onUseInspiration={onUse} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: OPTION }));
+    const useIt = () => {
+      openMenu();
+      fireEvent.click(screen.getByRole('switch', { name: OPTION }));
+      expect(screen.getByRole('radio', { name: 'Advantage' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
+    };
+    useIt();
     await waitFor(() => expect(order).toEqual(['roll 2d20kh1+0', 'use']));
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: OPTION }));
+    useIt();
     await waitFor(() => expect(onRoll).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(onUse).toHaveBeenCalledTimes(1);

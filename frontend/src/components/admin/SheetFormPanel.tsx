@@ -79,9 +79,9 @@ export default function SheetFormPanel() {
   };
 
   return (
-    <section className="glass-panel p-6 space-y-3" aria-labelledby={`${inputId}-title`}>
-      <h3 id={`${inputId}-title`} className="flex items-center gap-2 text-lg font-semibold text-brand-ink">
-        <FileText className="w-5 h-5" aria-hidden="true" />
+    <section className="space-y-3" aria-labelledby={`${inputId}-title`}>
+      <h3 id={`${inputId}-title`} className="flex items-center gap-2 font-body text-base font-semibold leading-6 text-ink">
+        <FileText className="w-4 h-4 text-accent-ink" aria-hidden="true" />
         Sheet form PDF
       </h3>
       <p className="text-sm text-ink-secondary">

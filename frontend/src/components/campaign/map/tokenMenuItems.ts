@@ -43,6 +43,8 @@ export interface TokenMenuActions {
   dismount: (token: Token) => void;
   /** Asks first, through the same dialog as the Token Roster. */
   remove: (token: Token) => void;
+  /** Opens the Teleport card for the token (p08). */
+  teleport?: (token: Token) => void;
 }
 
 /** The viewer, what they may do with this token, and the table around it. */
@@ -81,6 +83,8 @@ export interface TokenMenuView {
   mounts?: ReadonlyArray<{ id: string; name: string }>;
   /** The token rides a mount this viewer may take it off: the GM, or a player who moves it. */
   mayDismount?: boolean;
+  /** The viewer may move the token, so may teleport it by a spell (p08); off by default. */
+  mayTeleport?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
@@ -122,7 +126,13 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     );
   }
 
-  // The GM's Size, after the turns: 1 × 1 to 4 × 4, and a size set
+  // Teleport by a spell (Misty Step, Dimension Door), for anyone who may move the token.
+  if (ctx.mayTeleport && act.teleport) {
+    const teleport = act.teleport;
+    items.push(command('teleport', 'Teleport', () => teleport(token), { tone: 'accent' }));
+  }
+
+  // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set
   // elsewhere (a creature's 5 × 5, an old 2 × 1) shown as it is.
   if (ctx.role === CampaignRole.GM) {
     const current = sizeLabel(token.size);

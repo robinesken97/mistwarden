@@ -78,14 +78,14 @@ describe('DiceResult', () => {
   });
 
   // A GM's own secret roll said "your GM can still see it", to the GM.
-  it('says who a secret roll of your own is hidden from: the other players for a player, the players for the GM', () => {
+  it('says who a secret roll of your own is hidden from: the other players for a player, the players for the DM', () => {
     const secret = { ...wellFormed(), secret: true };
     const { unmount } = render(<DiceResult roll={secret} isCurrentUser />);
-    expect(screen.getByTitle('Hidden from the other players — your GM can still see it')).toBeInTheDocument();
+    expect(screen.getByTitle('Hidden from the other players — your DM can still see it')).toBeInTheDocument();
     unmount();
     render(<DiceResult roll={secret} isCurrentUser rollerIsGM />);
     expect(screen.getByTitle('Hidden from the players')).toBeInTheDocument();
-    expect(screen.queryByTitle(/your GM/)).toBeNull();
+    expect(screen.queryByTitle(/your DM/)).toBeNull();
   });
 
   it('marks a natural 20 as a critical', () => {
@@ -147,10 +147,10 @@ describe('DiceResult', () => {
       expect(screen.queryByText('Mara Voss')).not.toBeInTheDocument();
     });
 
-    it('says the GM rolled it when the GM rolled for someone else', () => {
+    it('says the DM rolled it when the DM rolled for someone else', () => {
       render(<DiceResult roll={wellFormed()} isCurrentUser={false} rollerIsGM />);
       expect(screen.getByText('Bramble Nettlefoot')).toBeInTheDocument();
-      expect(screen.getByText('(GM rolled)')).toBeInTheDocument();
+      expect(screen.getByText('(DM rolled)')).toBeInTheDocument();
     });
 
     it('says you rolled it, not that you are the character', () => {
@@ -159,7 +159,7 @@ describe('DiceResult', () => {
       render(<DiceResult roll={wellFormed()} isCurrentUser rollerIsGM />);
       expect(screen.getByText('(you rolled)')).toBeInTheDocument();
       expect(screen.queryByText('(You)')).not.toBeInTheDocument();
-      expect(screen.queryByText('(GM rolled)')).not.toBeInTheDocument();
+      expect(screen.queryByText('(DM rolled)')).not.toBeInTheDocument();
     });
 
     it('still says (You) on a plain roll with no character', () => {

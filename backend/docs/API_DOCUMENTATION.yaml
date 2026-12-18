@@ -2631,6 +2631,7 @@ paths:
                                 fogEnabled: { type: boolean }
                                 globalIllumination: { type: boolean }
                                 explorationEnabled: { type: boolean }
+                                difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
                                 isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -2800,6 +2801,16 @@ paths:
                     default), it starts at 1x1. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
+                trackEncumbrance:
+                  type: boolean
+                  description: >-
+                    Whether the sheets track what a character carries (carried
+                    weight, capacity, Bulk); off, they hide it. Off for a
+                    campaign created since 2026-12-14 (Mistwarden); a campaign
+                    created before keeps its setting, and an archive without
+                    the field imports with it on. Anything but `true` or
+                    `false` answers 400 with "trackEncumbrance must be true or
+                    false".
                 edition:
                   type: string
                   enum: ['2014', '2024']
@@ -5440,6 +5451,195 @@ paths:
         '503':
           description: No provider is configured
 
+  # Mistwarden, 2026-12-13: a player's writing help.
+  /api/campaigns/{campaignId}/ai/player-help:
+    get:
+      tags:
+        - AI
+      summary: What a member may ask the AI for today
+      description: >-
+        For a GM or player (not a spectator): whether the server has an AI
+        (`serverEnabled`), whether this member may use it (`allowed`: the DM
+        turned it on for players, always true for the DM) and their drafts
+        used and left today (UTC day) against the campaign's limit.
+      operationId: getAiHelpStatus
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serverEnabled: { type: boolean }
+                  allowed: { type: boolean }
+                  limit: { type: integer }
+                  used: { type: integer }
+                  left: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/ai/backstory:
+    post:
+      tags:
+        - AI
+      summary: Write a character's backstory
+      description: >-
+        For a GM or player. Sends the character's name, species, class,
+        background and alignment and the keywords to the server's AI and
+        answers the draft, which is also kept for the DM (`GET .../ai/drafts`).
+        With `characterId` only that character's owner or the DM may ask. 403
+        when the DM has not turned the help on for players, 503 when the
+        server has no AI, 429 at the daily limit or while the player's last
+        draft is still being written, 502 when the provider fails (not
+        counted).
+      operationId: writeBackstory
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, species, className, background, alignment]
+              additionalProperties: false
+              properties:
+                characterId: { type: string, format: uuid }
+                name: { type: string, maxLength: 100 }
+                species: { type: string, maxLength: 100 }
+                className: { type: string, maxLength: 100 }
+                background: { type: string, maxLength: 100 }
+                alignment: { type: string, maxLength: 50 }
+                keywords: { type: string, maxLength: 500 }
+                length: { type: string, enum: [short, medium, long], default: medium }
+      responses:
+        '200':
+          description: The draft and what is left today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string }
+                  left: { type: integer }
+                  limit: { type: integer }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The provider declined or failed
+        '503':
+          description: No provider is configured
+
+  /api/campaigns/{campaignId}/ai/session-summary:
+    post:
+      tags:
+        - AI
+      summary: Summarise a session note
+      description: >-
+        For a GM or player. Summarises the caller's own session note and/or
+        the chat and dice log lines the caller could see in the campaign
+        session the note belongs to (whispers to others and other players'
+        secret rolls never go in). Answers the draft, also kept for the DM.
+        Refusals as for the backstory.
+      operationId: summarizeSession
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [noteId, useNotes, useLog]
+              additionalProperties: false
+              properties:
+                noteId: { type: string, format: uuid }
+                useNotes: { type: boolean }
+                useLog: { type: boolean }
+      responses:
+        '200':
+          description: The draft and what is left today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string }
+                  left: { type: integer }
+                  limit: { type: integer }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The provider declined or failed
+        '503':
+          description: No provider is configured
+
+  /api/campaigns/{campaignId}/ai/drafts:
+    get:
+      tags:
+        - AI
+      summary: The drafts the AI wrote in a campaign
+      description: >-
+        Newest first, at most 200: every player's for the DM, only the caller's
+        own for a player.
+      operationId: listAiDrafts
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The drafts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  drafts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [backstory, session-summary] }
+                        label: { type: string, nullable: true }
+                        text: { type: string }
+                        createdAt: { type: string, format: date-time }
+                        user:
+                          type: object
+                          properties:
+                            id: { type: string }
+                            displayName: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   # Mistwarden, 2026-11-27: the campaign gallery.
   /api/campaigns/{campaignId}/gallery:
     get:
@@ -5451,7 +5651,8 @@ paths:
         gets only the pictures shown to them, without folder or the other
         players. A gallery picture is a MAP asset of the campaign, and the
         map-picture rule opens its file and thumbnail exactly for the players
-        it is shown to.
+        it is shown to. The GM also gets `folders`, every folder a picture is
+        in, in the GM's order; a player never gets it.
       operationId: listGalleryPictures
       security:
         - cookieAuth: []
@@ -5479,6 +5680,13 @@ paths:
                         url: { type: string }
                         thumbnailUrl: { type: string }
                         updatedAt: { type: string, format: date-time }
+                  folders:
+                    type: array
+                    items: { type: string }
+                    description: >-
+                      GM only. The folders in order: stored order first, a
+                      folder never ordered where its name falls. The top
+                      level ("") is not listed.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5520,6 +5728,101 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Already in the gallery
+
+  # Mistwarden, 2026-12-14: the gallery's folder order and folder rename.
+  /api/campaigns/{campaignId}/gallery/folders:
+    put:
+      tags:
+        - Gallery
+      summary: Order the gallery folders
+      description: >-
+        GM only. The order of the gallery's folders, kept on the campaign and
+        never sent to a player. A folder is one name ("/" nests nothing).
+        Duplicates are dropped; a folder not in the list goes after the last
+        one whose name comes before its own. The campaign's room receives
+        `gallery.changed`.
+      operationId: orderGalleryFolders
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [folders]
+              properties:
+                folders:
+                  type: array
+                  maxItems: 500
+                  items: { type: string, minLength: 1, maxLength: 80 }
+            example:
+              folders: ['Act 2', 'Act 1']
+      responses:
+        '200':
+          description: The folders in their new order, as GET /gallery lists them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders: { type: array, items: { type: string } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/gallery/folders/rename:
+    patch:
+      tags:
+        - Gallery
+      summary: Rename a gallery folder
+      description: >-
+        GM only. Every picture in `from` moves to `to` in one transaction,
+        joining `to` if it already holds pictures; who sees each picture does
+        not change. The folder keeps its place in the order (or `to`'s, if
+        `to` was already ordered). No picture in `from` answers 404; `from`
+        equal to `to` answers 400. The campaign's room receives
+        `gallery.changed`.
+      operationId: renameGalleryFolder
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [from, to]
+              properties:
+                from: { type: string, minLength: 1, maxLength: 80 }
+                to: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  moved: { type: integer, description: The pictures moved }
+                  folders: { type: array, items: { type: string }, description: The folders in order, as GET /gallery lists them }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/campaigns/{campaignId}/gallery/{pictureId}:
     patch:
@@ -9766,6 +10069,7 @@ paths:
                         fogEnabled: { type: boolean }
                         globalIllumination: { type: boolean }
                         explorationEnabled: { type: boolean }
+                        difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
                         isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                         spiritLayerUrl:
                           type: string
@@ -10284,6 +10588,14 @@ paths:
                 explorationEnabled:
                   type: boolean
                   description: Remember the areas each player has seen on this map and grey them in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
+                difficultCells:
+                  type: array
+                  description: The squares of difficult terrain, the whole list (replaces the stored one). Each a whole grid cell on the map, counted like token positions (x from the left, y from the bottom); a square named twice is kept once. At most 20000.
+                  items:
+                    type: object
+                    properties:
+                      x: { type: integer }
+                      y: { type: integer }
                 gridColor:
                   type: string
                   pattern: '^#[0-9a-fA-F]{6}$'
@@ -10935,6 +11247,24 @@ paths:
                   minimum: 0
                   maximum: 200
                   description: Darkvision in grid squares (0 = none). GM only; it decides what the server sends this token's player.
+                blindsightRadius:
+                  type: number
+                  nullable: true
+                  minimum: 0
+                  maximum: 200
+                  description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only (403 for a player). Sent only to the controller.
+                truesightRadius:
+                  type: number
+                  nullable: true
+                  minimum: 0
+                  maximum: 200
+                  description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only (403 for a player). Sent only to the controller.
+                seesInvisible:
+                  type: boolean
+                  description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only (403 for a player). Sent only to the controller.
+                ignoresMagicalDarkness:
+                  type: boolean
+                  description: The token's darkvision works in magical darkness. GM only (403 for a player). Sent only to the controller.
                 light:
                   allOf:
                     - $ref: '#/components/schemas/CarriedLight'
@@ -12184,8 +12514,11 @@ paths:
           in: query
           schema:
             type: string
-            enum: [srd, custom]
-          description: Filter by source. Any other value matches nothing.
+          description: |
+            Filter by source: `campaign` (the campaign's own), `instance` (the server's own),
+            `imported` (every import), `srd`, `custom` (the campaign's and the server's own),
+            or `custom:<tag>` (one import). Several, separated by commas
+            (`srd,custom:my-book`), match any of them. A value outside these answers 400.
         - name: cr
           in: query
           schema:
@@ -14425,7 +14758,7 @@ paths:
       tags: [Items]
       summary: List the server's items, no campaign's
       description: >-
-        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions.
+        Any signed-in user, for the character builder without a campaign (Mistwarden). Global rows only, without descriptions, and without the generic family entries ("Armor, +1, +2, or +3" and the like).
       operationId: listInstanceItems
       security:
         - cookieAuth: []
@@ -14539,7 +14872,10 @@ paths:
         descriptions. An instance item the campaign overrides is left out; its
         override is listed. A hidden item is listed for the GM, and for a
         member one of whose characters in the campaign links to it (or to its
-        base); for anyone else it is not there. Any member.
+        base); for anyone else it is not there. Any member. The generic
+        family entries ("Armor, +1, +2, or +3", and Weapon, Shield,
+        Ammunition) are left out: they are given only on a base item. Each
+        row carries `family` (false here).
       operationId: listCampaignItems
       security:
         - cookieAuth: []
@@ -14726,6 +15062,26 @@ paths:
         `character.updated`. updatedAt moves, so a save from an editor opened
         before answers 409. A hidden item becomes visible to the character's
         player.
+
+
+        Magic variants (Mistwarden, 2026-12-14): with `bonus`, a base armor,
+        shield, weapon or ammunition item (Arrows, a row of subtype
+        Ammunition) is given as "+N <Base>": the base's fields,
+        `armor.bonus` = N for armor and shields (a weapon's bonus is the "+N"
+        of its name), `libraryBonus` = N, and the `rarity` and `value` the
+        campaign library's family row ("Armor, +1, +2, or +3", likewise
+        Weapon, Shield, Ammunition) names: the rarity for that bonus from its
+        type line, the price from its `costCp`. With no family row, or one
+        naming neither, the variant has no rarity or value. A family row as
+        `itemId` needs `baseItemId` and `bonus` (400 otherwise; 400 for a
+        base of another family; 404 for a base not found). A base-dependent
+        entry (a magic armor or weapon row with no AC or damage of its own:
+        Adamantine Armor, Armor of Resistance) takes `baseItemId` and no
+        bonus: "<Entry> (<Base>)", the base's fields, the entry's rarity,
+        attunement and price, linked to the entry with `libraryBaseItemId`
+        = the base; armor must be of a weight class its subtype names and not
+        one it rules out ("but not hide"). The same root, bonus and base add
+        to one row; a variant never adds to its plain item's row.
       operationId: giveCampaignItem
       security:
         - cookieAuth: []
@@ -14745,6 +15101,14 @@ paths:
                   minimum: 1
                   maximum: 10000
                   default: 1
+                bonus:
+                  type: integer
+                  enum: [1, 2, 3]
+                  description: The variant's magic bonus, on a base armor, shield, weapon or ammunition item or a family entry.
+                baseItemId:
+                  type: string
+                  format: uuid
+                  description: The base item a family entry or a base-dependent entry is given on.
       responses:
         '200':
           description: Given
@@ -18564,7 +18928,11 @@ components:
         higherLevel:
           type: string
           nullable: true
-          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); read from the description when left out.'
+          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10"); a healing spell may give a flat step ("10"); read from the description when left out.'
+        healing:
+          type: string
+          nullable: true
+          description: 'The hit points a healing spell gives back: dice, a flat bonus, and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15"), or a flat amount ("70"); grown by higherLevel; read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -18622,6 +18990,10 @@ components:
         higherLevel:
           type: string
           nullable: true
+        healing:
+          type: string
+          nullable: true
+          description: 'The hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"); see SpellInput.'
         castingTimeKind:
           type: string
           nullable: true
@@ -18680,6 +19052,13 @@ components:
         hidden: { type: boolean }
         baseItemId: { type: string, nullable: true, description: 'The server item this campaign item overrides.' }
         updatedAt: { type: string, format: date-time }
+        family:
+          type: boolean
+          description: >-
+            Worked out from the name: true for a generic family entry ("Armor,
+            +1, +2, or +3", and Weapon, Shield, Ammunition), which the lists
+            leave out and which is given only on a base item. Sent by the
+            lists and by GET of one item.
     ItemTemplate:
       allOf:
         - $ref: '#/components/schemas/ItemSummary'
@@ -18897,6 +19276,10 @@ components:
           type: boolean
           default: false
           description: A token placed from a creature takes the stat block's size; off, it starts at 1x1.
+        trackEncumbrance:
+          type: boolean
+          default: false
+          description: The sheets track carried weight and encumbrance; off, they hide it. Off for a new campaign since 2026-12-14.
         rollHistoryClearedAt:
           type: string
           format: date-time
@@ -19546,6 +19929,14 @@ components:
         explorationEnabled:
           type: boolean
           description: Explored areas are remembered per player and greyed in when out of sight. Maps from before 1.5.0 have it on; new maps start with it off.
+        difficultCells:
+          type: array
+          description: Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double (C-p08).
+          items:
+            type: object
+            properties:
+              x: { type: integer }
+              y: { type: integer }
         isTemplate:
           type: boolean
           description: A scene template, which the GM makes scenes from. Never the current map (making it current answers 409), so never sent to a player. Set only when the map is made (save-as-template, create-from-template, a copy of a template, an import); default false.
@@ -19609,7 +20000,8 @@ components:
         not listed here never reaches a player: never `notes` or `statBlock`;
         `hp` only for a token they control or one whose `showHpBar` is on,
         and in its place `down: true` while it is at 0 or fewer;
-        `sightRadius` and `creatureTemplateId` only for a token they control.
+        `sightRadius`, the other senses (`blindsightRadius`, `truesightRadius`, `seesInvisible`,
+        `ignoresMagicalDarkness`) and `creatureTemplateId` only for a token they control.
         `metadata` is sent to every player who may see the token (only the GM
         can write it), so it is no place for secrets. A token whose `obscured` is true reaches anyone but its
         controller as a shape with no identity, built from a fixed list: `id`,
@@ -19707,6 +20099,24 @@ components:
           minimum: 0
           maximum: 200
           description: Darkvision in grid squares (0 = none; 12 = 60 ft at 5 ft a square). How far the token makes things out with no light; never limits how far a lit thing is noticed.
+        blindsightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only (403 for a player). Sent only to the controller.
+        truesightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only (403 for a player). Sent only to the controller.
+        seesInvisible:
+          type: boolean
+          description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only (403 for a player). Sent only to the controller.
+        ignoresMagicalDarkness:
+          type: boolean
+          description: The token's darkvision works in magical darkness. GM only (403 for a player). Sent only to the controller.
         displayMode:
           type: string
           enum: [pog, top-down, full-art]
@@ -19837,6 +20247,24 @@ components:
           minimum: 0
           maximum: 200
           description: Darkvision in grid squares (0 = none); stored as 0 when omitted
+        blindsightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Blindsight in grid squares (0 or null = none). A creature within it is perceived through walls, in any light and in magical darkness. GM only. Sent only to the controller.
+        truesightRadius:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Truesight in grid squares (0 or null = none). Within it, in line of sight, the token sees in the dark and in magical darkness, and sees invisible creatures. GM only. Sent only to the controller.
+        seesInvisible:
+          type: boolean
+          description: The token sees invisible creatures (those with the Invisible condition) it could otherwise see. GM only. Sent only to the controller.
+        ignoresMagicalDarkness:
+          type: boolean
+          description: The token's darkvision works in magical darkness. GM only. Sent only to the controller.
         light:
           allOf:
             - $ref: '#/components/schemas/CarriedLight'

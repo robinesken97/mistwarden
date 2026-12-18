@@ -30,6 +30,8 @@ import Toast from '../components/Toast';
 import AssetCardSkeleton from '../components/skeletons/AssetCardSkeleton';
 import Button from '@/components/ui/Button';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { Select } from '@/components/ui/Input';
+import { Block } from '@/components/ui/Block';
 
 type ViewMode = 'grid' | 'list';
 type FolderScope = 'all' | 'global' | 'user' | 'campaign';
@@ -244,34 +246,32 @@ export default function AssetLibraryPage() {
             </div>
 
             {/* Type Filter */}
-            <select
+            <Select className="w-auto"
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value as AssetType | 'all')}
-              className="px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-moss-green text-stone-gray"
             >
               <option value="all">All Types</option>
               <option value={AssetType.MAP}>Maps</option>
               <option value={AssetType.TOKEN}>Tokens</option>
               <option value={AssetType.AUDIO}>Audio</option>
               <option value={AssetType.AVATAR}>Avatars</option>
-            </select>
+            </Select>
 
             {/* Sort */}
-            <select
+            <Select className="w-auto"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'name' | 'date' | 'size')}
-              className="px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-moss-green text-stone-gray"
             >
               <option value="date">Sort by Date</option>
               <option value="name">Sort by Name</option>
               <option value="size">Sort by Size</option>
-            </select>
+            </Select>
 
             {/* View Mode Toggle */}
             <div role="group" aria-label="View mode" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'grid' ? SEGMENT_ON : SEGMENT_OFF}`}
+                className={`touch-target flex min-h-9 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'grid' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="Grid view"
                 aria-pressed={viewMode === 'grid'}
               >
@@ -279,7 +279,7 @@ export default function AssetLibraryPage() {
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`touch-target flex min-h-8 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'list' ? SEGMENT_ON : SEGMENT_OFF}`}
+                className={`touch-target flex min-h-9 items-center justify-center rounded-lg p-1.5 transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${viewMode === 'list' ? SEGMENT_ON : SEGMENT_OFF}`}
                 aria-label="List view"
                 aria-pressed={viewMode === 'list'}
               >
@@ -291,7 +291,7 @@ export default function AssetLibraryPage() {
 
         {/* Tag chips + result count */}
         {!loading && (
-          <div className="flex flex-col gap-2 mb-6">
+          <Block className="mb-6">
             {/* Result count */}
             <p className="text-sm text-stone-gray">
               {filteredAssets.length === 0
@@ -305,7 +305,7 @@ export default function AssetLibraryPage() {
             {availableTags.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap">
                 <Tag className="w-4 h-4 text-stone-gray shrink-0" aria-hidden="true" />
-                <span className="text-xs text-stone-gray">Tags on this page:</span>
+                <span className="text-sm text-stone-gray">Tags on this page:</span>
                 {availableTags.map((tag) => (
                   <button
                     key={tag}
@@ -325,14 +325,14 @@ export default function AssetLibraryPage() {
                 {selectedTags.length > 0 && (
                   <button
                     onClick={() => setSelectedTags([])}
-                    className="text-xs text-stone-gray hover:text-stone-gray underline ml-1 transition-colors"
+                    className="text-sm text-stone-gray hover:text-stone-gray underline ml-1 transition-colors"
                   >
                     Clear tags
                   </button>
                 )}
               </div>
             )}
-          </div>
+          </Block>
         )}
 
         {/* Assets Grid/List */}
@@ -381,7 +381,7 @@ export default function AssetLibraryPage() {
               className={
                 viewMode === 'grid'
                   ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'
-                  : 'space-y-4'
+                  : 'row-list'
               }
             >
               <AnimatePresence>

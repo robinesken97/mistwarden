@@ -10,7 +10,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM, campaignMember } from '../middleware/compose';
-import { campaignItem, campaignItems, type ItemReader } from '../services/itemLinks';
+import { campaignItem, campaignItems, listedItems, withFamily, type ItemReader } from '../services/itemLinks';
 import { createItem, updateItem, deleteItem, overrideItem, ITEM_NOT_FOUND } from '../services/itemLibrary';
 import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
 import { sendSpellOutcome as sendOutcome } from './spells';
@@ -23,10 +23,10 @@ const readerOf = (req: AuthenticatedRequest): ItemReader => ({
   isGm: req.campaignMembership?.role === 'GM',
 });
 
-// Every item the reader may see in the campaign, of the sources it lists, without descriptions, by name.
+// Every item the reader may see in the campaign, of the sources it lists, without descriptions, by name; no family entry (itemLinks.ts listedItems).
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ items: await campaignItems(req.params.campaignId, readerOf(req), true) });
+    return res.json({ items: listedItems(await campaignItems(req.params.campaignId, readerOf(req), true)) });
   } catch (error) {
     logger.error('Error listing items:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items' });
@@ -37,7 +37,7 @@ router.get('/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Re
   try {
     const item = await campaignItem(req.params.campaignId, readerOf(req), req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Not Found', message: ITEM_NOT_FOUND });
-    return res.json(libraryRowForReader(item, readsLibraryText(req)));
+    return res.json(withFamily(libraryRowForReader(item, readsLibraryText(req))));
   } catch (error) {
     logger.error('Error reading an item:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item' });

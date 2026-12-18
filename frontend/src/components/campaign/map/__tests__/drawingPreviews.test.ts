@@ -207,7 +207,7 @@ describe('a clear', () => {
     expect(took(drawing({ layer: 'GROUND' }))).toBe(false);
   });
 
-  it('takes a player’s drawings for everyone, and leaves on the GM’s page those they wrote for the GM alone in the seat', () => {
+  it('takes a player’s drawings for everyone, and leaves on the DM’s page those they wrote for the DM alone in the seat', () => {
     const onTheGmsPage = clearedBy({ mapId: 'm', layer: 'MARKUP', authorId: 'mara' }, { role: 'GM', userId: 'dm' });
 
     expect(onTheGmsPage(drawing({}))).toBe(true);
@@ -215,7 +215,7 @@ describe('a clear', () => {
     expect(onTheGmsPage(drawing({ authorId: 'tom' }))).toBe(false);
   });
 
-  it('takes every drawing of the GM’s own, sent from the GM’s other tab', () => {
+  it('takes every drawing of the DM’s own, sent from the DM’s other tab', () => {
     const took = clearedBy({ mapId: 'm', layer: 'MARKUP', authorId: 'dm' }, { role: 'GM', userId: 'dm' });
 
     expect(took(drawing({ authorId: 'dm', audience: 'GM' }))).toBe(true);

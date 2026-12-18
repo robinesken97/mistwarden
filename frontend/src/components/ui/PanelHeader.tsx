@@ -4,9 +4,9 @@
 //
 // PanelHeader is a side panel's top row: 52 px ('panel');
 // the title in the heading face 16 px from the left and taking the room, then
-// the count in a pill as SectionHeader's, then the actions, the last 4 px from the
-// right edge (usually a borderless 40-px button, whose icon then sits 16 px
-// in); a line under it. SectionHeader is a group's label inside a panel, as
+// the count in a pill as SectionHeader's, then the actions, the last 16 px from the
+// right edge (a 40-px button, 44 on touch), the edge the Library's toolbar and filter
+// row end on; a line under it. SectionHeader is a group's label inside a panel, as
 // the Gallery's folders: small, semibold, muted, its count in a pill. It can
 // be the <summary> of a <details>. Both take any node as actions, a portal
 // target included.
@@ -19,6 +19,9 @@
 
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+
+/** A small card's title: the heading face, bold, 16 px (PanelHeader size 'card', and the settings cards' titles). */
+export const CARD_TITLE_CLASS = 'font-heading text-base font-bold text-brand-ink';
 
 /** A count beside a title: one look in a panel's header and a group's. */
 const COUNT_PILL = 'rounded-full bg-ink/10 px-u8 py-0.5 font-medium tabular-nums';
@@ -49,8 +52,8 @@ export interface PanelHeaderProps {
 export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle }: PanelHeaderProps) {
   if (Icon) {
     return (
-      <div className={cn('flex shrink-0 items-center gap-3 pt-3.5 pr-3 pb-3 pl-4', className)}>
-        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-brand/35 bg-brand/16 text-brand-ink">
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', className)}>
+        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill text-brand-ink">
           <Icon className="w-5 h-5" />
         </span>
         <div className="min-w-0 flex-1">
@@ -59,15 +62,15 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
             {/* A fixed 20 px pill, centred on the title's line. */}
             {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
           </div>
-          <p className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{subtitle}</p>
+          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{subtitle}</p>
         </div>
         {actions}
       </div>
     );
   }
   return (
-    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 pl-u16 pr-u4', className)}>
-      <h2 id={titleId} className={cn('font-heading font-bold text-brand-ink', size === 'card' ? 'grow shrink-0 text-base' : 'min-w-0 flex-1 truncate text-xl')}>{title}</h2>
+    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 px-u16', className)}>
+      <h2 id={titleId} className={size === 'card' ? cn(CARD_TITLE_CLASS, 'grow shrink-0') : 'min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink'}>{title}</h2>
       {count !== undefined && <span className={cn(COUNT_PILL, 'shrink-0 text-xs text-warm-gray')} aria-label={countLabel}>{count}</span>}
       {actions}
     </div>

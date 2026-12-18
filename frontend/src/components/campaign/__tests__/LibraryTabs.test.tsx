@@ -10,7 +10,7 @@ const chosen = (list: HTMLElement) => within(list).getAllByRole('tab').filter((t
 beforeEach(() => useTableChrome.setState({ library: 'tokens', libraryTab: 'tokens' }));
 
 describe('the Library tab’s sub-tabs', () => {
-  it('give the GM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
+  it('give the DM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
     render(<LibraryTabs isGM />);
     expect(names(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens', 'Creatures', 'Spells', 'Items', 'Options']);
     expect(names(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Manager', 'Templates']);
@@ -20,6 +20,12 @@ describe('the Library tab’s sub-tabs', () => {
     // Token Templates sits under Tokens.
     expect(chosen(screen.getByRole('tablist', { name: 'Library' }))).toEqual(['Tokens']);
     expect(chosen(screen.getByRole('tablist', { name: 'Tokens' }))).toEqual(['Templates']);
+  });
+
+  it('draw Tokens and Items with the one icon each that the desktop tiles use (libraryIcons)', () => {
+    render(<LibraryTabs isGM />);
+    expect(screen.getByRole('tab', { name: 'Tokens' }).querySelector('svg')).toHaveClass('lucide-circle-user-round');
+    expect(screen.getByRole('tab', { name: 'Items' }).querySelector('svg')).toHaveClass('lucide-package');
   });
 
   it('drop the Tokens row on another sub-tab, and move with the arrows', () => {

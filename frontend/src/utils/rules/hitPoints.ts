@@ -53,6 +53,26 @@ export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
 }
 
 /**
+ * The hit point maximum with the effects in force: the stored one plus
+ * `bonus`, the sum of their `hpMax` bonuses (effects/evaluate.ts hpMaxBonus;
+ * Aid: +5). Never below 0. The stored maximum itself never changes.
+ */
+export function effectiveMaxHitPoints(storedMax: number, bonus: number): number {
+  return Math.max(0, storedMax + (Number.isFinite(bonus) ? bonus : 0));
+}
+
+/**
+ * `hp` as the effects in force read it: the maximum raised by `bonus`
+ * (effectiveMaxHitPoints), and current hit points no higher than that. With
+ * the bonus an effect gave gone (Aid ended), the same call caps current hit
+ * points at the stored maximum again. Temporary hit points are untouched.
+ */
+export function hitPointsWithMaxBonus(hp: HitPoints, bonus: number): HitPoints {
+  const max = effectiveMaxHitPoints(hp.max, bonus);
+  return { current: Math.min(hp.current, max), max, temp: hp.temp };
+}
+
+/**
  * `damage` (1 or more) meeting a buffer pool that has `left`: the pool takes
  * what it can, `through` is what goes on to temporary and current hit points.
  */
@@ -109,17 +129,40 @@ export function deathSavesMode(automation: unknown): AutomationMode {
   return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
 }
 
-/** Three failures: dead. Three successes (and not dead): stable. */
-export function deathSaveStatus(saves: DeathSaves | null | undefined): { dead: boolean; stable: boolean } {
-  const dead = (saves?.failures ?? 0) >= 3;
+/** The exhaustion level that kills (SRD 5.1, Exhaustion: level 6, "Death"; the 2024 levels end there too). */
+export const EXHAUSTION_DEATH_LEVEL = 6;
+
+/** Whether a sheet's exhaustion level is death's (6 or more). */
+export function diedOfExhaustion(exhaustion: unknown): boolean {
+  return typeof exhaustion === 'number' && Number.isFinite(exhaustion) && Math.trunc(exhaustion) >= EXHAUSTION_DEATH_LEVEL;
+}
+
+/** Three failures, or exhaustion 6 (`exhaustion`, the sheet's level): dead. Three successes (and not dead): stable. */
+export function deathSaveStatus(saves: DeathSaves | null | undefined, exhaustion?: unknown): { dead: boolean; stable: boolean } {
+  const dead = (saves?.failures ?? 0) >= 3 || diedOfExhaustion(exhaustion);
   return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
 }
 
-/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead nor stable. */
-export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined): boolean {
+/** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead (exhaustion 6 included) nor stable. */
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
   if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
-  const { dead, stable } = deathSaveStatus(saves);
+  const { dead, stable } = deathSaveStatus(saves, exhaustion);
   return !dead && !stable;
+}
+
+/**
+ * Whether a creature is bloodied: above 0 hit points and at half its maximum or fewer (the campaign's
+ * `rules.bloodied` marker; bloodiedShown). Temporary hit points do not count.
+ */
+export function isBloodied(hp: { current?: unknown; max?: unknown; maximum?: unknown } | null | undefined): boolean {
+  const max = typeof hp?.max === 'number' ? hp.max : hp?.maximum;
+  if (typeof hp?.current !== 'number' || typeof max !== 'number' || max <= 0) return false;
+  return hp.current > 0 && hp.current * 2 <= max;
+}
+
+/** Whether the campaign shows the Bloodied marker (Campaign.rules.bloodied, off in the 2014 preset) and the creature is bloodied. */
+export function bloodiedShown(rules: unknown, hp: Parameters<typeof isBloodied>[0]): boolean {
+  return (rules as { bloodied?: unknown } | null | undefined)?.bloodied === true && isBloodied(hp);
 }
 
 /** Why the counters change. */

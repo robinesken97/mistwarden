@@ -173,7 +173,7 @@ describe('token.move, the per-frame event', () => {
     watcher.disconnect();
   });
 
-  it('still moves any token for the GM', async () => {
+  it('still moves any token for the DM', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const watcher = await server.connectAndAuth(ownerCookie, campaignId);
 

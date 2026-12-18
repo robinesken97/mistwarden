@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { chooseOption, nativeSelect } from '@/test/select';
 import { HorrorD100CharacterEditor } from '../HorrorD100CharacterEditor';
 import { blankSkills, horrorD100Character } from './sheetFixture';
 import type { HorrorD100Sheet } from '@/types/game-systems/horrorD100Sheet';
@@ -98,10 +99,10 @@ describe('the armor and the story notes', () => {
 describe('the skill lists', () => {
   /** Chooses a skill in its category's add control, and gives the control's button. */
   const choose = (category: string, skill: string) => {
-    const select = screen.getByLabelText(`${category} skill to add`) as HTMLSelectElement;
-    const option = Array.from(select.options).find((found) => found.textContent === skill || found.textContent?.startsWith(`${skill}, `));
+    const select = screen.getByLabelText(`${category} skill to add`);
+    const option = Array.from(nativeSelect(select).options).find((found) => found.textContent === skill || found.textContent?.startsWith(`${skill}, `));
     if (!option) throw new Error(`${category} offers no ${skill}`);
-    fireEvent.change(select, { target: { value: option.value } });
+    chooseOption(select, option.value);
     return screen.getByRole('button', { name: `Add ${category} skill` });
   };
 

@@ -46,7 +46,7 @@ describe('PUT /api/campaigns/:campaignId/resume', () => {
   const tokensOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } })).tokens);
 
   beforeAll(async () => {
-    const gmUser = await createTestUser({ displayName: 'Resume GM' });
+    const gmUser = await createTestUser({ displayName: 'Resume DM' });
     gmId = gmUser.id;
     campaignId = (await createTestCampaign(gmId, { name: 'Resume' })).id;
     await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
@@ -70,7 +70,7 @@ describe('PUT /api/campaigns/:campaignId/resume', () => {
     await prisma.$disconnect();
   });
 
-  it('keeps everything the GM changed during the pause', async () => {
+  it('keeps everything the DM changed during the pause', async () => {
     const started = await gm.post(`/api/campaigns/${campaignId}/sessions`).send({});
     expect(started.status).toBe(201);
     sessionId = started.body.session.id;

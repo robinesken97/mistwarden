@@ -4,13 +4,13 @@
  * hundredths the client shares, and what turning snapping on does to a list.
  */
 
-import { isWholeCell, mayPlaceFreely, roundTokenPosition, snapTokenPositions, tokensSnap } from '../mapTokens';
+import { isOnSnapStep, mayPlaceFreely, roundTokenPosition, snapTokenPositions, tokensSnap } from '../mapTokens';
 import type { GridFrame } from '../tokenCentre';
 
 const square: GridFrame = { width: 10, height: 10, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 
 describe('mayPlaceFreely', () => {
-  it('lets anyone on a square map whose tokens do not snap, the GM alone on one whose do, and nobody on a hex map', () => {
+  it('lets anyone on a square map whose tokens do not snap, the DM alone on one whose do, and nobody on a hex map', () => {
     expect(mayPlaceFreely('PLAYER', { gridType: 'square', snapTokens: false })).toBe(true);
     expect(mayPlaceFreely('PLAYER', { gridType: 'square', snapTokens: true })).toBe(false);
     expect(mayPlaceFreely('SPECTATOR', { gridType: 'square', snapTokens: true })).toBe(false);
@@ -25,8 +25,8 @@ describe('roundTokenPosition', () => {
     expect(roundTokenPosition({ x: 3, y: 0 })).toEqual({ x: 3, y: 0 });
     expect(roundTokenPosition({ x: 1.005 + 0.1, y: 2.3333 })).toEqual({ x: Math.round((1.005 + 0.1) * 100) / 100, y: 2.33 });
     expect(Object.is(roundTokenPosition({ x: -0.001, y: 0 }).x, 0)).toBe(true);
-    expect(isWholeCell(roundTokenPosition({ x: 4.0001, y: 1 }))).toBe(true);
-    expect(isWholeCell({ x: 4.5, y: 1 })).toBe(false);
+    expect(isOnSnapStep(roundTokenPosition({ x: 4.0001, y: 1 }), { width: 1, height: 1 })).toBe(true);
+    expect(isOnSnapStep({ x: 4.5, y: 1 }, { width: 1, height: 1 })).toBe(false);
   });
 });
 

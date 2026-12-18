@@ -1,11 +1,11 @@
 <!-- This file holds material under the ORC License, beside CozyVTT's own text under the AGPL-3.0. -->
 <!-- See GAME_CONTENT_NOTICES.md for the notice and credits. -->
 
-# Mistwarden GM Guide
+# Mistwarden DM Guide
 
-So you're running the show as the game master, the GM for short. Welcome to the GM side of Mistwarden — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
+So you're running the show as the Dungeon Master, the DM for short. Welcome to the DM side of Mistwarden — where you get all the tools to build worlds, set the atmosphere, and guide your players through whatever story you have waiting for them.
 
-This guide focuses on GM-specific features. For general platform features (character sheets, dice, chat, etc.), refer to the [User Guide](USER_GUIDE.md).
+This guide focuses on DM-specific features. For general platform features (character sheets, dice, chat, etc.), refer to the [User Guide](USER_GUIDE.md).
 
 ---
 
@@ -51,8 +51,8 @@ Once inside the campaign, choose **Settings** in the top bar (an icon on a table
 
 - **General** — the **Campaign Name** and **Description**, saved with **Save Changes**; **Players may draw**, on in every campaign until you turn it off and saved as soon as you switch it (see [Drawing on the map](#drawing-on-the-map)); **Creature size from stat block**, **Off** or **On**, off at first and saved as soon as you switch it (see [Creature size](#creature-size)); **Players may read imported spell texts**, **Off** or **On**, off at first and saved as soon as you switch it; and **Export Campaign** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Chat** — **Enable message cooldown**, off by default, makes everyone in the chat, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line under their chat box counts down, such as "Wait 5s before sending another message"
-- **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the GM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
-- **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its GM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
+- **Members** — everyone in the campaign, the players you have invited who have not answered yet (under **Invited**, each with the date it runs out and an **×** to withdraw it), with **Invite Player**, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), the crown that hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)) and the remove button (see [Removing a Player](#removing-a-player))
+- **Danger Zone** — **Delete Campaign**, shown only to the campaign's owner (whether or not they are still its DM) and to administrators, once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records; characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
 
 *Screenshot pending — Campaign settings panel.*
 
@@ -73,7 +73,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a time of day is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Scenes**, **Library** │ **Documents** │ **Table**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
-- **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **GM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **GM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
+- **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **DM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the selected or hovered token's picture, name and, where it has them, **HP**, initiative and conditions. While you carry a token, **Carried** and the distance show in it.
 
 ### Inviting Players
@@ -89,7 +89,7 @@ To invite a player to your campaign:
 
 **About that switch.** It's off by default, and the invitation reaches them either way — the dashboard is what they actually accept from. Tick it only when a nudge in their inbox is genuinely useful; if they're sitting across the table from you, it isn't. If your instance has no mail server set up the option is greyed out and says so, rather than pretending to send something.
 
-The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each GM can have the instance send 20 invitation emails an hour. Past that, **Send Invitation** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
+The email's subject line names your instance and nothing else ("You have a new campaign invitation on Mistwarden"); the campaign's name, its description and your display name are in the body. Each DM can have the instance send 20 invitation emails an hour. Past that, **Invite** with the box ticked says so and how many minutes to wait; untick the box and the invitation goes through at once, without the email.
 
 The search deliberately shows display names and profile pictures and not email addresses, and lists nobody until you type, so running a campaign doesn't become a way to collect everyone's address or a list of everyone on the instance. Two people can have the same display name; their profile pictures are how to tell them apart, and if neither has one, ask your player which they are.
 
@@ -97,7 +97,7 @@ When a player accepts, they'll choose which of their characters to bring. Once t
 
 > **Note:** If registration is closed on your instance, the platform administrator will need to create accounts for your players before you can invite them.
 
-**Spectators.** A member can also be a spectator: someone watching the game without a character in it. A spectator sees the map as a player with no token does, without the line telling a player they have no token to see through, can read and write in the chat and ping the map, and keeps private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, or edit a character sheet at the table, not even through a token that still names them from when they were a player: such a token is treated as nobody's, so they see it as any other player would and it gives them no sight on a lit map. A character they brought while a player stays in the roster, but they cannot edit it while they are a spectator; you can. They can still add one of their own characters to the roster, take one out, or delete it. Edit Token and the Token Manager offer only players as a token's controller. A token still naming someone who has since become a spectator, or left the campaign, says so in both (*not a player* in the Token Manager's list, *no longer a player* in **Controlled By**), and they cannot move it; choose a player or **Nobody (GM controls)**. Everyone you invite joins as a player; to make someone a spectator, or a spectator a player, see [Changing a member's role](#changing-a-members-role).
+**Spectators.** A member can also be a spectator: someone watching the game without a character in it. A spectator sees the map as a player with no token does, without the line telling a player they have no token to see through, can read and write in the chat and ping the map, and keeps private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, or edit a character sheet at the table, not even through a token that still names them from when they were a player: such a token is treated as nobody's, so they see it as any other player would and it gives them no sight on a lit map. A character they brought while a player stays in the roster, but they cannot edit it while they are a spectator; you can. They can still add one of their own characters to the roster, take one out, or delete it. Edit Token and the Token Manager offer only players as a token's controller. A token still naming someone who has since become a spectator, or left the campaign, says so in both (*not a player* in the Token Manager's list, *no longer a player* in **Controlled By**), and they cannot move it; choose a player or **Nobody (DM controls)**. Everyone you invite joins as a player; to make someone a spectator, or a spectator a player, see [Changing a member's role](#changing-a-members-role).
 
 ### The Campaign Roster
 
@@ -109,7 +109,7 @@ The **Party** tab's **Campaign Roster** shows all players currently in your camp
 
 **Hit points and the character menu.** A character with hit points on its sheet shows a bar on its roster card. Every character has a field with its hit points, between **−1** and **+1**; a player has them on their own character only. Type a number into the field to set the hit points to it (Enter or leaving the field sets it, Escape keeps the old one); temporary hit points stay as they are. **−1** is damage: in 5E and Fantasy d20 it takes temporary hit points first, as the rules do, and only what is left comes off the character's hit points, which stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number. **+1** heals, up to the maximum, and never add temporary hit points. Click a character to read its sheet, or right-click it (on a touch screen, press and hold it) for **View Character Sheet**, **Roll...**, **Temporary HP...** (see [Granting Temporary Hit Points](#granting-temporary-hit-points)), **Edit Character Sheet**, **Add to Map** and **Remove from Campaign**. Remove from Campaign takes the character out of the campaign and leaves it with its owner; you can do it to any player's character, and the player can bring it back with **Assign to Campaign** on their Characters page.
 
-**Stacking tokens is a GM privilege.** Players are stopped from finishing a move on a square someone else is standing in — the rules say you cannot end your move in another creature's space, and the map now enforces it. You are exempt: place a rider on a mount, pile up a swarm or arrange scenery however you need to. A creature at zero hit points does not block anyone; it is drawn faded and can be stood on. Players only know a creature is down if they can see its hit points, so for them this applies to characters, their own tokens and creatures whose **Show HP bar** is on; a creature whose bar you keep off still looks standing to them, and still blocks its square, until you remove it. And if you do stack a token on top of a player's, they can still click the square and get their own token back.
+**Stacking tokens is a DM privilege.** Players are stopped from finishing a move on a square someone else is standing in — the rules say you cannot end your move in another creature's space, and the map now enforces it. You are exempt: place a rider on a mount, pile up a swarm or arrange scenery however you need to. A creature at zero hit points does not block anyone; it is drawn faded and can be stood on. Players only know a creature is down if they can see its hit points, so for them this applies to characters, their own tokens and creatures whose **Show HP bar** is on; a creature whose bar you keep off still looks standing to them, and still blocks its square, until you remove it. And if you do stack a token on top of a player's, they can still click the square and get their own token back.
 
 **Who's actually here.** A small dot on each person's icon shows whether they're connected right now — green for in session, grey for not. It updates as people arrive and leave, so you can tell at a glance whether the quiet player is thinking or has dropped off. Someone with the campaign open in two tabs stays green until they close the last one.
 
@@ -118,7 +118,7 @@ This replaced the "X has joined the campaign" messages that used to appear in ch
 ### Handing the game to someone else
 
 Sometimes the person running the game needs to change: you are handing a
-campaign to a co-GM, you are stepping back but the group plays on, or you want
+campaign to a co-DM, you are stepping back but the group plays on, or you want
 someone else to narrate while you play a character for a session.
 
 Open **Campaign Settings → Members** and click the **crown** next to whoever
@@ -126,32 +126,32 @@ should take over. You will be asked to confirm, because it takes effect at once.
 
 What happens:
 
-- **They become the GM** and get the GM's controls — maps, tokens, fog, the lot.
+- **They become the DM** and get the DM's controls — maps, tokens, fog, the lot.
 - **You become a player** in the same campaign. You keep your characters and
-  stay at the table; you simply stop having the GM's controls.
+  stay at the table; you simply stop having the DM's controls.
 - **It happens live.** Nobody has to reload. If you are both in the session when
   you do it, the controls move between you there and then.
 - **Owning the campaign does not move.** If you created it, you still own it —
-  which means you can still delete it, and you can be made GM again later.
+  which means you can still delete it, and you can be made DM again later.
 
-**A campaign has exactly one GM**, so handing it over is a swap rather than an
+**A campaign has exactly one DM**, so handing it over is a swap rather than an
 addition. If you want two people running a game at once, that is not something
 Mistwarden does yet.
 
-> **Getting it back.** The new GM can hand it back the same way. And if the
+> **Getting it back.** The new DM can hand it back the same way. And if the
 > campaign is yours — you created it — you keep a way in regardless: an **Owner
 > Settings** button appears in the top bar (on a phone, in **More**, under **Owner**), holding the two things that stay
-> yours, deleting the campaign and taking the GM seat back. It sits in the same
-> place the GM's own settings button occupies. So handing the
+> yours, deleting the campaign and taking the DM seat back. It sits in the same
+> place the DM's own settings button occupies. So handing the
 > game over can never lock you out of your own campaign. If you are *not* the owner,
-> ask the new GM, or your instance's administrator can move it for you.
+> ask the new DM, or your instance's administrator can move it for you.
 
-**Leaving a campaign you run.** The GM cannot leave a campaign, so hand the seat
+**Leaving a campaign you run.** The DM cannot leave a campaign, so hand the seat
 to another member first; **Leave Campaign** then appears for you at the top of the
 **Party** tab, as it does for every player. Whoever owns the campaign
-cannot leave it at all, since only the GM could let them back in: if it is
+cannot leave it at all, since only the DM could let them back in: if it is
 yours and you no longer want it, delete it from the **Danger Zone** tab of
-**Campaign Settings** (**Owner Settings** once someone else is the GM).
+**Campaign Settings** (**Owner Settings** once someone else is the DM).
 
 ---
 
@@ -187,10 +187,10 @@ Once your map is in the asset library:
 
 | Choice | Who can see the picture | When you leave the campaign or delete your account |
 |---|---|---|
-| **Personal** | You, in your own library. Players see it only once you switch to the map, and whoever is the campaign's GM sees it on every map. | It stays yours, so the table loses it. Once you leave the campaign, nobody in it can load it, the new GM included: maps using it show "Failed to load map image" until the GM picks another picture in **Edit scene**. If you delete your account after handing the GM seat over, the file is kept, owned by no one: when this campaign is the only one using it, it becomes the campaign's own and the table goes on seeing it (if you are still in the campaign); otherwise nobody in the campaign can load it, and only an administrator can open it. |
-| **Campaign** | You and whoever is the campaign's GM, in the campaign's library. Players and spectators see it there only once you switch to a map using it, and no longer once the table moves on. | It stays with the campaign, for the table and whoever runs it next. |
+| **Personal** | You, in your own library. Players see it only once you switch to the map, and whoever is the campaign's DM sees it on every map. | It stays yours, so the table loses it. Once you leave the campaign, nobody in it can load it, the new DM included: maps using it show "Failed to load map image" until the DM picks another picture in **Edit scene**. If you delete your account after handing the DM seat over, the file is kept, owned by no one: when this campaign is the only one using it, it becomes the campaign's own and the table goes on seeing it (if you are still in the campaign); otherwise nobody in the campaign can load it, and only an administrator can open it. |
+| **Campaign** | You and whoever is the campaign's DM, in the campaign's library. Players and spectators see it there only once you switch to a map using it, and no longer once the table moves on. | It stays with the campaign, for the table and whoever runs it next. |
 
-Handing the GM seat over and staying in the campaign as a player changes nothing: the new GM and the players still see your **Personal** pictures. A **Campaign** picture you uploaded becomes the new GM's to delete or move out of the campaign once anything there uses it, such as a map, a creature or a handout; you keep that only for pictures nothing but your own characters, the tokens you control and your own documents use. If you mean to leave, move the pictures your maps use to **Campaign** in the Asset Library first, while you are still the GM.
+Handing the DM seat over and staying in the campaign as a player changes nothing: the new DM and the players still see your **Personal** pictures. A **Campaign** picture you uploaded becomes the new DM's to delete or move out of the campaign once anything there uses it, such as a map, a creature or a handout; you keep that only for pictures nothing but your own characters, the tokens you control and your own documents use. If you mean to leave, move the pictures your maps use to **Campaign** in the Asset Library first, while you are still the DM.
 
 You can change a map's **Width**, **Height** and **Grid Size** later with **Edit…** (in the **⋯** menu of the scene's card) in the Scenes panel. The dialog is titled **Edit scene**. Walls, doors and lights move with the picture, so they stay on it. Changing the **Width** or **Height** resets that map's fog of war to fully covered and forgets what every player has explored of it; changing only the **Grid Size** keeps both. Whatever you change on the map on screen, its picture and name included, reaches your players at once.
 
@@ -239,7 +239,7 @@ In the web app, the **Grid** cell on the map's rail opens a small popover in two
 
 **Tokens snap to grid**, under **Grid Settings** in From a map picture and Edit scene, is on for every map unless you turn it off.
 
-- **On** (the default): tokens stand on whole squares, as they always have. You, the GM, can still put one between squares: hold **Alt** (**Option** on a Mac) while you move it and when you put it down, or, on a touch screen, set **Place freely** to **On** in the **Grid** popover on the map's rail. It is offered only on a square grid whose tokens snap, and not while Mapmaker is on. A player's token always lands on a whole square here.
+- **On** (the default): tokens stand on whole squares, as they always have. You, the DM, can still put one between squares: hold **Alt** (**Option** on a Mac) while you move it and when you put it down, or, on a touch screen, set **Place freely** to **On** in the **Grid** popover on the map's rail. It is offered only on a square grid whose tokens snap, and not while Mapmaker is on. A player's token always lands on a whole square here.
 - **Off**: anyone moving a token, players included, can stop it between squares, to a hundredth of a square. The token is drawn, sees and is seen from exactly where it stands, and a press anywhere on it takes it up to carry. The ruler and the carried-token readout still count whole squares, rounded, and a player still cannot end a move overlapping another creature.
 - **Turning it back on** moves every token to its nearest whole square, kept on the map, and a rider onto its mount's square.
 - A **hex map** always snaps, so the choice shows On and is greyed out there; switching a map to hexes turns snapping on.
@@ -343,7 +343,7 @@ Deleting the scene in the Scenes panel asks "Discard your painting?" with **Disc
 
 Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, Mistwarden keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker panel says so: sign in again in a new tab, then click **Save**.
 
-If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the GM), Mistwarden says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
+If the table is moved to another map from somewhere else (another tab of yours, say) while you have paint not saved on its map, your screen stays on that map, as a map you are preparing, with your paint. If the map leaves your screen without asking (it is deleted from another tab or device, or someone else becomes the DM), Mistwarden says "Your painting was not saved" and offers **Download my painting**, which saves it on your device as a PNG picture, or **Discard my painting**; until you choose, leaving the page is asked about as with paint not saved.
 
 **Download picture**, in the Mapmaker panel, saves the picture as it is now on your device, as a PNG named after the map, with what you painted and whether or not it is saved. It is the way to keep paint that cannot be saved: a picture over the server's size limit, a campaign deleted while you paint, or a sign-in that must be changed before anything else is saved.
 
@@ -390,7 +390,7 @@ While you prepare a map:
 | Reloading the page | Brings you back to the map you were preparing, in that tab only. Another tab of yours stays on the table's map, unless you made it by duplicating this one, which copies what it was showing |
 | Two of your tabs on one prepared map | Each shows the other's walls, lights, fog and drawings as you make them, but not an **Edit scene** save, a token's switches or a placement; open the map again in the other tab to see those |
 | Your phone's **Back** | Takes you back to the table, as **Back to the table** does, asking first about paint not saved (see [Drawing a map](#drawing-a-map)) |
-| Another tab, or a handover of the GM seat | Making the map you are preparing active from anywhere ends preparing and shows it with the table. If someone else becomes the GM, or the map is deleted, your screen goes back to the table's map and a message says why; paint not saved on it is offered to you as a picture to download |
+| Another tab, or a handover of the DM seat | Making the map you are preparing active from anywhere ends preparing and shows it with the table. If someone else becomes the DM, or the map is deleted, your screen goes back to the table's map and a message says why; paint not saved on it is offered to you as a picture to download |
 
 A map picture you upload while preparing stays out of your players' Asset Library until the table is on a map using it (see **Prepare ahead** below).
 
@@ -398,7 +398,7 @@ A map picture you upload while preparing stays out of your players' Asset Librar
 
 Pin the scenes you switch between most, up to six, and they sit at the top of the **Scenes** tab under **Pinned**, as tiles in the order you pinned them. Choose **Pin** in a scene's **⋯** menu; when six are pinned it reads **Pin (6 pinned already)** and is off until you unpin one. Each tile shows the scene's picture, its name and **Show**, which makes it the active map as **Set active** does (the question about the table's tokens appears under the tiles). The active scene's tile says **Active** instead. The pin badge on a tile, or **Unpin** in the scene's **⋯**, unpins it. A pinned scene keeps its card in the list too. The tiles are hidden while you search and on the **Templates** tab; a template cannot be pinned.
 
-Pins are kept on the server, so they are the same on every device you use as the GM, and a pin made on one shows on your other open pages at once. Players never see them. A campaign export keeps them (at most six, in the same order). Through the API, send `pinned: true` or `false` to `PUT /api/campaigns/:id/maps/:mapId`; the MCP server's `update_map_settings` takes `pinned` and `list_maps` says which scenes are pinned.
+Pins are kept on the server, so they are the same on every device you use as the DM, and a pin made on one shows on your other open pages at once. Players never see them. A campaign export keeps them (at most six, in the same order). Through the API, send `pinned: true` or `false` to `PUT /api/campaigns/:id/maps/:mapId`; the MCP server's `update_map_settings` takes `pinned` and `list_maps` says which scenes are pinned.
 
 ### Duplicating a map
 
@@ -452,7 +452,7 @@ Click **+ New token** above the list to open the form for a new token (click it 
 - **Token Name** — Shown when anyone points at the token
 - **Display Mode** — Pog, Top-Down or Full Art (see below)
 - **Disposition** (Friendly, Neutral or Hostile), **HP Max** (0 means no HP bar; once it is above 0, **HP bar for players** appears, ticked for a friendly or neutral creature and unticked for a hostile one; picking a disposition resets it) and **Initiative** — for creatures
-- **GM Notes** (never shown to players) and **Hidden from players on placement** — for creatures and objects
+- **DM Notes** (never shown to players) and **Hidden from players on placement** — for creatures and objects
 - **Size (grid cells)** — Small/Med, Large or Huge
 - **Darkvision** — How far the token sees with no light, in grid squares (0 = none; at the usual 5 ft a square, 12 = 60 ft, and the hint works it out for the map's own scale); not offered for Objects
 - **Carries a light** — A torch or lantern the token carries (see [Carried Lights](#carried-lights))
@@ -571,7 +571,7 @@ A creature's stat block opens in a card beside the map, for you alone: **Stat bl
 
 ### Rolling for NPC Tokens
 
-Right-click an NPC token on the map (GM only) and choose **Roll...** to open the NPC roll picker. It surfaces every rollable option from the token's stat block:
+Right-click an NPC token on the map (DM only) and choose **Roll...** to open the NPC roll picker. It surfaces every rollable option from the token's stat block:
 
 - **Ability checks** — STR, DEX, CON, INT, WIS, CHA (1d20 + ability modifier)
 - **Saving throws** — all six saves. A proficient save is marked ●, an expert one ◆
@@ -608,7 +608,7 @@ The **Dice** tab keeps the rolls made in your campaign in a scrolling list, olde
 
 **Personal notes are the exception.** The **Notes** tab gives every member their own Markdown notes for the campaign, and those you cannot see — not through the interface, and not by any request the app will answer. It is the one place a player has that you have no window into, deliberately: unlike a secret roll, nothing about a player's private planning needs settling by you. You get the same tab for your own notes, equally private from them.
 
-Your players are told this plainly now. The secret-roll checkbox used to read "only you can see", which was not true and set an expectation you could not keep; it reads "hidden from other players" instead, and the confirmation says your GM can still see it. Nobody is going to be surprised later that you were watching.
+Your players are told this plainly now. The secret-roll checkbox used to read "only you can see", which was not true and set an expectation you could not keep; it reads "hidden from other players" instead, and the confirmation says your DM can still see it. Nobody is going to be surprised later that you were watching.
 
 **Clearing it.** Only you can, using the **Clear** button (with a trash icon) at the top of the Dice panel, or on a phone under **More**, beside the expression, and confirming with **Clear History**. It empties the panel for everyone and stays empty when they reload. The rolls aren't destroyed — they're hidden from the panel from that point on, so a dispute about what someone rolled an hour ago is still settleable from the database. Ending a session does *not* clear history; if you want a clean slate, clear it yourself.
 
@@ -638,7 +638,7 @@ Obscuring is a switch you set by hand. It does not follow the light, since the r
 
 ## The Creature Library
 
-The Creature Library is your GM-side catalog of creature templates — stat blocks, images, and metadata ready to place on the map as NPC tokens.
+The Creature Library is your DM-side catalog of creature templates — stat blocks, images, and metadata ready to place on the map as NPC tokens.
 
 ### Opening the Creature Library
 
@@ -650,7 +650,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 The first time you open the Creature Library on a new server, it may be empty. An administrator clicks the import button beside the search (**Import 5E SRD**) to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
 
-**Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a GM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
+**Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a DM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
 - The button names the system it imports because it always seeds **5E** content, whatever system your campaign uses. It stays available in any campaign — a 5E stat block is a reasonable starting point for homebrew — but you'll be importing 5E monsters
 - Seeding takes a few seconds — a progress indicator shows while it runs. If Open5e cannot be reached, or takes more than 15 seconds over a page, the import stops, says why, and adds nothing; try again later
@@ -668,7 +668,7 @@ An administrator can add creatures to every campaign's library from Markdown fil
 
 What is read: a `### Name` heading per creature, its size, type and alignment in italics, fields with bold labels (`**Armor Class** 15 (natural armor)`, or `- **Armor Class:** 15` in a list), the six scores as a `| STR | DEX | CON | INT | WIS | CHA |` table, traits and actions as `**Name.** text`, and sections as a bold line or a `####` heading (**Actions**, **Bonus Actions**, **Reactions**, **Legendary Actions**; **Actions for …** groups actions under its name). Paragraphs after an action, such as numbered options or a spell list, stay with it. A block ends at the next heading, a page marker `<!-- p. 12 -->`, a `---` rule or a lair section. A heading with no Armor Class (a template or a variant) and an older block whose fields are not bold are skipped and listed. Paragraphs after the last action that do not go on with its rules are taken as the creature's description and left out; the warnings say where they start.
 
-- Imported creatures show their **tag** where others show **SRD** or **Custom**. Every campaign's GM can place and duplicate them; no player can read them. A campaign archive leaves them out, since they belong to no campaign, but it carries what the campaign made from them: a copy made with **Duplicate** is the campaign's own, and a placed token keeps its stat block on the map
+- Imported creatures show their **tag** where others show **SRD** or **Custom**. Every campaign's DM can place and duplicate them; no player can read them. A campaign archive leaves them out, since they belong to no campaign, but it carries what the campaign made from them: a copy made with **Duplicate** is the campaign's own, and a placed token keeps its stat block on the map
 - Importing a file again updates its creatures in place, keeping their pictures and favourites. A creature of the same name as an SRD one is kept beside it, and listed first
 - **Delete** beside the book in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks
 - **Match token pictures**, in the Creature Library's import menu, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
@@ -842,7 +842,7 @@ Each row shows the spell's level (or **Cantrip**) and range (**Touch**, **Self**
 
 - **SRD 5.1** (pill **SRD**): the spells of the System Reference Document 5.1, which an administrator imports with **Import SRD spells** (the import button beside the search), once, for every campaign on the server. The server fetches them from Open5e and reads each spell's area from its own text (a "20-foot-radius sphere", a "line 100 feet long and 5 feet wide"). A spell whose text names no area clearly, such as one that only makes light, gets none; give a campaign spell of the same name an area if you want one. Running the import again adds no spell twice and brings the stored ones up to date. They cannot be edited.
 - **Server**: spells an administrator adds for every campaign on the server.
-- **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the GM, unless you turn on **Players may read imported spell texts** in **Campaign Settings** (off by default; it lets this campaign's players read it, and is kept in a campaign export); you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
+- **Imported**, marked with its source tag in capitals: spells an administrator imports from Markdown files for every campaign on the server (see below). Players see everything of one but its description, which they are told is available to the DM, unless you turn on **Players may read imported spell texts** in **Campaign Settings** (off by default; it lets this campaign's players read it, and is kept in a campaign export); you and an administrator read it in full. They cannot be edited, only imported again, and no campaign export carries them.
 - **Campaign** (no pill): spells you add with **+** (**New spell**) beside the search, for this campaign only. Open one in the list to **Edit** or **Delete** it. No other campaign sees them, and a campaign export carries them (the SRD's and the server's stay on the server).
 
 Two spells may share a name. Where they do, the campaign's is the one a character sheet uses, then the server's, then an imported one, then the SRD's, so a campaign's own Fireball replaces the SRD's at your table. Where the one used has no area but one of the same name further down the list has (an imported spell whose text names none, beside the SRD's), **Place area** and **From spell…** place that one's area, and its look if the spell used has none.
@@ -902,7 +902,7 @@ For **NPC-type templates**, the edit form includes the full stat block editor �
 
 ### Copying Templates to Another Campaign
 
-If you GM multiple campaigns, you can copy a template from one campaign to another. Expand the template, click **Copy**, and pick the target campaign from the list. A message at the top of the library names the campaign the copy went to, or says why it could not be made. You must have the GM role in both campaigns.
+If you DM multiple campaigns, you can copy a template from one campaign to another. Expand the template, click **Copy**, and pick the target campaign from the list. A message at the top of the library names the campaign the copy went to, or says why it could not be made. You must have the DM role in both campaigns.
 
 ---
 
@@ -950,11 +950,11 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 While **Importing campaign...** is showing, the window cannot be closed: Escape, a click outside it and the X do nothing, so you always see how the import ended. The window can be closed again once it says the import is complete or has failed.
 
-An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's GM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than Mistwarden's; whoever runs the server can raise it as the deployment guide describes.
+An archive can be up to **500 MB**. Anyone with an account can import one, players included, and becomes the new campaign's DM. Each person can import 20 campaigns an hour, one at a time. If the import window says the archive is larger than the server accepts, the web proxy in front of the server has a lower size limit than Mistwarden's; whoever runs the server can raise it as the deployment guide describes.
 
-The imported campaign is created fresh with new IDs — it does not interfere with any existing campaigns. You become the GM automatically.
+The imported campaign is created fresh with new IDs — it does not interfere with any existing campaigns. You become the DM automatically.
 
-An archive exported by an older version of CozyVTT imports into a newer one, with its game system and its drawings for the GM alone. It does not work the other way: 1.7.0 changed the names an archive gives the game systems and the GM, so 1.6.0 and older import an archive from 1.7.0 or later with no game system and without the drawings for the GM alone.
+An archive exported by an older version of CozyVTT imports into a newer one, with its game system and its drawings for the DM alone. It does not work the other way: 1.7.0 changed the names an archive gives the game systems and the DM, so 1.6.0 and older import an archive from 1.7.0 or later with no game system and without the drawings for the DM alone.
 
 **What comes back as it was, what is shortened, and what is left out.** Everything in the archive is held to what Mistwarden itself can store, so whatever arrives can be opened, edited and saved again. When the import finishes, its window lists anything it had to change under **Changed to fit**, and anything it could not bring in under **Left out**, each with the reason. The map count it shows is the maps it made.
 
@@ -1010,7 +1010,7 @@ The change is saved as soon as you choose, and you are told so, as "Mara is now 
 
 **It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player.
 
-The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the GM seat back. The GM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
+The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
 ### Removing a Player
 
@@ -1059,17 +1059,17 @@ the table sees them go as after a removal. Their tokens stay where they are on
 the map, and their entries in the initiative order stay, for you to keep or
 remove. To have them back, invite them again.
 
-Two people cannot be removed: whoever is currently the GM, and whoever owns the
-campaign. If you were handed the GM seat by the owner, they stay at the table as
+Two people cannot be removed: whoever is currently the DM, and whoever owns the
+campaign. If you were handed the DM seat by the owner, they stay at the table as
 a player and you cannot remove them, so the remove button is not shown beside
 them. Hand the seat back if you want to step away
 (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
-### Horror d100: GM's Notes
+### Horror d100: DM's Notes
 
-A Horror d100 character's sheet has a **GM's Notes** box, on the **Story** tab of the sheet's editor, for you alone. Open it with **Edit Character Sheet** from the roster's right-click menu; the box says "Only you, as the GM, can see or change these." Only the GM of the campaign the character is in sees or changes the notes. The character's player and the rest of the table are never sent them, and a save by anyone else leaves them as they are.
+A Horror d100 character's sheet has a **DM's Notes** box, on the **Story** tab of the sheet's editor, for you alone. Open it with **Edit Character Sheet** from the roster's right-click menu; the box says "Only you, as the DM, can see or change these." Only the DM of the campaign the character is in sees or changes the notes. The character's player and the rest of the table are never sent them, and a save by anyone else leaves them as they are.
 
-The notes stay with your campaign. If the character is moved into another campaign, brought into one when its owner accepts an invitation, or copied, the notes are left behind, and a character in no campaign shows them to nobody. **Save as Template** leaves them behind too, since everyone on the instance can read a template, even when you are the one saving it. Notes written before version 1.5.2, including any a player typed into the box, are shown to the GM only.
+The notes stay with your campaign. If the character is moved into another campaign, brought into one when its owner accepts an invitation, or copied, the notes are left behind, and a character in no campaign shows them to nobody. **Save as Template** leaves them behind too, since everyone on the instance can read a template, even when you are the one saving it. Notes written before version 1.5.2, including any a player typed into the box, are shown to the DM only.
 
 **Original values.** A character made before version 1.7.0 was converted to the rebuilt sheet, and the bottom of its **Story** tab lists what it held before: the old characteristics, hit points, Sanity, Luck, MOV and every old skill value. You see it for every such character in your campaign, as its owner does, and nobody can change it, so it settles what a number was when a player asks. **Kept as written**, at its end, lists any value the rebuilt sheet had no place for, exactly as it was typed; the player or you can copy it to where it belongs. See [Horror d100](USER_GUIDE.md#horror-d100).
 
@@ -1089,9 +1089,9 @@ Each row has a **Shared** or **Hidden** pill: tap it to switch. A lore note is s
 
 A row's **⋯** menu has **Open**, **Edit** (lore notes), **Move to folder…** and **Remove from campaign** (a shared-in document: it leaves the campaign and is not deleted) or **Delete** (a lore note, or a document that belongs to the campaign: for everyone and for good, after asking; if something still uses the document, a second window says where and removes it only if you choose **Delete anyway**). Delete is also how to remove a document whose uploader has since deleted their account. A global document hidden from the campaign leaves its list, but the Library file itself stays readable to every account on the instance, as it always was.
 
-A picture in the campaign's library, uploaded with **Campaign**, that you embed in a handout by its address as the User Guide shows, shows to every member of the campaign in that handout, even a map picture of a map the table is not on: sharing the handout is showing the picture. That holds for a handout you wrote or uploaded yourself, written in the campaign or shared with it from your own documents or the global ones, while you are the campaign's GM; a handout of another campaign of yours shared with this one does not show this one's pictures; after the GM seat is handed over, it holds for the new GM's handouts and no longer for yours. A picture in your **Personal** library is not shown this way, and nor is a global document someone else wrote. A document is read for its pictures when you upload, write or save it: only its first 1 MB, and its first 200 addresses, far more than a handout holds, so a picture named after those does not count. Take a picture out of the handout, or stop sharing it, and players see it only while the table is on a map using it again. A player sees the shared list and can read and open everything on it, and nothing else. They cannot share, unshare, or edit a document that is not theirs, and the server refuses those regardless of what the page offers. **Edit** shows in the reader only for someone who can edit that document: who can is who can delete it (see [Editing](USER_GUIDE.md#editing) in the user guide).
+A picture in the campaign's library, uploaded with **Campaign**, that you embed in a handout by its address as the User Guide shows, shows to every member of the campaign in that handout, even a map picture of a map the table is not on: sharing the handout is showing the picture. That holds for a handout you wrote or uploaded yourself, written in the campaign or shared with it from your own documents or the global ones, while you are the campaign's DM; a handout of another campaign of yours shared with this one does not show this one's pictures; after the DM seat is handed over, it holds for the new DM's handouts and no longer for yours. A picture in your **Personal** library is not shown this way, and nor is a global document someone else wrote. A document is read for its pictures when you upload, write or save it: only its first 1 MB, and its first 200 addresses, far more than a handout holds, so a picture named after those does not count. Take a picture out of the handout, or stop sharing it, and players see it only while the table is on a map using it again. A player sees the shared list and can read and open everything on it, and nothing else. They cannot share, unshare, or edit a document that is not theirs, and the server refuses those regardless of what the page offers. **Edit** shows in the reader only for someone who can edit that document: who can is who can delete it (see [Editing](USER_GUIDE.md#editing) in the user guide).
 
-As the GM you can edit any of the campaign's own documents, whoever wrote them, for example a co-GM who has since left. A GM who hands the seat on and leaves the campaign can no longer edit the documents they wrote there. A document shared in from someone's own library stays theirs to edit.
+As the DM you can edit any of the campaign's own documents, whoever wrote them, for example a co-DM who has since left. A DM who hands the seat on and leaves the campaign can no longer edit the documents they wrote there. A document shared in from someone's own library stays theirs to edit.
 
 **Keeping notes current.** Text and Markdown documents can be edited in place: open one and press **Edit**. This is the natural home for a running session log or a set of house rules that change as the campaign goes on, since the table always reads the latest text and you never re-upload. See [Documents](USER_GUIDE.md#documents) in the user guide for formats, sizes and what is and is not allowed.
 
@@ -1148,7 +1148,7 @@ Drawings are the topmost layer of the map: they show over the tokens, and over a
 
 Players can draw too, while **Players may draw** is on in Campaign Settings' **General** tab, except while the session is paused or has ended; a spectator cannot. The switch is on in every campaign until you turn it off. While a player may not draw, their **Draw** offers only the eraser and **Clear mine**, for drawings of their own on the map, and is gone when they have none. When you turn the switch off, a stroke a player is drawing fades from the other screens within about 4 seconds, and the drawings players made stay until erased. A player can erase only their own drawings, with the eraser or **Clear mine**, and you can erase anyone's. **Clear drawings** erases every drawing on the map, yours and the players', after asking. Under it, your **Draw** panel lists each other member with drawings on the map, with how many, as **Clear Mara's drawings (3)**: it erases that member's drawings alone, for everyone, after asking, and leaves everyone else's. Someone who has left the campaign is listed as **Clear the drawings of someone who has left**.
 
-A map's drawing is shared out: your drawings, and every drawing for you alone, have room of their own, and the players' drawings share the rest, so one player cannot fill the map and stop you drawing. Each share holds 1,000 drawings, and 100,000 points between them, so that a map always fits in a campaign export. Past either, a new drawing is refused, "Your share of this map's drawing is full. Erase some first." for you and "The players' share of this map's drawing is full. Erase some first." for a player, and the stroke goes from the map. The drawings for everyone of someone who has left the GM's seat, or the campaign, count to the players' share; their drawings for the GM alone stay in yours, so the players' share holds only drawings the players can see. A pen stroke keeps only the points it needs to follow its line to within 2 pixels on screen. A campaign export carries every drawing, yours alone among them, and an import brings them back; a Universal VTT export does not carry drawings. When **Edit scene** changes a map's size, its drawings are stretched with it, as its walls are.
+A map's drawing is shared out: your drawings, and every drawing for you alone, have room of their own, and the players' drawings share the rest, so one player cannot fill the map and stop you drawing. Each share holds 1,000 drawings, and 100,000 points between them, so that a map always fits in a campaign export. Past either, a new drawing is refused, "Your share of this map's drawing is full. Erase some first." for you and "The players' share of this map's drawing is full. Erase some first." for a player, and the stroke goes from the map. The drawings for everyone of someone who has left the DM's seat, or the campaign, count to the players' share; their drawings for the DM alone stay in yours, so the players' share holds only drawings the players can see. A pen stroke keeps only the points it needs to follow its line to within 2 pixels on screen. A campaign export carries every drawing, yours alone among them, and an import brings them back; a Universal VTT export does not carry drawings. When **Edit scene** changes a map's size, its drawings are stretched with it, as its walls are.
 
 ### Starting a Session
 
@@ -1206,13 +1206,13 @@ through them and clear anything you would rather the table did not see.
 Notes are limited to 2,000 characters, the same as the box in the end-session
 dialog.
 
-### The Chat Panel (GM View)
+### The Chat Panel (DM View)
 
-As the GM, chat works the same as it does for players — type and hit Enter to send. Dice have their own **Dice** tab, where anyone can tick **Secret Roll** before rolling. A secret roll of yours is seen by you alone: players receive nothing, not even a notice that you rolled. A player's secret roll is hidden from the other players and shown to you, marked as secret.
+As the DM, chat works the same as it does for players — type and hit Enter to send. Dice have their own **Dice** tab, where anyone can tick **Secret Roll** before rolling. A secret roll of yours is seen by you alone: players receive nothing, not even a notice that you rolled. A player's secret roll is hidden from the other players and shown to you, marked as secret.
 
 This is perfect for behind-the-screen perception checks, wandering monster rolls, and dramatic reveals.
 
-**Whispers.** Choose one member in the **To** list above the message box, or start a message with `/w` or `/whisper` and their name, and only the two of you see it (see [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)). Your whispers keep the GM's shield, and players find you in a **GM** group of your own at the top of their **To** list, so nobody can pass for you by taking your name. Players can whisper to you and to each other, and a whisper between two players is theirs alone: you do not see it, live or in the chat history. Whispers are stored like all chat, so whoever runs the server can read them in its database and its backups. If someone uses whispers to harass another member, removing them from the campaign stops it at once (see [Removing a Player](#removing-a-player)).
+**Whispers.** Choose one member in the **To** list above the message box, or start a message with `/w` or `/whisper` and their name, and only the two of you see it (see [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)). Your whispers keep the DM's shield, and players find you in a **DM** group of your own at the top of their **To** list, so nobody can pass for you by taking your name. Players can whisper to you and to each other, and a whisper between two players is theirs alone: you do not see it, live or in the chat history. Whispers are stored like all chat, so whoever runs the server can read them in its database and its backups. If someone uses whispers to harass another member, removing them from the campaign stops it at once (see [Removing a Player](#removing-a-player)).
 
 *Screenshot pending — Secret dice roll option.*
 
@@ -1226,7 +1226,7 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 **Night pictures.** A scene can have a second picture for the night: pick it under **Night Picture (optional)** in **Create scene** or **Edit scene** (Remove takes it off). It must be exactly as many pixels wide and high as the map picture, so walls, lights and tokens sit on it where they sit by day; a picture of another size is refused with both sizes named, and so is a new map picture of another size while the scene has a night picture. Each period in the period editor chooses **Day** or **Night** under **Map picture** (night is Night, the others Day, until you choose), and **Off** or **On** under **Lights decide** (Off until you choose; see [Global light](#global-light)). While a Night period is in force, everyone sees the scene's night picture, without the period's tint, since the picture is the night; a scene without a night picture shows its picture under the period's tint as before. A mood's tint still goes over either. Drawing works at night as by day, and the drawings show at both. Mapmaker paints the picture on screen, at night the night picture (when it is one drawn in Mapmaker), and Save writes that picture, keeping its size. On a scene with a night picture, Mapmaker opens only where Save can keep that size, so not on a scene too large to edit on a tablet; Draw works there by day and at night; if the time of day turns while you have paint not saved, you are asked whether to save it to the picture you painted. A player's device holds one picture at a time, so a switch shows the new picture a moment later, starting at its first sharpness level. **Restore Defaults** in the period editor gives Day without a tint, Dawn a mild cool pink, Dusk a mild warm orange and Night dark blue (for scenes without a night picture).
 
-*GIF pending — GM changing the time of day and player view updating.*
+*GIF pending — DM changing the time of day and player view updating.*
 
 ### Keyboard Shortcuts
 
@@ -1295,10 +1295,10 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 |---|---|
 | The **Scenes**, **Library** and **Documents** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items**, **Documents** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Documents**; templates under **Tokens › Templates**) |
 | The **Atmosphere** pill and **Settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
-| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the GM | **⋯**, the same rows under the tiles |
+| **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
 | **AI**, **As player ▾**, as framed icons | The same, as plain icons |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
-| The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer**, **GM tools** | The same rail with eight cells: the zoom is a chip that fits the map (pinch to zoom) |
+| The map's rail: zoom, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer**, **DM tools** | The same rail with eight cells: the zoom is a chip that fits the map (pinch to zoom) |
 | **Draw** and **Mapmaker** open a card beside the rail | They open a strip above the dock, with the map above it to draw or paint on |
 | The banner over a map you are preparing | The same, with **Back to the table** and **Bring everyone here** in a row of their own; on its side they read **Back** and **Bring everyone**. The phone's **Back** goes back to the table |
 
@@ -1428,7 +1428,7 @@ Maps made before this setting existed have fog on, exactly as they always did.
 
 ### Revealing and Hiding
 
-Open the **Fog of War** panel, one of the GM tool panels, which **GM tools** on the map's rail shows as a card left of the rail (press **GM tools** again or the card's ✕ to hide it; each panel starts folded: click its title to open it, or Tab to the title and press Enter or Space; drag the bar above them to move the card anywhere on the map, with a finger too on a tablet, and double-click the bar, or click **Reset position** on it once it has moved, to put it back beside the rail; a card taller than the room left scrolls), then pick a mode:
+Open the **Fog of War** panel, one of the DM tool panels, which **DM tools** on the map's rail shows as a card left of the rail (press **DM tools** again or the card's ✕ to hide it; each panel starts folded: click its title to open it, or Tab to the title and press Enter or Space; drag the bar above them to move the card anywhere on the map, with a finger too on a tablet, and double-click the bar, or click **Reset position** on it once it has moved, to put it back beside the rail; a card taller than the room left scrolls), then pick a mode:
 
 - **Reveal** — drag a box over the map to show that area to players
 - **Hide** — drag a box to cover an area back up
@@ -1454,7 +1454,7 @@ Some details worth knowing:
 - **Drag in any direction.** Right-to-left and bottom-to-top work exactly like dragging forward.
 - **Cancel a drag** with **Esc**, or by right-dragging (which pans the map instead). On a touch screen, put a second finger down: the box is dropped and the two fingers zoom the map. None of these reveals anything.
 - **Dragging off the edge is fine** — the box clamps to the map.
-- Only the GM sees the fog controls and the selection box. Players just see areas appear.
+- Only the DM sees the fog controls and the selection box. Players just see areas appear.
 
 ### Revealing or Hiding Everything
 
@@ -1497,7 +1497,7 @@ Walls define the physical boundaries of your map — they block line of sight an
 
 ### The Wall Drawing Tool
 
-Open the **Walls** panel, one of the GM tool panels stacked at the top right of the map. While a wall, fog or light tool is up, the right mouse button pans the map and no right-click menu opens; press **Esc** to put the tool away first. The panel has six tool modes:
+Open the **Walls** panel, one of the DM tool panels stacked at the top right of the map. While a wall, fog or light tool is up, the right mouse button pans the map and no right-click menu opens; press **Esc** to put the tool away first. The panel has six tool modes:
 
 - **Draw** — Click to place wall endpoints; click again to extend the polyline; double-click, or click **Done** in the panel, to finish. Each pair of consecutive points creates a wall segment. A quick third click where you finished starts a new line there.
 - **Select** — Click a wall segment to select it and change its type or delete it. Click an endpoint to select it; drag an endpoint to move it (all connected segments move together). Click **Merge point** to remove a bend point and join two segments into one.
@@ -1636,11 +1636,11 @@ leave the campaign (see [Adding Maps to Your Campaign](#adding-maps-to-your-camp
 
 **Size limits.** The picture inside the file must be a PNG, JPEG or WebP no larger than the map size limit (50 MB unless your host changed it), and at most 16,384 pixels on each side. An animated WebP also has the frame limits an uploaded map has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide). A file whose picture is over a limit is refused with a message saying which, and nothing is imported. It travels inside the file as text, which makes the file about a third bigger than the picture, so the import accepts a file of up to the map limit plus a third plus 8 MB (75 MB at 50 MB). A file over that is refused straight away with a message saying so. A map holds at most 5,000 wall segments, doors included, and 200 lights; a file with more is refused before anything is imported, and if it would fit without its furniture walls the message says so. A file holding more than a million points, doors, lights and settings in all, far more than any map uses even with its furniture walls left in the file, is refused straight away. The map's name can be up to 200 characters. A PDF is not accepted as a map picture, here or anywhere else, since a PDF cannot be drawn on the map. If the file is refused although it is under these limits, the proxy in front of Mistwarden may have a smaller limit (your host can raise it; see *Upload Size Limits* in the Deployment guide).
 
-**One import at a time.** Start the next import once the last one has finished. A second file sent while one is still being read is refused with "Another import is still running", and nothing is lost: send it again. Importing a folder of maps one after another is never slowed down. If another GM on the same server is importing a map at the same moment, yours waits until theirs has been read and then goes ahead; with very large files that can add a few seconds. While yours uploads, waits and runs, the **Import UVTT** button shows a spinning circle. Two limits keep one import from holding up everyone else's, and either way the answer comes within a minute of your file finishing its upload, in red at the top of the Map Library:
+**One import at a time.** Start the next import once the last one has finished. A second file sent while one is still being read is refused with "Another import is still running", and nothing is lost: send it again. Importing a folder of maps one after another is never slowed down. If another DM on the same server is importing a map at the same moment, yours waits until theirs has been read and then goes ahead; with very large files that can add a few seconds. While yours uploads, waits and runs, the **Import UVTT** button shows a spinning circle. Two limits keep one import from holding up everyone else's, and either way the answer comes within a minute of your file finishing its upload, in red at the top of the Map Library:
 
 | What happens | What the Scenes panel shows | What to do |
 |---|---|---|
-| Your import would have to wait more than 20 seconds for other GMs' imports | "Another map import is running on the server. Try again in a minute." | Import the file again a minute later. Nothing was saved. |
+| Your import would have to wait more than 20 seconds for other DMs' imports | "Another map import is running on the server. Try again in a minute." | Import the file again a minute later. Nothing was saved. |
 | Your import takes longer than 30 seconds once it has started | "This map import took longer than 30 seconds and was stopped, so nothing was saved. Try again in a minute." | Import the file again a minute later. If it happens every time, the server may be too busy or too slow for a picture that large: export it smaller from your mapping tool. |
 
 If you close the page or lose your connection while your import is waiting its turn, it is dropped and nothing is imported.
@@ -1668,7 +1668,7 @@ from can export that section on its own, or export the map as a PNG instead and
 
 ### Exporting a Universal VTT file
 
-Open the **Scenes** panel and choose **Export as .uvtt file** in the **⋯** menu on the scene's card. Your browser saves the map as a `.uvtt` file named after it once the whole file has arrived, which for a large map picture can take a few seconds. A script or a tool built on the unsupported HTTP surface can fetch the same file (`GET /api/campaigns/{campaignId}/maps/{id}/export-uvtt`, GM only). Importing that file back gives a map that sees and lights the same way, with the limits of the format: a window is written as an open doorway, because the format has no windows and a wall in its place would block sight, so it comes back as an open door; a locked door comes back as an ordinary closed door; and a switched-off light is kept and comes back switched off, though other tools may show it lit. Tokens, fog and the spirit layer are not included.
+Open the **Scenes** panel and choose **Export as .uvtt file** in the **⋯** menu on the scene's card. Your browser saves the map as a `.uvtt` file named after it once the whole file has arrived, which for a large map picture can take a few seconds. A script or a tool built on the unsupported HTTP surface can fetch the same file (`GET /api/campaigns/{campaignId}/maps/{id}/export-uvtt`, DM only). Importing that file back gives a map that sees and lights the same way, with the limits of the format: a window is written as an open doorway, because the format has no windows and a wall in its place would block sight, so it comes back as an open door; a locked door comes back as an ordinary closed door; and a switched-off light is kept and comes back switched off, though other tools may show it lit. Tokens, fog and the spirit layer are not included.
 
 A map whose picture is not a PNG, JPEG, WebP or GIF image, such as a map picture an older version of CozyVTT stored as a PDF, cannot be exported: the Scenes panel says so, and nothing is saved. Choose a map picture for it in **Edit scene**, then export it again.
 
@@ -1711,7 +1711,7 @@ New maps start with it off. Maps made before it existed have it on, which is exa
 
 ### Explored Areas
 
-On a map with dynamic lighting, the places a player's tokens have seen stay on that player's map, greyed and darkened, until they can see them again. Each player has their own memory of a map, kept on the server, so it survives a reload and a change of device, and it is never used to decide what the server sends them: it only greys in map artwork they already had. The GM view never shows it; use **As player ▾** to see a player's, either by picking the player or by picking a token they control. The preview keeps up with that memory as it grows, and it adds to it: move a player's token while previewing them and the ground it sees is remembered for that player, whether or not they are connected. Only where a token is put down counts: picking a player's token up and carrying it about shows the player the token moving, but reveals nothing to them and adds nothing to their memory until you put it down, and nothing at all if you put it back.
+On a map with dynamic lighting, the places a player's tokens have seen stay on that player's map, greyed and darkened, until they can see them again. Each player has their own memory of a map, kept on the server, so it survives a reload and a change of device, and it is never used to decide what the server sends them: it only greys in map artwork they already had. The DM view never shows it; use **As player ▾** to see a player's, either by picking the player or by picking a token they control. The preview keeps up with that memory as it grows, and it adds to it: move a player's token while previewing them and the ground it sees is remembered for that player, whether or not they are connected. Only where a token is put down counts: picking a player's token up and carrying it about shows the player the token moving, but reveals nothing to them and adds nothing to their memory until you put it down, and nothing at all if you put it back.
 
 - **Remember explored areas** in **Edit scene** switches it per map. New maps start with it off; maps from before it existed have it on.
 - **Reset explored areas** at the bottom of the **Fog of War** panel forgets what every player has seen of the map (it asks for a second click). Their view right now is unchanged; only the grey memory goes.
@@ -1764,7 +1764,7 @@ Two practical consequences when you are building a map:
 
 #### Placing Lights
 
-1. Open the **Lights** panel among the GM tool panels at the top right of the map
+1. Open the **Lights** panel among the DM tool panels at the top right of the map
 2. Click **Place**, then click on the map to drop a light
 3. Choose a **preset** (Candle, Torch, Lamp, Lantern, Campfire) or dial in custom bright and dim radii
 4. Pick a color from the palette, or type a hex colour such as `#ff9933` (the `#` is optional); it applies once all six digits are in
@@ -1783,7 +1783,7 @@ Players see the result straight away: a creature a new light shows appears on th
 
 Switch to **Select** mode to click on a light. You can then drag it to reposition, adjust its radii and color, untick **Enabled** to put it out (an extinguished torch), or click **Delete Light**. Press **Esc** to put the light tool away.
 
-> **Tip:** The GM always sees light icons on the map. Use **As player ▾** to see how the bright/dim zones actually look to players; the icons are hidden there, as they are for players.
+> **Tip:** The DM always sees light icons on the map. Use **As player ▾** to see how the bright/dim zones actually look to players; the icons are hidden there, as they are for players.
 
 #### Carried Lights
 
@@ -1793,9 +1793,9 @@ A carried light lights things for a player only while they can see the token car
 
 ### Previewing the Player View
 
-As GM you always see all walls, all tokens and the full map. To see what a player is actually seeing:
+As DM you always see all walls, all tokens and the full map. To see what a player is actually seeing:
 
-- Open **As player ▾** in the top bar (it appears when dynamic lighting or fog of war is on, and stays pressed while you preview), then pick whose eyes to look through: **Follow my selection** (below), a player under **Players**, or a single token under **Tokens**; **Back to GM view** ends the preview
+- Open **As player ▾** in the top bar (it appears when dynamic lighting or fog of war is on, and stays pressed while you preview), then pick whose eyes to look through: **Follow my selection** (below), a player under **Players**, or a single token under **Tokens**; **Back to DM view** ends the preview
 - Your canvas switches to that view: the chosen tokens' darkvision, the lights they can see, the doors they can actually see (in their line of sight and lit, within their darkvision, or under Global light), the fog exactly as it is revealed, and the ground that player remembers, kept up to date as their token moves. Tokens that view would not have been sent are not drawn
 - Your tool panels stay, so you can place lights and walls while watching the result. The light markers are hidden, as they are for players, so to select or move a light, return to your own view first. In the same way only a token the preview shows can be moved, so to move a hidden creature, return to your own view
 - The preview is on the plane that viewer is on: a player whose token you have sent to the spirit layer is previewed in the spirit realm, with the spirit layer image, the spirit tint and only spirit-plane tokens, seeing through their spirit token, exactly as their own screen shows it. So is a single token on the spirit layer (the picker marks those *(spirit)*), and every view while the spirit layer is open to everyone. **All player tokens** stays on the material plane unless the spirit layer is open to everyone
@@ -1805,7 +1805,7 @@ As GM you always see all walls, all tokens and the full map. To see what a playe
 
 **Running the game in person, on one projected screen?** You move every token yourself, so there are no player accounts to preview as. Pick a token to show the table what that character can see, or **All player tokens** for the whole party's view with the monsters' sight left out. Previewing one token also shows what the player who controls it remembers, so you see that character's explored ground as well as what they can see now, and moving the token while you preview it adds to that memory, so a game you run alone still builds up each player's explored ground. **All player tokens** shows none, because it is several people at once and their memories laid over each other would describe nobody.
 
-Click **GM View**, as the button reads while you preview, to return to your own view.
+Click **DM View**, as the button reads while you preview, to return to your own view.
 
 ### Performance Notes
 
@@ -1818,7 +1818,7 @@ Click **GM View**, as the button reads while you preview, to return to your own 
 
 The Spirit Layer is a second plane for your map, useful for games where some characters can perceive things others can't: an astral plane, an ethereal plane, or a spirit world.
 
-It is a **separate plane, not a see-through overlay.** Someone viewing the spirit realm sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as GM, always see both.
+It is a **separate plane, not a see-through overlay.** Someone viewing the spirit realm sees the tokens on that plane *instead of* the ordinary ones, not as well as them. You, as DM, always see both.
 
 ### Sending players to the spirit realm
 
@@ -1883,7 +1883,7 @@ Upload audio files to your Asset Library (type: **Audio**; MP3, Ogg or WAV, an O
 
 **Playlists.** Under **Music**, **New playlist from your audio** opens a window: give the playlist a name, tick the tracks to put in, and order them with the arrows. The play button on a playlist's row starts it from its first track; the same button pauses and resumes it while it plays. **⋯** on the row edits or deletes it. Editing the playlist that is playing keeps its track playing and goes on in the new order; deleting it stops the music. A playlist plays round: after its last track it starts again from the first.
 
-**Your own playlists.** A playlist you make on the Dashboard under **Your Playlists** is yours, not a campaign's: it plays in every campaign where you are the GM, and edits reach all of them. In the Atmosphere panel it is listed under the campaign's playlists, under **Yours, in every campaign**, with the same play button and **⋯** (edit, or delete it from every campaign). It takes your own audio and the global library's, never a campaign's (that would play in no other campaign). Editing it on the Dashboard while it plays at one or more tables keeps their track playing in the new order; deleting it, or every track of it, stops the music there; deleting one of its files from the Library takes it out at every table playing it. It is never in a campaign export, and a mood naming it is exported without a playlist. Only you can play it: a GM you hand a campaign to gets a mood that names it without its music (see Moods).
+**Your own playlists.** A playlist you make on the Dashboard under **Your Playlists** is yours, not a campaign's: it plays in every campaign where you are the DM, and edits reach all of them. In the Atmosphere panel it is listed under the campaign's playlists, under **Yours, in every campaign**, with the same play button and **⋯** (edit, or delete it from every campaign). It takes your own audio and the global library's, never a campaign's (that would play in no other campaign). Editing it on the Dashboard while it plays at one or more tables keeps their track playing in the new order; deleting it, or every track of it, stops the music there; deleting one of its files from the Library takes it out at every table playing it. It is never in a campaign export, and a mood naming it is exported without a playlist. Only you can play it: a DM you hand a campaign to gets a mood that names it without its music (see Moods).
 
 **Which tracks you can play.** The window lists your own audio, anything in the global library, and audio uploaded to this campaign. Audio belonging to a *different* campaign is not offered, even one you play in, because it belongs to that table. If your administrator imported the optional starter music pack ([DEPLOYMENT.md](DEPLOYMENT.md#optional-starter-music-pack)), its tracks are in the global library, tagged `starter-music` and the mood they belong to, each with its licence credit in its description; the import can also give a campaign one playlist per mood and set each on the mood of the same name, unless you picked a playlist for that mood yourself. Deleting an audio file from the Library also takes it out of every playlist that had it.
 
@@ -1910,7 +1910,7 @@ A mood sets the map's tint, the weather and the music in one tap. Every campaign
 - **Tap a mood** to put it in force for the whole table. Its tile shows **Active**, the players' map takes its tint and weather, and its playlist starts from the first track. A mood without a playlist leaves the music as it is; a mood whose playlist is already playing lets it play on where it is.
 - **Tap the active mood again** to end its tint. The weather and the music stay until you change them.
 - **New mood** (the dashed tile) opens a window: a name, a tint (pick a colour or type it as `#RRGGBB`), the weather, and a playlist from those under **Music** (the campaign's, and **Yours, in every campaign**), or none.
-- A mood naming another GM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
+- A mood naming another DM's own playlist (left from before the campaign was handed to you) puts its tint and weather in force without music, and says so; pick a playlist of your own or the campaign's to give it music.
 - **Edit** turns the tiles into doors: tap one to change it or delete it, then **Done**. Changing the tint of the mood in force changes the map at once; deleting it ends its tint. Deleting a playlist leaves the moods that used it without music.
 
 The small icons on a tile show its weather and, with a note, that it has a playlist. The **Now playing** card names the mood in force.
@@ -1982,20 +1982,20 @@ When you're ready to play again, navigate to the campaign and click **Start Sess
 ### During the Session
 
 - **Use Time of Day** to signal tone shifts without breaking narrative immersion
-- **Roll in the open** for skill checks players would witness; roll secretly for perception checks and GM rolls
+- **Roll in the open** for skill checks players would witness; roll secretly for perception checks and DM rolls
 - **Switch maps with confidence** — the transition is instant; use it for dramatic scene changes
 - **Keep the initiative tracker visible** during combat so players always know whose turn it is
 - **Update HP as it changes** — real-time HP updates make combat feel alive
 
 ### Running Multiple Campaigns
 
-As a GM, you can run as many campaigns as you like simultaneously. Each campaign is completely isolated — separate maps, tokens, rosters, chat logs, and state. Switch between them freely from the dashboard.
+As a DM, you can run as many campaigns as you like simultaneously. Each campaign is completely isolated — separate maps, tokens, rosters, chat logs, and state. Switch between them freely from the dashboard.
 
 ### Working with the Admin
 
 If you're on a shared Mistwarden instance, coordinate with your platform administrator for:
 - Creating accounts for new players before you invite them
-- Uploading assets to the Global scope (available to all GMs on the platform)
+- Uploading assets to the Global scope (available to all DMs on the platform)
 - Recovering from any platform-level issues
 
 ---

@@ -81,7 +81,7 @@ describe('POST /tokens', () => {
     expect(await storedTokens(mapId)).toEqual([]);
   });
 
-  it('takes the GM\'s position between squares, to hundredths', async () => {
+  it('takes the DM\'s position between squares, to hundredths', async () => {
     const mapId = await newMap();
 
     const res = await gm.post(tokens(mapId)).send({ name: 'Ogre', position: { x: 5.555, y: 3.1 } });
@@ -127,7 +127,7 @@ describe('PUT /tokens/:tokenId', () => {
     expect((await storedTokens(mapId))[0].position).toEqual({ x: 1, y: 1 });
   });
 
-  it('takes the GM\'s position between squares on a map whose tokens snap', async () => {
+  it('takes the DM\'s position between squares on a map whose tokens snap', async () => {
     const ogre = token({});
     const mapId = await newMap([ogre]);
 
@@ -176,5 +176,44 @@ describe('PUT /tokens/:tokenId', () => {
     await gm.put(`${tokens(mapId)}/${ogre.id}`).send({ position: { x: 8, y: 8 }, size: { width: 3, height: 3 } });
 
     expect((await storedTokens(mapId))[0].position).toEqual({ x: 7, y: 7 });
+  });
+});
+
+describe('a token smaller than a square', () => {
+  it('lets a player put their Tiny token on a half square of a map whose tokens snap, and refuses a quarter', async () => {
+    const imp = token({ controlledBy: playerId, size: { width: 0.5, height: 0.5 } });
+    const mapId = await newMap([imp]);
+
+    expect((await player.put(`${tokens(mapId)}/${imp.id}`).send({ position: { x: 2.5, y: 1.5 } })).status).toBe(200);
+    expect((await storedTokens(mapId))[0].position).toEqual({ x: 2.5, y: 1.5 });
+    expect((await player.put(`${tokens(mapId)}/${imp.id}`).send({ position: { x: 2.25, y: 1.5 } })).status).toBe(400);
+  });
+
+  it('is placed at half a square by the GM, and keeps whole squares for a Medium token', async () => {
+    const mapId = await newMap([]);
+    const tiny = await gm.post(tokens(mapId)).send({ name: 'Imp', position: { x: 3.5, y: 3 }, size: { width: 0.5, height: 0.5 } });
+    expect(tiny.status).toBe(201);
+    expect(tiny.body.token.position).toEqual({ x: 3.5, y: 3 });
+    expect((await player.post(tokens(mapId)).send({ name: 'Scout', position: { x: 3.5, y: 3 } })).status).toBe(403);
+  });
+});
+
+describe('PUT /maps/:id feetPerSquare', () => {
+  it('rescales every token to the same footprint in feet, and leaves a map whose scale is unchanged alone', async () => {
+    const ogre = token({ position: { x: 4, y: 4 } });
+    const guard = token({ position: { x: 1, y: 1 }, size: { width: 1, height: 1 } });
+    const mapId = await newMap([ogre, guard]);
+    const mapUrl = `/api/campaigns/${campaignId}/maps/${mapId}`;
+
+    expect((await gm.put(mapUrl).send({ feetPerSquare: 5 })).status).toBe(200);
+    expect((await storedTokens(mapId)).map((t) => t.size.width)).toEqual([2, 1]);
+
+    expect((await gm.put(mapUrl).send({ feetPerSquare: 10 })).status).toBe(200);
+    const after = await storedTokens(mapId);
+    expect(after.map((t) => t.size)).toEqual([{ width: 1, height: 1 }, { width: 0.5, height: 0.5 }]);
+    // Centre kept at 5, 5; the map snaps, so the token stands on the whole square nearest it.
+    expect(after[0].position).toEqual({ x: 5, y: 5 });
+    // Around its centre it would stand at 1.25; the half-square grid takes it to 1.5.
+    expect(after[1].position).toEqual({ x: 1.5, y: 1.5 });
   });
 });

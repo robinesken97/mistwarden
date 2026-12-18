@@ -32,7 +32,7 @@ describe('documentFolders', () => {
     expect(underRoot(null, 'Handouts')).toBe('Handouts');
   });
 
-  it('lists the three roots first, even empty for the GM, and parents before children', () => {
+  it('lists the three roots first, even empty for the DM, and parents before children', () => {
     expect(folderList([], true)).toEqual(['Lore', 'Handouts', 'Rules']);
     expect(folderList([], false)).toEqual([]);
     expect(folderList(['Rules/Core/Extra', 'Lore/Act 10', 'Lore/Act 2', 'Table rules'], false)).toEqual([

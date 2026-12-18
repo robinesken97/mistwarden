@@ -13,7 +13,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { adminOnly, authenticated } from '../middleware/compose';
 import { createItem, updateItem, deleteItem, ITEM_NOT_FOUND } from '../services/itemLibrary';
-import { campaignItem, campaignItems } from '../services/itemLinks';
+import { campaignItem, campaignItems, listedItems, withFamily } from '../services/itemLinks';
 import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { importItemMarkdown, deleteImportedItems } from '../services/itemImport';
@@ -30,7 +30,7 @@ router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res
 // The instance's items, no campaign's, to read: the list without descriptions, and one item.
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ items: await campaignItems(null, { userId: req.session.userId!, isGm: false }) });
+    return res.json({ items: listedItems(await campaignItems(null, { userId: req.session.userId!, isGm: false })) });
   } catch (error) {
     logger.error('Error listing the instance items:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items' });
@@ -41,7 +41,7 @@ router.get('/:itemId', authenticated, async (req: AuthenticatedRequest, res: Res
   try {
     const item = await campaignItem(null, { userId: req.session.userId!, isGm: false }, req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Not Found', message: ITEM_NOT_FOUND });
-    return res.json(libraryRowForReader(item, readsLibraryText(req)));
+    return res.json(withFamily(libraryRowForReader(item, readsLibraryText(req))));
   } catch (error) {
     logger.error('Error reading an instance item:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item' });

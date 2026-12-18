@@ -9,6 +9,7 @@ import { render, screen } from '@testing-library/react';
 import { Skull } from 'lucide-react';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from '../LibraryControls';
 import { FilterSelect, LibrarySortButton } from '../LibraryRow';
+import { optionLabels } from '@/test/select';
 import type { MenuAction } from '@/components/ui/menu';
 
 const command = (id: string, label: string): MenuAction => ({ kind: 'command', id, label, run: vi.fn() });
@@ -54,26 +55,34 @@ describe('LibrarySearchRow', () => {
 });
 
 describe('LibraryFilterRow and FilterSelect', () => {
-  it('lays the selects in equal columns, 8 px apart, whatever their number', () => {
+  it('draws a hairline between two filters and a full one under the row, and none for a filter that is not there', () => {
     const { container } = render(
       <LibraryFilterRow>
-        <FilterSelect short="CR" aria-label="Challenge rating"><option>All CRs</option></FilterSelect>
-        <FilterSelect short="Source" aria-label="Source"><option>All sources</option></FilterSelect>
+        {false}
+        <FilterSelect short="CR" widest={['CR 30']} aria-label="Challenge rating"><option>All CRs</option></FilterSelect>
+        <FilterSelect short="Type" widest={['Type']} aria-label="Type"><option>All types</option></FilterSelect>
+        <FilterSelect short="Source" widest={['Source 20']} aria-label="Source"><option>All sources</option></FilterSelect>
       </LibraryFilterRow>,
     );
-    expect(container.firstElementChild).toHaveClass('grid', 'auto-cols-fr', 'grid-flow-col', 'gap-2', 'px-4', 'py-3');
+    expect(container.firstElementChild).toHaveClass('border-b', 'px-4', 'py-1');
+    const row = screen.getByRole('group', { name: 'Filters' });
+    expect(Array.from(row.children, (e) => e.className)).toEqual(['library-filter', 'library-filters-line', 'library-filter', 'library-filters-line', 'library-filter']);
   });
 
-  it('shows the short label centred between the left edge and the chevron, the select keeping its words', () => {
-    render(<FilterSelect short="CR" aria-label="Challenge rating"><option value="">All CRs</option></FilterSelect>);
+  it('holds its slot open for every long word, chosen or not, without a second copy of it or a tooltip in the page', () => {
+    const { container } = render(<FilterSelect short="Lv 3" widest={['Lv 9', 'Cantrip']} aria-label="Level"><option value="">All levels</option></FilterSelect>);
+    expect(Array.from(container.querySelectorAll('.library-filter-widest'), (e) => [e.getAttribute('data-words'), e.textContent])).toEqual([['Lv 9', ''], ['Cantrip', '']]);
+    expect(container.querySelector('[title]')).toBeNull();
+  });
+
+  it('shows the short label as wide as its words, the select keeping its words', () => {
+    render(<FilterSelect short="CR" widest={['CR 30']} aria-label="Challenge rating"><option value="">All CRs</option></FilterSelect>);
     const select = screen.getByRole('combobox', { name: 'Challenge rating' });
-    // No padding on the left, the chevron's room on the right, text centred (also the last line, for a select).
-    expect(select).toHaveClass('pl-0!', 'text-center', '[text-align-last:center]');
-    const label = select.nextElementSibling as HTMLElement;
-    expect(label).toHaveTextContent('CR');
-    expect(label).toHaveAttribute('aria-hidden', 'true');
-    expect(label).toHaveClass('left-0', 'right-9', 'justify-center');
-    expect(select).toHaveDisplayValue('All CRs');
+    // The button shows the short label, as wide as its words (the row places it); the words stay in the hidden native select.
+    expect(select).toHaveClass('w-auto');
+    expect(select).toHaveTextContent('CR');
+    expect(select).toHaveAttribute('aria-label', 'Challenge rating');
+    expect(optionLabels(select)).toEqual(['All CRs']);
   });
 });
 

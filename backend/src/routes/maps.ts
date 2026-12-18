@@ -18,15 +18,15 @@ import {
 import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDecide';
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
-import { coupledCharacter, conditionsThroughSheet, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { validateTokenShapes, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
+import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
 import { remapFog } from '../utils/remapFog';
-import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isWholeCell, snapTokenPositions, tokensSnap } from '../utils/mapTokens';
+import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
@@ -56,8 +56,12 @@ import { sendInitiativeState, resendInitiative } from '../websocket/handlers/ini
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
+import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
+import { withAreaWalls } from '../services/areaZones';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
-import { afterLifecycle, endEffectsOfTokens } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
+import { controlSavesOnDamage } from '../services/effectControl';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -65,6 +69,8 @@ import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
+import { DifficultCellsSchema } from '../validators/movement';
+import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES } from '../validators/maps';
 
@@ -334,7 +340,7 @@ async function afterSheetConditions(campaignId: string, sheet: Character, userId
 }
 
 /** Refused a player changing, on a token they control, the conditions of a sheet that is not theirs. */
-const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the GM can change the conditions its sheet records';
+const NOT_YOUR_SHEET_CONDITIONS = 'Only the character\'s owner or the DM can change the conditions its sheet records';
 
 // The token shape lives in websocket/shared.ts — see the note there on why this
 // file no longer keeps its own copy.
@@ -1111,7 +1117,8 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // it — so on a lit map the two WebSocket paths filtered tokens by what the
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
-    const responseMap = filterMapData(map, membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
+    // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
+    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -1150,6 +1157,7 @@ export const MAP_FIELDS_THAT_DO_NOT_RESEND_THE_MAP = {
   gridLineWidth: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
   gridLinesHidden: 'reaches every reader in map:settings:updated, and only changes whether the grid is drawn',
   isTemplate: 'set when the map is made, and never changed',
+  difficultCells: 'reaches every reader in map:difficult:updated, and decides no token',
 } as const satisfies Partial<Record<keyof MapRow, string>>;
 
 /**
@@ -1189,7 +1197,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1390,6 +1398,16 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       updateData.explorationEnabled = explorationEnabled;
     }
 
+    // Mistwarden, 2026-12-14 (C-p08): the squares of difficult terrain, the whole list as painted; each square once, on the map.
+    if (difficultCells !== undefined) {
+      const cells = DifficultCellsSchema.safeParse(difficultCells);
+      if (!cells.success) return res.status(400).json({ error: 'Validation Error', message: `difficultCells: ${cells.error.issues[0]?.message ?? 'invalid'}` });
+      const across = typeof updateData.width === 'number' ? updateData.width : existingMap.width;
+      const down = typeof updateData.height === 'number' ? updateData.height : existingMap.height;
+      if (cells.data.some((c) => c.x >= across || c.y >= down)) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
+      updateData.difficultCells = toJson([...new Map(cells.data.map((c) => [`${c.x},${c.y}`, c])).values()]);
+    }
+
     if (snapTokens !== undefined) {
       if (typeof snapTokens !== 'boolean') {
         return res.status(400).json({ error: 'Validation Error', message: 'snapTokens must be a boolean' });
@@ -1491,12 +1509,17 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       const changed = (keys: readonly (keyof typeof grid)[]) => keys.some((k) => grid[k] !== current[k]);
       const gridChanged = changed(['gridSize', 'gridType', 'gridOffsetX', 'gridOffsetY']) || pictureChanged;
       const snapTurnedOn = snap && !tokensSnap(current);
-      if (gridChanged || snapTurnedOn || (isHexGrid(grid) && changed(['width', 'height']))) {
+      // A token's footprint is fixed in feet, so a change of the feet per
+      // square rescales every token's size to the same footprint (utils/tokenSize.ts).
+      const feetNow = typeof updateData.feetPerSquare === 'number' ? updateData.feetPerSquare : current.feetPerSquare;
+      const feetChanged = feetNow !== current.feetPerSquare;
+      if (gridChanged || snapTurnedOn || feetChanged || (isHexGrid(grid) && changed(['width', 'height']))) {
         const { tokens: stored } = await tx.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (snapTurnedOn && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
+        if (feetChanged) tokens = tokens.map((t) => rescaleTokenAround(t, current.feetPerSquare, feetNow, grid));
+        if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
       // Fog and each player's explored ground are one flag per square: where
@@ -1547,6 +1570,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, moved.lightsBefore, moved.lights));
       if (moved.drawingsScaled > 0) await resendDrawings(campaignId, id);
       if (moved.areasScaled > 0) await resendAreas(campaignId, id);
+    }
+
+    if (updateData.difficultCells !== undefined) {
+      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...echoedOpId(req.body) });
     }
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
@@ -1650,7 +1677,9 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     }
 
     // The effects on its tokens go with them.
-    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id)));
+    const ended: EndedRow[] = [];
+    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
+    await clearEffectConditions(ended);
 
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
@@ -1807,6 +1836,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
           fogEnabled: source.fogEnabled,
           globalIllumination: source.globalIllumination,
           explorationEnabled: source.explorationEnabled,
+          difficultCells: toJson(source.difficultCells),
           isTemplate,
           // The source's folder, unless the request names one.
           folder: source.folder,
@@ -1823,7 +1853,10 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
         });
       }
       const areas = await tx.mapArea.findMany({ where: { mapId: id } });
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id })) });
+      // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
+      const sourceTokens = readTokens(source.tokens);
+      const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
+      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...rest, mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
       return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);
@@ -2080,6 +2113,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
+    const newHidden = keptHiddenConditions(shapes.value.hiddenConditions, shapes.value.conditions ?? [], characterId);
     // Build the new token with defaults
     const newToken = {
       id: randomUUID(),
@@ -2115,6 +2149,13 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       // Both decide what players are sent, so the GM's alone, like the light above.
       visionEnabled: shapes.value.visionEnabled ?? true,
       revealedTo: await playersAmong(campaignId, shapes.value.revealedTo ?? []),
+      ...(shapes.value.elevation && { elevation: shapes.value.elevation }),
+      // The senses decide what players are sent, so the GM's alone, like the darkvision above; stored only when set.
+      ...(shapes.value.blindsightRadius && { blindsightRadius: shapes.value.blindsightRadius }),
+      ...(shapes.value.truesightRadius && { truesightRadius: shapes.value.truesightRadius }),
+      ...(shapes.value.seesInvisible && { seesInvisible: true }),
+      ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
+      ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     };
 
     // A token coupled to its character's sheet carries the sheet's
@@ -2131,7 +2172,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // creature on a small map would otherwise hang off the far edge.
     const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ map: MapRow; token: typeof newToken; sheet: Character | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
-      if (!isWholeCell(requested) && !mayPlaceFreely('GM', fresh)) {
+      if (!isOnSnapStep(requested, size) && !mayPlaceFreely('GM', fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
       }
       if (!cellOnMap(requested, fresh)) {
@@ -2150,8 +2191,8 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       let sheet: Character | null = null;
       let conditions = newToken.conditions;
       if (coupled) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true });
-        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true, isGm: true });
+        if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, written: sheet } = through);
       }
       const token = { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)) };
@@ -2285,7 +2326,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (!isGM) {
         return res.status(403).json({
           error: 'Forbidden',
-          message: 'Only the GM can change token layer',
+          message: 'Only the DM can change token layer',
         });
       }
 
@@ -2319,10 +2360,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo'];
+      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
-          return res.status(403).json({ error: 'Forbidden', message: `Only the GM can update token field: ${field}` });
+          return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
         }
       }
     }
@@ -2412,6 +2453,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.nameHidden !== undefined && { nameHidden: shapes.value.nameHidden }),
       ...(shapes.value.visionEnabled !== undefined && { visionEnabled: shapes.value.visionEnabled }),
       ...(revealedTo !== undefined && { revealedTo }),
+      ...(shapes.value.elevation !== undefined && { elevation: shapes.value.elevation }),
+      ...(updates.blindsightRadius !== undefined && { blindsightRadius: shapes.value.blindsightRadius ?? 0 }),
+      ...(updates.truesightRadius !== undefined && { truesightRadius: shapes.value.truesightRadius ?? 0 }),
+      ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
+      ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2425,15 +2471,19 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Conditions sent for a token coupled to its character's sheet are the
     // sheet's to keep (utils/sheetConditions.ts).
     const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null }>> => {
+    // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
+    // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
+    let reserved: ReservedMove | null = null;
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
+      const before = [...tokens];
 
       // Between squares only where the map and the mover's role allow it, judged here, from the map under the lock.
-      if (requested && !isWholeCell(requested) && !mayPlaceFreely(membership.role, fresh)) {
+      if (requested && !isOnSnapStep(requested, shapes.value.size ?? current.size) && !mayPlaceFreely(membership.role, fresh)) {
         return { status: 400, error: 'Validation Error', message: WHOLE_SQUARES_MESSAGE };
       }
       if (requested && !cellOnMap(requested, fresh)) {
@@ -2463,14 +2513,25 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // owner or the GM changes; a player controlling the token may still
       // change its others.
       let sheet: Character | null = null;
-      let conditions = changes.conditions;
+      // A player is never sent the conditions the GM keeps DM only, so their list lacks them: those stay.
+      let conditions = changes.conditions && !isGM ? withHiddenConditions(changes.conditions, current) : changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId });
-        if ('refused' in through) return { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
+        if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, written: sheet } = through);
+      } else if (conditions && current.statBlock) {
+        // A creature with a stat block refuses a condition its Condition Immunities, or an effect on it, name (Mistwarden, 2026-12-13).
+        const had = new Set((current.conditions ?? []).map((c) => c.toLowerCase()));
+        const added = conditions.filter((c) => !had.has(c.toLowerCase()));
+        const reason = added.length ? immunityRefusal(immuneConditions(added, { statBlock: current.statBlock, applied: await heldEffectsOn(tx, campaignId, { tokenId }) }), isGM) : null;
+        if (reason) return { status: 400, error: 'Validation Error', message: reason };
       }
 
       tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // DM only applies to conditions the token still carries, and never to one bound to a character.
+      const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
+      if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
+      else delete tokens[index].hiddenConditions;
       let next = tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
@@ -2503,12 +2564,23 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // puts the rider on its square, whatever position came with it.
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
+      if (!isGM) {
+        const speed = await reserveMove(tx, campaignId, mapId, before, next);
+        // Thrown, so the conditions written to a sheet above go back with it.
+        if ('refused' in speed) throw new PastSpeed(speed.refused);
+        reserved = speed.reserved;
+      }
+
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next) } };
+    }).catch((err: unknown) => {
+      if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
+      releaseMove(reserved);
+      throw err;
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
@@ -2519,6 +2591,17 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiative(campaignId);
     } else {
       await resendInitiativeFor(campaignId, tokenId);
+    }
+
+    // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
+    const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
+    const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
+    if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
+
+    // Stored and told; a mount's riders move with it, each its own move.
+    const group = moves.map((m) => m.token.id);
+    for (const { token: t, from } of moves) {
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: isGM ? 'put' : 'move', group });
     }
 
     // Answered as the map fetch answers, never with the stored row: that row
@@ -2694,7 +2777,9 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     resendSoonIfCurrent(campaignId, mapId);
 
     // The effects on it, and those its concentration held, go with it.
-    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId]));
+    const ended: EndedRow[] = [];
+    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
+    await clearEffectConditions(ended);
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
@@ -2761,6 +2846,9 @@ async function findMapInCampaign(
  * later one writing the earlier one's change away. A refusal found under the
  * lock comes back as its answer.
  */
+/** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
+class PastSpeed extends Error {}
+
 type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;

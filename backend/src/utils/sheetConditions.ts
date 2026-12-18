@@ -30,13 +30,17 @@
  * free text the token editor does not list, so they are not coupled.
  */
 
-import type { Character, Prisma } from '@prisma/client';
+import type { Character, Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD100Sheet.schema';
 import { characterInCampaign } from './characterCampaign';
 import { withMapsLocked } from './mapTokens';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
+import { collectModifiers, strongestSense } from './rules/effects/evaluate';
+import { readEffects, type Effect } from './rules/effects/model';
+import { srdSpellEffect } from './rules/effects/srdSpells';
+import { TokenSightRadiusSchema } from '../validators/tokens';
 
 /**
  * The fifteen 5E conditions, as the token editor lists them
@@ -131,6 +135,94 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
   return sheet;
 }
 
+// ── Condition immunity (Mistwarden, 2026-12-13) ──
+
+/** An effect on the creature, and whether the GM hid it (its name is never told to a player). */
+export interface HeldEffect { effect: Effect; hidden?: boolean }
+
+/** Where a creature's condition immunities are read: its 5E sheet, its stat block, the table's effects on it. */
+export interface ImmunityInput {
+  sheet?: unknown;
+  statBlock?: unknown;
+  applied?: readonly HeldEffect[];
+}
+
+/** One condition the creature cannot have, and what makes it so. `secret`: a hidden effect is among them. */
+export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean }
+
+/** "Exhaustion" in a stat block is the token's Exhausted. */
+const immunityKey = (name: string): string => {
+  const key = keyOf(name).replace(/\.$/, '');
+  return key === 'exhaustion' ? EXHAUSTED : key;
+};
+
+/** The conditions a stat block's "Condition Immunities" line names ("charmed, exhaustion, poisoned"); text it cannot read is left out. */
+export function statBlockConditionImmunities(statBlock: unknown): string[] {
+  const text = (readJsonObject(statBlock as Prisma.JsonValue) ?? {}).conditionImmunities;
+  if (typeof text !== 'string') return [];
+  const known = new Set(FIFTH_EDITION_CONDITIONS.map(keyOf));
+  return [...new Set(text.split(/[,;]|\band\b/i).map(immunityKey).filter((key) => known.has(key)))];
+}
+
+/**
+ * Of `conditions`, those the creature is immune to: a `conditionImmunity`
+ * modifier of its sheet (features, items in use, active effects, a hand
+ * effect added by an SRD spell's name such as Mind Blank), of the table's
+ * effects on it, or its stat block's Condition Immunities. SRD 5.1.
+ */
+export function immuneConditions(conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
+  const by = new Map<string, { sources: Set<string>; secret: boolean }>();
+  const add = (condition: string, source: string, secret: boolean) => {
+    const key = immunityKey(condition);
+    const entry = by.get(key) ?? { sources: new Set<string>(), secret: false };
+    entry.sources.add(source);
+    entry.secret ||= secret;
+    by.set(key, entry);
+  };
+  const hiddenNames = new Set((input.applied ?? []).filter((a) => a.hidden).map((a) => a.effect.name));
+  const mods = collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) });
+  for (const { effectName, modifier } of mods) {
+    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
+  }
+  // A hand effect added by name with no modifiers of its own: the SRD spell's immunities (as its damage defenses are read).
+  const hand = readJsonObject(input.sheet as Prisma.JsonValue)?.activeEffects;
+  for (const raw of Array.isArray(hand) ? hand : []) {
+    const entry = readJsonObject(raw as Prisma.JsonValue);
+    if (!entry || typeof entry.name !== 'string' || (Array.isArray(entry.modifiers) && entry.modifiers.length > 0)) continue;
+    for (const m of srdSpellEffect(entry.name.trim().toLowerCase())?.modifiers ?? []) {
+      if (m.kind === 'conditionImmunity') for (const c of m.conditions) add(c, entry.name, false);
+    }
+  }
+  for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
+  const out: ImmuneCondition[] = [];
+  for (const condition of conditions) {
+    const entry = by.get(immunityKey(condition));
+    if (entry) out.push({ condition, sources: [...entry.sources], secret: entry.secret });
+  }
+  return out;
+}
+
+/**
+ * Why these conditions are refused, or null when none is: "Immune to
+ * Charmed (Mind Blank)". With `reveal` false (a player, who may not know
+ * a hidden effect or a stat block) only that the creature cannot have it.
+ */
+export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: boolean): string | null {
+  if (immune.length === 0) return null;
+  const label = (c: string) => FIFTH_EDITION_CONDITIONS.find((name) => keyOf(name) === immunityKey(c)) ?? c;
+  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.condition)} (${i.sources.join(', ')})` : label(i.condition)));
+  return `Immune to ${told.join(', ')}: the condition was not set`;
+}
+
+/** The table's effects in force on a character, as `immuneConditions` reads them. */
+export async function heldEffectsOn(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<HeldEffect[]> {
+  const rows = await tx.activeEffect.findMany({
+    where: { campaignId, pending: false, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
+    select: { effect: true, hidden: true },
+  });
+  return rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden })));
+}
+
 /** What a coupled token needs of its character. */
 export type CoupledCharacter = Pick<Character, 'id' | 'userId' | 'campaignId' | 'gameSystem'>;
 
@@ -158,8 +250,8 @@ export async function conditionsThroughSheet(
   tx: Prisma.TransactionClient,
   character: CoupledCharacter,
   requested: readonly string[],
-  options: { merge?: boolean; maySetSheet: boolean }
-): Promise<{ conditions: string[]; written: Character | null } | { refused: true }> {
+  options: { merge?: boolean; maySetSheet: boolean; isGm?: boolean }
+): Promise<{ conditions: string[]; written: Character | null } | { refused: true; reason?: string }> {
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: character.id }, select: { data: true } });
   // A Horror d100 sheet still in the shape before 1.7.0 is converted, and stored converted.
@@ -169,6 +261,13 @@ export async function conditionsThroughSheet(
   const wanted = options.merge ? [...new Set([...before, ...known])] : known;
   if (sameConditions(before, wanted)) return { conditions: [...before, ...others], written: null };
   if (!options.maySetSheet) return { refused: true };
+  // A condition the creature is immune to is refused, with the reason (Mind Blank: charmed). Only one it does not have yet.
+  const added = wanted.filter((c) => !before.includes(c));
+  if (added.length > 0 && character.gameSystem === 'FIFTH_EDITION' && character.campaignId) {
+    const applied = await heldEffectsOn(tx, character.campaignId, { characterId: character.id });
+    const reason = immunityRefusal(immuneConditions(added, { sheet, applied }), options.isGm === true);
+    if (reason) return { refused: true, reason };
+  }
   const data = sheetWithConditions(character.gameSystem, sheet, wanted);
   const written = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
   return { conditions: [...sheetConditions(character.gameSystem, data), ...others], written };
@@ -242,4 +341,93 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
     await prisma.$transaction((tx) => conditionsThroughSheet(tx, character, carried, { merge: true, maySetSheet: true }));
   }
   return tokensFollowSheetConditions(characterId);
+}
+
+// ---------------------------------------------------------------------------
+// Sight from effects (Mistwarden, 2026-12-13)
+// ---------------------------------------------------------------------------
+//
+// A Darkvision spell on a creature gives its token sight in the dark while it
+// lasts. Like the sheet's darkvision, the token keeps a copy: its own field,
+// `effectSightRadius` (grid squares), never `sightRadius`, so the GM's number
+// and the sheet's stay as they are and ending the effect needs no undo. The
+// sight that counts is the farther of the two (visibilityRule.ts sightSquares),
+// both where the server decides what to send (spirit-layer.ts) and in the
+// `sightRadius` a controller is sent (tokenMask.ts). Written each time the
+// table's effects change (services/effectFollow.ts), from the rows in force on
+// the token and on the character it is bound to.
+
+/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. */
+export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined): number {
+  const feet = strongestSense(effects, 'darkvision');
+  if (feet <= 0) return 0;
+  return Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
+}
+
+/** The rows in force on creatures, as read for sight: what targets a token and what targets a character. */
+export interface EffectTargets {
+  byToken: ReadonlyMap<string, Effect[]>;
+  byCharacter: ReadonlyMap<string, Effect[]>;
+}
+
+/** Rows of the ActiveEffect table (in force) grouped by their target, each read through readEffects. */
+export function effectTargets(rows: ReadonlyArray<{ targetTokenId?: string | null; targetCharacterId?: string | null; effect: unknown }>): EffectTargets {
+  const byToken = new Map<string, Effect[]>();
+  const byCharacter = new Map<string, Effect[]>();
+  for (const row of rows) {
+    const effects = readEffects([row.effect]) ?? [];
+    if (effects.length === 0) continue;
+    if (row.targetTokenId) byToken.set(row.targetTokenId, [...(byToken.get(row.targetTokenId) ?? []), ...effects]);
+    if (row.targetCharacterId) byCharacter.set(row.targetCharacterId, [...(byCharacter.get(row.targetCharacterId) ?? []), ...effects]);
+  }
+  return { byToken, byCharacter };
+}
+
+/**
+ * The tokens with `effectSightRadius` as the effects on them give it: set
+ * where an effect gives sight, removed where none does. `changed` says
+ * whether any token differs from what it was.
+ */
+export function tokensWithEffectSight<T extends { id: string; characterId?: string | null; effectSightRadius?: number }>(
+  tokens: readonly T[],
+  targets: EffectTargets,
+  feetPerSquare: number | null | undefined
+): { tokens: T[]; changed: boolean } {
+  let changed = false;
+  const next = tokens.map((token) => {
+    if (!token || typeof token !== 'object') return token;
+    const effects = [...(targets.byToken.get(token.id) ?? []), ...(token.characterId ? targets.byCharacter.get(token.characterId) ?? [] : [])];
+    const sight = effectSightSquares(effects, feetPerSquare);
+    if ((token.effectSightRadius ?? 0) === sight) return token;
+    changed = true;
+    if (sight > 0) return { ...token, effectSightRadius: sight };
+    const { effectSightRadius: _dropped, ...rest } = token;
+    return rest as T;
+  });
+  return { tokens: next, changed };
+}
+
+/**
+ * Every token of the campaign's maps carries the sight its effects in force
+ * give, each map rewritten under its lock with the rows and tokens read
+ * afresh there. Answers the maps written, for the caller to send again.
+ */
+export async function tokensFollowEffectSight(campaignId: string): Promise<MapRow[]> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true, feetPerSquare: true } });
+  const readRows = (tx: Prisma.TransactionClient | typeof prisma) =>
+    tx.activeEffect.findMany({ where: { campaignId, pending: false }, select: { targetTokenId: true, targetCharacterId: true, effect: true } });
+  const first = effectTargets(await readRows(prisma));
+  const written: MapRow[] = [];
+  for (const map of maps) {
+    // Only a map whose tokens would change is locked and rewritten.
+    if (!tokensWithEffectSight(readTokens(map.tokens), first, map.feetPerSquare).changed) continue;
+    const row = await withMapsLocked([map.id], async (tx) => {
+      const fresh = await tx.map.findUnique({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true } });
+      if (!fresh) return null;
+      const next = tokensWithEffectSight(readTokens(fresh.tokens), effectTargets(await readRows(tx)), fresh.feetPerSquare);
+      return next.changed ? tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next.tokens) } }) : null;
+    });
+    if (row) written.push(row);
+  }
+  return written;
 }

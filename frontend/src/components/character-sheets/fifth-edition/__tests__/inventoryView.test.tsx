@@ -4,42 +4,27 @@
  * The schema lets an item go without a weight or a quantity and an attack
  * without a range. One item with no weight or quantity turned Total Weight
  * into 0.0 for the whole list, and the rows showed a bare "lb" or "ft".
- * The items are grouped Equipped and Backpack, the attacks written as a
- * stat block writes them.
+ * The attacks are written as a stat block writes them.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { InventoryList } from '../components/InventoryList';
+import { chooseOption } from '@/test/select';
 import { AttacksList } from '../components/AttacksList';
 
 describe('the inventory: equipped without proficiency', () => {
   const wizard = { armor: '', weapons: 'Daggers, quarterstaffs' };
-  it('turns the Equipped pill to the warning colours for armor and a martial weapon a wizard wears, with the reason behind the chevron', () => {
-    render(<InventoryList live={{ toggleItemStatus: vi.fn() } as never} proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Longbow', equipped: true }, { name: 'Dagger', equipped: true }]} />);
-    const pill = screen.getByRole('button', { name: /^Ring mail: Equipped, not proficient \(/ });
-    expect(pill).toHaveClass('text-warning-ink');
-    expect(pill.querySelector('svg')).not.toBeNull();
-    expect(pill).toHaveTextContent('Equipped');
-    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Dagger: Equipped \(/ })).not.toHaveClass('text-warning-ink');
-    // No extra line in the row: the words are behind the chevron.
-    expect(screen.queryByText(/Fine if your GM allows it/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail' }));
-    expect(screen.getByText('Not proficient. Fine if your GM allows it.')).toBeInTheDocument();
+  it('says why in the open row, and leaves the badge to the equipment places', () => {
+    render(<InventoryList live={{} as never} proficiencies={{ ...wizard, armor: 'None' }} inventory={[{ name: 'Ring mail', equipped: true }, { name: 'Dagger', equipped: true }]} />);
+    expect(screen.queryByRole('img', { name: 'Not proficient' })).toBeNull();
+    expect(screen.queryByText(/Fine if your DM allows it/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Ring mail, in use' }));
+    expect(screen.getByText('Not proficient. Fine if your DM allows it.')).toBeInTheDocument();
     expect(screen.getByText(/disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting/)).toBeInTheDocument();
   });
   it('says nothing for an item in the backpack, or where the character is proficient', () => {
     render(<InventoryList proficiencies={wizard} inventory={[{ name: 'Longbow' }, { name: 'Dagger', equipped: true }]} />);
-    expect(screen.queryByRole('button', { name: /not proficient/ })).toBeNull();
-  });
-  it('lets the equip go through, and keeps the warning once it is stored', () => {
-    const toggle = vi.fn();
-    const live = { toggleItemStatus: toggle } as never;
-    const { rerender } = render(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1 }]} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Longbow: Equip \(/ }));
-    expect(toggle).toHaveBeenCalledWith(0, 'Longbow', 'equip');
-    rerender(<InventoryList live={live} proficiencies={wizard} inventory={[{ name: 'Longbow', quantity: 1, equipped: true }]} />);
-    expect(screen.getByRole('button', { name: /^Longbow: Equipped, not proficient/ })).toBeInTheDocument();
+    expect(screen.queryByText('Not proficient')).toBeNull();
   });
 });
 
@@ -54,53 +39,79 @@ describe('the inventory', () => {
         ]}
       />
     );
-    expect(screen.getByText('0 / 3 attuned').parentElement).toHaveTextContent('0 / 3 attuned · 9 lb');
-    expect(screen.getAllByText(/^×/).map((q) => q.textContent)).toEqual(['×1', '×2', '×1']);
+    expect(within(screen.getByRole('heading', { name: /^Inventory/ })).getByText('9 lb')).toBeInTheDocument();
+    // By name (all are Other): Bedroll, Rope, Torch.
+    expect([...document.querySelectorAll('[data-item-qty]')].map((q) => q.textContent)).toEqual(['1', '1', '2']);
     fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
     expect(screen.getByText('2 lb')).toBeInTheDocument();
   });
 
-  it('says past three attuned items in a warning tone with a hint, and refuses nothing', () => {
+  it('shows no weight in an open row where the campaign does not track encumbrance', () => {
+    render(<InventoryList inventory={[{ name: 'Torch', weight: 1, quantity: 2, value: 0.01 }]} showWeight={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Torch' }));
+    expect(screen.getByText('Value 0.01 gp')).toBeInTheDocument();
+    expect(screen.queryByText(/lb/)).toBeNull();
+  });
+
+  it('sets the quantity from its own select at the row\'s end', () => {
+    const setItemQuantity = vi.fn();
+    render(<InventoryList live={{ setItemQuantity } as never} inventory={[{ name: 'Arrows', quantity: 20 }]} />);
+    const select = screen.getByRole('combobox', { name: 'Quantity of Arrows' });
+    chooseOption(select, '5');
+    expect(setItemQuantity).toHaveBeenCalledWith(0, 'Arrows', 5);
+    expect(document.querySelector('[data-item-qty]')).toBeNull();
+  });
+
+  it('does not count the attuned items, nor warn past the limit: that is the equipment block\'s', () => {
     render(<InventoryList inventory={[1, 2, 3, 4].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
-    expect(screen.getByText('4 / 3 attuned')).toHaveClass('text-warning-ink');
-    expect(screen.getByText('Fine if your GM allows it')).toBeInTheDocument();
+    expect(screen.queryByText(/attuned/)).toBeNull();
+    expect(screen.queryByText('Fine if your DM allows it')).toBeNull();
   });
 
-  it('gives no hint at three', () => {
-    render(<InventoryList inventory={[1, 2, 3].map((n) => ({ name: `Ring ${n}`, requiresAttunement: true, attuned: true }))} />);
-    expect(screen.getByText('3 / 3 attuned')).not.toHaveClass('text-warning-ink');
-    expect(screen.queryByText('Fine if your GM allows it')).toBeNull();
+  it('heads the list with the block head: the icon, the Sort field, and the weight beside the title', () => {
+    render(<InventoryList inventory={[{ name: 'Rope', weight: 5 }]} strengthScore={10} />);
+    expect(screen.getByRole('heading', { name: /^Inventory ?5 \/ 150 lb$/, level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Sort inventory' })).toBeInTheDocument();
   });
 
-  it('shows the count in a column of its own at every width, and no weight for an item without one', () => {
+  it('shows the count in a slot of its own at every width, and no weight for an item without one', () => {
     render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Torch', quantity: 12 }]} />);
     const counts = [...document.querySelectorAll('[data-item-qty]')];
-    expect(counts.map((c) => c.textContent)).toEqual(['×1', '×12']);
+    expect(counts.map((c) => c.textContent)).toEqual(['1', '12']);
     expect(counts[0].textContent).not.toMatch(/lb|—/);
-    // A cell of the row's grid, after the name's, with figures that line up.
-    expect(counts[0].parentElement).toContainElement(screen.getByText('Rope'));
+    // A slot of the row's grid (StaticLibraryRow slots), after the name's, with figures that line up.
+    expect(counts[0].closest('.library-row-slots')).toContainElement(screen.getByText('Rope'));
     expect(counts[0]).toHaveClass('tabular-nums', 'lining-nums');
   });
 
-  it('puts the weapon damage and range on the grey line and the other properties behind the chevron, with no semicolon', () => {
+  it('puts the weapon damage on the grey line (its type as a symbol) and the rest of the notes in the open row, with no semicolon', () => {
     render(<InventoryList inventory={[{ name: 'Longbow', quantity: 1, notes: '1d8 piercing; Ammunition (range 150/600), heavy, two-handed' }]} />);
-    expect(screen.getByText('1d8 piercing · 150/600 ft')).toBeInTheDocument();
+    const line = screen.getByText('Longbow').closest('li')!.querySelector('.library-row-parts')!;
+    expect(line).toHaveTextContent(/^1d8$/);
+    expect(within(line as HTMLElement).getByRole('img', { name: 'Piercing' })).toBeInTheDocument();
     expect(screen.queryByText(/;/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Longbow' }));
     expect(screen.getByText(/Ammunition \(range 150\/600\), heavy, two-handed/)).toBeInTheDocument();
   });
 
-  it('groups the equipped items before the backpack, and marks them', () => {
-    render(<InventoryList inventory={[{ name: 'Rope' }, { name: 'Ring', attuned: true, equipped: true }, { name: 'Staff', equipped: true }]} />);
-    const groups = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(groups).toEqual(['Equipped', 'Backpack']);
-    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
-    expect(items[0]).toContain('Ring');
-    expect(items[0]).toContain('Attuned');
-    expect(items[0]).not.toContain('Equipped');
-    expect(items[1]).toContain('Staff');
-    expect(items[1]).toContain('Equipped');
-    expect(items[2]).toContain('Rope');
+  it('keeps an item in use in its group, with a check on its symbol and no switch', () => {
+    render(<InventoryList live={{ setItemQuantity: vi.fn() } as never} inventory={[{ name: 'Rope' }, { name: 'Ring', kind: 'ring', requiresAttunement: true, attuned: true, equipped: true }, { name: 'Staff', equipped: true }]} />);
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['Rings1', 'Other2']);
+    const inUse = (name: string) => !!screen.getByText(name).closest('li')!.querySelector('[data-in-use]');
+    expect([inUse('Ring'), inUse('Staff'), inUse('Rope')]).toEqual([true, true, false]);
+    expect(screen.getAllByRole('img', { name: 'In use' })).toHaveLength(2);
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByText('Ring').closest('li')).toHaveTextContent(/Attuned/);
+  });
+
+  it('ends the grey line with the value of one, short from 1000 gp, and keeps the exact number in the open row', () => {
+    render(<InventoryList inventory={[{ name: 'Plate Armor', kind: 'armor', armor: { kind: 'heavy', base: 18 }, value: 1500, quantity: 2 }, { name: 'Torch', value: 0.01 }, { name: 'Rope' }]} />);
+    const parts = (name: string) => [...screen.getByText(name).closest('li')!.querySelectorAll('.library-row-parts > span')].map((part) => part.textContent);
+    expect(parts('Plate Armor')).toEqual(['Heavy', 'AC 18', '1.5k gp']);
+    expect(parts('Torch')).toEqual(['1 cp']);
+    expect(parts('Rope')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Plate Armor' }));
+    expect(screen.getByText('Value 1500 gp')).toBeInTheDocument();
   });
 });
 
@@ -133,5 +144,79 @@ describe('opportunity attacks', () => {
     ];
     const inventory = [{ name: 'Dagger', equipped: false }, { name: 'quarterstaff', equipped: true }];
     expect(opportunityAttacks(attacks, inventory)).toEqual(['Quarterstaff', 'Bite']);
+  });
+});
+
+describe('the inventory: spending charges for a bigger roll (p10)', () => {
+  const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 5, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' as const };
+  const open = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+    const useItem = vi.fn();
+    render(<InventoryList live={{ useItem, ammoCharges } as never} inventory={[wand]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Wand of Magic Missiles' }));
+    return useItem;
+  };
+
+  it('rolls 1d4+1 more per charge, never more charges than are left, and takes them off in auto', () => {
+    const useItem = open('auto');
+    // The die takes the place of the one-charge Use.
+    expect(screen.queryByRole('button', { name: /^Use Wand of Magic Missiles, rolls/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: '3' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Wand of Magic Missiles with 2 charges, rolls 4d4+4 force' }));
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 2, true);
+  });
+
+  it('asks first in suggest, and never takes them off by hand', () => {
+    const asked = open('suggest');
+    fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+    expect(asked).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Just roll' }));
+    expect(asked).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+  });
+
+  it('rolls without spending in manual', () => {
+    const useItem = open('manual');
+    fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+  });
+});
+
+describe('the inventory: one-tap Use follows the ammunition and charges rule as the wand die does', () => {
+  const web = { name: 'Wand of Web', charges: { max: 7, used: 1, recharge: 'dawn' as const } };
+  const open = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+    const useItem = vi.fn();
+    render(<InventoryList live={{ useItem, ammoCharges } as never} inventory={[web]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Wand of Web' }));
+    return useItem;
+  };
+  const use = () => fireEvent.click(screen.getByRole('button', { name: 'Use Wand of Web, 6 charges left' }));
+
+  it('spends the charge in auto, and says so with the tile', () => {
+    const useItem = open('auto');
+    expect(screen.getByText('The app takes the charges off.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, true);
+  });
+
+  it('asks first in suggest: Spend takes it off, Just roll does not, Back asks nothing', () => {
+    const useItem = open('suggest');
+    use();
+    expect(useItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Spend 1 charge?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByText('Spend 1 charge?')).toBeNull();
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Spend' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, true);
+    use();
+    fireEvent.click(screen.getByRole('button', { name: 'Just roll' }));
+    expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, false);
+  });
+
+  it('never spends in manual', () => {
+    const useItem = open('manual');
+    expect(screen.getByText('You count the charges by hand.')).toBeTruthy();
+    use();
+    expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, false);
   });
 });

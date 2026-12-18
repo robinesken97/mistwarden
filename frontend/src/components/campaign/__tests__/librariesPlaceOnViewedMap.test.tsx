@@ -63,7 +63,7 @@ beforeEach(() => {
   act(() => { useGameStore.getState().setTokens([], 'map-prepared'); });
 });
 
-describe('placing from a library while the GM prepares a map', () => {
+describe('placing from a library while the DM prepares a map', () => {
   it('places a creature on the map on screen', async () => {
     api.addToken.mockResolvedValue(placed('bat-token'));
     render(<CreatureLibrary isOpen onClose={() => {}} />);

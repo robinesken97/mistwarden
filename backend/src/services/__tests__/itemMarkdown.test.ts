@@ -226,3 +226,74 @@ describe('a book whose headings are all of one level', () => {
     expect(rod).toMatchObject({ status: 'item', warnings: [], item: { description: 'Bends in the wind.' } });
   });
 });
+
+describe('what a book\'s conversion leaves in an entry', () => {
+  it('leaves out a page comment, joining the sentence it broke, and puts back a word a line wrap split', () => {
+    const md = [
+      '### Reed Lamp',
+      '',
+      '*Wondrous item, common*',
+      '',
+      'This lamp burns marsh gas. Any crea-',
+      'ture within 10 feet of it sees in a pale',
+      '',
+      '<!-- Book p. 3 -->',
+      '',
+      'green light. It is light enough for a creature to carry in one hand.',
+    ].join('\n');
+    expect(items(md)[0].item.description).toBe(
+      'This lamp burns marsh gas. Any creature within 10 feet of it sees in a pale green light. It is light enough for a creature to carry in one hand.',
+    );
+  });
+
+  it('reads text after the rarity on the type line as the first paragraph', () => {
+    const md = [
+      '### Reed Lamp',
+      '',
+      'Wondrous item, rare (requires attunement) This lamp is set with a common pebble.',
+      '',
+      'It never goes out.',
+      '',
+      '### Reed Blade',
+      '',
+      'Weapon (any sword), uncommon (+1), rare (+2), or very rare (+3) (requires attunement) You gain a bonus to attack rolls.',
+      '',
+      '### Reed Charm',
+      '',
+      '*Wondrous item (charm), rarity varies (requires attunement)* Each charm casts *light* at will.',
+    ].join('\n');
+    const by = Object.fromEntries(items(md).map((r) => [r.name, r.item]));
+    // "common" in the text is no second rarity.
+    expect(by['Reed Lamp']).toMatchObject({
+      subtype: 'Wondrous item', rarity: 'rare', requiresAttunement: true,
+      description: 'This lamp is set with a common pebble.\n\nIt never goes out.',
+    });
+    expect(by['Reed Blade']).toMatchObject({
+      subtype: 'Weapon (any sword), uncommon (+1), rare (+2), or very rare (+3)', rarity: 'varies', requiresAttunement: true,
+      description: 'You gain a bonus to attack rolls.',
+    });
+    expect(by['Reed Charm']).toMatchObject({ subtype: 'Wondrous item (charm), rarity varies', rarity: 'varies', description: 'Each charm casts *light* at will.' });
+  });
+
+  it('ends an entry at a heading of its level with no text below it, a heading printed twice', () => {
+    const md = [
+      '### Reed Lamp',
+      'Wondrous item, common',
+      'It glows.',
+      '',
+      '### Reed Lamp',
+      '',
+      '<!-- Book p. 4 -->',
+      '',
+      '### Bog Bead',
+      'Potion, uncommon',
+      'Tastes of peat.',
+      '',
+      '### Bog Bead',
+    ].join('\n');
+    expect(readItemMarkdown(md)).toEqual([
+      expect.objectContaining({ name: 'Reed Lamp', warnings: [], item: expect.objectContaining({ description: 'It glows.' }) }),
+      expect.objectContaining({ name: 'Bog Bead', warnings: [], item: expect.objectContaining({ description: 'Tastes of peat.' }) }),
+    ]);
+  });
+});

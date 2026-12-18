@@ -265,7 +265,7 @@ describe('what one account holds over all its connections', () => {
 });
 
 describe('a whole state sent to a connection that has not taken the last one', () => {
-  it("replaces the fog the GM's page has not been sent yet", async () => {
+  it("replaces the fog the DM's page has not been sent yet", async () => {
     const gm = await newUser('GM');
     const client = await server.connectAndAuth(gm.cookie, campaignId);
     const socket = serverEnd(client);
@@ -365,7 +365,7 @@ describe("a player's wall and light edits", () => {
 
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.length).toBeLessThanOrEqual(MAP_EDITS_PER_SECOND);
-    expect(errors.every((message) => /^Only GMs can/.test(message))).toBe(true);
+    expect(errors.every((message) => /^Only DMs can/.test(message))).toBe(true);
     client.disconnect();
   });
 });

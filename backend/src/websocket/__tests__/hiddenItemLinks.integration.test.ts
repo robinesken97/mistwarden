@@ -26,7 +26,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it('sends the holder and the GM the link, and another player the row without it', async () => {
+it('sends the holder and the DM the link, and another player the row without it', async () => {
   const [gm, holder, other] = await Promise.all(['gm', 'holder', 'other'].map((name) =>
     prisma.user.create({ data: { email: `hidden-${name}-${runId}@test.mistwarden.local`, passwordHash: 'not-used-by-socket-auth', displayName: name } })));
   userIds.push(gm.id, holder.id, other.id);

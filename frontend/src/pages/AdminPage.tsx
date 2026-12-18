@@ -93,7 +93,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiErrorStatus, apiDeletionBlockers } from '@/utils/errors';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { assetScopeLabel } from '@/utils/assetUrl';
@@ -104,6 +104,8 @@ import SheetFormPanel from '@/components/admin/SheetFormPanel';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
 import { formatDuration, formatFileSize, formatRelativeTime, type FileSizeOptions } from '@/utils/format';
 import { tabKeyTarget } from '@/utils/tabKeys';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 /** The four colours the appearance form edits. */
 interface AppearanceColors {
@@ -1786,22 +1788,22 @@ export default function AdminPage() {
               </div>
 
               {/* Scope filter */}
-              <select
+              <Select
                 value={adminAssetsScope}
                 onChange={e => setAdminAssetsScope(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
               >
                 <option value="">All Scopes</option>
                 <option value="GLOBAL">Global</option>
                 <option value="USER">Personal</option>
                 <option value="CAMPAIGN">Campaign</option>
-              </select>
+              </Select>
 
               {/* Type filter */}
-              <select
+              <Select
                 value={adminAssetsType}
                 onChange={e => setAdminAssetsType(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
                 aria-label="Type"
               >
                 <option value="">All Types</option>
@@ -1810,19 +1812,19 @@ export default function AdminPage() {
                 <option value="AUDIO">Audio</option>
                 <option value="AVATAR">Avatar</option>
                 <option value="DOCUMENT">Document</option>
-              </select>
+              </Select>
 
               {/* Uploader filter: an asset whose uploader was deleted, in no
                   campaign, is readable by admins alone */}
-              <select
+              <Select
                 value={adminAssetsOwner}
                 onChange={e => setAdminAssetsOwner(e.target.value)}
-                className="input-field text-sm"
+                className="w-auto text-sm"
                 aria-label="Uploader"
               >
                 <option value="">Any Uploader</option>
                 <option value="none">No Uploader (account deleted)</option>
-              </select>
+              </Select>
             </div>
 
             {adminAssetsError && (
@@ -1938,7 +1940,7 @@ export default function AdminPage() {
                                 <div className="flex items-center justify-end gap-2">
                                   {/* Scope change dropdown */}
                                   <div className="relative">
-                                    <select
+                                    <Select
                                       value={asset.scope}
                                       disabled={isChangingScope || isDeleting}
                                       onChange={e => {
@@ -1949,13 +1951,13 @@ export default function AdminPage() {
                                           handleAdminAssetScopeChange(asset, newScope);
                                         }
                                       }}
-                                      className="text-xs py-1 px-2 pr-6 rounded-sm border border-moss-green/30 text-stone-gray bg-paper-white hover:border-moss-green/60 cursor-pointer disabled:opacity-50 appearance-none"
+                                      className="w-auto text-xs"
                                       title="Change scope"
                                     >
                                       <option value={AssetScope.GLOBAL}>Global</option>
                                       <option value={AssetScope.USER}>Personal</option>
                                       <option value={AssetScope.CAMPAIGN}>Campaign…</option>
-                                    </select>
+                                    </Select>
                                     {isChangingScope && (
                                       <Loader2 className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 animate-spin text-brand-ink pointer-events-none" />
                                     )}
@@ -1987,17 +1989,17 @@ export default function AdminPage() {
                                   <div className="flex items-center gap-3 max-w-lg">
                                     <Users className="w-4 h-4 text-accent-ink shrink-0" />
                                     <p className="text-xs text-stone-gray font-medium whitespace-nowrap">Move to campaign:</p>
-                                    <select
+                                    <Select
                                       value={assetScopePicker?.campaignId ?? ''}
                                       onChange={e => setAssetScopePicker(p => p ? { ...p, campaignId: e.target.value } : null)}
-                                      className="input-field text-xs flex-1"
+                                      className="text-xs flex-1"
                                       autoFocus
                                     >
                                       <option value="">— select campaign —</option>
                                       {adminCampaigns.map(c => (
                                         <option key={c.id} value={c.id}>{c.name}</option>
                                       ))}
-                                    </select>
+                                    </Select>
                                     <Button
                                       onClick={() => {
                                       if (assetScopePicker?.campaignId) {
@@ -2074,7 +2076,7 @@ export default function AdminPage() {
             ) : !settings ? (
               <SettingsLoadFailed message={settingsLoadError} onRetry={loadSettings} />
             ) : (
-              <section className="glass-panel p-6 space-y-6">
+              <section className="flex flex-col">
                 {/* Instance Name */}
                 <div>
                   <label htmlFor="admin-instance-name" className="block text-sm font-medium text-stone-gray mb-1">
@@ -2094,35 +2096,18 @@ export default function AdminPage() {
                   </p>
                 </div>
 
-                {/* Allow Registration */}
-                <div>
-                  <ChoiceSegments
-                    label="Allow Public Registration"
-                    value={settingsForm.allowRegistration ? 'on' : 'off'}
-                    onChange={(v) => setSettingsForm(f => ({ ...f, allowRegistration: v === 'on' }))}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="allowRegistration-help"
-                  />
-                  <p id="allowRegistration-help" className="text-xs text-warm-gray mt-1">
-                    When enabled, anyone can create an account via the registration page.
-                  </p>
+                <div className="mt-3 flex flex-col">
+                  {/* Allow Registration */}
+                  <SettingsRow label="Allow Public Registration" hint="When enabled, anyone can create an account via the registration page." hintId="allowRegistration-help">
+                    <OnOff label="Allow Public Registration" checked={settingsForm.allowRegistration} onChange={(v) => setSettingsForm(f => ({ ...f, allowRegistration: v }))} describedBy="allowRegistration-help" />
+                  </SettingsRow>
+                  {/* Require Admin Approval */}
+                  <SettingsRow label="Require Admin Approval" hint="New accounts must be approved by an admin before they can log in." hintId="requireAdminApproval-help">
+                    <OnOff label="Require Admin Approval" checked={settingsForm.requireAdminApproval} onChange={(v) => setSettingsForm(f => ({ ...f, requireAdminApproval: v }))} describedBy="requireAdminApproval-help" />
+                  </SettingsRow>
                 </div>
 
-                {/* Require Admin Approval */}
-                <div>
-                  <ChoiceSegments
-                    label="Require Admin Approval"
-                    value={settingsForm.requireAdminApproval ? 'on' : 'off'}
-                    onChange={(v) => setSettingsForm(f => ({ ...f, requireAdminApproval: v === 'on' }))}
-                    options={[['off', 'Off'], ['on', 'On']]}
-                    describedBy="requireAdminApproval-help"
-                  />
-                  <p id="requireAdminApproval-help" className="text-xs text-warm-gray mt-1">
-                    New accounts must be approved by an admin before they can log in.
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-warm-gray/20 flex items-center gap-3">
+                <div className="pt-4 border-t border-ink/10 flex items-center gap-3">
                   {settingsError && (
                     <p className="text-sm text-danger-ink flex-1">{settingsError}</p>
                   )}
@@ -2140,10 +2125,10 @@ export default function AdminPage() {
             )}
 
             {/* ---- SMTP Configuration (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">SMTP Configuration</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">SMTP Configuration</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 
@@ -2208,10 +2193,10 @@ export default function AdminPage() {
             </section>
 
             {/* ---- Upload Size Limits (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Upload Size Limits</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">Upload Size Limits</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 
@@ -2256,10 +2241,10 @@ export default function AdminPage() {
             </section>
 
             {/* ---- Session Timeouts (read-only) ---- */}
-            <section className="glass-panel p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
+            <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Session Timeouts</h3>
+                <h3 className="font-body text-base font-semibold leading-6 text-ink">Session Timeouts</h3>
                 <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
               </div>
 

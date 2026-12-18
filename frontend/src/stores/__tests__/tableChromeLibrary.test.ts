@@ -30,7 +30,7 @@ describe('the remembered Library panel', () => {
     }
   });
 
-  it("gives a player the Spells for a GM's Creatures on this device, and keeps them for the GM", () => {
+  it("gives a player the Spells for a DM's Creatures on this device, and keeps them for the DM", () => {
     openLibrary('creatures');
     reload();
     fitLibraryToRole(true);
@@ -40,7 +40,7 @@ describe('the remembered Library panel', () => {
     expect(storedLibrary()).toEqual({ library: 'spells', libraryTab: 'spells' });
   });
 
-  it("gives a player the Spells for a GM's Items, which only the GM has, after a reload", () => {
+  it("gives a player the Spells for a DM's Items, which only the DM has, after a reload", () => {
     openLibrary('items');
     reload();
     expect(useTableChrome.getState()).toMatchObject({ library: 'items', libraryTab: 'items' });
@@ -48,7 +48,7 @@ describe('the remembered Library panel', () => {
     expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
   });
 
-  it("closes a GM's Scenes for a player and keeps Documents, which are everyone's", () => {
+  it("closes a DM's Scenes for a player and keeps Documents, which are everyone's", () => {
     openLibrary('tokens');
     openLibrary('scenes');
     fitLibraryToRole(false);
@@ -60,7 +60,7 @@ describe('the remembered Library panel', () => {
 });
 
 describe("a player's Options", () => {
-  it('stay for a player, on a device a GM used before, while the GM-only panels give way to the Spells', () => {
+  it('stay for a player, on a device a DM used before, while the DM-only panels give way to the Spells', () => {
     openLibrary('options');
     reload();
     fitLibraryToRole(false);

@@ -12,7 +12,7 @@
  */
 
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { DiceRollAck, DiceRollEvent } from '@/types';
 
 const campaignStatus = vi.hoisted(() => ({ value: 'ACTIVE' }));
@@ -90,7 +90,8 @@ it('names a saved roll made while the session is paused, which stays on this scr
   fireEvent.click(await screen.findByRole('button', { name: 'Longsword' }));
 
   expect(rollDice).not.toHaveBeenCalled();
-  expect(await screen.findByText(/Longsword/, { selector: ':not(button)' })).toBeTruthy();
+  // In the log (the button's own words are in a span inside it).
+  expect(await within(screen.getByRole('log')).findByText(/Longsword/)).toBeTruthy();
 });
 
 it('rolls a saved roll as its own character, for its own purpose, while the Character box is empty', async () => {

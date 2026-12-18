@@ -172,7 +172,7 @@ describe('Creature template routes', () => {
       expect(fifthEdition.body.message).toBe('statBlock.abilities.str: Too big: expected number to be <=30');
     });
 
-    it('refuses a player who is not the GM', async () => {
+    it('refuses a player who is not the DM', async () => {
       const res = await playerAgent
         .post(`/api/campaigns/${campaignId}/creatures`)
         .send({ name: 'Player Made', statBlock: commonerStatBlock });
@@ -233,7 +233,7 @@ describe('Creature template routes', () => {
       expect(res.status).toBe(400);
     });
 
-    it('refuses a player who is not the GM', async () => {
+    it('refuses a player who is not the DM', async () => {
       const res = await playerAgent
         .put(`/api/campaigns/${campaignId}/creatures/${creatureId}`)
         .send({ name: 'Hijacked' });
@@ -422,6 +422,32 @@ describe('Creature template routes', () => {
     it('keeps the stored values working, as the MCP tools send them', async () => {
       expect(await names('srd')).toEqual(['Source Test Srd']);
       expect(await names('custom')).toEqual(['Source Test Own', 'Source Test Server']);
+    });
+
+    it('matches any of several comma-separated sources', async () => {
+      expect(await names('srd')).toEqual(['Source Test Srd']);
+      expect(await names('campaign,instance')).toEqual(['Source Test Own', 'Source Test Server']);
+      expect(await names(`srd,${tagA}`)).toEqual(['Source Test Import A', 'Source Test Srd']);
+      expect(await names(`campaign, ${tagA},${tagA}`)).toEqual(['Source Test Import A', 'Source Test Own']);
+    });
+
+    it('never lists a book the campaign does not allow, whatever the source list names', async () => {
+      await prisma.librarySource.create({ data: { tag: tagB, edition: '2014' } });
+      try {
+        await prisma.campaignSource.create({ data: { campaignId, tag: tagB, allowed: false } });
+        expect(await names(`campaign,${tagB}`)).toEqual(['Source Test Own']);
+        expect(await names(`${tagA},${tagB}`)).toEqual(['Source Test Import A']);
+        expect(await names(tagB)).toEqual([]);
+      } finally {
+        await prisma.librarySource.deleteMany({ where: { tag: tagB } });
+      }
+    });
+
+    it('refuses a source value it does not know, alone or in a list', async () => {
+      for (const source of ['bogus', 'srd,bogus', 'srd,', 'custom:Bad Tag', `${tagA}'; DROP TABLE x`]) {
+        const res = await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ source });
+        expect(res.status).toBe(400);
+      }
     });
 
     it('names every import\'s source whatever the page, search or filter', async () => {

@@ -46,7 +46,11 @@ describe('resolveSpellByName', () => {
 describe('spellAoE', () => {
   it('fills the template, look and label from a spell with an area', () => {
     expect(spellAoE({ id: 's', name: 'Lightning Bolt', area: { shape: 'line', sizeFt: 100, widthFt: 5 }, element: 'lightning' }))
-      .toEqual({ config: { shape: 'line', sizeFt: 100, widthFt: 5 }, element: 'lightning', label: 'Lightning Bolt', spellId: 's' });
+      .toEqual({
+        config: { shape: 'line', sizeFt: 100, widthFt: 5 }, element: 'lightning', label: 'Lightning Bolt', spellId: 's', difficult: false,
+        // Nothing in the summary about its clock, dice or save: the area keeps none of them.
+        zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
+      });
     expect(spellAoE({ id: 's', name: 'Burning Hands', area: { shape: 'cone', sizeFt: 15 }, element: 'fire' })?.config)
       .toEqual({ shape: 'cone', sizeFt: 15 });
   });

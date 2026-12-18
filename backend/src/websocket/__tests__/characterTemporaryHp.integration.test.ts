@@ -170,7 +170,7 @@ describe('the character\'s owner', () => {
 });
 
 describe('who else may grant them', () => {
-  it('is the GM, on any character of the campaign', async () => {
+  it('is the DM, on any character of the campaign', async () => {
     await as('gm', async (gm) => {
       const updated = waitForEvent<Updated>(gm, 'character.hp.updated');
       gm.emit('character.hp.temporary', { characterId: fighterId, temporary: 15 });

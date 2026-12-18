@@ -246,11 +246,11 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(save)).toContain('pointer-coarse:min-h-11');
   });
 
-  it('writes the attacks as prose, which wraps, its rolls as chips that wrap under it', async () => {
+  it('writes the attacks as prose, which wraps, its rolls as 44 px dice beside a formula that wraps', async () => {
     render(<FifthEditionCharacterView character={sheet()} onRoll={vi.fn()} />);
-    const chips = screen.getByRole('button', { name: 'To hit +4' }).parentElement!;
-    expect(classes(chips)).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
-    expect(classes(screen.getByRole('button', { name: 'To hit +4' }))).toContain('pointer-coarse:min-h-11');
+    const die = screen.getByRole('button', { name: 'To hit +4' });
+    expect(classes(die.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-[2.75rem_minmax(0,1fr)]']));
+    expect(classes(die)).toContain('size-11');
   });
 
   it('puts Hit Points on a row of its own, the other tiles three and two to a row, all in one once the sheet has room', async () => {
@@ -260,7 +260,7 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(tiles)).toContain('grid-cols-6');
     followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');
     expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
-    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('div.min-h-24, button.min-h-24')).find((c) => /^col-span-\d$/.test(c)));
+    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('[class*="col-span-"]')).find((c) => /^col-span-\d$/.test(c)));
     expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
   });
 
@@ -280,13 +280,13 @@ describe('the 5E sheet on a phone', () => {
 
   it('lists the skills in one column, two once their box has room, a row 44 px on a touch screen', async () => {
     await viewOn();
-    const row = screen.getByText('Acrobatics').parentElement!;
+    const row = screen.getByText('Acrobatics').closest('[data-skill-row]')!;
     expect(classes(row)).toContain('pointer-coarse:min-h-11');
     followsItsContainer(row.parentElement!, '@min-[28rem]:columns-2');
     expect(classes(row.parentElement)).toContain('columns-1');
   });
 
-  it('puts the spell save DC and attack side by side, and a spell row\'s cost and tags in its opened part on a phone', async () => {
+  it('puts the spell save DC and attack side by side, and a spell row\'s tags in its opened part on a phone', async () => {
     await viewOn('Spells');
     const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
     expect(classes(tiles)).toContain('grid-cols-2');
@@ -306,11 +306,11 @@ describe('the 5E sheet on a phone', () => {
 
   it('lists the coins five to a row, and an item row with its count in a column of its own at every width', async () => {
     await viewOn();
-    expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
-    const count = screen.getByText(/^×1/).closest('[data-item-qty]')!;
-    // The same columns on a phone as on a desktop: no width-dependent track list.
-    const row = count.parentElement!;
-    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_2.25rem_1px_5.25rem_var(--chev)]');
+    expect(classes(above(screen.getByText('PP'), ['grid', 'gap-2']))).toContain('grid-cols-5');
+    const count = document.querySelector('[data-item-qty]')!;
+    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity alone, 40 px under 100), no width-dependent track list.
+    const row = count.closest('.library-row-slots') as HTMLElement;
+    expect(row.style.getPropertyValue('--slots')).toBe('2.5rem');
     expect(classes(row).some((c) => c.startsWith('@min-['))).toBe(false);
   });
 });

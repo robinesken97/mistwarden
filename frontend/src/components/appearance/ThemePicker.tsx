@@ -9,7 +9,8 @@
  * User.preferences).
  */
 
-import { Palette, Settings, AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
+import { RowGroup } from '@/components/ui/Row';
 import {
   PRESET_THEMES,
   FONT_OPTIONS,
@@ -92,14 +93,10 @@ export default function ThemePicker({
   };
 
   return (
-    <>
+    // One child of the page's column, so the group break alone parts the two groups.
+    <div>
       {/* Theme Picker */}
-      <section className="glass-panel p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
-          <Palette className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Color Theme</h3>
-        </div>
-
+      <RowGroup title="Color Theme">
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {PRESET_THEMES.map(theme => {
             const isSelected = themeId === theme.id;
@@ -194,7 +191,7 @@ export default function ThemePicker({
 
         {/* Custom color pickers */}
         {themeId === 'custom' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-warm-gray/20">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 pt-3 border-t border-warm-gray/20">
             {([
               ['primary', 'Primary'],
               ['accent', 'Accent'],
@@ -220,15 +217,10 @@ export default function ThemePicker({
             <ContrastReport colors={customColors} />
           </div>
         )}
-      </section>
+      </RowGroup>
 
       {/* Font Picker */}
-      <section className="glass-panel p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
-          <Settings className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Font Family</h3>
-        </div>
-
+      <RowGroup title="Font Family">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {FONT_OPTIONS.map(font => {
             const isSelected = fontId === font.id;
@@ -261,8 +253,8 @@ export default function ThemePicker({
             );
           })}
         </div>
-      </section>
-    </>
+      </RowGroup>
+    </div>
   );
 }
 

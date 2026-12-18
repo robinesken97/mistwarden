@@ -65,7 +65,7 @@ async function signIn(email: string) {
 const tempFiles = () => (fs.existsSync(IMPORT_TEMP) ? fs.readdirSync(IMPORT_TEMP) : []);
 
 beforeAll(async () => {
-  const gmUser = await createTestUser({ displayName: 'Import GM' });
+  const gmUser = await createTestUser({ displayName: 'Import DM' });
   const playerUser = await createTestUser({ displayName: 'Import Player' });
   gmId = gmUser.id;
   playerId = playerUser.id;
@@ -165,7 +165,7 @@ describe('POST /api/campaigns/import/preview', () => {
 });
 
 describe('POST /api/campaigns/import', () => {
-  it('lets a player import an exported campaign, as its owner and GM', async () => {
+  it('lets a player import an exported campaign, as its owner and DM', async () => {
     const res = await player.post('/api/campaigns/import').field('campaignName', 'My Copy').attach('file', exported);
 
     expect(res.status).toBe(201);

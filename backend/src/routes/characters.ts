@@ -7,7 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -24,7 +24,7 @@ import {
 } from '../validators/game-systems';
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { afterLifecycle, endConcentration, endEffectsOfCharacter } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCharacter, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
@@ -39,6 +39,7 @@ import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
+import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -157,7 +158,7 @@ const CHARACTER_SUMMARY_SELECT = {
   createdAt: true,
   updatedAt: true,
   // The sheet viewer opened from the gallery reads the campaign's inspiration rule here.
-  campaign: { select: { id: true, name: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } },
+  campaign: { select: { id: true, name: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } },
 } as const;
 
 
@@ -469,11 +470,13 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             id: true,
             name: true,
             requireLevelUpApproval: true,
+            trackEncumbrance: true,
             inspirationAsPoints: true,
             inspirationEffect: true,
             advancement: true,
             automation: true,
             rules: true,
+            optionalRules: true,
           },
         },
         user: {
@@ -763,7 +766,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
             return res.status(403).json({
               error: 'Forbidden',
               code: 'LEVEL_UP_APPROVAL_REQUIRED',
-              message: 'Level-up requires GM approval for this character.',
+              message: 'Level-up requires DM approval for this character.',
             });
           }
           // One approval buys one level.
@@ -813,6 +816,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
         const reset = deathSavesAfterHitPoints({ before, after, damageThrough: 0 }, sheet.deathSaves, deathSavesMode(campaign?.automation));
         if (reset?.applied) sheet.deathSaves = reset.proposed;
+      }
+    }
+    // The Equipment slots rule at Auto: a save that wears a second body armor keeps the one newly put on (utils/rules/fifthEdition.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null) {
+      const worn = withOneBodyArmor(character.data, sheetData);
+      if (worn !== sheetData) {
+        const campaign = await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { automation: true } });
+        if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts).
@@ -877,7 +888,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
-    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true } } } as const;
+    const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;
     let updatedCharacter;
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.
@@ -921,7 +932,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         return res.status(403).json({
           error: 'Forbidden',
           code: 'LEVEL_UP_APPROVAL_REQUIRED',
-          message: 'Level-up requires GM approval for this character.',
+          message: 'Level-up requires DM approval for this character.',
         });
       }
       updatedCharacter = txResult;
@@ -937,7 +948,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
       const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
       if (concentrating(character.data) && !concentrating(sheetData)) {
-        await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id));
+        const ended: EndedRow[] = [];
+        await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id, undefined, ended));
+        await clearEffectConditions(ended);
       }
     }
 
@@ -966,13 +979,21 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const imageChanged =
       updateData.tokenImageUrl !== undefined &&
       updateData.tokenImageUrl !== character.tokenImageUrl;
-    const darkvisionOf = (sheet: unknown) =>
-      (readJsonObject(sheet as Prisma.JsonValue)?.darkvisionFeet as number | undefined) ?? 0;
-    const darkvisionFeet =
-      data !== undefined && sheetSystem === 'FIFTH_EDITION' && darkvisionOf(sheetData) !== darkvisionOf(character.data)
-        ? darkvisionOf(sheetData)
-        : undefined;
-    if (imageChanged || darkvisionFeet !== undefined) {
+    // The senses the sheet gives, its features' among them (Darkvision 60, a
+    // feature's blindsight): its own `darkvisionFeet` or a `sense` modifier,
+    // the farthest (utils/rules/effects/evaluate.ts sheetSenses). Each token
+    // field follows only the senses this save changed.
+    const sensesOf = (sheet: unknown) => {
+      const senses = sheetSenses(sheet);
+      return { sightRadius: senses.darkvision, blindsightRadius: senses.blindsight, truesightRadius: senses.truesight };
+    };
+    const senseFeet: Partial<Record<'sightRadius' | 'blindsightRadius' | 'truesightRadius', number>> = {};
+    if (data !== undefined && sheetSystem === 'FIFTH_EDITION') {
+      const [after, before] = [sensesOf(sheetData), sensesOf(character.data)];
+      for (const field of ['sightRadius', 'blindsightRadius', 'truesightRadius'] as const) if (after[field] !== before[field]) senseFeet[field] = after[field];
+    }
+    const sensesChanged = Object.keys(senseFeet).length > 0;
+    if (imageChanged || sensesChanged) {
       try {
         // Maps are found by the binding itself — a token carrying this
         // `characterId` — rather than by the character's own `campaignId`.
@@ -1017,7 +1038,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
         for (const map of boundMaps) {
           const repaint = imageChanged && mayRepaint(map.campaignId);
-          const resight = darkvisionFeet !== undefined && mayResight(map.campaignId);
+          const resight = sensesChanged && mayResight(map.campaignId);
           if (!repaint && !resight) continue;
           // Rewritten from the list as it is under the map's lock, like every
           // other write to a map's tokens; the list the query above returned
@@ -1025,9 +1046,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           const written = await withMapsLocked([map.id], async (tx) => {
             const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true } });
             // Plain feet over the map's scale, within the token schema's bounds.
-            const sight = resight
-              ? Math.min(TokenSightRadiusSchema.maxValue ?? 200, Math.max(0, darkvisionFeet! / (fresh.feetPerSquare || 5)))
-              : undefined;
+            const squares = (feet: number) => Math.min(TokenSightRadiusSchema.maxValue ?? 200, Math.max(0, feet / (fresh.feetPerSquare || 5)));
+            const sight = resight ? Object.entries(senseFeet).map(([field, feet]) => [field as keyof typeof senseFeet, squares(feet!)] as const) : [];
             let painted = false;
             let sighted = false;
             const nextTokens = readTokens(fresh.tokens).map((token) => {
@@ -1037,9 +1057,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
                 painted = true;
                 next = { ...next, imageUrl: updateData.tokenImageUrl ?? '' };
               }
-              if (sight !== undefined && (token.sightRadius ?? 0) !== sight) {
+              for (const [field, value] of sight) {
+                if ((token[field] ?? 0) === value) continue;
                 sighted = true;
-                next = { ...next, sightRadius: sight };
+                next = { ...next, [field]: value };
               }
               return next;
             });
@@ -1470,7 +1491,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return res.status(403).json({
           error: 'Forbidden',
           message: unassigning
-            ? 'Only the character owner, or the GM of its campaign, can take it out of a campaign'
+            ? 'Only the character owner, or the DM of its campaign, can take it out of a campaign'
             : 'Only the character owner can assign this character to a campaign',
         });
       }
@@ -1489,7 +1510,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return res.status(403).json({
           error: 'Forbidden',
           code: 'LEVEL_UP_APPROVAL_LOCKED',
-          message: 'Only the GM can take this character out of a campaign that requires level-up approval',
+          message: 'Only the DM can take this character out of a campaign that requires level-up approval',
         });
       }
     }
@@ -1498,12 +1519,13 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     if (unassigning) {
       // Out of the campaign the character is in as it stands under its lock,
       // and off the owner's list there, whoever asked.
+      const ended: EndedRow[] = [];
       const { updatedCharacter, leftCampaignId, effectsEnded } = await prisma.$transaction(async (tx) => {
         const held = await holdCharacter(tx, id);
         const leftCampaignId = held?.campaignId ?? null;
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
-        const effectsEnded = leftCampaignId ? await endEffectsOfCharacter(id, leftCampaignId, tx) : 0;
+        const effectsEnded = leftCampaignId ? await endEffectsOfCharacter(id, leftCampaignId, tx, ended) : 0;
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -1522,6 +1544,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
 
       if (leftCampaignId) announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
       if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
+      await clearEffectConditions(ended);
 
       return res.status(200).json({
         message: 'Character unassigned from campaign successfully',
@@ -1580,11 +1603,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // from another campaign, or from none, it leaves the GM's Notes
     // behind: they are the last GM's, and the owner may be this
     // campaign's GM.
+    const ended: EndedRow[] = [];
     const { updatedCharacter, fromCampaignId, effectsEnded } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
-      const effectsEnded = fromCampaignId && fromCampaignId !== campaignId ? await endEffectsOfCharacter(id, fromCampaignId, tx) : 0;
+      const effectsEnded = fromCampaignId && fromCampaignId !== campaignId ? await endEffectsOfCharacter(id, fromCampaignId, tx, ended) : 0;
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
@@ -1609,6 +1633,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
     if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
+    await clearEffectConditions(ended);
     announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
     // and its sheet now share their conditions (utils/sheetConditions.ts).

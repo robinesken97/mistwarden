@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { chooseOption } from '@/test/select';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type { Asset } from '@/types';
@@ -77,14 +78,14 @@ async function openAssets() {
 describe('the Admin Panel asset table', () => {
   it('asks for assets with no uploader, and says who uploaded them: no one', async () => {
     await openAssets();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Uploader' }), 'none');
+    chooseOption(screen.getByRole('combobox', { name: 'Uploader' }), 'none');
     await waitFor(() => expect(api.listAssets).toHaveBeenLastCalledWith(expect.objectContaining({ uploadedBy: 'none' })));
     expect(screen.getByText('No one')).toBeInTheDocument();
   });
 
   it('can list documents', async () => {
     await openAssets();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'DOCUMENT');
+    chooseOption(screen.getByRole('combobox', { name: 'Type' }), 'DOCUMENT');
     await waitFor(() => expect(api.listAssets).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'DOCUMENT' })));
   });
 

@@ -20,7 +20,7 @@ describe('TableTour', () => {
     render(tour());
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => startTour());
-    expect(await screen.findByRole('dialog', { name: 'The GM’s tour' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
   });
 
   it('lets presses through everywhere but its card', async () => {
@@ -101,7 +101,7 @@ describe('TableTour', () => {
   it('comes back to the step it was on after a reload', async () => {
     saveTour('c1', 'gm', 0);
     render(tour());
-    expect(await screen.findByRole('dialog', { name: 'The GM’s tour' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
   });
 
   it('ends on Escape and forgets its place', async () => {

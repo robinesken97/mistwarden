@@ -17,9 +17,10 @@
  *
  * The header ends at the first blank line after a field; everything after it,
  * up to the next heading of any level or a page marker `<!-- p. 12 -->`, is
- * the description. Rules (`---`) are left out of it, LaTeX dice
- * (`$2\text{d}6$`) are read as plain text. A name written in capitals is
- * stored in title case. The area and the look come from the spell's own
+ * the description. Rules (`---`) and other HTML comments (`<!-- Book p. 3 -->`)
+ * are left out of it, LaTeX dice (`$2\text{d}6$`) are read as plain text, and
+ * a word a line wrap split is put back together (markdownText.ts). A name
+ * written in capitals is stored in title case. The area and the look come from the spell's own
  * words, by the rules the SRD seed uses (spellAreaText.ts).
  *
  * Nothing is dropped unsaid: every heading comes back as a spell, as skipped
@@ -34,6 +35,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { spellAreaFromText, spellElementFromText } from './spellAreaText';
 import { SRD_SPELL_OVERRIDES } from './spellSeed';
 import { plainLatex } from './statblockMarkdown';
+import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
 
 export type SpellBlockRow =
   | { status: 'spell'; line: number; name: string; spell: CreateSpell; warnings: string[] }
@@ -97,8 +99,8 @@ function readLevelLine(text: string): LevelLine | null {
   return { level: levelled ? Number(m[1]) : 0, school: school[0].toUpperCase() + school.slice(1).toLowerCase(), ritual, rest };
 }
 
-/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break. */
-function readDescription(lines: string[]): string {
+/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, split words joined. */
+function readDescription(lines: string[], words: Set<string>): string {
   const kept: string[] = [];
   for (const raw of lines) {
     if (RULE.test(raw)) continue;
@@ -107,7 +109,7 @@ function readDescription(lines: string[]): string {
     kept.push(line.trim() === '' ? '' : line);
   }
   while (kept.length && kept[kept.length - 1] === '') kept.pop();
-  return kept.join('\n');
+  return joinHyphenated(kept.join('\n'), words);
 }
 
 interface Block {
@@ -122,7 +124,7 @@ interface Block {
   nextDeeper?: { line: number; heading: string };
 }
 
-function readSpell(block: Block): SpellBlockRow {
+function readSpell(block: Block, words: Set<string>): SpellBlockRow {
   const warnings: string[] = [];
   const errors: string[] = [];
   const name = readName(block.heading, warnings);
@@ -134,7 +136,8 @@ function readSpell(block: Block): SpellBlockRow {
   for (; i < block.body.length; i++) {
     const { text, line } = block.body[i];
     if (text.trim() === '') {
-      if (seenField) break;
+      // Fields set as paragraphs of their own (a blank line between each) are still one header.
+      if (seenField && !FIELD.test(block.body.slice(i + 1).find((l) => l.text.trim() !== '')?.text ?? '')) break;
       continue;
     }
     const field = FIELD.exec(text);
@@ -169,7 +172,7 @@ function readSpell(block: Block): SpellBlockRow {
   if (block.nextDeeper) warnings.push(`Ends at the heading "${block.nextDeeper.heading}" on line ${block.nextDeeper.line}, read as a block of its own`);
   if (errors.length) return { status: 'error', line: block.line, name, errors, warnings };
 
-  const description = readDescription(descriptionLines.map((l) => l.text));
+  const description = readDescription(descriptionLines.map((l) => l.text), words);
   const override = SRD_SPELL_OVERRIDES[name] ?? {};
   const area = 'area' in override ? override.area ?? null : spellAreaFromText(fields.range, description);
   const checked = CreateSpellSchema.safeParse({
@@ -194,7 +197,8 @@ function readSpell(block: Block): SpellBlockRow {
 
 /** Every heading's block in the file, as a spell, skipped or refused. */
 export function readSpellMarkdown(markdown: string): SpellMarkdownResult {
-  const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
+  const words = wordsOf(markdown);
   const rows: SpellBlockRow[] = [];
   let castingTimeLines = 0;
   let beforeFirstHeading = 0;
@@ -234,7 +238,7 @@ export function readSpellMarkdown(markdown: string): SpellMarkdownResult {
       rows.push({ status: 'skipped', line: block.line, name: readName(block.heading, []) || '(empty heading)', reason: SKIPPED_NO_CASTING_TIME });
       continue;
     }
-    rows.push(readSpell(block));
+    rows.push(readSpell(block, words));
   }
   return { rows, castingTimeLines };
 }

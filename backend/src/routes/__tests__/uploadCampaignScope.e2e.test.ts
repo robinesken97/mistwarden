@@ -70,7 +70,7 @@ beforeAll(async () => {
   const stamp = Date.now();
   // Not platform admins: an admin is allowed more, which would hide the bug.
   const [d, p, o] = await Promise.all([
-    createTestUser({ email: `scope-dm-${stamp}@test.mistwarden.local`, displayName: 'Scope GM' }),
+    createTestUser({ email: `scope-dm-${stamp}@test.mistwarden.local`, displayName: 'Scope DM' }),
     createTestUser({ email: `scope-player-${stamp}@test.mistwarden.local`, displayName: 'Scope Player' }),
     createTestUser({ email: `scope-outsider-${stamp}@test.mistwarden.local`, displayName: 'Scope Outsider' }),
   ]);
@@ -121,7 +121,7 @@ describe('uploading with a campaign id the caller has no right to use', () => {
     expect((await upload(outsider, 'CAMPAIGN', campaignId, 'nope')).status).toBe(403);
   });
 
-  it('still lets the GM upload into their own campaign', async () => {
+  it('still lets the DM upload into their own campaign', async () => {
     const res = await upload(gm, 'CAMPAIGN', campaignId, 'Proper campaign map');
     expect(res.status).toBe(201);
     expect(res.body.asset.campaignId).toBe(campaignId);

@@ -155,7 +155,7 @@ describe('the 5E sheet\'s darkvision on the character\'s tokens', () => {
     expect(mockMapResends).toEqual([]);
   });
 
-  it('a GM\'s change sets the sight in each map\'s own squares and re-sends those maps', async () => {
+  it('a DM\'s change sets the sight in each map\'s own squares and re-sends those maps', async () => {
     const res = await gm.put(`/api/characters/${characterId}`).send({ data: sheet({ darkvisionFeet: 60 }) });
     expect(res.status).toBe(200);
 
@@ -164,14 +164,14 @@ describe('the 5E sheet\'s darkvision on the character\'s tokens', () => {
     expect(mockMapResends.map((r) => r.mapId).sort()).toEqual([fivePerSquare, tenPerSquare].sort());
   });
 
-  it('a GM\'s change leaves a token in a campaign that GM does not run alone', async () => {
+  it('a DM\'s change leaves a token in a campaign that DM does not run alone', async () => {
     await gm.put(`/api/characters/${characterId}`).send({ data: sheet({ darkvisionFeet: 60 }) });
 
     expect((await tokenOn(otherCampaignMap)).sightRadius).toBe(MANUAL_SIGHT);
     expect(mockMapResends.map((r) => r.mapId)).not.toContain(otherCampaignMap);
   });
 
-  it('a GM\'s save that does not change the value leaves a token\'s own sight alone', async () => {
+  it('a DM\'s save that does not change the value leaves a token\'s own sight alone', async () => {
     await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ darkvisionFeet: 60 }) } });
 
     const res = await gm.put(`/api/characters/${characterId}`).send({ data: sheet({ darkvisionFeet: 60, speed: 35 }) });

@@ -36,6 +36,11 @@
  * and "reduce", the log names what it is added to or taken from, and the
  * `kind` says which roll that is), or rolls the d20 test with its d20 counted
  * as 20 ("set20", a plain d20 test as for a foretold d20), or rolls the d20 test again ("reroll", the new roll counts).
+ *
+ * `damageParts` (Mistwarden, 2026-12-16) says which part of a damage roll is
+ * of which type: kept in the breakdown as `parts` where they are sound for
+ * the expression rolled, dropped without a word otherwise and for a roll
+ * whose dice a feature or granted die changes (rules/effects/damageParts.ts).
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -52,6 +57,7 @@ import { characterRollPublicName } from '../utils/tokenDisplayName';
 import { canReadMap } from './permissions';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
@@ -68,7 +74,7 @@ export interface RollSent {
   characterName: string | null;
   expression: string;
   result: number;
-  breakdown: RollResult;
+  breakdown: RollResult & { parts?: DamageRollPart[] };
   purpose: string | null;
   kind: string | null;
   label: string | null;
@@ -219,6 +225,8 @@ export async function rollForMember(
   if (rerolled.length) spentText.push(rerollLogText(rerolled));
   const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
 
+  const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
@@ -227,7 +235,7 @@ export async function rollForMember(
       userId: roller.userId,
       expression,
       result: rollResult.total,
-      breakdown: toJson(rollResult), // Store full RollResult
+      breakdown: toJson(breakdown), // Store full RollResult
       characterName: characterName || null,
       realName,
       purpose: purpose || null,
@@ -295,7 +303,7 @@ export async function rollForMember(
     characterName: characterName || null,
     expression,
     result: rollResult.total,
-    breakdown: rollResult,
+    breakdown,
     purpose: purpose || null,
     kind,
     label,
@@ -322,7 +330,7 @@ export async function rollForMember(
         s.emit('dice.rolled.secret', {
           ...gmData,
           originalRoller: roller.userId,
-          isAuditView: true, // Flag so GM UI can style differently
+          isAuditView: true, // Flag so DM UI can style differently
         });
       }
     }

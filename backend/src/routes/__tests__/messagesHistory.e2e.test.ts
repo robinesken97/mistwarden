@@ -126,7 +126,7 @@ describe('whispers in the chat history', () => {
     ['the sender of one and recipient of another', 'ash', ['public from Dana', 'Dana to Ash', 'Ash to Mara', 'public from Ash']],
     ['a recipient and sender', 'mara', ['public from Dana', 'Mara to Cole', 'Ash to Mara', 'public from Ash']],
     ['a spectator a whisper is for', 'cole', ['public from Dana', 'Mara to Cole', 'public from Ash']],
-    ['the GM, who reads only their own', 'gm', ['public from Dana', 'Dana to Ash', 'public from Ash']],
+    ['the DM, who reads only their own', 'gm', ['public from Dana', 'Dana to Ash', 'public from Ash']],
   ] as const)('sends %s the whispers they are part of, and no others', async (_who, reader, expected) => {
     expect(await readAll(agents[reader]!)).toEqual(expected);
   });

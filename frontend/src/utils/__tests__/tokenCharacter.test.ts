@@ -29,7 +29,7 @@ describe('canRollTokenCharacter', () => {
     expect(canRollTokenCharacter(user('alice'), campaign(CampaignRole.PLAYER), { characterId: 'char-bob' })).toBe(false);
   });
 
-  it('lets the GM roll any character of the campaign', () => {
+  it('lets the DM roll any character of the campaign', () => {
     expect(canRollTokenCharacter(user('alice'), campaign(CampaignRole.GM), { characterId: 'char-bob' })).toBe(true);
   });
 

@@ -38,7 +38,7 @@ const drawing = (mapId: string, authorId: string | null, extra: Record<string, u
 
 beforeAll(async () => {
   const [d, p, s, stranger, other] = await Promise.all(
-    ['Drawings GM', 'Drawings Player', 'Drawings Spectator', 'Stranger', 'Other GM'].map((displayName) => createTestUser({ displayName }))
+    ['Drawings DM', 'Drawings Player', 'Drawings Spectator', 'Stranger', 'Other DM'].map((displayName) => createTestUser({ displayName }))
   );
   users.push(d.id, p.id, s.id, stranger.id, other.id);
   gmId = d.id;
@@ -83,7 +83,7 @@ afterAll(async () => {
 const read = (who: keyof typeof agents, campaignId: string, mapId: string) =>
   agents[who].get(`/api/campaigns/${campaignId}/maps/${mapId}/drawings`);
 
-it('gives the GM every drawing on the map, in drawing order, as the socket sends them', async () => {
+it('gives the DM every drawing on the map, in drawing order, as the socket sends them', async () => {
   const res = await read('gm', mine, shownMap);
   expect(res.status).toBe(200);
   expect(res.body.drawings.map((d: { id: string }) => d.id)).toEqual(order);
@@ -93,7 +93,7 @@ it('gives the GM every drawing on the map, in drawing order, as the socket sends
   });
 });
 
-it.each(['player', 'spectator'] as const)('gives a %s the drawings for everyone and none for the GM alone', async (who) => {
+it.each(['player', 'spectator'] as const)('gives a %s the drawings for everyone and none for the DM alone', async (who) => {
   const res = await read(who, mine, shownMap);
   expect(res.status).toBe(200);
   expect(res.body.drawings.map((d: { id: string }) => d.id)).toEqual(order.filter((id) => id !== secretId));

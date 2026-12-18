@@ -8,7 +8,7 @@
 // - Visibility + remove quick actions
 // ============================================
 
-import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
 import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -41,10 +41,12 @@ import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import AssetGrid from '@/components/assets/AssetGrid';
-import TokenVisionField, { useSheetDarkvisionFeet } from './TokenVisionField';
+import TokenVisionField, { useLinkedSheet } from './TokenVisionField';
+import { HitPointsControl } from './tokenCard/HitPointsForm';
+import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import TokenLightField from './TokenLightField';
 import TokenRotationField from './TokenRotationField';
 import RemoveTokenDialog from './RemoveTokenDialog';
@@ -54,9 +56,18 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import FramedPicture from '@/components/assets/FramedPicture';
 import FramingDialog from '@/components/assets/FramingDialog';
 import { framingAssetId } from '@/hooks/useAssetFraming';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 /** A symbol's name as the editor lists it. */
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
+
+/** The senses the editor sets, each with its token field (squares, 0 = none). */
+const SENSES: ReadonlyArray<{ sense: TokenSense; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
+  { sense: 'darkvision', field: 'sightRadius' },
+  { sense: 'blindsight', field: 'blindsightRadius' },
+  { sense: 'truesight', field: 'truesightRadius' },
+];
 
 /** How long typing in the stat block pauses before it is saved. */
 const STAT_BLOCK_SAVE_DELAY_MS = 750;
@@ -162,8 +173,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // for the moment it is not in the store.
   const liveToken = useGameStore((s) => s.tokens[token.id]);
   const current = liveToken ?? token;
-  // A linked character's sheet, for its darkvision beside the token's.
-  const linkedDarkvision = useSheetDarkvisionFeet(current.characterId);
+  // A linked character's sheet, for its senses beside the token's.
+  const linkedSheet = useLinkedSheet(current.characterId);
 
   // Each quick control shows the GM's change at once, in place of the
   // table's value, until its save is answered: then the table's value again,
@@ -514,6 +525,18 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnRevealedTo(shown);
   }, [saveUpdate, showOwnRevealedTo, dropOwnRevealedTo]);
 
+  // DM only: the server sends the token to players without these. Not on a
+  // token bound to a character, whose conditions reach its owner through the sheet.
+  const hiddenConditions = current.hiddenConditions ?? [];
+  const isDmOnly = (c: string) => hiddenConditions.some((h) => conditionKey(h) === conditionKey(c));
+  const toggleDmOnly = useCallback((condition: string) => {
+    const next = isDmOnly(condition)
+      ? hiddenConditions.filter((h) => conditionKey(h) !== conditionKey(condition))
+      : [...hiddenConditions, condition];
+    void saveUpdate({ hiddenConditions: next });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- isDmOnly reads hiddenConditions
+  }, [hiddenConditions, saveUpdate]);
+
   const toggleCondition = useCallback((condition: string) => saveConditions(
     conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
   ), [conditions, saveConditions]);
@@ -704,15 +727,14 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       </div>
 
       {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      {/* Sections 24 px apart: the gap before a new group (three-tier rhythm). */}
+      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-6">
 
         {/* ── Token Image Picker ── */}
         {showImagePicker && (
           <section className="glass-panel p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Token Image
-              </h3>
+            <div className="flex items-center justify-between mb-3">
+              <BlockHeader tone="sub">Token image</BlockHeader>
               <div className="flex gap-1">
                 <button
                   onClick={() => imageFileRef.current?.click()}
@@ -724,9 +746,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   ) : (
                     <Upload className="w-3 h-3" />
                   )}
-                  {isUploadingImage ? 'Uploading...' : 'Upload'}
+                  {isUploadingImage ? 'Uploading' : 'Upload'}
                 </button>
-                <span className="text-ink-muted">·</span>
+                <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                 {framedAssetId && (<>
                   <button
                     type="button"
@@ -735,7 +757,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     Adjust framing
                   </button>
-                  <span className="text-ink-muted">·</span>
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                 </>)}
                 <button
                   onClick={() => setShowImagePicker(false)}
@@ -841,7 +863,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                     ) : (
                       <Save className="w-3 h-3" />
                     )}
-                    {isSavingToCreature ? 'Saving...' : 'Save image to creature template'}
+                    {isSavingToCreature ? 'Saving' : 'Save image to creature template'}
                   </button>
                 )}
               </div>
@@ -852,9 +874,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── HP Section (NPC only) ── */}
         {isNpc && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-              Hit Points
-            </h3>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
             {hp && hp.max > 0 ? (
               <>
                 <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
@@ -869,6 +889,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   onStep={(delta) => void adjustHp(delta)}
                   className="mb-2"
                 />
+
+                {/* Damage with its type and weapon, so the creature's resistances act; Heal and Temp HP by an amount (the token card's block). */}
+                <div className="mb-3">
+                  <HitPointsControl token={current} mapId={mapId} />
+                </div>
 
                 {/* Temp HP and the players' bar: label left, control flush with the stepper's right edge */}
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -886,14 +911,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-ink-secondary">HP bar for players</span>
-                  <CheckChip checked={showHpBar} onChange={() => void toggleShowHpBar()} aria-label="Show HP bar to players">
-                    {showHpBar ? 'Shown' : 'Hidden'}
-                  </CheckChip>
+                  <OnOff label="Show HP bar to players" checked={showHpBar} onChange={() => void toggleShowHpBar()} />
                 </div>
               </>
             ) : (
-              <div className="glass-panel p-3">
-                <p className="text-sm text-stone-gray italic mb-2">No HP tracking</p>
+              <div>
+                <p className="text-sm text-ink-muted mb-2">No HP tracking</p>
                 {enableHpPrompt ? (
                   <div className="flex gap-2 items-center">
                     <input
@@ -933,10 +956,8 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Stat Block (NPC only) ── */}
         {isNpc && (
           <section>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Stat Block
-              </h3>
+            <div className="flex items-center justify-between mb-3">
+              <BlockHeader tone="sub">Stat block</BlockHeader>
               {statBlock && (
                 <div className="flex gap-1">
                   <button
@@ -948,7 +969,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     {editingStatBlock ? 'View' : 'Edit'}
                   </button>
-                  <span className="text-ink-muted">·</span>
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
                   <button
                     onClick={handleRemoveStatBlock}
                     className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink transition-colors"
@@ -984,7 +1005,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 </div>
               )
             ) : (
-              <div className="glass-panel p-3">
+              <div>
                 {showCreateStatBlock ? (
                   <div className="flex gap-2 items-center">
                     <Button
@@ -1002,7 +1023,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm text-stone-gray italic mb-2">No stat block</p>
+                    <p className="text-sm text-ink-muted mb-2">No stat block</p>
                     <Button
                       onClick={() => setShowCreateStatBlock(true)}
                       variant="secondary" className="text-xs"
@@ -1019,37 +1040,21 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {/* ── Disposition (NPC only) ── */}
         {isNpc && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-              Disposition
-            </h3>
-            <div className={CHOICE_ROW}>
-              {([
-                { d: TokenDisposition.FRIENDLY, label: 'Friendly', activeClass: DISPOSITION_PICKED.friendly },
-                { d: TokenDisposition.NEUTRAL,  label: 'Neutral',  activeClass: DISPOSITION_PICKED.neutral },
-                { d: TokenDisposition.HOSTILE,  label: 'Hostile',  activeClass: DISPOSITION_PICKED.hostile },
-              ] as const).map(({ d, label, activeClass }) => (
-                <button
-                  key={d}
-                  onClick={() => setTokenDisposition(d)}
-                  aria-pressed={disposition === d}
-                  className={`${CHOICE_BTN} ${
-                    disposition === d
-                      ? activeClass
-                      : CHOICE_OFF
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Disposition</BlockHeader>
+            <ChoiceSegments
+              label="Disposition"
+              hideLabel
+              value={disposition}
+              options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+              onChange={setTokenDisposition}
+              chosenClass={DISPOSITION_PICKED}
+            />
           </section>
         )}
 
         {/* ── Initiative ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Initiative <span className="font-normal normal-case">(optional)</span>
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(optional)">Initiative</BlockHeader>
           <input
             type="number"
             value={initiative}
@@ -1060,39 +1065,68 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           />
         </section>
 
-        {/* ── Darkvision (objects do not see) ── */}
+        {/* ── Sight and senses (objects do not see) ── */}
         {tokenType !== TokenType.OBJECT && (
           <section>
-            <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Sight</h3>
-            <TokenVisionField
-              value={current.sightRadius ?? 0}
-              onCommit={(squares) => { void saveUpdate({ sightRadius: squares }); }}
-              feetPerSquare={viewedMap?.feetPerSquare ?? 5}
-              sheetFeet={linkedDarkvision}
-            />
-            <ChoiceSegments
-              className="mt-2"
-              label="Vision"
-              value={current.visionEnabled === false ? 'off' : 'on'}
-              onChange={(v) => { if ((v === 'on') !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v === 'on' }); }}
-              options={[['on', 'On'], ['off', 'Off']]}
-              describedBy={`${token.id}-vision-help`}
-            />
-            <p id={`${token.id}-vision-help`} className="text-xs text-stone-gray mt-1">
-              Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown.
-            </p>
+            <BlockStack>
+              {/* 16 px to the first field, as under every sub-header; the fields 12 px apart (BlockStack). */}
+              <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Sight and senses</BlockHeader>
+              {SENSES.map(({ sense, field }) => (
+                <TokenVisionField
+                  key={sense}
+                  sense={sense}
+                  value={current[field] ?? 0}
+                  onCommit={(squares) => { void saveUpdate({ [field]: squares }); }}
+                  feetPerSquare={viewedMap?.feetPerSquare ?? 5}
+                  sheetFeet={linkedSheet === undefined ? undefined : sheetSenseFeet(linkedSheet, sense)}
+                />
+              ))}
+              {/* -mt-1: the first row's 4 px of padding, so the switches start 16 px under the last note, ink to ink. */}
+              <div className="-mt-1">
+                <SettingsRow label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
+                  <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
+                </SettingsRow>
+                <SettingsRow label="Sees invisible" hint="Invisible creatures and objects show up" hintId={`${token.id}-invisible-help`}>
+                  <OnOff label="Sees invisible" checked={current.seesInvisible === true} onChange={(v) => { if (v !== (current.seesInvisible === true)) void saveUpdate({ seesInvisible: v }); }} describedBy={`${token.id}-invisible-help`} />
+                </SettingsRow>
+                <SettingsRow label="Ignores magical darkness" hint="Darkvision works in Darkness spells" hintId={`${token.id}-darkness-help`}>
+                  <OnOff label="Ignores magical darkness" checked={current.ignoresMagicalDarkness === true} onChange={(v) => { if (v !== (current.ignoresMagicalDarkness === true)) void saveUpdate({ ignoresMagicalDarkness: v }); }} describedBy={`${token.id}-darkness-help`} />
+                </SettingsRow>
+              </div>
+            </BlockStack>
           </section>
         )}
 
         {/* ── Carried light (a torch or lantern; objects too) ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Light</h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Light</BlockHeader>
           <TokenLightField value={current.light} onChange={(light) => { void saveUpdate({ light }); }} />
+        </section>
+
+        {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
+        <section>
+          <div className="flex items-center justify-between gap-2">
+            <FieldLabel htmlFor={`elevation-${current.id}`}>Flying height (ft)</FieldLabel>
+            <input
+              id={`elevation-${current.id}`}
+              key={`elevation-${current.elevation ?? 0}`}
+              type="number"
+              min={0}
+              step={5}
+              inputMode="numeric"
+              defaultValue={current.elevation ?? 0}
+              onBlur={(e) => {
+                const feet = Math.max(0, Math.round(Number(e.target.value) || 0));
+                if (feet !== (current.elevation ?? 0)) void saveUpdate({ elevation: feet });
+              }}
+              className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
+            />
+          </div>
         </section>
 
         {/* ── Facing ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">Facing</h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Facing</BlockHeader>
           <TokenRotationField
             value={current.rotation}
             onCommit={(degrees) => { void saveUpdate({ rotation: degrees }); }}
@@ -1101,21 +1135,32 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Conditions ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Conditions
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Conditions</BlockHeader>
 
           {/* Active conditions */}
           {conditions.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {conditions.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => toggleCondition(c)}
-                  className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-warning/15 border border-warning/30 text-warning-ink hover:bg-danger/10 hover:border-danger/30 hover:text-danger-ink transition-colors"
-                >
-                  {c} <X className="w-3 h-3" />
-                </button>
+                <span key={c} className="inline-flex items-center gap-1">
+                  <button
+                    onClick={() => toggleCondition(c)}
+                    className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-warning/15 border border-warning/30 text-warning-ink hover:bg-danger/10 hover:border-danger/30 hover:text-danger-ink transition-colors"
+                  >
+                    {c} <X className="w-3 h-3" />
+                  </button>
+                  {!current.characterId && (
+                    <button
+                      type="button"
+                      aria-pressed={isDmOnly(c)}
+                      aria-label={`DM only: ${c}`}
+                      title={isDmOnly(c) ? 'DM only. Show it to the players' : 'Hide it from the players'}
+                      onClick={() => toggleDmOnly(c)}
+                      className={`touch-target inline-flex items-center justify-center rounded-full border px-1.5 py-1 transition-colors ${isDmOnly(c) ? 'border-brand/60 bg-brand/10 text-brand-ink' : 'border-ink-muted/30 text-ink-muted hover:bg-ink/5'}`}
+                    >
+                      <EyeOff className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
               ))}
             </div>
           )}
@@ -1176,14 +1221,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── GM Notes ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            GM Notes <span className="font-normal normal-case">(not shown to players)</span>
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(not shown to players)">DM notes</BlockHeader>
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
             onBlur={handleNotesBlur}
-            placeholder="Guard post, special abilities, loot…"
+            placeholder="Guard post, special abilities, loot"
             rows={3}
             className="input-field w-full text-sm resize-none"
           />
@@ -1191,46 +1234,34 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Symbol and name (Mistwarden, 2026-11-27) ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Symbol and name
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Symbol and name</BlockHeader>
           <label htmlFor={`${token.id}-symbol`} className="block text-xs text-stone-gray mb-1">
             Symbol, drawn while the token has no picture
           </label>
-          <select
+          <Select
             id={`${token.id}-symbol`}
             value={isTokenIcon(current.icon) ? current.icon : 'auto'}
             onChange={(e) => { void saveUpdate({ icon: e.target.value === 'auto' ? null : e.target.value as TokenIcon }); }}
-            className="input-field w-full text-sm pointer-coarse:h-11"
+            className="w-full text-sm pointer-coarse:h-11"
           >
             <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
-          </select>
-          <ChoiceSegments
-            className="mt-2"
-            label="Hide name from players"
-            value={current.nameHidden ? 'on' : 'off'}
-            onChange={(v) => { if ((v === 'on') !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v === 'on' }); }}
-            options={[['off', 'Off'], ['on', 'On']]}
-            describedBy={`${token.id}-name-hidden-help`}
-          />
-          <p id={`${token.id}-name-hidden-help`} className="text-xs text-stone-gray mt-1">
-            Players see no name plate and the order calls it an unknown creature.
-          </p>
+          </Select>
+          <SettingsRow bare className="mt-3" label="Hide name from players" hint="Players see no name plate and the order calls it an unknown creature." hintId={`${token.id}-name-hidden-help`}>
+            <OnOff label="Hide name from players" checked={current.nameHidden ?? false} onChange={(v) => { if (v !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v }); }} describedBy={`${token.id}-name-hidden-help`} />
+          </SettingsRow>
         </section>
 
         {/* ── Controlled By ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Controlled By
-          </h3>
-          <select
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Controlled by</BlockHeader>
+          <Select
             aria-label="Controlled By"
             value={controlledBy ?? 'none'}
             onChange={(e) => handleControllerChange(e.target.value === 'none' ? null : e.target.value)}
-            className="input-field w-full text-sm"
+            className="w-full text-sm"
           >
-            <option value="none">Nobody (GM controls)</option>
+            <option value="none">Nobody (DM controls)</option>
             {/* A controller who is no longer a player is shown, so the
                 box says who the token names, and cannot be picked again. */}
             {controller.kind === 'not a player' && controlledBy && (
@@ -1245,7 +1276,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   {m.user?.displayName ?? m.userId}
                 </option>
               ))}
-          </select>
+          </Select>
           {controller.kind === 'player' && (
             <p className="text-xs text-stone-gray mt-1">
               This player can move the token on the map.
@@ -1260,9 +1291,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         {/* ── Quick Actions ── */}
         <section>
-          <h3 className="text-xs font-semibold text-stone-gray uppercase tracking-wide mb-2">
-            Quick Actions
-          </h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Quick actions</BlockHeader>
 
           <div className="flex gap-2">
             <button
@@ -1297,7 +1326,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              {isRemoving ? 'Removing…' : 'Remove'}
+              {isRemoving ? 'Removing' : 'Remove'}
             </button>
           </div>
 

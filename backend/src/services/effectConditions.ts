@@ -1,0 +1,246 @@
+// Added for Mistwarden on 2026-12-13.
+/**
+ * The conditions an effect gives (a `condition` modifier, utils/rules/effects/model.ts):
+ * Hold Person's paralyzed, put on the target while the effect lasts.
+ *
+ * - Set: when a row comes into force (applied by the GM or in `auto`, or a
+ *   proposal accepted), each condition it names is put on its target, unless
+ *   the target is immune (utils/sheetConditions.ts immuneConditions) or has it
+ *   already. A 5E character's sheet records it, under the sheet's row lock,
+ *   and its tokens follow; a token without a sheet carries it on the token,
+ *   under the map's lock. The row keeps the ones it set (`setConditions`), in
+ *   the same transaction, so it alone takes them off again.
+ * - Clear: when a row ends, by any path, the conditions it set come off,
+ *   unless another effect in force on the creature gives the same one: that
+ *   row takes them over instead, and clears them when it ends.
+ *
+ * A condition the creature is immune to is told to the GM ("Immune to
+ * Charmed (Mind Blank)"), never to a player. Never throws: the effect is
+ * already applied or ended.
+ */
+
+import type { Server } from 'socket.io';
+import type { ActiveEffect, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import logger from '../utils/logger';
+import { readTokens, toJson } from '../utils/prisma-json';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { withMapsLocked } from '../utils/mapTokens';
+import { readEffects, type Effect } from '../utils/rules/effects/model';
+import {
+  FIFTH_EDITION_CONDITIONS, heldEffectsOn, immuneConditions, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
+} from '../utils/sheetConditions';
+import { broadcastMapData } from '../websocket/shared';
+import { resendInitiative } from './initiative';
+import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import type { AuthenticatedFields } from '../websocket/auth';
+import { releaseControl } from './effectControl';
+import { endHookEffect, runEndHooks } from './effectEndHooks';
+// A cycle (effects.ts imports this file), used at call time only, as effects.ts and areaZones.ts do.
+import { resendEffects } from './effects';
+
+/** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
+export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect'>;
+export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true } as const;
+
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run. */
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null;
+
+/** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
+export function effectConditions(effect: Effect | undefined): string[] {
+  return [...new Set((effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])))];
+}
+
+/** "paralyzed" as a token shows it: "Paralyzed". */
+const label = (condition: string): string => FIFTH_EDITION_CONDITIONS.find((c) => c.toLowerCase() === condition.toLowerCase()) ?? condition;
+const lower = (list: readonly string[]): Set<string> => new Set(list.map((c) => c.toLowerCase()));
+
+/** A line to the campaign's GMs alone, as a turn hook's notice reaches them. */
+async function tellGm(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, text: string): Promise<void> {
+  const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('effect.hook', { effectId: row.id, effect: effect.name, text: `${effect.name}: ${text}`, ...where });
+  }
+}
+
+/** The map of the campaign that holds a token, by its id (token ids are unique per campaign). */
+async function mapOfToken(campaignId: string, tokenId: string): Promise<string | null> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  return maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id ?? null;
+}
+
+/** After a sheet's conditions changed: its tokens follow, the table is told. */
+async function afterSheet(campaignId: string, characterId: string): Promise<void> {
+  const character = await prisma.character.findUnique({ where: { id: characterId } });
+  if (!character) return;
+  const maps = await tokensFollowSheetConditions(characterId);
+  await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: maps.length > 0 });
+  await afterMaps(campaignId, maps);
+}
+
+/** After tokens changed on these maps: the map on screen goes out again, and the initiative order. */
+export async function afterMaps(campaignId: string, mapIds: readonly string[]): Promise<void> {
+  if (mapIds.length === 0) return;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  if (campaign?.currentMapId && mapIds.includes(campaign.currentMapId)) {
+    const map = await prisma.map.findUnique({ where: { id: campaign.currentMapId } });
+    if (map) await broadcastMapData(getSocketInstance(), campaignId, map);
+  }
+  await resendInitiative(campaignId);
+}
+
+/**
+ * A change to a creature's conditions, made under its lock: given those it
+ * has, the table's effects on it and its sheet or stat block, the conditions
+ * it is to have, and anything more to write in the same transaction.
+ */
+type Change = (tx: Prisma.TransactionClient, have: readonly string[], applied: Awaited<ReturnType<typeof heldEffectsOn>>, read: { sheet?: unknown; statBlock?: unknown }) => Promise<{ next: string[]; after?: (tx: Prisma.TransactionClient) => Promise<void> }>;
+
+/** Run `change` on a character's sheet (5E only) under its row lock; true where the sheet was written. */
+async function onCharacter(campaignId: string, characterId: string, change: Change): Promise<boolean> {
+  const written = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
+    const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } });
+    if (!fresh || fresh.gameSystem !== 'FIFTH_EDITION') return false;
+    const sheet = sheetAsRead(fresh.gameSystem, fresh.data);
+    const have = sheetConditions(fresh.gameSystem, sheet);
+    const applied = await heldEffectsOn(tx, campaignId, { characterId });
+    const { next, after } = await change(tx, have, applied, { sheet });
+    if (after) await after(tx);
+    if (next.length === have.length && next.every((c) => have.includes(c))) return false;
+    await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheetWithConditions(fresh.gameSystem, sheet, next)) } });
+    return true;
+  });
+  if (written) await afterSheet(campaignId, characterId);
+  return written;
+}
+
+/** Run `change` on a token's conditions under its map's lock; true where the token was written. */
+async function onToken(campaignId: string, tokenId: string, change: Change): Promise<boolean> {
+  const mapId = await mapOfToken(campaignId, tokenId);
+  if (!mapId) return false;
+  const written = await withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+    const tokens = readTokens(map?.tokens);
+    const index = tokens.findIndex((t) => t.id === tokenId);
+    if (index === -1) return false;
+    const token = tokens[index];
+    const have = Array.isArray(token.conditions) ? token.conditions : [];
+    const applied = await heldEffectsOn(tx, campaignId, { tokenId });
+    const { next, after } = await change(tx, have, applied, { statBlock: token.statBlock });
+    if (after) await after(tx);
+    if (next.length === have.length && next.every((c) => have.includes(c))) return false;
+    tokens[index] = { ...token, conditions: next };
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    return true;
+  });
+  if (written) await afterMaps(campaignId, [mapId]);
+  return written;
+}
+
+const onTarget = (row: Pick<ActiveEffect, 'campaignId' | 'targetCharacterId' | 'targetTokenId'>, change: Change): Promise<boolean> =>
+  row.targetCharacterId ? onCharacter(row.campaignId, row.targetCharacterId, change) : row.targetTokenId ? onToken(row.campaignId, row.targetTokenId, change) : Promise.resolve(false);
+
+/**
+ * Take `condition` off a creature (standing up from prone, services/turnEconomy.ts): off its sheet or token, and
+ * every effect in force on it that gives the condition ends in the same transaction (a shove's Prone). A 5E
+ * character's sheet holds it for its tokens; anything else carries it on the token. The ended rows, for the caller
+ * to send the effects' state again; [] where nothing was written.
+ */
+export async function takeOffCondition(campaignId: string, target: { characterId: string | null; tokenId: string }, condition: string): Promise<string[]> {
+  const ended: string[] = [];
+  const key = condition.toLowerCase();
+  const change: Change = async (tx, have) => {
+    const where = target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId };
+    const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...where }, select: { id: true, effect: true } });
+    const giving = rows.filter((r) => effectConditions(readEffects([r.effect])?.[0]).includes(key)).map((r) => r.id);
+    const after = giving.length
+      ? async (t: Prisma.TransactionClient) => { await t.activeEffect.deleteMany({ where: { id: { in: giving } } }); ended.push(...giving); }
+      : undefined;
+    return { next: have.filter((c) => c.toLowerCase() !== key), after };
+  };
+  const row = { campaignId, targetCharacterId: target.characterId, targetTokenId: target.characterId ? null : target.tokenId };
+  // A character whose sheet is not 5E keeps its conditions on the token.
+  const written = await onTarget(row, change);
+  if (!written && target.characterId && ended.length === 0) await onToken(campaignId, target.tokenId, change);
+  return ended;
+}
+
+/**
+ * Rows that have just come into force (by id): put on each target the
+ * conditions its effect gives, as the head of this file says.
+ */
+export async function setEffectConditions(io: Server, campaignId: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await bestEffort('effects.conditions.set', async () => {
+    const rows = await prisma.activeEffect.findMany({ where: { id: { in: [...ids] }, campaignId, pending: false } });
+    for (const row of rows) {
+      const effect = readEffects([row.effect])?.[0];
+      const wanted = effectConditions(effect);
+      if (!effect || wanted.length === 0) continue;
+      let refusal: string | null = null;
+      try {
+        await onTarget(row, async (tx, have, applied, read) => {
+          // Still in force: an effect ended meanwhile sets nothing.
+          if (!(await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { id: true } }))) return { next: [...have] };
+          const had = lower(have);
+          const missing = wanted.filter((c) => !had.has(c));
+          const immune = immuneConditions(missing, { ...read, applied });
+          refusal = immunityRefusal(immune, true);
+          const blocked = lower(immune.map((i) => i.condition));
+          const added = missing.filter((c) => !blocked.has(c));
+          // As the token editor lists them: a sheet's are read and written by those names too.
+          const next = [...have, ...added.map(label)];
+          const after = added.length
+            ? async (t: Prisma.TransactionClient) => { await t.activeEffect.update({ where: { id: row.id }, data: { setConditions: { push: added } } }); }
+            : undefined;
+          return { next, after };
+        });
+      } catch (err) {
+        logger.warn('an effect\'s conditions were not set', { err, campaignId, effectId: row.id });
+      }
+      if (refusal) await tellGm(io, campaignId, row, effect, refusal);
+    }
+  });
+}
+
+/**
+ * Rows that have just ended, by any path: take off their targets the
+ * conditions each set, unless another effect in force there gives the same
+ * one, which then holds it (see the head of this file). The control a row
+ * gave goes back too (services/effectControl.ts), every end path being here.
+ */
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean } = {}): Promise<void> {
+  await releaseControl(rows);
+  // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
+  if (opts.endHooks !== false && rows.some((r) => endHookEffect(r) !== null)) {
+    await bestEffort('effects.endHooks', async () => {
+      const made = await runEndHooks(rows);
+      if (made.length === 0) return;
+      const campaignId = rows[0].campaignId;
+      await resendEffects(campaignId, getSocketInstance());
+      await setEffectConditions(getSocketInstance(), campaignId, made);
+    });
+  }
+  const setting = rows.filter((r) => r.setConditions.length > 0);
+  if (setting.length === 0) return;
+  await bestEffort('effects.conditions.clear', async () => {
+    for (const row of setting) {
+      try {
+        await onTarget(row, async (tx, have) => {
+          const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
+          const others = await tx.activeEffect.findMany({ where: { campaignId: row.campaignId, pending: false, id: { not: row.id }, ...target }, orderBy: { createdAt: 'asc' } });
+          const gone = new Set<string>();
+          for (const condition of row.setConditions) {
+            const heir = others.find((o) => effectConditions(readEffects([o.effect])?.[0]).includes(condition));
+            if (heir) await tx.activeEffect.update({ where: { id: heir.id }, data: { setConditions: { push: condition } } });
+            else gone.add(condition.toLowerCase());
+          }
+          return { next: have.filter((c) => !gone.has(c.toLowerCase())) };
+        });
+      } catch (err) {
+        logger.warn('an effect\'s conditions were not cleared', { err, campaignId: row.campaignId, effectId: row.id });
+      }
+    }
+  });
+}

@@ -4,9 +4,14 @@
 // ============================================
 
 import type { GameSystem } from '@/types';
+import type { ItemStructure } from '@/utils/rules/effects/itemFields';
 
-/** An item as a campaign's list sends it: every field but the description. */
-export interface ItemSummary {
+/**
+ * An item as a campaign's list sends it: every field but the description. The
+ * item editor's structured fields (ItemStructure: material, weapon, armor and
+ * shield) come with the text fields the server writes from them.
+ */
+export interface ItemSummary extends ItemStructure {
   id: string;
   name: string;
   /** "custom:<tag>" for one imported from Markdown (and an override of one), "custom" for every other. */
@@ -35,6 +40,12 @@ export interface ItemSummary {
   /** The server item this campaign item overrides in the campaign. */
   baseItemId: string | null;
   updatedAt: string;
+  /**
+   * A generic family entry ("Armor, +1, +2, or +3"), worked out from the name
+   * on the server: the list leaves these out, and one is given only on a base
+   * item (api.giveItem's baseItemId). Absent on rows not read from the server.
+   */
+  family?: boolean;
 }
 
 /** One item in full. */
@@ -43,11 +54,17 @@ export interface ItemTemplate extends ItemSummary {
   description: string | null;
 }
 
-/** What a campaign's GM writes in Library › Items; the server's validators/items.ts checks it. */
-export interface ItemInput {
+/** What a campaign's GM writes in Library › Items; the server's validators/items.ts checks it and writes the text fields from the structure. */
+export interface ItemInput extends ItemStructure {
   name: string;
   kind: string;
   rarity: string | null;
+  /** The magic bonus (Base: null). */
+  bonus: number | null;
+  /** The weapon property pills, and any other entry the item had. */
+  properties: string[];
+  strengthReq: number | null;
+  stealthDisadvantage: boolean;
   requiresAttunement: boolean;
   attunementNote: string | null;
   costCp: number | null;

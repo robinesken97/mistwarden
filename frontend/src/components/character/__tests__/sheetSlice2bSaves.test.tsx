@@ -57,9 +57,9 @@ beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockRes
 
 
 const fly = { spell: 'Fly', duration: 'Concentration, up to 10 minutes' };
-const cast = (hook: ReturnType<typeof setup>['hook'], over: Record<string, unknown> = {}) => act(() => hook.result.current.sheetProps.live!.cast({
+const cast = (hook: ReturnType<typeof setup>['hook'], over: Record<string, unknown> = {}) => act(() => { void hook.result.current.sheetProps.live!.cast({
   name: 'Haste', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, concentration: { spell: 'Haste' }, ...over,
-} as never));
+} as never); });
 
 describe('concentration on a cast, by mode', () => {
   it('suggest starts concentration with the slot spent, in one saved change', async () => {
@@ -105,18 +105,18 @@ describe('concentration on a cast, by mode', () => {
 describe('a cast above its level rolls its damage into the line', () => {
   it('rolls once the slot is spent and writes the total', async () => {
     const { hook, rollTotal, logLine } = setup();
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'Fireball Damage (4th level)' } }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'Fireball Damage (4th level)', damageParts: [{ expression: '9d6', type: 'fire' }] } }); });
     await flush();
-    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)');
+    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)', [{ expression: '9d6', type: 'fire' }]);
     expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6 = 12');
   });
   it('writes the dice alone when the total is unknown, and does not roll a refused cast', async () => {
     const { hook, logLine } = setup({ total: null });
-    act(() => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }); });
     await flush();
     expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6');
     const refused = setup({ data: sheet({ spellcasting: { slots: { '3': { total: 1, expended: 1 } } as never } }) });
-    act(() => refused.hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
+    act(() => { void refused.hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }); });
     await flush();
     expect(refused.rollTotal).not.toHaveBeenCalled();
   });
@@ -157,7 +157,7 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     expect(held.srv.data().concentration).toEqual({ ...fly, pendingSaves: [] });
     expect(live(held.hook).concentrationCheck?.result?.passed).toBe(true);
   });
-  it('auto leaves the roll to the owner: a GM who can roll for the character rolls nothing, the prompt shows', async () => {
+  it('auto leaves the roll to the owner: a DM who can roll for the character rolls nothing, the prompt shows', async () => {
     const { hook, srv, rollTotal } = setup({ data: owing({ dc: 10, damage: 14 }), notOwner: true, campaign: { automation: { concentration: 'auto' } } });
     await flush();
     expect(rollTotal).not.toHaveBeenCalled();
@@ -184,7 +184,7 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     expect(live(lost.hook).concentrationCheck).toEqual({ dc: 10, damage: 14, spell: 'Fly' });
     expect(lost.srv.data().concentration?.pendingSaves).toHaveLength(1);
     const cast = setup({ rollFails: true });
-    act(() => live(cast.hook).cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }));
+    act(() => { void live(cast.hook).cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'x' } }); });
     await flush();
     expect(cast.logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6');
   });
@@ -219,7 +219,7 @@ describe('a concentration save owed at a joined table', () => {
     act(() => handlers.get('concentration.result')!({ characterId: 'c1', spell: 'Fly', dc: 12, damage: 25, total: 15, passed: true, ended: false } as never));
     expect(hook.result.current.sheetProps.live!.concentrationCheck).toEqual({ dc: 12, damage: 25, spell: 'Fly' });
   });
-  it('auto asks the server once on the owner\'s page, and never on the GM\'s', async () => {
+  it('auto asks the server once on the owner\'s page, and never on the DM\'s', async () => {
     const owner = table({ mode: 'auto' });
     await flush();
     owner.hook.rerender();
@@ -248,6 +248,26 @@ describe('items', () => {
     expect(srv.data().inventory?.[0].charges?.used).toBe(3);
     expect(rollTotal).toHaveBeenCalledWith('1d4+1', 'Wand of Fire');
     expect(logLine).toHaveBeenCalledWith('uses Wand of Fire (4 of 7 charges left) · 1d4+1 = 12');
+  });
+  it('spends three charges at once for a higher effect, rolling the bigger roll (Wand of Magic Missiles)', async () => {
+    const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' as const };
+    const { hook, srv, rollTotal, logLine } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: { ammoCharges: 'auto' } } });
+    expect(hook.result.current.sheetProps.live!.ammoCharges).toBe('auto');
+    act(() => hook.result.current.sheetProps.live!.useItem(0, 'Wand of Magic Missiles', 3));
+    await flush();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(5);
+    expect(rollTotal).toHaveBeenCalledWith('5d4+5', 'Wand of Magic Missiles, 3 charges (force)');
+    expect(logLine).toHaveBeenCalledWith('uses Wand of Magic Missiles (2 of 7 charges left) · 5d4+5 = 12');
+  });
+  it('rolls without taking the charges off when the player counts them (spend false)', async () => {
+    const wand = { name: 'Wand of Magic Missiles', charges: { max: 7, used: 2, recharge: 'dawn' as const }, useRoll: '3d4+3', useRollPerCharge: '1d4+1' };
+    const { hook, srv, rollTotal } = setup({ data: sheet({ inventory: [wand] }), campaign: { automation: { ammoCharges: 'manual' } } });
+    expect(hook.result.current.sheetProps.live!.ammoCharges).toBe('manual');
+    act(() => hook.result.current.sheetProps.live!.useItem(0, 'Wand of Magic Missiles', 2, false));
+    await flush();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(srv.data().inventory?.[0].charges?.used).toBe(2);
+    expect(rollTotal).toHaveBeenCalledWith('4d4+4', 'Wand of Magic Missiles, 2 charges');
   });
   it('refuses a charge that is not there and logs nothing', async () => {
     const { hook, logLine } = setup({ data: sheet({ inventory: [{ name: 'Rod', charges: { max: 1, used: 1, recharge: 'long' } }] }) });
@@ -373,14 +393,14 @@ describe('a death spell says what it does to the target after the cast line', ()
   const cast = (name: string, level: number) => ({ name, spellLevel: level, slotLevel: 3, ritual: false, spend: true });
   it('Raise Dead and Spare the Dying get a hint, Reincarnate and Fireball none', async () => {
     const { hook, logLine } = setup();
-    act(() => hook.result.current.sheetProps.live!.cast(cast('Raise Dead', 5)));
+    act(() => { void hook.result.current.sheetProps.live!.cast(cast('Raise Dead', 5)); });
     await flush();
     expect(logLine).toHaveBeenLastCalledWith('uses Raise Dead (a creature dead up to 10 days returns with 1 hit point, -4 to attack rolls, saving throws and ability checks, 1 less after each long rest)');
-    act(() => hook.result.current.sheetProps.live!.cast(cast('Spare the Dying', 0)));
+    act(() => { void hook.result.current.sheetProps.live!.cast(cast('Spare the Dying', 0)); });
     await flush();
     expect(logLine).toHaveBeenLastCalledWith('uses Spare the Dying (a creature at 0 hit points becomes stable)');
     const plain = setup();
-    act(() => plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)));
+    act(() => { void plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)); });
     await flush();
     expect(plain.logLine).not.toHaveBeenCalledWith(expect.stringMatching(/^uses Fireball/));
   });
@@ -390,29 +410,29 @@ describe('a spell with a random table rolls it after the cast line', () => {
   const cast = (name: string, level: number) => ({ name, spellLevel: level, slotLevel: 3, ritual: false, spend: true });
   it('says the row the roll lands on', async () => {
     const { hook, rollTotal, logLine } = setup({ total: 3 });
-    act(() => hook.result.current.sheetProps.live!.cast(cast('Prismatic Spray', 3)));
+    act(() => { void hook.result.current.sheetProps.live!.cast(cast('Prismatic Spray', 3)); });
     await flush();
     expect(rollTotal).toHaveBeenCalledWith('1d8', 'Prismatic Spray ray (Prismatic Spray)');
     expect(logLine).toHaveBeenLastCalledWith(expect.stringMatching(/^rolls Prismatic Spray ray · 1d8 = 3: Yellow, lightning/));
   });
   it('reads 100 on the d100 as the last row, and rolls nothing for a spell without a table', async () => {
     const { hook, logLine } = setup({ total: 100 });
-    act(() => hook.result.current.sheetProps.live!.cast(cast('Reincarnate', 5)));
+    act(() => { void hook.result.current.sheetProps.live!.cast(cast('Reincarnate', 5)); });
     await flush();
     expect(logLine).toHaveBeenLastCalledWith('rolls Reincarnate form · 1d100 = 100: Tiefling');
     const plain = setup();
-    act(() => plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)));
+    act(() => { void plain.hook.result.current.sheetProps.live!.cast(cast('Fireball', 3)); });
     await flush();
     expect(plain.rollTotal).not.toHaveBeenCalled();
   });
   it('only says the table when the Effects rule is manual or nothing can be rolled', async () => {
     const manual = setup({ campaign: { automation: { effects: 'manual' } } });
-    act(() => manual.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)));
+    act(() => { void manual.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)); });
     await flush();
     expect(manual.rollTotal).not.toHaveBeenCalled();
     expect(manual.logLine).toHaveBeenLastCalledWith(expect.stringMatching(/^rolls Confusion behavior · d10: 1 moves/));
     const none = setup({ noRoll: true });
-    act(() => none.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)));
+    act(() => { void none.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)); });
     await flush();
     expect(none.logLine).toHaveBeenLastCalledWith(expect.stringContaining('d10: 1 moves'));
   });

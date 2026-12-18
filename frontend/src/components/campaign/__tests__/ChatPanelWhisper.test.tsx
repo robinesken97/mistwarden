@@ -25,7 +25,8 @@
  */
 
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { chooseOption, nativeSelect } from '@/test/select';
 import { CampaignRole, MessageType } from '@/types';
 import type { CampaignMembership, Character, ChatMessageAck, ChatMessageBroadcast, ChatMessageEvent, Message } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -53,7 +54,7 @@ const TWO_MARAS = [
 const LOOKALIKE_GM = [
   membership('me', 'Ash', CampaignRole.PLAYER),
   membership('dm', 'Dana', CampaignRole.GM),
-  membership('fake', 'Dana (GM)', CampaignRole.PLAYER),
+  membership('fake', 'Dana (DM)', CampaignRole.PLAYER),
 ];
 
 let memberships: CampaignMembership[] = TABLE;
@@ -85,7 +86,7 @@ const stored = (fields: Partial<Message> & Pick<Message, 'id' | 'content'>): Mes
 });
 
 const box = () => screen.getByRole('textbox', { name: 'Chat message' }) as HTMLTextAreaElement;
-const picker = () => screen.getByRole('combobox', { name: 'Send to' }) as HTMLSelectElement;
+const picker = () => screen.getByRole('combobox', { name: 'Send to' }) as HTMLButtonElement;
 
 async function openPanel() {
   const view = render(<ChatPanel />);
@@ -117,31 +118,31 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-it('lists Everyone, the GM in a group of their own, then every other member by id, those in session first', async () => {
+it('lists Everyone, the DM in a group of their own, then every other member by id, those in session first', async () => {
   useGameStore.getState().setOnlineUserIds(['me', 'cole', 'mara']);
   await openPanel();
 
-  const options = within(picker()).getAllByRole('option').map((o) => [(o as HTMLOptionElement).value, o.textContent]);
+  const options = Array.from(nativeSelect(picker()).options, (o) => [o.value, o.text]);
   expect(options).toEqual([['', 'Everyone'], ['dm', 'Dana'], ['cole', 'Cole'], ['mara', 'Mara'], ['maralee', 'Mara Lee']]);
-  expect(within(picker()).getAllByRole('group').map((g) => g.getAttribute('label'))).toEqual(['GM, not in session', 'In session', 'Not in session']);
+  expect(Array.from(nativeSelect(picker()).querySelectorAll('optgroup'), (g) => g.getAttribute('label'))).toEqual(['DM, not in session', 'In session', 'Not in session']);
   expect(picker().value).toBe('');
 
   act(() => useGameStore.getState().setOnlineUserIds(['dm']));
-  expect(within(picker()).getAllByRole('group')[0].getAttribute('label')).toBe('GM');
+  expect(nativeSelect(picker()).querySelectorAll('optgroup')[0].getAttribute('label')).toBe('DM');
 });
 
-it('keeps the GM alone in the GM group, and shows the GM\'s shield beside the real GM alone', async () => {
+it('keeps the DM alone in the DM group, and shows the DM\'s shield beside the real DM alone', async () => {
   memberships = LOOKALIKE_GM;
   await openPanel();
 
-  const groups = within(picker()).getAllByRole('group');
-  expect(within(groups[0]).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['dm']);
-  expect(within(groups[1]).getAllByRole('option').map((o) => o.textContent)).toEqual(['Dana (GM)']);
+  const groups = Array.from(nativeSelect(picker()).querySelectorAll('optgroup'));
+  expect(Array.from(groups[0].querySelectorAll('option'), (o) => o.value)).toEqual(['dm']);
+  expect(Array.from(groups[1].querySelectorAll('option'), (o) => o.text)).toEqual(['Dana (DM)']);
 
-  fireEvent.change(picker(), { target: { value: 'fake' } });
-  expect(screen.getByText('Only you and Dana (GM) can see this.').closest('p')!.querySelector('.lucide-shield')).toBeNull();
+  chooseOption(picker(), 'fake');
+  expect(screen.getByText('Only you and Dana (DM) can see this.').closest('p')!.querySelector('.lucide-shield')).toBeNull();
 
-  fireEvent.change(picker(), { target: { value: 'dm' } });
+  chooseOption(picker(), 'dm');
   expect(screen.getByText('Only you and Dana can see this.').closest('p')!.querySelector('.lucide-shield')).not.toBeNull();
 });
 
@@ -150,13 +151,13 @@ it('tells two members of one name apart by character or role', async () => {
   characters = [character('nesk', 'mara', 'Nesk')];
   await openPanel();
 
-  const names = within(picker()).getAllByRole('option').map((o) => o.textContent);
-  expect(names).toEqual(['Everyone', 'Dana', 'Mara (Player, Nesk)', 'mara (Spectator)']);
+  const names = Array.from(nativeSelect(picker()).options, (o) => o.text);
+  expect(names).toEqual(['Everyone', 'Dana', 'Mara (PC, Nesk)', 'mara (SP)']);
 });
 
 it('sends to the member chosen, and shows the message as a whisper while it goes', async () => {
   await openPanel();
-  fireEvent.change(picker(), { target: { value: 'mara' } });
+  chooseOption(picker(), 'mara');
   expect(screen.getByText('Only you and Mara can see this.')).toBeTruthy();
 
   send('Meet me by the well');
@@ -175,11 +176,11 @@ it('sends a message to everyone with no recipient', async () => {
 it('retries a whisper that was not sent to the same person, whatever the To list says now', async () => {
   sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'No answer from the server' });
   await openPanel();
-  fireEvent.change(picker(), { target: { value: 'mara' } });
+  chooseOption(picker(), 'mara');
   send('Did you get this?');
   await screen.findByText(/Not sent: No answer from the server/);
 
-  fireEvent.change(picker(), { target: { value: '' } });
+  chooseOption(picker(), '');
   sendChatMessage.mockResolvedValueOnce({ ok: true, id: 'w-1' });
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -189,13 +190,13 @@ it('retries a whisper that was not sent to the same person, whatever the To list
 
 it('keeps a member who left chosen, says they left, and sends nothing to everyone in their place', async () => {
   const view = await openPanel();
-  fireEvent.change(picker(), { target: { value: 'mara' } });
+  chooseOption(picker(), 'mara');
 
   memberships = TABLE.filter((m) => m.userId !== 'mara');
   view.rerender(<ChatPanel />);
 
   expect(picker().value).toBe('mara');
-  expect(within(picker()).getByRole('option', { name: 'Mara (no longer in the campaign)' })).toBeTruthy();
+  expect(Array.from(nativeSelect(picker()).options, (o) => o.text)).toContain('Mara (no longer in the campaign)');
   expect(screen.getByText('Mara is no longer in the campaign.')).toBeTruthy();
 
   sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'That person is not in this campaign' });
@@ -225,7 +226,7 @@ it.each([
   ['/w Ma hi', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
   ['/w Mara Lee Over here', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
   ['/w Mara hi', TABLE, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
-  ['/w Mara hi', TWO_MARAS, 'That name fits more than one person: Mara (Player, Nesk), mara (Spectator). Choose one in the To list.'],
+  ['/w Mara hi', TWO_MARAS, 'That name fits more than one person: Mara (PC, Nesk), mara (SP). Choose one in the To list.'],
   ['/w Zed hi', TABLE, 'Nobody in this campaign is called "Zed".'],
   ['/w Mara', NO_MARA_LEE, 'Write your message after the name.'],
 ])('refuses %p itself, and sends it to no one', async (text, table, refusal) => {
@@ -244,7 +245,7 @@ it.each([
 
 it('names, under the box, whoever a typed /w will reach, whatever the To list says', async () => {
   await openPanel();
-  fireEvent.change(picker(), { target: { value: 'mara' } });
+  chooseOption(picker(), 'mara');
 
   type('/w Cole hi');
   expect(screen.getByText('Only you and Cole can see this.')).toBeTruthy();
@@ -268,9 +269,9 @@ it('names a member whose capital İ is two letters in lower case as their /w is 
   expect(screen.getByText('Only you and İlker can see this.')).toBeTruthy();
 });
 
-it('shows a whisper with the other person\'s name, a lock, and the GM\'s shield on the GM\'s', async () => {
+it('shows a whisper with the other person\'s name, a lock, and the DM\'s shield on the DM\'s', async () => {
   getMessages.mockResolvedValue(page([
-    stored({ id: 'w-3', content: 'From the GM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
+    stored({ id: 'w-3', content: 'From the DM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
     stored({ id: 'w-2', content: 'To Cole', type: MessageType.WHISPER, recipientId: 'cole', recipient: { id: 'cole', displayName: 'Cole' } }),
     stored({ id: 'w-1', content: 'From Mara', userId: 'mara', user: { id: 'mara', displayName: 'Mara' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
   ]));
@@ -291,7 +292,7 @@ it('shows a whisper with the other person\'s name, a lock, and the GM\'s shield 
 // what is checked; the browser pass has the pictures.
 it('lets a whisper\'s name wrap from the left beside icons and a time that keep their size', async () => {
   getMessages.mockResolvedValue(page([
-    stored({ id: 'w-3', content: 'From the GM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
+    stored({ id: 'w-3', content: 'From the DM', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER, recipientId: 'me', recipient: { id: 'me', displayName: 'Ash' } }),
   ]));
   await openPanel();
 
@@ -307,7 +308,7 @@ it('lets a whisper\'s name wrap from the left beside icons and a time that keep 
 
 it('keeps the whisper placeholder short, since the line under the box names the person', async () => {
   await openPanel();
-  fireEvent.change(picker(), { target: { value: 'maralee' } });
+  chooseOption(picker(), 'maralee');
   expect(box().placeholder).toBe('Type a whisper…');
   expect(screen.getByText('Only you and Mara Lee can see this.')).toBeTruthy();
 });

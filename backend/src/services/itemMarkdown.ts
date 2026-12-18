@@ -17,7 +17,9 @@
  *
  * Entries, a magic item: a heading (any level), then a type line, plain or
  * in italics or itself a heading, or on the heading's own line after a name
- * in capitals (`## NECKLACE OF EMBERS Wondrous item, rare`):
+ * in capitals (`## NECKLACE OF EMBERS Wondrous item, rare`). Text after the
+ * type line on its own line (`Wondrous item, rare This lamp…`) is the first
+ * paragraph of the description:
  *
  *   ## LANTERN OF THE MOSS-KING
  *   *Wondrous item, uncommon (requires attunement by a druid)*
@@ -30,16 +32,22 @@
  * followed by a line of that shape whose kind is none of the library's is
  * refused, and ends the
  * entry before it. An entry also ends at a heading shallower than its own,
- * and at one named in `stopAtHeadings`: a book whose headings are all of one
- * level gives no other sign where its list of items ends and a section of
- * rules begins.
+ * at one of its own level or shallower with no text below it (a heading
+ * printed twice), and at one named in `stopAtHeadings`: a book whose headings
+ * are all of one level gives no other sign where its list of items ends and a
+ * section of rules begins.
+ *
+ * HTML comments (`<!-- p. 12 -->`) are left out, and a word a line wrap split
+ * is put back together (markdownText.ts).
  */
 
 import { CreateItemSchema, type CreateItem, type ItemKind } from '../validators/items';
+import { withItemFields } from '../utils/rules/effects/itemFields';
 import { magicNameBonus } from '../utils/rules/effects/attacks';
 import { issueMessages } from '../validators/issueMessages';
 import { plainLatex } from './statblockMarkdown';
 import { titleCase } from './spellMarkdown';
+import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
 
 export type ItemBlockRow =
   | { status: 'item'; line: number; name: string; item: CreateItem; warnings: string[] }
@@ -50,10 +58,12 @@ export const SKIPPED_TABLE_NO_KIND = 'Table under a heading that names no kind o
 export const SKIPPED_SERVICE = 'A service priced per day, night or the like, with no weight: not an item';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-const PAGE_MARKER = /^<!--\s*p\.\s*\d+\s*-->$/i;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const TABLE_RULE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 const RARITY_WORD = /\b(very rare|uncommon|common|rare|legendary|artifact)\b/gi;
+const RARITY = String.raw`(?:very rare|uncommon|common|rare|legendary|artifact)\b(?:\s*\([^)]*\))?`;
+/** The rarity part of a type line: one rarity or several ("uncommon (+1), rare (+2), or very rare (+3)"), then attunement. */
+const RARITY_PART = new RegExp(String.raw`^(?:rarity varies|varies|${RARITY}(?:(?:\s*,\s*(?:or\s+)?|\s+or\s+)${RARITY})*)(?:\s*\(requires attunement[^)]*\))?`, 'i');
 
 const NAME_COLUMNS = new Set(['name', 'armor', 'item', 'goods']);
 const COIN_CP: Record<string, number> = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 };
@@ -121,7 +131,10 @@ function checked(line: number, name: string, fields: Record<string, unknown>, wa
   // A "+1" in the name is the item's bonus ("+1 Longsword", "Shield, +2"); a family ("Weapon, +1, +2, or +3") has none.
   const result = CreateItemSchema.safeParse({ name, gameSystem: 'FIFTH_EDITION', bonus: magicNameBonus(name) || null, ...fields });
   if (!result.success) return { status: 'error', line, name, errors: [issueMessages(result.error)], warnings };
-  return { status: 'item', line, name: result.data.name, item: result.data, warnings };
+  // The editor's structured fields, read from the table's text (Martial Melee Weapons, 1d8 slashing, Versatile (1d10)).
+  const item = withItemFields(null, result.data);
+  if (typeof item === 'string') return { status: 'error', line, name, errors: [item], warnings };
+  return { status: 'item', line, name: result.data.name, item, warnings };
 }
 
 const sortsBefore = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) < 0;
@@ -199,15 +212,29 @@ function readTable(lines: string[], start: number, heading: string | undefined):
   return { rows, end };
 }
 
-interface TypeLine { kindWord: string; detail: string | null; rest: string }
+interface TypeLine { kindWord: string; detail: string | null; rest: string; tail: string | null }
 
-/** "Wondrous item (cloak), rare (requires attunement)" split into its parts; null when the line is not of that shape. */
+/**
+ * "Wondrous item (cloak), rare (requires attunement)" split into its parts;
+ * null when the line is not of that shape. A sentence after the rarity on the
+ * same line ("…, rare This lamp…") is its `tail`, not part of the type line.
+ */
 function typeLineShape(text: string): TypeLine | null {
   const t = plain(text);
   // A full stop for the comma is a scan's misreading ("Rod. legendary").
   const m = /^([A-Za-z][A-Za-z' ]{0,39}?)\s*(?:\(([^)]*)\))?\s*[,.]\s*(.+)$/.exec(t);
   if (!m || !/^(very rare|uncommon|common|rare|legendary|artifact|rarity|varies)\b/i.test(m[3])) return null;
-  return { kindWord: m[1].trim(), detail: m[2]?.trim() ?? null, rest: m[3] };
+  const head = RARITY_PART.exec(m[3])?.[0] ?? '';
+  const tail = /^\s+["“‘']?[A-Z]/.test(m[3].slice(head.length)) ? m[3].slice(head.length).trim() : null;
+  return { kindWord: m[1].trim(), detail: m[2]?.trim() ?? null, rest: tail ? head : m[3], tail };
+}
+
+/** The tail of a type line as the book wrote it, its emphasis kept: the end of `raw` that reads as `tail`. */
+function rawTail(raw: string, tail: string): string {
+  for (let k = raw.indexOf(tail[0]); k >= 0; k = raw.indexOf(tail[0], k + 1)) {
+    if (plain(raw.slice(k)) === tail) return raw.slice(k).trim();
+  }
+  return tail;
 }
 
 function readTypeLine(type: TypeLine) {
@@ -228,17 +255,17 @@ function readTypeLine(type: TypeLine) {
   };
 }
 
-/** The description's lines as text: LaTeX made plain, rules and page markers out, blank runs one paragraph break. */
-function readDescription(lines: string[]): string {
+/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, split words joined. */
+function readDescription(lines: string[], words: Set<string>): string {
   const kept: string[] = [];
   for (const raw of lines) {
-    if (RULE.test(raw) || PAGE_MARKER.test(raw.trim())) continue;
+    if (RULE.test(raw)) continue;
     const line = plainLatex(raw).trimEnd();
     if (line.trim() === '' && (kept.length === 0 || kept[kept.length - 1] === '')) continue;
     kept.push(line.trim() === '' ? '' : line);
   }
   while (kept.length && kept[kept.length - 1] === '') kept.pop();
-  return kept.join('\n');
+  return joinHyphenated(kept.join('\n'), words);
 }
 
 function readName(text: string): string {
@@ -246,7 +273,7 @@ function readName(text: string): string {
   return !/[a-z]/.test(name) && /[A-Z]/.test(name) ? titleCase(name) : name;
 }
 
-interface Entry { line: number; level: number; name: string; type: TypeLine; bodyFrom: number }
+interface Entry { line: number; level: number; name: string; type: TypeLine; bodyFrom: number; firstParagraph: string | null }
 
 /** "NECKLACE OF EMBERS Wondrous item, rare": a name in capitals, then a type line. */
 function nameAndTypeLine(text: string): { name: string; type: TypeLine } | null {
@@ -259,7 +286,8 @@ const headingKey = (text: string) => plain(text).toLowerCase();
 
 /** Every table and entry in the file, as an item, skipped or refused, in file order. */
 export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: string[] } = {}): ItemBlockRow[] {
-  const lines = markdown.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), false);
+  const words = wordsOf(markdown);
   const headings: Array<{ index: number; level: number; text: string }> = [];
   lines.forEach((l, index) => {
     const h = HEADING.exec(l);
@@ -271,7 +299,8 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
   for (const h of headings) {
     const oneLine = nameAndTypeLine(h.text);
     if (oneLine) {
-      entries.push({ line: h.index + 1, level: h.level, name: readName(oneLine.name), type: oneLine.type, bodyFrom: h.index + 1 });
+      const firstParagraph = oneLine.type.tail && rawTail(h.text, oneLine.type.tail);
+      entries.push({ line: h.index + 1, level: h.level, name: readName(oneLine.name), type: oneLine.type, bodyFrom: h.index + 1, firstParagraph });
       continue;
     }
     let n = h.index + 1;
@@ -279,15 +308,23 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
     if (n >= lines.length) continue;
     const next = HEADING.exec(lines[n]);
     if (next && nameAndTypeLine(next[2])) continue;
-    const type = typeLineShape(next ? next[2] : lines[n]);
-    if (type && !typeLineShape(h.text)) entries.push({ line: h.index + 1, level: h.level, name: readName(h.text), type, bodyFrom: n + 1 });
+    const source = next ? next[2] : lines[n];
+    const type = typeLineShape(source);
+    if (type && !typeLineShape(h.text)) {
+      entries.push({ line: h.index + 1, level: h.level, name: readName(h.text), type, bodyFrom: n + 1, firstParagraph: type.tail && rawTail(source, type.tail) });
+    }
   }
 
   const stops = new Set((options.stopAtHeadings ?? []).map(headingKey));
+  /** A heading with no text below it: the next line that is not blank is a heading, or there is none. */
+  const empty = (index: number) => {
+    const n = lines.findIndex((l, k) => k > index && l.trim() !== '');
+    return n < 0 || HEADING.test(lines[n]);
+  };
   const rows: Array<ItemBlockRow & { order: number }> = [];
   entries.forEach((e, k) => {
     const nextEntry = entries[k + 1] ? entries[k + 1].line - 1 : lines.length;
-    const ender = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && (h.level < e.level || stops.has(headingKey(h.text))));
+    const ender = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && (h.level < e.level || (h.level === e.level && empty(h.index)) || stops.has(headingKey(h.text))));
     const end = ender ? ender.index : nextEntry;
     const absorbed = headings.filter((h) => h.index >= e.bodyFrom && h.index < end).length;
     const warnings = absorbed ? [`Its text runs over ${absorbed} heading(s), read as part of the item: check where it ends`] : [];
@@ -297,7 +334,7 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
       return;
     }
     const { kind, ...rest } = t;
-    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, description: readDescription(lines.slice(e.bodyFrom, end)) }, warnings) });
+    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, description: readDescription([...(e.firstParagraph ? [e.firstParagraph] : []), ...lines.slice(e.bodyFrom, end)], words) }, warnings) });
   });
 
   // Tables: a header line with a name and a Cost column, then its rule.

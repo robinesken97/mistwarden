@@ -92,7 +92,7 @@ describe.each(REQUESTS)('%s', (request, reply, what) => {
     player.disconnect();
   });
 
-  it(`answers the GM about a prepared map's ${what}`, async () => {
+  it(`answers the DM about a prepared map's ${what}`, async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const answered = waitForEvent<{ mapId: string }>(gm, reply === 'fog:cells' ? 'fog:updated' : reply);
     gm.emit(request, { mapId: preparedId });
@@ -147,7 +147,7 @@ describe('a token moved on a prepared map', () => {
 // A player's writes follow the same rule as their reads: a map the GM has
 // prepared is not theirs to change until it is shown, even where it holds a
 // token they control or an unlocked door.
-describe('the GM drawing on a prepared map', () => {
+describe('the DM drawing on a prepared map', () => {
   it('reaches no player, stored or as a preview', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);

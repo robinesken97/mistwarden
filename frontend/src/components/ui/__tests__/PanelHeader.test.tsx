@@ -44,7 +44,7 @@ it('is the tall header with an icon: the icon hidden from screen readers, the ti
 
 it('uses only the panel spacing scale for its gaps and insets', () => {
   const { container } = render(<PanelHeader title="Dice" />);
-  expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['gap-u8', 'pl-u16', 'pr-u4']));
+  expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['gap-u8', 'px-u16']));
 });
 
 it('labels a group inside a panel with a smaller heading, its count in a pill and its actions', () => {

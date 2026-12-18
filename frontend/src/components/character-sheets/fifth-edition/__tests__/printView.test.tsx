@@ -134,13 +134,13 @@ describe('the print view', () => {
     const ward = within(cards[4] as HTMLElement);
     expect(ward.getByText('Homebrew Ward')).toBeInTheDocument();
     expect(ward.getByText('ritual')).toBeInTheDocument();
-    expect(ward.queryByText('Text available to the GM')).toBeNull();
+    expect(ward.queryByText('Text available to the DM')).toBeNull();
   });
 
   it('prints a text the server keeps from this reader as a hint, with name and stats', async () => {
     renderPage('?show=spells&layout=list');
     const entry = (await screen.findByText('Glimmerweave')).closest('[data-spell-entry]') as HTMLElement;
-    await waitFor(() => expect(within(entry).getByText('Text available to the GM')).toBeInTheDocument());
+    await waitFor(() => expect(within(entry).getByText('Text available to the DM')).toBeInTheDocument());
     expect(within(entry).getByText(/2nd-level illusion/)).toBeInTheDocument();
     expect(within(entry).getByText('concentration')).toBeInTheDocument();
     expect(screen.getByText(TEXT.mm!)).toBeInTheDocument();
@@ -166,6 +166,7 @@ describe('the print view', () => {
       ['Shortsword' + 'finesse, light', '+5', '1d6+3 piercing', '5 ft'],
       ['Dagger' + 'finesse, light, thrown (20/60)', '+5', '1d4+3 piercing', '5 ft'],
       ['Dagger (Off-hand)' + 'finesse, light, thrown (20/60), bonus action', '+5', '1d4 piercing', '5 ft'],
+      ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
     ]);
   });
 

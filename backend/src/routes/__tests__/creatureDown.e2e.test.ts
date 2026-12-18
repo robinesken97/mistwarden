@@ -178,7 +178,7 @@ describe('a token whose hit points a player is sent', () => {
     expect(tokenIn(asB, A_HERO)).not.toHaveProperty('hp');
   });
 
-  it('is the GM\'s whole, with no flag: their client works it out from the hit points', async () => {
+  it('is the DM\'s whole, with no flag: their client works it out from the hit points', async () => {
     const ogre = tokenIn(await fetchTokens(gm), OGRE);
     expect(ogre).toMatchObject({ hp: hp(0) });
     expect(ogre).not.toHaveProperty('down');
@@ -205,7 +205,7 @@ describe('a change of hit points', () => {
     }
   });
 
-  it('reaches each player in the initiative order, as down and with no hit points; the GM gets the numbers', async () => {
+  it('reaches each player in the initiative order, as down and with no hit points; the DM gets the numbers', async () => {
     const clients: ClientSocket[] = [];
     type Combatant = { tokenId: string; name: string; hp: unknown; down?: boolean };
     type State = { combatants: Combatant[] };
@@ -234,5 +234,42 @@ describe('a change of hit points', () => {
       for (const c of clients) c.disconnect();
       clearState(campaignId);
     }
+  });
+});
+describe('a condition only the DM sees', () => {
+  it('is sent to no player, survives the controller saving the conditions, and stays stored', async () => {
+    expect((await update(A_HERO, { conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'] })).status).toBe(200);
+    for (const agent of [playerA, playerB]) {
+      const hero = tokenIn(await fetchTokens(agent), A_HERO);
+      expect(hero?.conditions).toEqual(['Poisoned']);
+      expect(hero).not.toHaveProperty('hiddenConditions');
+    }
+    expect(tokenIn(await fetchTokens(gm), A_HERO)).toMatchObject({ conditions: ['Poisoned', 'Baned'], hiddenConditions: ['Baned'] });
+
+    const clients: ClientSocket[] = [];
+    type Changed = { mapData: { tokens: SentToken[] } };
+    try {
+      const b = await server.connectAndAuth(bCookie, campaignId);
+      clients.push(b);
+      // The DM's change above is re-sent up to 100 ms later (resendSoonIfCurrent), so a map without Prone may come first.
+      const everySend: Changed[] = [];
+      b.on('map.changed', (e: Changed) => everySend.push(e));
+      const seen = next<Changed>(b, 'map.changed', (e) => (tokenIn(e.mapData.tokens, A_HERO)?.conditions as string[] | undefined)?.includes('Prone') === true);
+      const saved = await playerA.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${A_HERO}`).send({ conditions: ['Poisoned', 'Prone'] });
+      expect(saved.status).toBe(200);
+      expect(JSON.stringify(saved.body)).not.toContain('Baned');
+      const live = tokenIn((await seen).mapData.tokens, A_HERO);
+      expect(live?.conditions).toEqual(['Poisoned', 'Prone']);
+      expect(JSON.stringify(live)).not.toContain('Baned');
+      expect(JSON.stringify(everySend)).not.toContain('Baned');
+    } finally {
+      for (const c of clients) c.disconnect();
+    }
+    expect(tokenIn(await fetchTokens(gm), A_HERO)).toMatchObject({ conditions: ['Poisoned', 'Prone', 'Baned'], hiddenConditions: ['Baned'] });
+  });
+
+  it('cannot be set by a player', async () => {
+    const res = await playerA.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${A_HERO}`).send({ conditions: ['Prone'], hiddenConditions: ['Prone'] });
+    expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });

@@ -29,11 +29,16 @@ import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { AssetScope } from '@/types';
 import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from '@/types';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { BlockHeader } from '@/components/ui/Block';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
 const SEEK_STEP = 5;
 const LINE = 'border-ink/15';
+/** A plain list (style B): no frame, hairlines between rows; pulled out by the rows' 12 px padding, so their text lines up with the headings and a row's fill reaches past it. */
+const FLAT_LIST = '-mx-3';
 
 /** The card's second line: where the track comes from, and how far along the list. */
 export function sourceLine(state: NowPlaying, moodName: string | null = null): string {
@@ -102,7 +107,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
 
   if (!state || !item) {
     return (
-      <div className={cn('flex items-center gap-u12 rounded-2xl border p-3.5 text-sm text-ink-secondary', LINE)}>
+      <div className={cn('flex items-center gap-u12 rounded-2xl border p-4 text-sm text-ink-secondary', LINE)}>
         <Music className="size-5 shrink-0" aria-hidden="true" />
         {readOnly ? 'Nothing is playing.' : 'Nothing is playing. Start a playlist below.'}
       </div>
@@ -126,7 +131,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
   return (
     <section
       aria-label="Now playing"
-      className="rounded-2xl border border-brand/40 bg-linear-135 from-spirit/30 to-info/20 p-3.5"
+      className="rounded-2xl border border-brand/40 bg-linear-135 from-spirit/30 to-info/20 p-4"
     >
       <div className="flex items-center gap-u12">
         <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-radial-[at_30%_30%] from-spirit to-charcoal text-paper-white">
@@ -153,7 +158,7 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
           aria-valuemin={0}
           aria-valuemax={Math.round(duration ?? 0)}
           aria-valuenow={Math.round(position)}
-          className="mt-3.5 mb-1 h-1 overflow-hidden rounded bg-ink/15"
+          className="mt-3 mb-1 h-1 overflow-hidden rounded bg-ink/15"
         >
           <div className="h-full bg-brand" style={{ width: `${share * 100}%` }} />
         </div>
@@ -298,20 +303,16 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
   return (
     <section aria-label="Queue">
       <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide">Up next</h3>
+        <BlockHeader tone="sub">Up next</BlockHeader>
         {isGM && (
-          <CheckChip
-            checked={open}
-            onChange={() => socket?.emitAtmosphereQueue({ action: 'players', value: !open })}
-            title="Let players add music to the queue"
-          >
-            <Users className="size-3.5" aria-hidden="true" />
-            Players may add
-          </CheckChip>
+          <span className="flex items-center gap-3 text-sm text-ink-secondary">
+            <span aria-hidden="true">Players may add</span>
+            <OnOff label="Players may add" title="Let players add music to the queue" checked={open} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'players', value: on })} />
+          </span>
         )}
       </div>
       {isGM && <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>}
-      <ol className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+      <ol className={FLAT_LIST}>
         {queue.length === 0 && (
           <li className="px-3 py-2.5 text-sm text-ink-secondary">
             {isGM || open ? 'Nothing queued. Play next and Add to end put music here; it plays before the playlist.' : 'Nothing queued.'}
@@ -384,7 +385,7 @@ function QueueFromAudio({ campaignId, userId, isGM, className }: { campaignId: s
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', className)}>
+      <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', className)}>
         <ListPlus className="size-4" aria-hidden="true" />
         Queue a track from your audio
       </button>
@@ -425,7 +426,7 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
         {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
         {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
         {audio && audio.length > 0 && (
-          <ul className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+          <ul className={FLAT_LIST}>
             {audio.map((a, i) => (
               // Icon column + text column: the full name, then the buttons under it where the row runs out (always on a phone).
               <li key={a.id} className={cn('grid grid-cols-[18px_minmax(0,1fr)] items-start gap-x-2.5 px-3 py-2.5', i > 0 && `border-t ${LINE}`)}>
@@ -463,7 +464,7 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
   const [source, setSource] = useState<MusicSource>('library');
   const id = useId();
   const library = forPlayer
-    ? <div className={cn('overflow-hidden rounded-[14px] border', LINE)}><QueueFromAudio campaignId={campaignId} userId={userId} isGM={false} /></div>
+    ? <div className={FLAT_LIST}><QueueFromAudio campaignId={campaignId} userId={userId} isGM={false} /></div>
     : <PlaylistLibrary campaignId={campaignId} userId={userId} />;
   if (!config?.youtube?.enabled) return library;
 
@@ -480,7 +481,7 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
 
   return (
     <>
-      <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-ink/5 p-1">
+      <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className={cn('mb-3 grid grid-cols-2', SEGMENT_TRACK)}>
         {SOURCES.map(({ id: tab, label, icon: Icon }) => {
           const on = tab === source;
           return (
@@ -494,9 +495,9 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
               tabIndex={on ? 0 : -1}
               onClick={() => choose(tab)}
               className={cn(
-                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-[color,background-color,box-shadow]',
+                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-                on ? 'bg-brand/20 font-semibold text-brand-ink ring-1 ring-inset ring-brand/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' : 'font-medium text-ink-muted hover:text-ink',
+                on ? SEGMENT_ON : SEGMENT_OFF,
               )}
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -577,7 +578,7 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
           </div>
           <div className="min-w-0 flex-1">
             {found.title !== null ? (
-              <p className="truncate text-[0.9375rem] font-semibold text-ink">{found.title}</p>
+              <p className="truncate text-[1rem] font-semibold text-ink">{found.title}</p>
             ) : (
               <Input aria-label="Title" placeholder="Title (YouTube could not be asked)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="h-9" />
             )}
@@ -595,7 +596,7 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
         </div>
       )}
 
-      <p className={cn('rounded-xl border p-3 text-xs text-ink-secondary', LINE)}>
+      <p className="text-xs text-ink-secondary">
         YouTube shows a small player on every screen while it plays, as YouTube requires; it may show ads. Your own audio has neither.
       </p>
     </div>
@@ -745,13 +746,13 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
 
   return (
     <>
-      <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+      <div className={FLAT_LIST}>
         {playlists === null && !loadError && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
         {playlists?.map((p, i) => row(p, i, 'campaign'))}
         <button
           type="button"
           onClick={kinds.campaign.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
+          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
         >
           <Plus className="size-4" aria-hidden="true" />
           New playlist from your audio
@@ -760,8 +761,8 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
       </div>
       {own.playlists && own.playlists.length > 0 && (
         <section aria-label="Your own playlists" className="mt-4">
-          <h4 className="mb-2 text-xs text-ink-secondary">Yours, in every campaign</h4>
-          <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+          <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">Yours, in every campaign</BlockHeader>
+          <div className={FLAT_LIST}>
             {own.playlists.map((p, i) => row(p, i, 'own'))}
           </div>
         </section>
@@ -784,13 +785,13 @@ export function OwnPlaylists({ userId }: { userId: string | undefined }) {
   const error = own.error ?? editing.error;
   return (
     <>
-      <div className={cn('overflow-hidden rounded-[14px] border', LINE)}>
+      <div className={FLAT_LIST}>
         {own.playlists === null && !own.error && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
         {own.playlists?.map((p, i) => <PlaylistRow key={p.id} playlist={p} first={i === 0} menu={editing.menuFor(p)} />)}
         <button
           type="button"
           onClick={editing.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-[11px] text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
+          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
         >
           <Plus className="size-4" aria-hidden="true" />
           New playlist from your audio
@@ -892,7 +893,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </Field>
 
         <div>
-          <h3 className="mb-u8 text-sm font-semibold text-ink">In this playlist, in order</h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">In this playlist, in order</BlockHeader>
           {tracks.length === 0 && <p className="text-sm text-ink-secondary">Pick tracks from your audio below.</p>}
           <ol className="flex flex-col gap-1">
             {tracks.map((t, i) => (
@@ -913,7 +914,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </div>
 
         <div className="min-h-0">
-          <h3 className="mb-u8 text-sm font-semibold text-ink">Your audio</h3>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Your audio</BlockHeader>
           {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
           {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
           <div className="flex flex-wrap gap-1.5">

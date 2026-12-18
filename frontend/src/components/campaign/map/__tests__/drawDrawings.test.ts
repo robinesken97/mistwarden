@@ -196,8 +196,8 @@ describe('the order and the layer', () => {
   });
 });
 
-describe('a drawing for the GM alone', () => {
-  it('is dashed and faded in the GM’s own view, so the GM can tell what the table does not see', () => {
+describe('a drawing for the DM alone', () => {
+  it('is dashed and faded in the DM’s own view, so the DM can tell what the table does not see', () => {
     const calls = draw([drawing({ audience: 'GM', color: '#111111' }), drawing({ color: '#222222' })]);
 
     const [secret, open] = named(calls, 'stroke');
@@ -207,14 +207,14 @@ describe('a drawing for the GM alone', () => {
     expect(open.globalAlpha).toBe(1);
   });
 
-  it('marks a label for the GM alone with a dashed box round it', () => {
+  it('marks a label for the DM alone with a dashed box round it', () => {
     const calls = draw([drawing({ kind: 'text', audience: 'GM', points: [[0, 0]], text: 'Trap' })]);
 
     expect(named(calls, 'strokeRect').some((c) => c.dash.length > 0)).toBe(true);
   });
 
   // Player Preview draws what a player is sent, which never holds one.
-  it('is not drawn at all outside the GM’s own view', () => {
+  it('is not drawn at all outside the DM’s own view', () => {
     const calls = draw([drawing({ audience: 'GM', kind: 'text', points: [[0, 0]], text: 'Secret' }), drawing({ audience: 'GM' })], { showGmOnly: false });
 
     expect(calls.filter((c) => ['stroke', 'fill', 'fillText', 'strokeRect'].includes(c.method))).toEqual([]);
@@ -459,7 +459,7 @@ describe('a stroke on its way', () => {
     expect(named(drawPreviews([laser, stroke], 100, { laser: true }), 'stroke').every((c) => c.strokeStyle !== '#111111')).toBe(true);
   });
 
-  it('for the GM alone is dashed in the GM’s view and left out of any other', () => {
+  it('for the DM alone is dashed in the DM’s view and left out of any other', () => {
     const secret = preview({ audience: 'GM' });
 
     expect(named(drawPreviews([secret], 100), 'stroke')[0].dash.length).toBeGreaterThan(0);

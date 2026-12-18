@@ -1,0 +1,459 @@
+// This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
+// See GAME_CONTENT_NOTICES.md for the notice and credits.
+
+/**
+ * areaGeometry.ts
+ * Grid snapping for area-of-effect templates, and what an area covers.
+ *
+ * The same file, byte for byte, in backend/src/utils and frontend/src/utils
+ * (keepInStep.test.ts): the page draws areas with it, and the server works
+ * out which tokens stand in a zone or an aura (services/areaZones.ts).
+ *
+ * AoE shapes used to be anchored at the *centre of the hovered square*, so a
+ * 10 ft cube on a 5 ft grid — exactly two squares across — straddled four
+ * squares by half a square in each direction instead of covering two cleanly.
+ * The same offset skewed lines and cones.
+ *
+ * The rule that fixes it is the parity rule familiar from grid play: a span an
+ * **even** number of squares wide has its edges on grid lines when it is
+ * centred on a grid *intersection*, and an **odd** span does when it is centred
+ * on a square *centre*. Snapping each axis by the parity of the span across it
+ * puts every edge on a grid line.
+ *
+ * Cones and lines need a second thing the parity rule cannot give them: they are
+ * *aimed*, so they need a point to emerge from as well as a square to sit in.
+ * That is `squareExitPoint`, and the rule there is that the origin must be a
+ * **continuous** function of the anchor and the aim — see its comment for why
+ * anything that classifies the angle into sectors is wrong.
+ *
+ * All coordinates here are **map pixels with a top-left origin**, matching
+ * coords.ts — grid lines fall on exact multiples of `gridSize`, so no
+ * bottom-left flip is involved.
+ */
+
+import { cellAt, cellCentre, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** Snap a coordinate to the nearest grid line. */
+export function snapToGridLine(value: number, gridSize: number): number {
+  return Math.round(value / gridSize) * gridSize;
+}
+
+/** Snap a coordinate to the nearest square centre. */
+export function snapToSquareCentre(value: number, gridSize: number): number {
+  return (Math.floor(value / gridSize) + 0.5) * gridSize;
+}
+
+/**
+ * Snap one axis so a span of `squares` squares centred on the result has both
+ * its edges on grid lines.
+ *
+ * A fractional span (a 7.5 ft effect on a 5 ft grid) cannot align either way,
+ * so it falls back to the square centre — a stable anchor that at least keeps
+ * the shape under the cursor instead of drifting.
+ */
+export function snapSpanCentre(value: number, gridSize: number, squares: number): number {
+  if (!Number.isInteger(squares)) return snapToSquareCentre(value, gridSize);
+  return squares % 2 === 0
+    ? snapToGridLine(value, gridSize)
+    : snapToSquareCentre(value, gridSize);
+}
+
+/** How many grid squares a distance in feet covers. */
+export function squaresFor(feet: number, feetPerSquare: number): number {
+  if (!Number.isFinite(feetPerSquare) || feetPerSquare <= 0) return 0;
+  return feet / feetPerSquare;
+}
+
+/**
+ * The axis-aligned square a cube template covers.
+ *
+ * Cubes are deliberately **not** rotated. A rotated square cannot line up with
+ * a square grid, and on a grid a cube occupies whole squares — so this snaps to
+ * cover exactly `sideSquares × sideSquares` of them, centred near the cursor.
+ *
+ * Returns the top-left corner and side length in map pixels.
+ */
+export function cubeRect(
+  cursor: Pt,
+  gridSize: number,
+  sideSquares: number
+): { x: number; y: number; size: number } {
+  const size = sideSquares * gridSize;
+  const cx = snapSpanCentre(cursor.x, gridSize, sideSquares);
+  const cy = snapSpanCentre(cursor.y, gridSize, sideSquares);
+  return { x: cx - size / 2, y: cy - size / 2, size };
+}
+
+/**
+ * Where a ray leaving the centre of a square crosses that square's edge.
+ *
+ * This is the point a cone or line aimed in `angleRad` actually emerges from.
+ * It tracks the aim *continuously*, which is the whole point: the apex used to
+ * be picked by classifying the angle into one of eight 45° sectors and snapping
+ * each axis to a grid line or a square centre, so rotating a template made the
+ * origin teleport between a handful of fixed spots instead of sweeping around
+ * the square. Worse, the snap was direction-blind — aiming left and aiming
+ * right produced the same point, so a leftward cone emerged from the right edge
+ * and cut back through the caster.
+ *
+ * Aimed along an axis the ray lands on the midpoint of that edge; aimed exactly
+ * diagonally it lands on the corner. Both fall out of the maths, so neither is
+ * special-cased and there is no sector boundary to jump across.
+ *
+ * `centre` is expected to be a square centre, since that is what the anchor
+ * snaps to; any point works, but the result is only "on the edge" for a centre.
+ */
+export function squareExitPoint(centre: Pt, gridSize: number, angleRad: number): Pt {
+  const h = gridSize / 2;
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+
+  // Distance along the ray to each of the two candidate edges; the nearer one
+  // is the crossing. A zero component divides to Infinity, so the other axis
+  // wins — which is exactly right for an axis-aligned aim.
+  const t = Math.min(h / Math.abs(cos), h / Math.abs(sin));
+
+  // A non-finite angle (or a zero grid) leaves t unusable; fall back to the
+  // centre rather than drawing the template off at NaN.
+  if (!Number.isFinite(t)) return { x: centre.x, y: centre.y };
+
+  return { x: centre.x + cos * t, y: centre.y + sin * t };
+}
+
+// Sphere and cylinder have no entry here on purpose. They sit on their anchor
+// point: a circle does not tile squares whatever it is centred on, and that
+// placement was not part of the reported misalignment.
+
+/**
+ * How a game system draws a cone. 5E: a cone's width at any point along
+ * its length equals that point's distance from where it starts, so it is a
+ * triangle whose far edge, at its full length, is as wide as it is long.
+ * Fantasy d20: a quarter circle, a 90 degree sector of its length.
+ * Both checked against the systems' rulebooks.
+ */
+export type ConeRule = 'width-equals-distance' | 'quarter-circle';
+
+export type ConeOutline =
+  | { kind: 'triangle'; points: [Pt, Pt, Pt] }
+  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number };
+
+/** A cone from `origin`, aimed along `angleRad`, `length` map pixels long. */
+export function coneOutline(origin: Pt, angleRad: number, length: number, rule: ConeRule): ConeOutline {
+  if (rule === 'quarter-circle') {
+    return { kind: 'sector', centre: origin, radius: length, from: angleRad - Math.PI / 4, to: angleRad + Math.PI / 4 };
+  }
+  // The far edge's middle, a cone's length out, and half its width either side.
+  const fx = origin.x + Math.cos(angleRad) * length;
+  const fy = origin.y + Math.sin(angleRad) * length;
+  const px = -Math.sin(angleRad) * (length / 2);
+  const py = Math.cos(angleRad) * (length / 2);
+  return { kind: 'triangle', points: [origin, { x: fx - px, y: fy - py }, { x: fx + px, y: fy + py }] };
+}
+
+// ── One path for every area: the preview, a placed area, and what it covers ──
+
+/** What places an area: the fields a placed area stores (types/areas.ts), radians for the angle. */
+export interface AreaSpec {
+  shape: string;
+  anchorX: number;
+  anchorY: number;
+  angle: number;
+  sizeFt: number;
+  widthFt: number | null;
+  exact: boolean;
+}
+
+/** The map's grid, its feet per square and its game system's cone. */
+export interface AreaFrame extends GridFrame {
+  feetPerSquare: number;
+  coneRule: ConeRule;
+}
+
+export type AreaOutline =
+  | { kind: 'circle'; centre: Pt; radius: number }
+  | { kind: 'polygon'; points: Pt[] }
+  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number };
+
+/** Where an area lies, in map pixels from the top-left corner, and the point its label sits over. */
+export interface AreaPath {
+  outline: AreaOutline;
+  origin: Pt;
+}
+
+/**
+ * The point an area turns about, in map pixels: the anchor itself when it
+ * was placed freely or on a hex map, otherwise the centre of the square it
+ * was placed in, counted from the grid's offset.
+ */
+export function areaPivot(anchor: Pt, exact: boolean, frame: GridFrame): Pt {
+  if (exact || isHexGrid(frame)) return { x: anchor.x, y: anchor.y };
+  const o = squareOrigin(frame);
+  return {
+    x: o.x + snapToSquareCentre(anchor.x - o.x, frame.gridSize),
+    y: o.y + snapToSquareCentre(anchor.y - o.y, frame.gridSize),
+  };
+}
+
+/** The angle from an area's pivot to `aim`, in radians, as a cone or line placed there points. */
+export function aimAngle(anchor: Pt, exact: boolean, aim: Pt, frame: GridFrame): number {
+  const p = areaPivot(anchor, exact, frame);
+  return Math.atan2(aim.y - p.y, aim.x - p.x);
+}
+
+/**
+ * Where an area lies on the map. A square grid's offset is taken out, the
+ * area worked out on squares from the corner and put back, so a template
+ * lines up with the squares it is drawn over; hexes are not squares to snap
+ * to, so an area on a hex map sits exactly where it was placed.
+ */
+export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
+  const hex = isHexGrid(frame);
+  const o = hex ? { x: 0, y: 0 } : squareOrigin(frame);
+  const gs = frame.gridSize;
+  const exact = spec.exact || hex;
+  const anchor = { x: spec.anchorX - o.x, y: spec.anchorY - o.y };
+  const pivot = exact ? anchor : { x: snapToSquareCentre(anchor.x, gs), y: snapToSquareCentre(anchor.y, gs) };
+  const sizeSquares = squaresFor(spec.sizeFt, frame.feetPerSquare);
+  const size = sizeSquares * gs;
+  const width = squaresFor(spec.widthFt ?? 5, frame.feetPerSquare) * gs;
+  const back = (p: Pt): Pt => ({ x: p.x + o.x, y: p.y + o.y });
+  const angle = spec.angle;
+
+  switch (spec.shape) {
+    case 'cube': {
+      // A free-placed cube sits on the pivot; otherwise it covers whole squares.
+      const r = exact ? { x: pivot.x - size / 2, y: pivot.y - size / 2, size } : cubeRect(pivot, gs, sizeSquares);
+      const points = [{ x: r.x, y: r.y }, { x: r.x + r.size, y: r.y }, { x: r.x + r.size, y: r.y + r.size }, { x: r.x, y: r.y + r.size }].map(back);
+      return { outline: { kind: 'polygon', points }, origin: back({ x: r.x + r.size / 2, y: r.y + r.size / 2 }) };
+    }
+    case 'cone':
+    case 'line': {
+      // Out of the anchor square where the aim leaves it, unless placed freely.
+      const from = exact ? pivot : squareExitPoint(pivot, gs, angle);
+      if (spec.shape === 'cone') {
+        const c = coneOutline(from, angle, size, frame.coneRule);
+        return {
+          outline: c.kind === 'sector'
+            ? { kind: 'sector', centre: back(c.centre), radius: c.radius, from: c.from, to: c.to }
+            : { kind: 'polygon', points: c.points.map(back) },
+          origin: back(from),
+        };
+      }
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const px = -sin * (width / 2);
+      const py = cos * (width / 2);
+      const points = [
+        { x: from.x + px, y: from.y + py },
+        { x: from.x + cos * size + px, y: from.y + sin * size + py },
+        { x: from.x + cos * size - px, y: from.y + sin * size - py },
+        { x: from.x - px, y: from.y - py },
+      ].map(back);
+      return { outline: { kind: 'polygon', points }, origin: back(from) };
+    }
+    default:
+      // A sphere or a cylinder: a circle about the pivot.
+      return { outline: { kind: 'circle', centre: back(pivot), radius: size }, origin: back(pivot) };
+  }
+}
+
+/** The path calls of a canvas context traceArea makes; written out, so the server's copy needs no DOM types. */
+export interface PathContext {
+  beginPath(): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  closePath(): void;
+}
+
+/** Trace an outline as the current path of `ctx`, to fill, stroke or clip. */
+export function traceArea(ctx: PathContext, outline: AreaOutline): void {
+  ctx.beginPath();
+  if (outline.kind === 'circle') {
+    ctx.arc(outline.centre.x, outline.centre.y, outline.radius, 0, Math.PI * 2);
+    return;
+  }
+  if (outline.kind === 'sector') {
+    ctx.moveTo(outline.centre.x, outline.centre.y);
+    ctx.arc(outline.centre.x, outline.centre.y, outline.radius, outline.from, outline.to);
+    ctx.closePath();
+    return;
+  }
+  outline.points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.closePath();
+}
+
+/** Whether `p` lies inside an outline, its edge included. */
+export function pointInArea(outline: AreaOutline, p: Pt): boolean {
+  const EPS = 1e-9;
+  if (outline.kind === 'circle') return Math.hypot(p.x - outline.centre.x, p.y - outline.centre.y) <= outline.radius + EPS;
+  if (outline.kind === 'sector') {
+    const dx = p.x - outline.centre.x;
+    const dy = p.y - outline.centre.y;
+    if (Math.hypot(dx, dy) > outline.radius + EPS) return false;
+    if (dx === 0 && dy === 0) return true;
+    const turn = 2 * Math.PI;
+    const span = outline.to - outline.from;
+    const along = (((Math.atan2(dy, dx) - outline.from) % turn) + turn) % turn;
+    return along <= span + EPS || along >= turn - EPS;
+  }
+  // Inside or on an edge of a convex polygon: on one side of every edge.
+  const pts = outline.points;
+  let sign = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (Math.abs(cross) <= EPS * Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))) continue;
+    const s = Math.sign(cross);
+    if (sign !== 0 && s !== sign) return false;
+    sign = s;
+  }
+  return true;
+}
+
+/** An outline's box, for culling to the screen and placing a popover. */
+export function areaBounds(outline: AreaOutline): { minX: number; minY: number; maxX: number; maxY: number } {
+  if (outline.kind !== 'polygon') {
+    const { centre: c, radius: r } = outline;
+    return { minX: c.x - r, minY: c.y - r, maxX: c.x + r, maxY: c.y + r };
+  }
+  const xs = outline.points.map((p) => p.x);
+  const ys = outline.points.map((p) => p.y);
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
+/**
+ * The tokens an area covers: those whose centre lies inside it, wherever the
+ * token stands, between squares or on a hex. Pass only the tokens this
+ * screen draws, so it never names one the viewer cannot see.
+ */
+export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outline: AreaOutline, frame: GridFrame): T[] {
+  return tokens.filter((t) => pointInArea(outline, tokenCentre(t, frame)));
+}
+
+/**
+ * The outlines of the areas that are magical darkness (effect `magicalDarkness`).
+ * Only those every reader is sent (audience ALL): the server and each browser
+ * must name the same darkness, and a GM-only area is never sent to a player.
+ */
+export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string }>, frame: AreaFrame): AreaOutline[] {
+  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
+}
+
+/**
+ * A light an area sheds (effect `light` or `dimLight`), as a map light: at the
+ * area's centre, its radii in squares, as types/walls.ts LightSource has them.
+ */
+export interface AreaLight {
+  id: string;
+  x: number;
+  y: number;
+  brightRadius: number;
+  dimRadius: number;
+  color: string;
+  enabled: boolean;
+}
+
+/** The warm white an area's light is drawn in. */
+export const AREA_LIGHT_COLOR = '#fff2cc';
+
+/**
+ * The lights these areas shed: `light` bright to its radius and dim as far
+ * again, `dimLight` dim to its radius. Only those every reader is sent
+ * (audience ALL, not a trigger), so the server and each browser count the
+ * same lights. A followed area's anchor is its token's centre, so its light
+ * moves with the token (a Light cast on a shield).
+ */
+export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect: string; audience: string; kind?: string }>, frame: AreaFrame): AreaLight[] {
+  return areas.flatMap((a) => {
+    if ((a.effect !== 'light' && a.effect !== 'dimLight') || a.audience !== 'ALL' || a.kind === 'trigger') return [];
+    const { outline } = areaPath(a, frame);
+    const centre = outline.kind === 'circle' || outline.kind === 'sector'
+      ? outline.centre
+      : { x: outline.points.reduce((s, p) => s + p.x, 0) / outline.points.length, y: outline.points.reduce((s, p) => s + p.y, 0) / outline.points.length };
+    const squares = a.sizeFt / frame.feetPerSquare;
+    return [{
+      id: `area:${a.id}`, x: centre.x, y: centre.y,
+      brightRadius: a.effect === 'light' ? squares : 0,
+      dimRadius: a.effect === 'light' ? squares * 2 : squares,
+      color: AREA_LIGHT_COLOR, enabled: true,
+    }];
+  });
+}
+
+/** Whether a point lies in any of these outlines; undefined for none, which visibilityRule.ts reads as no darkness. */
+export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => boolean) | undefined {
+  return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
+}
+
+/** Whether an area makes its squares difficult terrain: its own switch, or the older `difficult` effect; a trigger never. */
+export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string }): boolean {
+  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult');
+}
+
+/**
+ * The squares these areas make difficult terrain, as "x,y" (x from the left,
+ * y from the bottom, as token positions count; utils/movementCost.ts cellKey):
+ * each square of the map whose centre lies inside one. Only areas every reader
+ * is sent (audience ALL), so the server's count and each browser's ruler
+ * agree; square grids only, as the painted squares.
+ */
+export function areaDifficultCells(
+  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string }>,
+  frame: AreaFrame
+): Set<string> {
+  const keys = new Set<string>();
+  if (isHexGrid(frame)) return keys;
+  for (const a of areas) {
+    if (a.audience !== 'ALL' || !makesDifficult(a)) continue;
+    const { outline } = areaPath(a, frame);
+    const box = areaBounds(outline);
+    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
+    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
+    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
+    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
+      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
+        if (pointInArea(outline, cellCentre({ x, y }, frame))) keys.add(`${x},${y}`);
+      }
+    }
+  }
+  return keys;
+}
+
+/** A wall area's middle line, in map pixels: what it blocks. */
+export interface AreaWall {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  blocksSight: boolean;
+  blocksMovement: boolean;
+}
+
+/**
+ * The walls among these areas: each line that blocks sight or movement, as
+ * the segment down its middle (a Wall of Fire is opaque). Other shapes block
+ * nothing.
+ */
+export function areaWalls(
+  areas: ReadonlyArray<AreaSpec & { id: string; blocksSight?: boolean; blocksMovement?: boolean }>,
+  frame: AreaFrame
+): AreaWall[] {
+  return areas.flatMap((a) => {
+    if (a.shape !== 'line' || !(a.blocksSight || a.blocksMovement)) return [];
+    const { outline } = areaPath(a, frame);
+    if (outline.kind !== 'polygon') return [];
+    const [p0, p1, p2, p3] = outline.points;
+    return [{
+      id: a.id, x1: (p0.x + p3.x) / 2, y1: (p0.y + p3.y) / 2, x2: (p1.x + p2.x) / 2, y2: (p1.y + p2.y) / 2,
+      blocksSight: a.blocksSight === true, blocksMovement: a.blocksMovement === true,
+    }];
+  });
+}

@@ -7,9 +7,12 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { CampaignMap, Token } from '@/types';
 import Button from '@/components/ui/Button';
+import { Block } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { CheckList, CheckRow } from '@/components/character/RadioRow';
 
 export interface TokenTransferProps {
   tokens: Token[];
@@ -44,79 +47,43 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="p-3 bg-warm-amber/10 border border-warm-amber/30 rounded-lg space-y-3">
-      <div className="flex items-start gap-2">
-        <AlertTriangle className="w-4 h-4 text-accent-ink shrink-0 mt-0.5" />
-        <div>
-          <p className="text-sm font-medium text-stone-gray">
-            {fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}
-          </p>
-          <p className="text-xs text-stone-gray">
-            Select which to transfer to <span className="font-medium">{targetMap.name}</span>
-          </p>
+    <div className="rounded-lg border border-warm-amber/30 bg-warm-amber/10 p-4">
+      <Block>
+        {/* The warning stands level with the head's first line: its slot is one cap high at the top, the 20 px icon centred on it, so a head of four lines does not leave it floating in the middle. */}
+        <Row
+          flush
+          className="[&>.row-ring]:h-[.7em]! supports-[vertical-align:1cap]:[&>.row-ring]:h-[1cap]! [&>.row-ring]:self-start! [&>.row-ring]:[align-content:unsafe_center]!"
+          lead={<AlertTriangle className="size-5 text-accent-ink" aria-hidden="true" />}
+          title={<>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}</>}
+          line={<>Select which to transfer to <span className="font-medium">{targetMap.name}</span></>}
+        />
+
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="button" variant="soft-ghost" onClick={selectAll}>Select all</Button>
+          <Button type="button" variant="soft-ghost" onClick={selectNone}>Select none</Button>
         </div>
-      </div>
 
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <button type="button" onClick={selectAll} className="min-h-8 pointer-coarse:min-h-11 rounded-lg text-brand-ink hover:bg-brand/10">
-          Select all
-        </button>
-        <button type="button" onClick={selectNone} className="min-h-8 pointer-coarse:min-h-11 rounded-lg text-stone-gray hover:bg-brand/10">
-          Select none
-        </button>
-      </div>
-
-      {/* Each token a pill that is pressed while it goes along: no check boxes. */}
-      <div role="group" aria-label="Tokens to bring" className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-0.5">
-        {tokens.map((token) => {
-          const on = selected.has(token.id);
-          return (
-            <button
+        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 26.5rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too) and fades where it scrolls. */}
+        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-26.5rem))]">
+          {tokens.map((token) => (
+            <CheckRow
               key={token.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggleToken(token.id)}
-              className={`flex min-h-8 pointer-coarse:min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl border px-3 text-sm transition-colors ${
-                on ? 'border-brand bg-brand/20 font-semibold text-brand-ink' : 'border-ink/20 text-stone-gray hover:bg-warm-amber/10'
-              }`}
-            >
-              <span className="truncate">{token.name}</span>
-              {token.layer === 'spirit' && (
-                <span className="text-xs text-spirit-ink bg-spirit-purple/10 px-1 rounded-sm">spirit</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+              checked={selected.has(token.id)}
+              onChange={() => toggleToken(token.id)}
+              title={token.name}
+              pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
+            />
+          ))}
+        </CheckList>
 
-      <div className="grid grid-cols-2 gap-2 pt-1">
-        <Button
-          type="button"
-          onClick={onCancel}
-          disabled={isSwitching}
-          variant="secondary" className="touch-target text-xs py-1 px-3 justify-center"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          onClick={() => onConfirm(Array.from(selected))}
-          disabled={isSwitching}
-          className="touch-target text-xs py-1 px-3 flex items-center justify-center gap-1.5"
-        >
-          {isSwitching ? (
-            <>
-              <Loader2 className="w-3 h-3 animate-spin" />
-              Switching...
-            </>
-          ) : (
-            <>
-              <ChevronRight className="w-3 h-3" />
-              Switch Map
-            </>
-          )}
-        </Button>
-      </div>
+        {/* One two-column grid at every width and in every state, as on dev. */}
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="button" variant="soft" onClick={onCancel} disabled={isSwitching}>Cancel</Button>
+          <Button type="button" variant="soft-accent" onClick={() => onConfirm(Array.from(selected))} loading={isSwitching}>
+            {isSwitching ? 'Switching' : 'Switch Map'}
+          </Button>
+        </div>
+      </Block>
     </div>
   );
 }

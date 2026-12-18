@@ -20,6 +20,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
 import { mouse } from '@/test/pointer';
+import { chooseOption } from '@/test/select';
 import { MAP_LIMITS, TOO_MANY_LIGHTS_MESSAGE, TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
 import { NO_ANSWER_MESSAGE, WALL_LIGHT_ANSWER_TIMEOUT_MS } from '../map/wallLightCaps';
 
@@ -177,7 +178,8 @@ function heldWalls(): WallSegment[] {
   if (!last) throw new Error('no walls:replace was sent');
   return (last.payload as { segments: WallSegment[] }).segments;
 }
-const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).textContent ?? '';
+// The count is the tab's accessible name (terrain mock 4: no longer written in the tab).
+const lightsShown = () => screen.getByRole('tab', { name: /^Lights/ }).getAttribute('aria-label') ?? '';
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
@@ -212,7 +214,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
   it('draw no door along a wall that would make more, and leave the wall whole', () => {
     render(<MapCanvas />);
     wallTool('Draw');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Draw type' }), { target: { value: 'door-closed' } });
+    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));
@@ -366,6 +368,32 @@ describe('a wall or light the server never answers', () => {
     expect(lightsShown()).toContain('(1)');
     answerLast('light:add', { ok: true });
     expect(lightsShown()).toContain('(1)');
+  });
+
+  // The timers outlived the page: the answer came after the test environment
+  // was gone ("window is not defined" from setState).
+  it('ignores the overdue answer, and a late one, once the map is gone', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.set({ currentMap: mapWith({ lights: [lamp(1)] }) });
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<MapCanvas />);
+      wallTool('Draw');
+      const others = vi.getTimerCount();
+      click(px(500, 500));
+      click(px(600, 500));
+      gmMode('Lights', 'Place');
+      click(px(260, 240));
+      expect(vi.getTimerCount()).toBe(others + 3);
+      unmount();
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(others);
+      expect(() => act(() => { vi.advanceTimersByTime(WALL_LIGHT_ANSWER_TIMEOUT_MS + 1); })).not.toThrow();
+      expect(() => { answerLast('wall:add', { ok: false, error: 'Map not found' }); answerLast('light:add', { ok: true }); }).not.toThrow();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      errors.mockRestore();
+    }
   });
 });
 

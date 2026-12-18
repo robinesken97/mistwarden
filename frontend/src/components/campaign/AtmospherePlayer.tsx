@@ -129,14 +129,14 @@ export default function AtmospherePlayer() {
     {youtube}
     <div
       role="status"
-      className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3.5 pr-2 text-sm text-ink shadow-lg"
+      className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3 pr-2 text-sm text-ink shadow-lg"
     >
       <VolumeX className="size-[18px] shrink-0 text-brand-ink" aria-hidden="true" />
-      <span>{userRole === 'GM' ? 'Music is playing' : 'The GM is playing music'}</span>
+      <span>{userRole === 'GM' ? 'Music is playing' : 'The DM is playing music'}</span>
       <button
         type="button"
         onClick={() => { void engineRef.current?.unlock().then((ok) => socket?.emitAtmosphereListening(ok)); }}
-        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[0.8125rem] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-[0.8125rem] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <Volume2 className="size-[15px]" aria-hidden="true" />
         Sound on

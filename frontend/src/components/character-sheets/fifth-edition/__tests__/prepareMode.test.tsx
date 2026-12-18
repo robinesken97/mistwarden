@@ -10,7 +10,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
   concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), setCharges: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
-  toggleItemStatus: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
+  pickEquipment: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const spell = (name: string, level: number, over: Record<string, unknown> = {}) => ({ name, level, prepared: false, ritual: false, concentration: false, ...over });
 const wizard = (spells: unknown[], over: Record<string, unknown> = {}) => fifthEditionCharacter({
@@ -35,7 +35,7 @@ describe('the prepared count', () => {
     render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1, { prepared: true })])} live={live()} />);
     await spellsTab();
     expect(screen.getByRole('button', { name: /2 \/ 1 prepared/ })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your GM allows it.');
+    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
   });
 
   it('leaves out always-prepared spells and cantrips, which show as prepared', async () => {

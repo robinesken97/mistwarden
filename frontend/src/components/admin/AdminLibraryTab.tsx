@@ -18,7 +18,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { classSymbol } from '@/utils/libraryRowContent';
 import Button from '@/components/ui/Button';
-import CheckChip from '@/components/ui/CheckChip';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -38,20 +38,19 @@ const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
 /** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. */
 const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items'];
 
-const CARD = 'rounded-[14px] border border-ink/10 bg-surface px-4 py-4 sm:px-5 lg:px-[22px] lg:py-5';
-const H3 = 'font-body text-[19px] font-semibold text-ink';
-const SUB = 'mt-1 text-sm text-ink-muted';
+/** A flat section (style B): heading, grey line, rows; no frame. data-card lets ui-check read it as one. */
+const CARD = 'flex flex-col';
+const H3 = 'font-body text-base font-semibold leading-6 text-ink';
+const SUB = 'mt-1.5 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-ink/15" />;
 /** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
-const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3.5';
+const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-ink/10';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
 const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-ink/10 bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
 /** The boards' plain button: grey outline on the raised surface, 36 px. */
 const SMALL_BUTTON = 'inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-ink/15 bg-surface-light px-3 text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
-/** The text-access pills: 136 px, the dot fixed at the left so the dots line up, the label centred in the rest. */
-const PILL = 'w-[136px] justify-start!';
-const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-ink/10 text-[0.9375rem] text-ink';
+const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-ink/10 first:border-t-0 text-[1rem] text-ink';
 
 /** The book symbol of the boards, ringed green for the SRD, in the accent for an import. */
 function BookIcon({ builtIn }: { builtIn: boolean }) {
@@ -67,14 +66,14 @@ function BookIcon({ builtIn }: { builtIn: boolean }) {
 function NameCell({ name, meta }: { name: string; meta: string }) {
   return (
     <span className="flex min-w-0 flex-col gap-1.5">
-      <b className="text-[0.9375rem] font-semibold leading-tight text-ink">{name}</b>
-      <span className="text-[13.5px] leading-tight text-ink-muted lg:whitespace-nowrap">{meta}</span>
+      <b className="text-[1rem] font-semibold leading-tight text-ink">{name}</b>
+      <span className="text-[0.875rem] leading-tight text-ink-muted lg:whitespace-nowrap">{meta}</span>
     </span>
   );
 }
 
 const Count = ({ n }: { n: number }) => (
-  <span className={cn('text-center text-[0.9375rem] font-semibold tabular-nums', n === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{n === 0 ? '–' : n}</span>
+  <span className={cn('text-center text-[1rem] font-semibold tabular-nums', n === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{n === 0 ? '–' : n}</span>
 );
 
 function Tiles({ counts }: { counts: LibrarySourceCounts }) {
@@ -82,8 +81,8 @@ function Tiles({ counts }: { counts: LibrarySourceCounts }) {
     <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
-          <b className={cn('text-[0.9375rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
-          <span className="order-first whitespace-nowrap text-[12.5px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
+          <b className={cn('text-[1rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
+          <span className="order-first whitespace-nowrap text-[13px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
         </span>
       ))}
     </div>
@@ -162,7 +161,7 @@ export default function AdminLibraryTab() {
   const deletable = (s: LibrarySource) => !s.builtIn && s.tag.startsWith('custom:');
 
   return (
-    <div className="flex flex-col gap-4 lg:gap-5">
+    <div className="flex flex-col gap-6">
       <div className={cn('flex gap-3', phone ? 'flex-col items-stretch' : 'items-center justify-between gap-4')}>
         <div>
           <h2 className={cn('font-heading font-semibold text-ink', phone ? 'text-2xl' : 'text-[28px] leading-tight')}>Library</h2>
@@ -174,7 +173,7 @@ export default function AdminLibraryTab() {
       {library.isError && <p role="alert" className="text-sm text-danger-ink">{apiErrorMessage(library.error) ?? 'The library could not be loaded.'}</p>}
 
       {!wide && library.data && (
-        <section className={CARD} aria-labelledby="lib-server">
+        <section data-card="" className={CARD} aria-labelledby="lib-server">
           <h3 id="lib-server" className={H3}>On this server</h3>
           <p className={SUB}>All books together. Duplicates: {after}.</p>
           <div className="mt-3"><Tiles counts={total} /></div>
@@ -182,12 +181,12 @@ export default function AdminLibraryTab() {
       )}
 
       {library.data && (
-        <section className={CARD} aria-labelledby="lib-books">
+        <section data-card="" className={CARD} aria-labelledby="lib-books">
           <h3 id="lib-books" className={H3}>Books</h3>
           <p className={SUB}>{sources.length} source{sources.length === 1 ? '' : 's'}{wide ? ' on this server.' : '. Open a book for its counts.'}</p>
           {wide ? (
             <div className="mt-2" role="table" aria-label="Books">
-              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[0.9375rem] font-semibold text-ink')}>
+              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[1rem] font-semibold text-ink')}>
                 <span />
                 <span role="columnheader">Book</span>
                 <span />
@@ -227,7 +226,7 @@ export default function AdminLibraryTab() {
                 const isOpen = open === s.tag;
                 return (
                   <div key={s.tag}>
-                    <div className={cn('grid grid-cols-[40px_minmax(0,1fr)_1px_44px] items-center gap-x-3.5', ROW)}>
+                    <div className={cn('grid grid-cols-[40px_minmax(0,1fr)_1px_44px] items-center gap-x-3', ROW)}>
                       <BookIcon builtIn={s.builtIn} />
                       <NameCell name={sourceName(s)} meta={bookMeta(s, phone)} />
                       {SEP}
@@ -242,7 +241,7 @@ export default function AdminLibraryTab() {
                       </button>
                     </div>
                     {isOpen && (
-                      <div className={cn('flex flex-col gap-3 border-t border-ink/10 pt-3 pb-3.5', !phone && 'pl-[54px]')}>
+                      <div className={cn('flex flex-col gap-3 border-t border-ink/10 pt-3 pb-3', !phone && 'pl-[54px]')}>
                         <Tiles counts={s.counts} />
                         <div className="grid grid-cols-2 gap-2">
                           <button type="button" className={SMALL_BUTTON} onClick={() => setEditing(s)}>Edit</button>
@@ -258,33 +257,31 @@ export default function AdminLibraryTab() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 min-[820px]:grid-cols-2 lg:gap-5">
-        <section className={CARD} aria-labelledby="lib-texts">
+      <div className="grid grid-cols-1 gap-6 min-[820px]:grid-cols-2">
+        <section data-card="" className={CARD} aria-labelledby="lib-texts">
           <h3 id="lib-texts" className={H3}>Who reads book texts</h3>
-          <p className={SUB}>Outside a campaign. In a campaign, its GM decides.</p>
+          <p className={SUB}>Outside a campaign. In a campaign, its DM decides.</p>
           <div className="mt-3">
             <div className={ROW44}>
               <span>Administrators</span>
-              <CheckChip checked disabled readOnly className={PILL}>Always</CheckChip>
+              <span className="text-sm text-ink-muted">Always</span>
             </div>
             <div className={ROW44}>
               <span>Other accounts</span>
-              <CheckChip
+              <OnOff
+                label="May read"
                 checked={settings.data?.usersReadImportedTexts ?? false}
                 disabled={!settings.data || textsSaving}
-                onChange={(e) => void setTexts(e.target.checked)}
-                className={PILL}
-              >
-                May read
-              </CheckChip>
+                onChange={(on) => void setTexts(on)}
+              />
             </div>
             <div className={ROW44}>
               <span>Players in a campaign</span>
-              <CheckChip checked={false} disabled readOnly className={PILL}>Per campaign</CheckChip>
+              <span className="text-sm text-ink-muted">Per campaign</span>
             </div>
           </div>
         </section>
-        <section className={CARD} aria-labelledby="lib-dups">
+        <section data-card="" className={CARD} aria-labelledby="lib-dups">
           <h3 id="lib-dups" className={H3}>In two books</h3>
           <p className={SUB}>Shown once, as the book version. A source filter shows both.</p>
           <div className="mt-3">
@@ -300,16 +297,16 @@ export default function AdminLibraryTab() {
       </div>
 
       {classRows.length > 0 && (
-        <section className={CARD} aria-labelledby="lib-classes">
+        <section data-card="" className={CARD} aria-labelledby="lib-classes">
           <h3 id="lib-classes" className={H3}>Classes</h3>
           <p className={SUB}>{classRows.length} after duplicates. The icon shows in the Library, the builder and on sheets.</p>
           {/* Column-first from 820 px: as many rows as half the classes, rounded up. */}
           <div
-            className="mt-3 grid grid-cols-1 min-[820px]:grid-flow-col min-[820px]:grid-cols-2 min-[820px]:grid-rows-(--rows) min-[820px]:gap-x-8 lg:gap-x-10"
+            className="mt-3 grid grid-cols-1 min-[820px]:grid-flow-col min-[820px]:grid-cols-2 min-[820px]:grid-rows-(--rows) min-[820px]:gap-x-6"
             style={{ '--rows': `repeat(${Math.ceil(classRows.length / 2)},auto)` } as React.CSSProperties}
           >
             {classRows.map((c) => (
-              <div key={c.id} className={cn('grid items-center gap-x-3.5', ROW, phone ? 'grid-cols-[40px_minmax(0,1fr)_1px_96px]' : 'grid-cols-[40px_minmax(0,1fr)_1px_132px]')}>
+              <div key={c.id} className={cn('grid items-center gap-x-3', ROW, phone ? 'grid-cols-[40px_minmax(0,1fr)_1px_96px]' : 'grid-cols-[40px_minmax(0,1fr)_1px_132px]')}>
                 <SymbolDisc {...classSymbol(c)} className="size-10" />
                 <NameCell name={c.name} meta={`${tagLabel(c.source)} · ${countOf('subclasses', subclassCount(c))}`} />
                 {SEP}

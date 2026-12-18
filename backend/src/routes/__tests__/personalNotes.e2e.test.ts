@@ -185,24 +185,24 @@ describe('personal notes', () => {
     // The GM runs the campaign; that does not extend to reading a player's own
     // notes. A secret roll is GM-visible because disputes need settling —
     // nothing here does.
-    it('the GM of the campaign cannot read a player\'s note', async () => {
+    it('the DM of the campaign cannot read a player\'s note', async () => {
       const res = await gm.get(`${notesUrl()}/${noteId}`);
       expect(res.status).toBe(404);
       expect(JSON.stringify(res.body)).not.toContain('secret plan');
     });
 
-    it('the GM cannot update it', async () => {
+    it('the DM cannot update it', async () => {
       expect((await gm.put(`${notesUrl()}/${noteId}`).send({ content: 'tampered' })).status).toBe(404);
       const still = await prisma.personalNote.findUnique({ where: { id: noteId } });
       expect(still?.content).toBe('my secret plan');
     });
 
-    it('the GM cannot delete it', async () => {
+    it('the DM cannot delete it', async () => {
       expect((await gm.delete(`${notesUrl()}/${noteId}`)).status).toBe(404);
       expect(await prisma.personalNote.findUnique({ where: { id: noteId } })).not.toBeNull();
     });
 
-    it("the GM's own list does not include it", async () => {
+    it("the DM's own list does not include it", async () => {
       const res = await gm.get(notesUrl());
       expect((res.body.notes as NoteSummary[]).some((n) => n.id === noteId)).toBe(false);
     });
@@ -368,7 +368,7 @@ describe('personal notes', () => {
     const titles = async (agent: ReturnType<typeof request.agent>) =>
       ((await agent.get(notesUrl())).body.notes as Array<{ title: string }>).map((n) => n.title);
 
-    it('is not shown to players until the GM shares it', async () => {
+    it('is not shown to players until the DM shares it', async () => {
       const id = await lore();
       expect(await titles(player)).toEqual([]);
       expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(404);
@@ -423,14 +423,14 @@ describe('personal notes', () => {
       expect((await player.get(`${notesUrl()}/${id}`)).status).toBe(404);
     });
 
-    it("other kinds of the GM's are never sent, shared flag or not", async () => {
+    it("other kinds of the DM's are never sent, shared flag or not", async () => {
       const made = await create(gm, { title: 'Session 1', kind: 'session' });
       await prisma.personalNote.update({ where: { id: made.body.note.id }, data: { shared: true } });
       expect(await titles(player)).toEqual([]);
       expect((await player.get(`${notesUrl()}/${made.body.note.id}`)).status).toBe(404);
     });
 
-    it("a player's list names no GM folder unless a shared note sits in it (or below it)", async () => {
+    it("a player's list names no DM folder unless a shared note sits in it (or below it)", async () => {
       await lore('Hidden', { folder: 'GM Secrets' });
       await create(gm, { title: 'Plot', folder: 'Villains' });
       await create(gm, { title: 'Recap', kind: 'session', folder: 'Sessions' });
@@ -473,7 +473,7 @@ describe('personal notes', () => {
       }
     });
 
-    it('is no longer served once its writer is not the GM', async () => {
+    it('is no longer served once its writer is not the DM', async () => {
       const id = await lore();
       await share(id);
       await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { role: 'PLAYER' } });

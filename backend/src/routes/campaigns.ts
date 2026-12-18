@@ -47,6 +47,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { classIcon } from '../utils/tokenIcons';
+import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -678,7 +679,7 @@ router.put('/:campaignId/characters/:characterId/level-up-approval', campaignGM,
       data: { levelUpApproved: parsed.data.approved },
       include: {
         campaign: {
-          select: { id: true, name: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true },
+          select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true },
         },
       },
     });
@@ -719,11 +720,13 @@ export interface CampaignSettingsUpdatedBroadcast {
   chatCooldownSeconds: number;
   playersMayDraw: boolean;
   requireLevelUpApproval: boolean;
+  trackEncumbrance: boolean;
   inspirationAsPoints: boolean;
   inspirationEffect: InspirationEffect;
   advancement: string;
   automation: unknown;
   rules: unknown;
+  optionalRules: unknown;
 }
 
 /**
@@ -741,7 +744,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, playersReadImportedTexts, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -760,7 +763,11 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
     if (useCreatureSize !== undefined) updateData.useCreatureSize = useCreatureSize;
+    if (trackEncumbrance !== undefined) updateData.trackEncumbrance = trackEncumbrance;
     if (playersReadImportedTexts !== undefined) updateData.playersReadImportedTexts = playersReadImportedTexts;
+    if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
+    if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
+    if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
     if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
@@ -772,6 +779,10 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (rules !== undefined) {
       const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } });
       updateData.rules = { ...(stored?.rules as object | null), ...rules };
+    }
+    if (optionalRules !== undefined) {
+      const stored = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { optionalRules: true } });
+      updateData.optionalRules = { ...(stored?.optionalRules as object | null), ...optionalRules };
     }
     if (automation !== undefined) updateData.automation = automation;
     if (abilityMethods !== undefined) updateData.abilityMethods = abilityMethods;
@@ -807,7 +818,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, advancement, automation, rules].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -818,17 +829,22 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           chatCooldownSeconds: campaign.chatCooldownSeconds,
           playersMayDraw: campaign.playersMayDraw,
           requireLevelUpApproval: campaign.requireLevelUpApproval,
+          trackEncumbrance: campaign.trackEncumbrance,
           inspirationAsPoints: campaign.inspirationAsPoints,
           inspirationEffect: campaign.inspirationEffect as InspirationEffect,
           advancement: campaign.advancement,
           automation: campaign.automation,
           rules: campaign.rules,
+          optionalRules: campaign.optionalRules,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {
         logger.error('Campaign settings saved but not sent to the table', { err: error, campaignId });
       }
     }
+
+    // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
+    if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
 
     return res.status(200).json({
       message: 'Campaign updated successfully',
@@ -1553,7 +1569,7 @@ router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: 
 /** What the GM is told when a removal is refused (services/campaignMembers.ts). */
 const REMOVAL_REFUSED: Record<TakeOutRefusal, { status: number; error: string; message: string }> = {
   'not-member': { status: 404, error: 'Not Found', message: 'User is not a member of this campaign' },
-  gm: { status: 400, error: 'Bad Request', message: 'Cannot remove the GM from the campaign' },
+  gm: { status: 400, error: 'Bad Request', message: 'Cannot remove the DM from the campaign' },
   owner: { status: 400, error: 'Bad Request', message: 'Cannot remove the campaign owner from their own campaign' },
 };
 
@@ -1602,7 +1618,7 @@ const LEAVE_REFUSED: Record<TakeOutRefusal, { status: number; error: string; mes
   gm: {
     status: 409,
     error: 'Conflict',
-    message: "You run this campaign. Hand the GM seat to someone else in the campaign's settings, then leave it.",
+    message: "You run this campaign. Hand the DM seat to someone else in the campaign's settings, then leave it.",
   },
 };
 
@@ -1693,7 +1709,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
 
       // CRITICAL: Cannot change the GM's role
       if (membership.role === 'GM') {
-        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'Cannot change the GM\'s role' } } as const;
+        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'Cannot change the DM\'s role' } } as const;
       }
 
       // CRITICAL: Cannot promote to GM while the campaign has one (only one GM per campaign)
@@ -1703,7 +1719,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           refused: {
             status: 400,
             error: 'Bad Request',
-            message: 'Campaign already has a GM. Only one GM per campaign is allowed.',
+            message: 'Campaign already has a DM. Only one DM per campaign is allowed.',
           },
         } as const;
       }
@@ -1806,7 +1822,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
       if (!(await canTransferGM(callerId, campaignId, platformRole, tx))) {
         return {
           ok: false,
-          refused: { status: 403, error: 'Forbidden', message: 'Only the GM, the campaign owner, or an admin can transfer the GM role' },
+          refused: { status: 403, error: 'Forbidden', message: 'Only the DM, the campaign owner, or an admin can transfer the DM role' },
         } as const;
       }
 
@@ -1818,7 +1834,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         return { ok: false, refused: { status: 404, error: 'Not Found', message: 'That user is not a member of this campaign' } } as const;
       }
       if (incoming.role === 'GM') {
-        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'That member is already the GM' } } as const;
+        return { ok: false, refused: { status: 400, error: 'Bad Request', message: 'That member is already the DM' } } as const;
       }
 
       // Every GM row is stepped down, so a campaign an older version left with
@@ -1890,14 +1906,14 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
     });
 
     return res.status(200).json({
-      message: 'GM role transferred successfully',
+      message: 'DM role transferred successfully',
       memberships,
     });
   } catch (error) {
-    logger.error('Error transferring GM role', { err: error });
+    logger.error('Error transferring DM role', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to transfer the GM role',
+      message: 'Failed to transfer the DM role',
     });
   }
 }
@@ -2003,7 +2019,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // The type marks a whisper private and the recipient says who it is
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
-          { OR: [{ type: { not: 'WHISPER' } }, { userId }, { recipientId: userId }] },
+          messagesVisibleTo(userId),
           ...(cursor
             ? [
                 {
@@ -2180,7 +2196,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
         : {}),
       // A GM sees everything. Everyone else sees public rolls plus their own
       // secret ones — never someone else's.
-      ...(isGM ? {} : { OR: [{ secret: false }, { secret: true, userId }] }),
+      ...rollsVisibleTo(userId, isGM),
     };
 
     const [totalCount, rolls] = await Promise.all([
@@ -2259,7 +2275,7 @@ const sharedGmLore = (campaignId: string) => ({
 
 /** What opening a note says about `shared`: refused unless the writer is the GM and the note is lore. */
 function sharedRefusal(res: Response, role: string | undefined, kind: string): Response | null {
-  if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the GM can share a note with the players' });
+  if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the DM can share a note with the players' });
   if (kind !== 'lore') return res.status(400).json({ error: 'Validation Error', message: 'Only a lore note can be shared' });
   return null;
 }

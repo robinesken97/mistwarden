@@ -1,13 +1,12 @@
 // ============================================
 // Input / Textarea / Select — shared form control primitives
 //
-// All three emit the `.input-field` style (theme-token driven) plus the
+// Input and Textarea emit the `.input-field` style (theme-token driven) plus the
 // standard disabled treatment, so migrating raw `className="input-field …"`
 // elements is visually a no-op. Pair with <Field> for label + hint + error.
 //
-// Select's height (40 px, 44 on a touch screen) and its inset chevron come from
-// the app's one select rule in index.css (Mistwarden, 2026-12-04: the primitives'
-// Select; __tests__/Select.test.tsx reads the rule).
+// Select is the app's own menu (Select.tsx, Mistwarden 2026-12-13): a ghost
+// button 40 px high (44 on a touch screen) and a panel of rows.
 // ============================================
 
 import { forwardRef } from 'react';
@@ -58,26 +57,5 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
   );
 });
 
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  invalid?: boolean;
-}
-
-export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, ...rest },
-  ref
-) {
-  return (
-    <select
-      ref={ref}
-      aria-invalid={invalid || undefined}
-      className={cn(
-        'input-field w-full disabled:opacity-50 disabled:cursor-not-allowed',
-        invalid && 'ring-2 ring-danger/60 border-transparent',
-        className
-      )}
-      {...rest}
-    >
-      {children}
-    </select>
-  );
-});
+// The select is our own menu over a hidden native select (Select.tsx).
+export { Select, type SelectProps } from './Select';

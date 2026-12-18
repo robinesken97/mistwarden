@@ -62,7 +62,7 @@ afterAll(async () => {
 });
 
 describe('POST /api/campaigns/:campaignId/creatures/seed', () => {
-  it('refuses a GM who is not an administrator, and fetches nothing', async () => {
+  it('refuses a DM who is not an administrator, and fetches nothing', async () => {
     const gm = await signedIn('USER');
     const fetch = jest.spyOn(globalThis, 'fetch');
 

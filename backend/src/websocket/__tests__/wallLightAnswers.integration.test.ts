@@ -125,7 +125,7 @@ describe('wall:add', () => {
     expect(await asked(page, 'wall:add', { mapId, segment: { ...wall(), x2: 'far' } })).toMatchObject({ ok: false });
     page.disconnect();
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    expect(await asked(player, 'wall:add', { mapId, segment: wall() })).toEqual({ ok: false, error: 'Only GMs can add wall segments' });
+    expect(await asked(player, 'wall:add', { mapId, segment: wall() })).toEqual({ ok: false, error: 'Only DMs can add wall segments' });
     player.disconnect();
   });
 

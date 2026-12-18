@@ -13,30 +13,54 @@
  *   or a rest, which also ends what lasts until it (as the sheet's own rest
  *   ends its hand effects).
  *
- * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts.
+ * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts,
+ * and then the clocks and turn-start damage of the map's areas, services/areaZones.ts.
  *
  * Hooks: a heal or damage on a character goes through its hit point change
  * (handlers/characters.ts), so death saves and concentration saves follow;
  * everything else, and any hook on a token, is said to the GM and the target's
  * owner as `effect.hook { effectId, effect, text }` to act on at the table.
+ *
+ * A saving throw hook (Hold Person: "at the end of each of its turns, the
+ * target can make another Wisdom saving throw") follows the campaign's
+ * `effects` automation: `manual` only says it is owed; `auto` rolls it on the
+ * server from the target's sheet or stat block (its conditions and effects
+ * counted, as a roll from the sheet counts them), posts it as any roll is
+ * (secret for a hidden effect or token), and a success with `onSuccess: 'end'`
+ * ends the row in its own transaction, its conditions with it; `suggest` rolls
+ * and posts it the same, and leaves ending it to the GM, as a proposal is left
+ * to them.
+ *
+ * Every row that ends here takes off the conditions it set (services/effectConditions.ts).
  */
 
 import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeResult } from '../utils/rules/fifthEdition';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { npcStatValue } from '../utils/rules/effects/npcStat';
+import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
+import { rollForMember } from './dice';
+import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { readEffects, type DiceFormula, type Effect, type Formula, type TurnHook } from '../utils/rules/effects/model';
+import { readEffects, type AbilityKey, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type TurnHook } from '../utils/rules/effects/model';
+import { defendedNpcHit } from '../utils/rules/effects/evaluate';
+import { defenseLines } from '../utils/rules/effects/res';
+import { readTokens } from '../utils/prisma-json';
 import type { TimePass } from '../validators/effects';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import logger from '../utils/logger';
-import { campaignEffectsMode, inForce, sendEffectsState } from './effects';
+import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
+import { onAreaTurn, passAreaTime } from './areaZones';
+import { revealVanished } from './teleport';
+import { tickControl } from './effectControl';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -45,7 +69,7 @@ export interface TurnChange {
   roundWrapped: boolean;
 }
 
-interface Hooked { row: ActiveEffect; effect: Effect; hook: TurnHook }
+export interface Hooked { row: ActiveEffect; effect: Effect; hook: TurnHook }
 
 /** Whether `of` of this row (its target or its source) is the combatant `tokenId`. */
 function isCreature(row: ActiveEffect, of: TurnHook['of'], tokenId: string, combatants: readonly CombatantEntry[]): boolean {
@@ -103,7 +127,7 @@ export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffe
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
     : null;
   const got = row.targetCharacterId && (await campaignEffectsMode(campaignId)) !== 'manual'
-    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount)
+    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, row.id)
     : null;
   const text = got
     ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
@@ -112,7 +136,7 @@ export async function giveTempHp(io: Server, campaignId: string, row: ActiveEffe
   await tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, `Temporary hit points: ${text}`);
 }
 
-async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {
+export async function runHook(io: Server, campaignId: string, { row, effect, hook }: Hooked): Promise<void> {
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
@@ -125,22 +149,168 @@ async function runHook(io: Server, campaignId: string, { row, effect, hook }: Ho
     const amount = tempHpValue(a.tempHp, source?.data ?? character?.data, rollOneDie);
     return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
   }
-  if ('save' in a) {
-    const dc = a.save.dc === 'sourceSpellDC' ? 'the spell save DC' : `DC ${formulaValue(a.save.dc, character?.data)}`;
-    return tellIt(`make a ${ABILITY_LABELS[a.save.ability]} saving throw, ${dc}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`);
-  }
+  if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
+  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
+  const magical = await sourceIsMagical(campaignId, effect.source);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical: false })
+    // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, magical }, row.sourceCharacterId)
     : false;
-  // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so.
-  const defense = changed && changed.defense?.applied && !changed.secret ? ` (${changed.defense.level === 'both' ? 'resistance and vulnerability' : changed.defense.level}, ${amount} before)` : '';
+  if (healing) return tellIt(changed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
+  if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
+  // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
+  const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];
   const taken = changed && changed.defense?.applied ? changed.taken : amount;
-  const verb = healing ? `heals ${amount}` : `takes ${taken} ${a.type} damage${defense}`;
+  const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+type SaveAction = Extract<HookAction, { save: unknown }>;
+
+/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's spell save DC where its sheet gives one; null where nothing does. */
+async function saveDc(campaignId: string, row: ActiveEffect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+  if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
+  const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
+  return source?.gameSystem === 'FIFTH_EDITION' ? fifthEditionSpellSaveDC(sheetAsRead(source.gameSystem, source.data)) : null;
+}
+
+/** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
+interface SaveRoller { bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string }
+
+const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
+
+/**
+ * The row's target as it rolls a save: a 5E character from its sheet, a token
+ * from its stat block, each with the table's effects on it counted. Null where
+ * neither gives a bonus (the GM rolls it by hand).
+ */
+async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey): Promise<SaveRoller | null> {
+  const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
+    .flatMap((r) => readEffects([r.effect]) ?? []);
+  const sel = { kind: 'save' as const, ability };
+  if (row.targetCharacterId) {
+    const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { name: true, data: true, gameSystem: true } });
+    if (character?.gameSystem !== 'FIFTH_EDITION') return null;
+    const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown } | null;
+    const mods = collectModifiers({ sheet, applied: live });
+    const mode = rollModeFor({
+      kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
+      extra: sheetRollReasons(sheet, sel, mods),
+    });
+    const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
+    return { bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, dice, mode, characterName: character.name };
+  }
+  if (!row.targetTokenId) return null;
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  for (const map of maps) {
+    const token = readTokens(map.tokens).find((t) => t.id === row.targetTokenId);
+    if (!token) continue;
+    const mods = collectModifiers({ applied: live });
+    const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
+    if (!value) return null;
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: rollReasons(sel, mods, {}) });
+    return { bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id };
+  }
+  return null;
+}
+
+/**
+ * Roll a save for the row's target as a turn hook's save is rolled: from its
+ * sheet or stat block, its conditions and effects counted, posted as the
+ * campaign owner's roll (secret for a hidden row). `passed` is null where no
+ * DC is known; the whole is null where it is the GM's to roll by hand.
+ */
+export async function rollRowSave(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number }): Promise<{ total: number | null; passed: boolean | null; named: string[] } | null> {
+  const roller = await saveRoller(campaignId, row, ability);
+  if (!roller) return null;
+  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
+  if (roller.mode.autoFail) return { total: null, passed: false, named };
+  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
+  if (!campaign) return null;
+  const d20 = roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+    // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
+    expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
+    characterName: roller.characterName,
+    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ' (Advantage)' : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+    kind: 'save',
+    label: `${effectName} · ${dc === null ? 'the spell save DC' : `DC ${dc}`}`,
+    ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
+    // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
+    ...(row.hidden && { secret: true }),
+  });
+  if (!rolled.ok) return null;
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named };
+}
+
+/**
+ * A saving throw hook, as the head of this file says: said in `manual`,
+ * rolled in `auto` and `suggest`, and a success that ends the effect ends it
+ * in `auto` alone.
+ */
+async function saveHook(io: Server, campaignId: string, row: ActiveEffect, effect: Effect, a: SaveAction, targetSheet: unknown, tellIt: (text: string) => Promise<void>): Promise<void> {
+  const label = ABILITY_LABELS[a.save.ability];
+  const dc = await saveDc(campaignId, row, a.save.dc, targetSheet);
+  const dcText = dc === null ? 'the spell save DC' : `DC ${dc}`;
+  const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
+  const mode = await campaignEffectsMode(campaignId);
+  if (mode === 'manual') return tellIt(owed);
+  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc);
+  if (!saved) return tellIt(`${owed} (roll it by hand)`);
+  const { total, passed, named } = saved;
+  const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;
+  if (passed === null) return tellIt(`${said}. Compare it with the spell save DC by hand.`);
+  if (!passed) return tellIt(`${said}, a failure.`);
+  if (a.onSuccess !== 'end') return tellIt(`${said}, a success.`);
+  if (mode === 'suggest') return tellIt(`${said}, a success: the DM may end it.`);
+  // Ended where it still stands: one transaction, as the clock's own expiry.
+  const ended: EndedRow[] = [];
+  const count = await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended));
+  await tellIt(count ? `${said}, a success. It ends.` : `${said}, a success.`);
+  if (count) {
+    await sendEffectsState(io, campaignId);
+    await clearEffectConditions(ended);
+  }
+}
+
+/**
+ * Whether damage from this source is magical. A spell's is. An item's is
+ * when its library row (by id, else by name in this campaign or the
+ * instance) has a rarity or a magic bonus, and not when the row is mundane;
+ * an item the library does not hold counts as magical (an effect is mostly a
+ * magic item's). Features, conditions and hand-made effects are not.
+ */
+async function sourceIsMagical(campaignId: string, source: Effect['source']): Promise<boolean> {
+  if (source.kind === 'spell') return true;
+  if (source.kind !== 'item') return false;
+  const rows = await prisma.itemTemplate.findMany({
+    where: source.id ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
+    select: { campaignId: true, rarity: true, bonus: true },
+  });
+  // The campaign's row stands in for the instance's.
+  const item = rows.find((r) => r.campaignId === campaignId) ?? rows[0];
+  return item ? item.rarity !== null || (item.bonus ?? 0) !== 0 : true;
+}
+
+/**
+ * "takes 5 fire damage (Resisted: fire ×½ (10 → 5))" for a token without a
+ * sheet: its stat block's defenses and the table's effects on it, worked out
+ * for the GM, who applies it. Stat block text the rules cannot read is named.
+ */
+async function npcDamageText(campaignId: string, tokenId: string, amount: number, type: DamageType, magical: boolean): Promise<string> {
+  const [maps, rows] = await Promise.all([
+    prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }),
+    prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
+  ]);
+  const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
+  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical);
+  const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
+  return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
 
 async function runHooks(io: Server, campaignId: string, hooked: readonly Hooked[]): Promise<void> {
@@ -162,23 +332,29 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
   await bestEffort('effects.clock', async () => {
     const combatants = getCombatState(campaignId).combatants;
     const inOrder = new Set(combatants.map((c) => c.tokenId));
-    const { rows, ticked, expired } = await prisma.$transaction(async (tx) => {
+    const { rows, ticked, expired, ended } = await prisma.$transaction(async (tx) => {
       const rows = await tx.activeEffect.findMany({ where: inForce(campaignId) });
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
-      if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[] };
+      if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
-      const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: { id: true } });
+      const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      return { rows, ticked: ticking.length, expired: over.map((r) => r.id) };
+      return { rows, ticked: ticking.length, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
+    await clearEffectConditions(ended);
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked > 0) await sendEffectsState(io, campaignId);
+    await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
+    // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
+    await onAreaTurn(io, campaignId, change);
   });
+  // A token a teleport hid comes back as its turn starts (services/teleport.ts).
+  await revealVanished(io, campaignId, change.next);
 }
 
 /** What a rest is worth on the clock, in minutes, and which `until` it ends. */
@@ -194,16 +370,20 @@ const REST_MINUTES = { short: 60, long: 480 } as const;
 export async function passTime(io: Server, campaignId: string, input: TimePass): Promise<number> {
   const rest = 'rest' in input ? input.rest : null;
   const minutes = rest ? REST_MINUTES[rest] : (input as { minutes: number }).minutes;
+  const withConditions: EndedRow[] = [];
   const ended = await prisma.$transaction(async (tx) => {
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
-    let count = (await tx.activeEffect.deleteMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } } })).count;
+    let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
       const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];
       const byRest = untils.map((until) => ({ effect: { path: ['duration', 'until'], equals: until } }));
-      count += (await tx.activeEffect.deleteMany({ where: { ...inForce(campaignId), OR: rest === 'long' ? [...byRest, { concentrationOf: { not: null } }] : byRest } })).count;
+      count += await endRows(tx, { ...inForce(campaignId), OR: rest === 'long' ? [...byRest, { concentrationOf: { not: null } }] : byRest }, withConditions);
     }
     return count;
   });
   await sendEffectsState(io, campaignId);
+  // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
+  await clearEffectConditions(withConditions, { endHooks: false });
+  await passAreaTime(io, campaignId, minutes);
   return ended;
 }

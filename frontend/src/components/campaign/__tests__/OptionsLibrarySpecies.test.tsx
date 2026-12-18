@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption } from '@/test/select';
 import OptionsLibrary, { speciesEntries } from '../OptionsLibrary';
 import type { CharacterOptions } from '@/types/characterOptions';
 
@@ -47,28 +48,28 @@ const line = (e: { line: { value: string; facts: string[] } }) => [e.line.value,
 
 describe('speciesEntries', () => {
   it('merges rows of one name (trimmed, any case) into one entry', () => {
-    const entries = speciesEntries(OPTIONS, '');
+    const entries = speciesEntries(OPTIONS, []);
     expect(entries.map((e) => e.name)).toEqual(['Gnome', 'Elf']);
   });
 
   it('takes the main book as the row with a size, a readable book before the SRD, and size and speed from it', () => {
     const sized = row({ id: 'g3', name: 'Gnome', source: 'custom:other', data: { size: 'Tiny', speed: 20, subspecies: [] } });
-    const [gnome] = speciesEntries({ ...OPTIONS, species: [SRD_GNOME, BOOK_GNOME, sized] } as unknown as CharacterOptions, '');
+    const [gnome] = speciesEntries({ ...OPTIONS, species: [SRD_GNOME, BOOK_GNOME, sized] } as unknown as CharacterOptions, []);
     expect(gnome.id).toBe('g3');
     expect(line(gnome).slice(0, 2)).toEqual(['Tiny', '20 ft']);
     // The SRD's Gnome stays main where the sized book is one this reader may not read.
-    const [fallback] = speciesEntries({ ...OPTIONS, species: [SRD_GNOME, { ...sized, description: null }] } as unknown as CharacterOptions, '');
+    const [fallback] = speciesEntries({ ...OPTIONS, species: [SRD_GNOME, { ...sized, description: null }] } as unknown as CharacterOptions, []);
     expect(fallback.id).toBe('g1');
   });
 
   it('does not make a size up for a subrace-only book: it takes the size of the species of its name', () => {
-    const [alone] = speciesEntries(OPTIONS, 'custom:tome').filter((e) => e.id === 'g2');
+    const [alone] = speciesEntries(OPTIONS, ['custom:tome']).filter((e) => e.id === 'g2');
     expect(alone.id).toBe('g2');
     expect(line(alone).slice(0, 2)).toEqual(['Small', '25 ft']);
   });
 
   it('counts the subraces of every book once by name, and shows the special where there are none', () => {
-    const [gnome, elf] = speciesEntries(OPTIONS, '');
+    const [gnome, elf] = speciesEntries(OPTIONS, []);
     expect(line(gnome)).toEqual(['Small', '25 ft', '3 subraces']);
     expect(gnome.subraces?.map((s) => [s.sub.name, s.row.id])).toEqual([['Forest Gnome', 'g1'], ['Rock Gnome', 'g1'], ['Deep Gnome', 'g2']]);
     expect(line(elf)).toEqual(['Medium', '30 ft', '']);
@@ -76,9 +77,9 @@ describe('speciesEntries', () => {
   });
 
   it('leaves out the subraces of a book the Source filter hides', () => {
-    const [srd] = speciesEntries(OPTIONS, 'srd');
+    const [srd] = speciesEntries(OPTIONS, ['srd']);
     expect(line(srd)).toEqual(['Small', '25 ft', '2 subraces']);
-    const [book] = speciesEntries(OPTIONS, 'custom:tome');
+    const [book] = speciesEntries(OPTIONS, ['custom:tome']);
     expect(line(book)).toEqual(['Small', '25 ft', '2 subraces']);
     expect(book.subraces?.map((s) => s.sub.name)).toEqual(['Deep Gnome', 'Forest Gnome']);
   });
@@ -95,7 +96,7 @@ describe('Library › Options › Species', () => {
     </QueryClientProvider>,
   );
 
-  it('opens the main book’s own text without the subraces’, then one row per subrace with its own pill', async () => {
+  it('opens the main book’s own text without the subraces’, then one row per subrace, its source for a screen reader', async () => {
     renderLibrary();
     const gnome = await screen.findByRole('button', { name: /^Gnome/ });
     expect(within(gnome).getByText('3 subraces')).toBeInTheDocument();
@@ -133,7 +134,7 @@ describe('Library › Options › Species', () => {
   it('takes those bonuses from the species of its name in any book, also under a Source filter that shows only the subrace book', () => {
     const plain = row({ id: 't2', name: 'Tiefling', source: 'custom:tome', data: { subspecies: [sub('Plain Line')] } });
     const base = row({ id: 't1', name: 'Tiefling', data: { size: 'Medium', speed: 30, abilityBonuses: [{ ability: 'charisma', value: 2 }], traits: [], subspecies: [] } });
-    const [entry] = speciesEntries({ species: [base, plain], backgrounds: [], feats: [] } as unknown as CharacterOptions, 'custom:tome');
+    const [entry] = speciesEntries({ species: [base, plain], backgrounds: [], feats: [] } as unknown as CharacterOptions, ['custom:tome']);
     expect(entry.species?.id).toBe('t2');
     expect(entry.speciesBase?.id).toBe('t1');
   });
@@ -147,7 +148,7 @@ describe('Library › Options › Species', () => {
     expect(rows).toHaveLength(3);
     for (const r of rows) {
       expect(r).toHaveClass('species-sub');
-      expect(Array.from(r.children).map((c) => c.className.split(' ')[0])).toEqual(['species-sub-name', 'species-sub-ability', 'species-sub-dot', 'species-sub-trait', 'library-row-source']);
+      expect(Array.from(r.children).map((c) => c.className.split(' ')[0])).toEqual(['species-sub-name', 'species-sub-ability', 'species-sub-dot', 'species-sub-trait', 'sr-only']);
     }
   });
 
@@ -163,21 +164,30 @@ describe('Library › Options › Species', () => {
     expect(screen.getByText(/You build gadgets/)).toBeInTheDocument();
   });
 
-  it('says a book’s subrace is for the GM where this reader may not read that book, and still reads the other', async () => {
+  it('names the source of the species and, under its text, of the opened subrace', async () => {
+    renderLibrary();
+    await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));
+    const hints = () => screen.getAllByText(/^Source:/).map((e) => e.textContent);
+    expect(hints()).toEqual(['Source: System Reference Document 5.1']);
+    await userEvent.click(screen.getByRole('button', { name: /^Deep Gnome/ }));
+    expect(hints()).toEqual(['Source: System Reference Document 5.1', 'Source: TOME']);
+  });
+
+  it('says a book’s subrace is for the DM where this reader may not read that book, and still reads the other', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, species: [SRD_GNOME, { ...BOOK_GNOME, description: null, featureTexts: null }] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));
     await userEvent.click(screen.getByRole('button', { name: /^Deep Gnome/ }));
-    expect(screen.getByText('Description available to the GM')).toBeInTheDocument();
+    expect(screen.getByText('Description available to the DM')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Rock Gnome/ }));
-    expect(screen.queryByText('Description available to the GM')).toBeNull();
+    expect(screen.queryByText('Description available to the DM')).toBeNull();
     expect(screen.getByText(/You build gadgets/)).toBeInTheDocument();
   });
 
   it('hides a book’s subraces when the Source filter leaves the book out', async () => {
     renderLibrary();
     await screen.findByRole('button', { name: /^Gnome/ });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'srd');
+    chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     const gnome = screen.getByRole('button', { name: /^Gnome/ });
     expect(within(gnome).getByText('2 subraces')).toBeInTheDocument();
     await userEvent.click(gnome);

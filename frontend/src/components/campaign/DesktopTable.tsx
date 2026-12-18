@@ -38,7 +38,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
-  Package, PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Swords, Wand, type LucideIcon,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -55,6 +55,7 @@ import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/D
 import { startTour } from '@/components/campaign/tour/tourSteps';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
+import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
@@ -580,12 +581,12 @@ export default function DesktopTable({
         {isGM && (
           <>
             <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
-            <LibraryTile icon={Swords} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
+            <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
             <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
           </>
         )}
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
-        {isGM && <LibraryTile icon={Package} label="Items" tour="items" onSelect={() => openLibrary('items')} />}
+        {isGM && <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />}
         <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
         <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={() => openLibrary('documents')} />
       </div>
@@ -643,7 +644,7 @@ export default function DesktopTable({
         {layout === 'phone-landscape' && tabs}
 
         {/* What has room leaves ⋯ for the bar (points 28 and 11: the space before it is a spacer, nothing reserved):
-            from tablet width the GM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
+            from tablet width the DM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
             the bar's buttons are framed icons, 6 px apart (a phone's keep the header's spacing). */}
         <div className={phone ? 'contents' : 'mr-1 flex shrink-0 items-center gap-1.5'}>
         {isGM && !phone && (
@@ -713,7 +714,7 @@ export default function DesktopTable({
               {phone && libraryTiles}
               {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
               {isOwner && !isGM && (
-                <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the GM role" onSelect={() => onOpenTool('settings')} />
+                <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
               )}
               {isGM && (
                 <>

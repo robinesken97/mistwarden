@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { chooseOption, optionLabels } from '@/test/select';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import type { AtmosphereMood, NowPlaying } from '@/types';
 
@@ -87,10 +88,10 @@ describe('the moods', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Tavern' }));
     expect(emitAtmosphereControl).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog', { name: 'Edit mood' });
-    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'Crypt' })).toBeInTheDocument());
+    await waitFor(() => expect(optionLabels(within(dialog).getByLabelText('Playlist'))).toContain('Crypt'));
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Inn' } });
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Snow' }));
-    fireEvent.change(within(dialog).getByLabelText('Playlist'), { target: { value: 'p1' } });
+    chooseOption(within(dialog).getByLabelText('Playlist'), 'p1');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.updateMood).toHaveBeenCalledWith('c1', 'm2', { name: 'Inn', hue: '#7a4a1e', effect: 'snow', playlistId: 'p1' }));
   });

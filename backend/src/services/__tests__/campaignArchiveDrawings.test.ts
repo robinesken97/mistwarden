@@ -147,7 +147,7 @@ const kept = (d: Record<string, unknown>) => ({
 });
 
 describe('the drawings on a map', () => {
-  it('come back in their order, one for the GM alone still the GM\'s, with new ids, the GM\'s share the importing GM\'s', async () => {
+  it('come back in their order, one for the DM alone still the DM\'s, with new ids, the DM\'s share the importing DM\'s', async () => {
     const { campaignId, mapId } = await campaign('Drawn on');
     const make = (data: Record<string, unknown>) =>
       prisma.mapDrawing.create({ data: { mapId, authorId: userId, kind: 'line', color: '#3d8bd9', width: 3, points: [[0, 0], [10, 10]], ...data } });
@@ -232,7 +232,7 @@ describe('the drawings on a map', () => {
     }), userId);
     expect(tooMany.warnings).toEqual([
       `Map "Plan": left out the last 3 drawings of the players' share: each share of a map's markup layer holds ${playersShare.drawings.toLocaleString('en-US')}.`,
-      `Map "Plan": left out the last 1 drawing of the GM's share: each share of a map's markup layer holds ${gmShare.drawings.toLocaleString('en-US')}.`,
+      `Map "Plan": left out the last 1 drawing of the DM's share: each share of a map's markup layer holds ${gmShare.drawings.toLocaleString('en-US')}.`,
     ]);
     const { drawings } = await importedDrawings(tooMany.campaignId);
     expect(drawings.filter((d) => d.authorId === userId)).toHaveLength(gmShare.drawings);
@@ -249,7 +249,7 @@ describe('the drawings on a map', () => {
 
   // An archive written before drawings carried their share: one for the GM
   // alone is the GM's, any other the players'.
-  it('without a share are the GM\'s when for the GM alone, and the players\' otherwise', async () => {
+  it('without a share are the DM\'s when for the DM alone, and the players\' otherwise', async () => {
     const line = { kind: 'line', color: '#3d8bd9', width: 1, points: [[0, 0], [10, 10]] };
     const result = await importCampaign(await oneMapArchive('No share', {
       drawings: [{ ...line, audience: 'GM' }, line, { ...line, share: 'nobody' }],
@@ -259,7 +259,7 @@ describe('the drawings on a map', () => {
   });
 
   // The players' share holds only drawings a player is sent.
-  it('put a drawing for the GM alone in the GM\'s share whatever share the archive names, and count it there', async () => {
+  it('put a drawing for the DM alone in the DM\'s share whatever share the archive names, and count it there', async () => {
     const line = { kind: 'line', color: '#3d8bd9', width: 1, points: [[0, 0], [10, 10]] };
     const { GM: gmShare } = DRAWING_LIMITS.markupShares;
     const result = await importCampaign(await oneMapArchive('Named the players', {
@@ -271,7 +271,7 @@ describe('the drawings on a map', () => {
       ],
     }), userId);
     expect(result.warnings).toEqual([
-      `Map "Plan": left out the last 1 drawing of the GM's share: each share of a map's markup layer holds ${gmShare.drawings.toLocaleString('en-US')}.`,
+      `Map "Plan": left out the last 1 drawing of the DM's share: each share of a map's markup layer holds ${gmShare.drawings.toLocaleString('en-US')}.`,
     ]);
     const { drawings } = await importedDrawings(result.campaignId);
     expect(drawings.filter((d) => d.audience === 'GM').map((d) => d.authorId)).toEqual([userId]);
@@ -317,7 +317,7 @@ describe('the spell areas on a map', () => {
     exact: d.exact, element: d.element, animated: d.animated, label: d.label, spellId: d.spellId,
   });
 
-  it('come back oldest first, one for the GM alone still the GM\'s, with new ids', async () => {
+  it('come back oldest first, one for the DM alone still the DM\'s, with new ids', async () => {
     const { campaignId, mapId } = await campaign('Areas');
     const made = [
       await prisma.mapArea.create({ data: { mapId, authorId: null, shape: 'cone', anchorX: 75.5, anchorY: 125, angle: -1.25, sizeFt: 15, element: 'fire', label: 'Breath' } }),

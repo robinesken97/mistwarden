@@ -200,7 +200,7 @@ it('sends the token back, and tells the table, when its carrier asks to join a c
 // The carrier let go without putting it down (Esc), so its drag was never
 // closed; the GM then hid the token and moved it somewhere secret. The
 // release on the carrier's disconnect must not send that place to players.
-it('sends a token the GM has since hidden to no player', async () => {
+it('sends a token the DM has since hidden to no player', async () => {
   const gm = await server.connectAndAuth(gmCookie, campaignId);
   const watcher = await server.connectAndAuth(watcherCookie, campaignId);
   const player = await server.connectAndAuth(playerCookie, campaignId);

@@ -9,6 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign } from '@/types';
+import { chooseOption, optionLabels } from '@/test/select';
 import NewCharacterChooser from '../NewCharacterChooser';
 import CharacterBuilder from '../CharacterBuilder';
 
@@ -21,6 +22,7 @@ const api = vi.hoisted(() => ({
   listFeatureMappings: vi.fn().mockResolvedValue([]),
   listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
   listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
+  getAiHelpStatus: vi.fn().mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 }),
 }));
 vi.mock('@/services/api', () => ({ default: api }));
 // The library pickers are tested beside them.
@@ -56,7 +58,7 @@ describe('New character', () => {
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Add to this campaign' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Add to this campaign' }));
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
   });
@@ -68,11 +70,11 @@ describe('New character', () => {
     wrap(<NewCharacterChooser campaigns={[]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('');
-    expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Instance library (no campaign)']);
+    expect(optionLabels(source)).toEqual(['Instance library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
     expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
-    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
   });
@@ -84,9 +86,9 @@ describe('New character', () => {
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('c1');
-    expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Instance library (no campaign)', 'Practice table']);
-    await userEvent.selectOptions(source, '');
-    expect(screen.queryByRole('checkbox', { name: 'Add to this campaign' })).toBeNull();
+    expect(optionLabels(source)).toEqual(['Instance library (no campaign)', 'Practice table']);
+    chooseOption(source, '');
+    expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
   });
@@ -173,9 +175,9 @@ describe('New character', () => {
     const first = within(dialog).getByRole('combobox', { name: 'Background skill 1 of 2' });
     const second = within(dialog).getByRole('combobox', { name: 'Background skill 2 of 2' });
     // The elf's Perception is not offered.
-    expect(within(first).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Arcana', 'Survival']);
-    await userEvent.selectOptions(first, 'Arcana');
-    expect(within(second).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a skill…', 'Survival']);
+    expect(optionLabels(first)).toEqual(['Choose a skill…', 'Arcana', 'Survival']);
+    chooseOption(first, 'Arcana');
+    expect(optionLabels(second)).toEqual(['Choose a skill…', 'Survival']);
   });
 
   it('shows an added item\'s name, and an own spell\'s description and the right one removed', async () => {
@@ -194,7 +196,7 @@ describe('New character', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Spells' }));
     const add = async (name: string, level: string, text: string) => {
       await userEvent.type(within(dialog).getByLabelText('Spell of your own'), name);
-      await userEvent.selectOptions(within(dialog).getByLabelText('Spell level'), level);
+      chooseOption(within(dialog).getByLabelText('Spell level'), level);
       await userEvent.type(within(dialog).getByLabelText('Description (optional)'), text);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     };
@@ -224,8 +226,8 @@ describe('New character', () => {
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
-    expect(within(ability).getAllByRole('option').map((o) => o.textContent)).toEqual(['+1 to…', '+1 Dexterity', '+1 Charisma']);
-    await userEvent.selectOptions(ability, 'charisma');
+    expect(optionLabels(ability)).toEqual(['+1 to…', '+1 Dexterity', '+1 Charisma']);
+    chooseOption(ability, 'charisma');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Details' }));
     expect(within(dialog).getByText(/Species feat: Whistler, \+1 Charisma/)).toBeInTheDocument();
 

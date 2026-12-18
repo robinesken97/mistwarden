@@ -1,0 +1,192 @@
+// Added for Mistwarden on 2026-12-14.
+// ============================================
+// The Target and Applies parts of the sheet's roll popup (approved mock
+// ctx 3, 5, 9 and 11): an attack's target picked from the tokens on the map,
+// nearest first, and what the app reads from it (rules/targetContext.ts).
+//
+// `useRollTable` reads the table (the map on screen, its tokens and the
+// table's effects) from the campaign and the game store; it is mounted only
+// while the popup is open, so the sheet does not draw again on every token
+// move. The blocks below are drawn from what they are given, so the dev page
+// (/dev/roll) and the tests draw them with no table behind them.
+// ============================================
+
+import { Fragment, useState } from 'react';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
+import type { Token } from '@/types';
+import { Select } from '@/components/ui/Select';
+import StatusPill from '@/components/ui/StatusPill';
+import StateIcon from '@/components/ui/StateIcon';
+import GlyphIcon from '@/components/ui/GlyphIcon';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
+import { optionalRulesOf, type OptionalRules } from '@/utils/rules/optionalRules';
+
+/** What the popup needs of the table: the roller's token, the map it stands on with its tokens, the table's effects. */
+export interface RollTable {
+  attacker: Token;
+  map: Omit<ContextMap, 'tokens'> & { tokens: readonly Token[] };
+  effects: readonly ContextEffect[];
+  /** The campaign's optional rules (Campaign.optionalRules); absent, their defaults. */
+  optionalRules?: OptionalRules;
+}
+
+/** The table, for the character's token on the map on screen; null without a campaign, a map or that token. */
+export function useRollTable(characterId: string | undefined): RollTable | null {
+  const campaignContext = useOptionalCampaign();
+  const viewedMap = campaignContext?.viewedMap ?? null;
+  const tokens = useTokenList();
+  const effects = useGameStore((s) => s.effects);
+  if (!characterId || !viewedMap) return null;
+  const attacker = tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
+  if (!attacker) return null;
+  // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
+  return { attacker, map: { ...viewedMap, tokens }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
+}
+
+/** A token the attack can be aimed at, with its distance from the attacker. */
+export interface TargetOption {
+  token: Token;
+  name: string;
+  distanceFt: number;
+}
+
+/** The tokens the client is sent on the attacker's layer, objects and the attacker left out, nearest first (then by name). */
+export function targetOptions(table: RollTable): TargetOption[] {
+  return table.map.tokens
+    .filter((t) => t.id !== table.attacker.id && t.type !== 'object' && (t.layer ?? 'token') === 'token')
+    .map((token) => ({ token, name: tokenDisplayName(token), distanceFt: tokenDistanceFt(table.attacker, token, table.map) }))
+    .sort((a, b) => a.distanceFt - b.distanceFt || a.name.localeCompare(b.name));
+}
+
+// Q2 (mock ctx): the target holds until the turn changes. Kept per attacking token, for this page.
+// shortcut: held in this module, so a reload forgets it; move it to the game store if another screen needs it.
+const held = new Map<string, { targetId: string; turn: string | null }>();
+
+/**
+ * The attack's target and its setter. It starts as the one picked for this attacker this turn, else the token
+ * selected on the map (tap a token, then open the menu), and holds until the turn changes.
+ */
+export function useHeldTarget(table: RollTable | null): [string | null, (id: string | null) => void] {
+  const turn = useCurrentTurnTokenId();
+  const selected = useSelectedTokenId();
+  const attackerId = table?.attacker.id ?? null;
+  const [picked, setPicked] = useState<string | null>(() => {
+    if (!table || !attackerId) return null;
+    const before = held.get(attackerId);
+    if (before && before.turn === turn && table.map.tokens.some((t) => t.id === before.targetId)) return before.targetId;
+    return selected && selected !== attackerId && targetOptions(table).some((o) => o.token.id === selected) ? selected : null;
+  });
+  const set = (id: string | null) => {
+    setPicked(id);
+    if (!attackerId) return;
+    if (id) held.set(attackerId, { targetId: id, turn });
+    else held.delete(attackerId);
+  };
+  return [picked, set];
+}
+
+/** For tests: forget every held target. */
+export const forgetHeldTargets = () => held.clear();
+
+const DISPOSITION: Record<TargetDisposition, { word: string; tone: 'danger' | 'ok' | 'muted' }> = {
+  hostile: { word: 'Hostile', tone: 'danger' },
+  friendly: { word: 'Friendly', tone: 'ok' },
+  neutral: { word: 'Neutral', tone: 'muted' },
+};
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The mock's `skull` and `user` (icons.svg), ink-centred as the approved set is (GlyphIcon). */
+const SKULL: StateIconGlyph = { x: 0, y: -0.5, parts: [{ d: 'M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14Z' }, { d: 'M7.5 11A1.5 1.5 0 1 0 10.5 11A1.5 1.5 0 1 0 7.5 11Z' }, { d: 'M13.5 11A1.5 1.5 0 1 0 16.5 11A1.5 1.5 0 1 0 13.5 11Z' }] };
+const PERSON: StateIconGlyph = { x: 0, y: 0.5, parts: [{ d: 'M8 8A4 4 0 1 0 16 8A4 4 0 1 0 8 8Z' }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }] };
+
+/** A token's symbol in the target menu, in its side's colour (mock ctx 5): hostile a skull in red, anyone else a person, a friend's in blue. */
+function TargetSymbol({ token }: { token: Token }) {
+  const hostile = token.disposition === 'hostile';
+  const tone = hostile ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
+  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={16} className={tone} />;
+}
+
+const NO_TARGET = '';
+
+export interface RollTargetBlockProps {
+  options: readonly TargetOption[];
+  targetId: string | null;
+  onTarget: (id: string | null) => void;
+  /** What the app read from the chosen target. */
+  read?: { disposition: TargetDisposition | null; distanceFt: number; conditions: readonly string[] } | null;
+  /** What the map gives this attack, one pill each: "Long range", "Flanking: advantage", "Half cover +2 AC". */
+  notes?: readonly string[];
+}
+
+/**
+ * Target (mock ctx 3 and 9): the ghost select over the tokens, nearest first, then what the app read from the chosen one.
+ * Closed, the ghost select is pulled out by its padding and its air (mock r4b): its value starts on the header's text edge and sits
+ * 12 px from the header and the line below, ink to ink, as every part of a block does (40 px box, 44 on touch, an 11.2 px cap band).
+ * Open, it is filled in place.
+ */
+export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] }: RollTargetBlockProps) {
+  const chosen = options.find((o) => o.token.id === targetId) ?? null;
+  const byId = new Map(options.map((o) => [o.token.id, o.token]));
+  return (
+    <Block>
+      <FieldLabel htmlFor="roll-target">Target</FieldLabel>
+      <Select
+        id="roll-target"
+        aria-label="Target"
+        value={chosen ? chosen.token.id : NO_TARGET}
+        onChange={(e) => onTarget(e.target.value || null)}
+        optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
+        className="w-auto self-start aria-[expanded=false]:-mx-3 aria-[expanded=false]:-my-[.9rem] pointer-coarse:aria-[expanded=false]:-my-[1.025rem]"
+      >
+        <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>
+        {options.map((o) => <option key={o.token.id} value={o.token.id} data-hint={`${o.distanceFt} ft`}>{o.name}</option>)}
+      </Select>
+      {chosen && read ? (
+        <>
+          <div className="flex flex-wrap gap-1.5" aria-label="Read from the token">
+            {read.disposition && <StatusPill size="md" tone={DISPOSITION[read.disposition].tone}>{DISPOSITION[read.disposition].word}</StatusPill>}
+            <StatusPill size="md">{`${read.distanceFt} ft`}</StatusPill>
+            {read.conditions.map((c) => (
+              <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
+            ))}
+            {notes.map((n) => <StatusPill key={n} size="md" tone="brand">{n}</StatusPill>)}
+          </div>
+          <Hint className="mb-1">Read from the token: disposition, distance and conditions</Hint>
+        </>
+      ) : (
+        <Hint className="mb-1">Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
+      )}
+    </Block>
+  );
+}
+
+/** The class symbol of a feature that hangs on the target, as the mock draws it in its chip (icons.svg `cl-rogue`: a dagger). */
+const FEATURE_GLYPH: Record<FeatureOnTarget['feature'], StateIconGlyph> = {
+  'Sneak Attack': { x: 0, y: 0, parts: [{ d: 'M20 4l-2.2 6.2-7.3 7.3-4-4 7.3-7.3Z' }, { d: 'M5 12.5l6.5 6.5M7.3 16.7 4 20' }] },
+};
+
+/** Applies (mock ctx 11): the class features this target triggers, each with its class symbol, and why. None that apply: nothing. */
+export function RollAppliesBlock({ features }: { features: readonly FeatureOnTarget[] }) {
+  const applying = features.filter((f) => f.applies);
+  if (applying.length === 0) return null;
+  return (
+    <Block>
+      <BlockHeader tone="sub" as="div">Applies</BlockHeader>
+      <div className="flex flex-wrap gap-1.5">
+        {applying.map((f) => (
+          <Fragment key={f.feature}>
+            <StatusPill size="md" tone="brand" icon={<GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} />}>{f.feature}</StatusPill>
+            <StatusPill size="md" tone="brand">{f.reason}</StatusPill>
+          </Fragment>
+        ))}
+      </div>
+      <Hint className="mb-1">Class features this target triggers. Add their dice to the damage roll</Hint>
+    </Block>
+  );
+}

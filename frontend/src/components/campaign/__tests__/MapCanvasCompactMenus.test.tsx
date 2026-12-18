@@ -267,7 +267,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Rotate Left', 'Rotate Right', 'Size', 'Roll...', 'Edit Token', 'Add to Initiative', 'Duplicate Token', 'Save as Template',
+      'Rotate Left', 'Rotate Right', 'Teleport', 'Size', 'Roll...', 'Edit Token', 'Add to Initiative', 'Duplicate Token', 'Save as Template',
       'Hide from Players', 'Obscure Identity', 'Hide Name from Players', 'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
     ]);
   });
@@ -371,7 +371,7 @@ describe('the token menu on the compact layout', () => {
     await choose('Roll...');
 
     expect(sheetNamed('Roll for Character')).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByText('Loading rolls…')).toBeInTheDocument();
+    expect(screen.getByText('Loading rolls')).toBeInTheDocument();
   });
 });
 

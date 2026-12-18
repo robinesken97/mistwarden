@@ -49,7 +49,7 @@ describe('Documents tab', () => {
   beforeAll(async () => {
     const stamp = Date.now();
     const [g, p] = await Promise.all([
-      createTestUser({ email: `docstab-gm-${stamp}@test.mistwarden.local`, displayName: 'Tab GM' }),
+      createTestUser({ email: `docstab-gm-${stamp}@test.mistwarden.local`, displayName: 'Tab DM' }),
       createTestUser({ email: `docstab-player-${stamp}@test.mistwarden.local`, displayName: 'Tab Player' }),
     ]);
     gmId = g.id; playerId = p.id;
@@ -80,7 +80,7 @@ describe('Documents tab', () => {
   });
 
   describe('a document the campaign wrote', () => {
-    it('lists in Handouts, shown, for the GM and a player', async () => {
+    it('lists in Handouts, shown, for the DM and a player', async () => {
       await written('Town map');
       for (const agent of [gm, player]) {
         const [doc] = (await agent.get(url())).body.documents;
@@ -88,7 +88,7 @@ describe('Documents tab', () => {
       }
     });
 
-    it('hidden: the GM still lists it, a player gets no row, no count, no file and no asset-list entry', async () => {
+    it('hidden: the DM still lists it, a player gets no row, no count, no file and no asset-list entry', async () => {
       const id = await written('Secret plan');
       await written('Open map');
       expect((await gm.patch(url(`/${id}`)).send({ hidden: true })).status).toBe(200);
@@ -131,7 +131,7 @@ describe('Documents tab', () => {
       return asset.id;
     };
 
-    it('a personal one files under Handouts, a global one under Rules, unless the GM says where', async () => {
+    it('a personal one files under Handouts, a global one under Rules, unless the DM says where', async () => {
       const personal = await mine('USER', 'Handout');
       const global = await mine('GLOBAL', 'Rules handbook');
       expect((await gm.post(url()).send({ assetId: personal })).status).toBe(201);
@@ -143,7 +143,7 @@ describe('Documents tab', () => {
       expect((await gm.get(url())).body.documents.find((d: { name: string }) => d.name === 'Rules handbook').folder).toBe('Rules/Extra');
     });
 
-    it('hidden: a player gets no row and cannot read a personal one, and the GM can', async () => {
+    it('hidden: a player gets no row and cannot read a personal one, and the DM can', async () => {
       const personal = await mine('USER', 'Private handout');
       await gm.post(url()).send({ assetId: personal, hidden: true });
       expect((await gm.get(url())).body.documents).toEqual([expect.objectContaining({ name: 'Private handout', hidden: true, shared: true })]);
@@ -187,7 +187,7 @@ describe('Documents tab', () => {
       expect((await gm.get(url())).body.documents[0]).toMatchObject({ folder: 'Rules', hidden: false });
     });
 
-    it('moves a lore note between folders, and a player cannot move the GM\'s', async () => {
+    it('moves a lore note between folders, and a player cannot move the DM\'s', async () => {
       const made = await gm.post(`/api/campaigns/${campaignId}/notes`).send({ title: 'The Mist', kind: 'lore', folder: 'Act I' });
       const noteUrl = `/api/campaigns/${campaignId}/notes/${made.body.note.id}`;
       expect((await gm.put(noteUrl).send({ folder: 'Act II/Arc C' })).body.note.folder).toBe('Act II/Arc C');
@@ -195,7 +195,7 @@ describe('Documents tab', () => {
     });
   });
 
-  describe('lore the GM keeps hidden', () => {
+  describe('lore the DM keeps hidden', () => {
     it('a player gets no row, no body and no count; shared, they get both', async () => {
       const made = await gm.post(`/api/campaigns/${campaignId}/notes`).send({ title: 'Harbour secrets', kind: 'lore', content: 'the master hides a key' });
       const id = made.body.note.id as string;

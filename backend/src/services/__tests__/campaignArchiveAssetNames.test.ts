@@ -118,7 +118,7 @@ describe("a picture of someone's own library the campaign uses", () => {
         data: {
           type: 'TOKEN', scope: 'USER', campaignId: null, uploadedById: player.id, filename: path.basename(filePath),
           originalName: 'my-elf.png', mimeType: 'image/png', fileSize: PNG.length, filePath,
-          name: 'Elowen, before the curse', description: 'Do not show the GM', tags: ['secret-plot'],
+          name: 'Elowen, before the curse', description: 'Do not show the DM', tags: ['secret-plot'],
         },
       });
       const kept = await picture(source.id, 'TOKEN', 'goblin', 'Goblin', 'A goblin');
@@ -140,7 +140,7 @@ describe("a picture of someone's own library the campaign uses", () => {
   });
 });
 
-describe("a picture of the exporting GM's own library the campaign uses", () => {
+describe("a picture of the exporting DM's own library the campaign uses", () => {
   it('goes with its name, description and tags', async () => {
     const source = await createTestCampaign(userId, { name: 'Own art' });
     await prisma.campaignMembership.create({ data: { userId, campaignId: source.id, role: 'GM', characterIds: [] } });

@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 async function campaignWithMap() {
-  const owner = await createTestUser({ displayName: 'Drawing GM' });
+  const owner = await createTestUser({ displayName: 'Drawing DM' });
   userIds.push(owner.id);
   const campaign = await createTestCampaign(owner.id, { name: 'Drawing table' });
   const map = await prisma.map.create({
@@ -56,7 +56,7 @@ describe('the MapDrawing table', () => {
     expect(drawing.createdAt).toBeInstanceOf(Date);
   });
 
-  it('takes a drawing for the GM alone and on the ground layer, which the database allows', async () => {
+  it('takes a drawing for the DM alone and on the ground layer, which the database allows', async () => {
     const { owner, map } = await campaignWithMap();
     const drawing = await prisma.mapDrawing.create({
       data: { mapId: map.id, authorId: owner.id, kind: 'rect', color: '#1a1a1a', width: 2, points: [[0, 0], [5, 5]], audience: 'GM', layer: 'GROUND' },

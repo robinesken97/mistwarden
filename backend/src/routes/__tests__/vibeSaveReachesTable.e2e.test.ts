@@ -208,7 +208,7 @@ describe('vibe settings saved through PUT /api/campaigns/:campaignId', () => {
     expect((await stored()).currentVibe).toBeNull();
   });
 
-  it('refuses a period whose track the GM may not play to the table', async () => {
+  it('refuses a period whose track the DM may not play to the table', async () => {
     await start(null);
     const res = await saveThroughSettings([dawn({ audio: '00000000-0000-4000-8000-000000000000' }), dusk]);
     expect(res.status).toBe(400);

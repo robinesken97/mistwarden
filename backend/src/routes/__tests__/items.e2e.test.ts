@@ -123,7 +123,7 @@ describe('the Markdown import', () => {
     expect(after[1].costCp).toBe(30);
   });
 
-  it('keeps an imported item\'s description from a player, not from the GM', async () => {
+  it('keeps an imported item\'s description from a player, not from the DM', async () => {
     const asPlayer = await player.agent.get(`/api/campaigns/${campaignId}/items/${lanternId}`);
     expect(asPlayer.status).toBe(200);
     expect(asPlayer.body).toMatchObject({ kind: 'wondrous', rarity: 'uncommon', description: null });
@@ -132,7 +132,7 @@ describe('the Markdown import', () => {
 });
 
 describe('items written by hand', () => {
-  it('are an administrator\'s on the instance, which cannot hide one, and a GM\'s in the campaign', async () => {
+  it('are an administrator\'s on the instance, which cannot hide one, and a DM\'s in the campaign', async () => {
     const body = { name: `Tin Whistle ${run}`, kind: 'gear', costCp: 4, hidden: true };
     expect((await gm.agent.post('/api/items').send(body)).status).toBe(403);
     const made = await admin.agent.post('/api/items').send(body);
@@ -148,6 +148,32 @@ describe('items written by hand', () => {
     expect(own.body).toMatchObject({ campaignId, hidden: true });
     expect((await player.agent.delete(`/api/campaigns/${campaignId}/items/${own.body.id}`)).status).toBe(403);
     expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${own.body.id}`)).status).toBe(200);
+  });
+});
+
+describe('the item editor\'s structured fields', () => {
+  it('write the text fields older readers take, keep a hidden group\'s values on a change of type, and come in the list', async () => {
+    const made = await gm.agent.post(`/api/campaigns/${campaignId}/items`).send({
+      name: `Trident ${run}`, kind: 'weapon', rarity: 'uncommon', bonus: 1, material: 'silvered', weaponCategory: 'simple', weaponRange: 'melee',
+      damageDice: '1d6', damageType: 'piercing', hands: 'versatile', versatileDie: '1d8', properties: ['Thrown'], rangeNormal: 20, rangeLong: 60,
+    });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ subtype: 'Simple Melee Weapons', damage: '1d6 piercing', properties: ['Thrown (range 20/60)', 'Versatile (1d8)'], material: 'silvered' });
+    const url = `/api/campaigns/${campaignId}/items/${made.body.id}`;
+    expect((await gm.agent.put(url).send({ kind: 'wondrous' })).body).toMatchObject({ kind: 'wondrous', damageDice: '1d6', hands: 'versatile', rangeNormal: 20 });
+    expect((await gm.agent.put(url).send({ rangeNormal: 60, rangeLong: 20 })).status).toBe(400);
+    expect((await gm.agent.put(url).send({ material: 'gold' })).status).toBe(400);
+    const listed = (await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; material: string; versatileDie: string | null }>;
+    expect(listed.find((i) => i.id === made.body.id)).toMatchObject({ material: 'silvered', versatileDie: '1d8' });
+    expect((await gm.agent.delete(url)).status).toBe(200);
+  });
+
+  it('make a plate\'s mithral version ask no Strength and give no Stealth disadvantage', async () => {
+    const made = await gm.agent.post(`/api/campaigns/${campaignId}/items`).send({
+      name: `Mithral Plate ${run}`, kind: 'armor', material: 'mithral', armorCategory: 'heavy', baseAc: 18, strengthReq: 15, stealthDisadvantage: true,
+    });
+    expect(made.body).toMatchObject({ subtype: 'Heavy Armor', armorClass: '18', strengthReq: null, stealthDisadvantage: false });
+    expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`)).status).toBe(200);
   });
 });
 
@@ -200,7 +226,7 @@ describe('a hidden item, and giving items', () => {
     return { listed: JSON.stringify(list.body).includes(secretId), status: one.status };
   };
 
-  it('is the GM\'s alone until a character holds it: never in a player\'s list, item or export', async () => {
+  it('is the DM\'s alone until a character holds it: never in a player\'s list, item or export', async () => {
     expect(await sees(gm.agent)).toEqual({ listed: true, status: 200 });
     expect(await sees(player.agent)).toEqual({ listed: false, status: 404 });
     expect((await player.agent.get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
@@ -246,7 +272,7 @@ describe('a hidden item, and giving items', () => {
     expect(lantern).toMatchObject({ name: 'Lantern', libraryItemId: lanternId });
   });
 
-  it('is given by the GM alone, to a character of the campaign, and more of it adds to the row', async () => {
+  it('is given by the DM alone, to a character of the campaign, and more of it adds to the row', async () => {
     const give = (agent: Agent, characterId: string, body: object) => agent.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`).send(body);
     expect((await give(player.agent, hero.id, { itemId: secretId, quantity: 1 })).status).toBe(403);
     expect((await give(gm.agent, randomUUID(), { itemId: secretId, quantity: 1 })).status).toBe(404);

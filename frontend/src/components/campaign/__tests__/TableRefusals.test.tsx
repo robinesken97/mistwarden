@@ -18,6 +18,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
     socket: {
       onServerRefusal: (fn: (data: { message?: string }) => void) => { onRefusal = fn; },
+      onTokenMoveRefused: () => {},
       off: vi.fn(),
       hasJoined: () => joined,
     },
@@ -34,8 +35,8 @@ beforeEach(() => {
 
 it('shows a refusal as a message', () => {
   render(<TableRefusals />);
-  act(() => onRefusal!({ message: 'Combat has started — ask your GM to change your initiative' }));
-  expect(showToast).toHaveBeenCalledWith('Combat has started — ask your GM to change your initiative', 'error');
+  act(() => onRefusal!({ message: 'Combat has started — ask your DM to change your initiative' }));
+  expect(showToast).toHaveBeenCalledWith('Combat has started — ask your DM to change your initiative', 'error');
 });
 
 it('shows the same refusal once when it repeats at once', () => {

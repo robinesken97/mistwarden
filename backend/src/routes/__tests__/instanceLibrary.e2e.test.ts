@@ -90,7 +90,7 @@ describe('the instance library without a campaign', () => {
     }
   });
 
-  it("lists the instance's rows and never a campaign's, even its GM's", async () => {
+  it("lists the instance's rows and never a campaign's, even its DM's", async () => {
     const options = await user.agent.get('/api/character-options');
     expect(options.status).toBe(200);
     expect(named(options.body.species)).toEqual([`Book Kin ${run}`, `Own Kin ${run}`]);

@@ -69,7 +69,7 @@ function setup(who: 'GM' | 'PLAYER', options: { hasToken?: boolean; movableAt?: 
 
 const ends = (t: { rulerOrigin: Square | null; rulerEnd: Square | null }) => ({ origin: t.rulerOrigin, end: t.rulerEnd });
 
-describe("the GM's ruler by touch", () => {
+describe("the DM's ruler by touch", () => {
   it('starts at the first tap, ends at the second, and starts again at the third', () => {
     const { tools, press } = setup('GM');
 
@@ -102,7 +102,7 @@ describe("the GM's ruler by touch", () => {
   });
 });
 
-describe("the GM's ruler with a mouse", () => {
+describe("the DM's ruler with a mouse", () => {
   it('starts at every click and never pins an end, which follows the pointer', () => {
     const { tools, press } = setup('GM');
 
@@ -178,7 +178,7 @@ describe('putting the ruler away', () => {
 });
 
 describe('a token held by a tap', () => {
-  it.each([['the GM', 'GM'], ['a player', 'PLAYER']] as const)('takes the tap that puts it down ahead of the ruler, for %s, and then the ruler takes taps again', (_who, who) => {
+  it.each([['the DM', 'GM'], ['a player', 'PLAYER']] as const)('takes the tap that puts it down ahead of the ruler, for %s, and then the ruler takes taps again', (_who, who) => {
     const holding = { now: true };
     const { tools, press } = setup(who, { holding });
 
@@ -191,7 +191,7 @@ describe('a token held by a tap', () => {
   });
 });
 
-describe("the GM's start before its end", () => {
+describe("the DM's start before its end", () => {
   it("is shown after a finger's or a pen's first tap, until the end is set", () => {
     const { tools, press } = setup('GM');
 

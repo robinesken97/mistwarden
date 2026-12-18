@@ -121,8 +121,8 @@ beforeEach(async () => {
 
 describe('who may add', () => {
   it('refuses a player while the switch is off, and nothing is stored', async () => {
-    expect(await refused(p1, 'atmosphere.queue', { action: 'add', assetId: files.mine })).toBe('The GM has not opened the queue to players');
-    expect(await refused(p1, 'atmosphere.queue', { action: 'players', value: true })).toBe('Only the GM can open the queue to players');
+    expect(await refused(p1, 'atmosphere.queue', { action: 'add', assetId: files.mine })).toBe('The DM has not opened the queue to players');
+    expect(await refused(p1, 'atmosphere.queue', { action: 'players', value: true })).toBe('Only the DM can open the queue to players');
     expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).vibeSettings).toEqual({});
   });
 
@@ -210,7 +210,7 @@ describe('the queue before the playlist', () => {
 });
 
 describe('YouTube switched off', () => {
-  it('refuses a video in the queue, the GM\'s and a player\'s, and skips one already in it', async () => {
+  it('refuses a video in the queue, the DM\'s and a player\'s, and skips one already in it', async () => {
     await queue(gm, { action: 'players', value: true });
     await queue(gm, { action: 'add', assetId: files.q1 });
     await queue(gm, { action: 'add', videoId: VIDEO[0], title: 'Storm' });
@@ -229,7 +229,7 @@ describe('YouTube switched off', () => {
 });
 
 describe('at the same time', () => {
-  it('lands two adds sent at once, by the GM and a player', async () => {
+  it('lands two adds sent at once, by the DM and a player', async () => {
     await queue(gm, { action: 'players', value: true });
     await act(gm, 'atmosphere.control', { action: 'play', playlistId });
     const both = states(p2, 2);
@@ -295,7 +295,7 @@ describe('at the same time', () => {
 });
 
 describe('working the queue', () => {
-  it('lets a player take out only their own, the GM reorder and take out, and next skip to the next item', async () => {
+  it('lets a player take out only their own, the DM reorder and take out, and next skip to the next item', async () => {
     await queue(gm, { action: 'players', value: true });
     let s = await queue(gm, { action: 'add', assetId: files.q1 });
     expect(s.assetId).toBe(files.q1);
@@ -305,7 +305,7 @@ describe('working the queue', () => {
     expect(mine).toMatchObject({ title: 'mine', addedBy: userIds[1] });
 
     expect(await refused(p2, 'atmosphere.queue', { action: 'remove', itemId: mine.id })).toBe('You can only take out what you added');
-    expect(await refused(p2, 'atmosphere.queue', { action: 'move', itemId: theirs.id, toIndex: 0 })).toBe('Only the GM can reorder the queue');
+    expect(await refused(p2, 'atmosphere.queue', { action: 'move', itemId: theirs.id, toIndex: 0 })).toBe('Only the DM can reorder the queue');
     s = await queue(gm, { action: 'move', itemId: theirs.id, toIndex: 0 });
     expect(s.queue.map((i) => i.id)).toEqual([theirs.id, mine.id]);
     expect(s.nextAssetId).toBeNull();
@@ -317,7 +317,7 @@ describe('working the queue', () => {
     // Switched off again, players are read-only, their own items too.
     await queue(gm, { action: 'players', value: false });
     await queue(gm, { action: 'add', assetId: files.q2 });
-    expect(await refused(p1, 'atmosphere.queue', { action: 'remove', itemId: 'anything' })).toBe('The GM has not opened the queue to players');
+    expect(await refused(p1, 'atmosphere.queue', { action: 'remove', itemId: 'anything' })).toBe('The DM has not opened the queue to players');
   });
 
   it('holds a player to their share of the queue, a short title and a pace', async () => {
@@ -366,7 +366,7 @@ describe('stop and clear', () => {
   it('is refused to a player, and nothing changes', async () => {
     const playing = await act(gm, 'atmosphere.control', { action: 'play', playlistId });
     const quiet = expectNoEvent(p2, 'atmosphere.state');
-    expect(await refused(p1, 'atmosphere.control', { action: 'stop' })).toBe('Only the GM can control ambient audio');
+    expect(await refused(p1, 'atmosphere.control', { action: 'stop' })).toBe('Only the DM can control ambient audio');
     await quiet;
     expect((await stored()).assetId).toBe(playing.assetId);
   });

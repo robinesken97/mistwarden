@@ -120,7 +120,8 @@ backend/tests/
 .VSCodeCounter/
 
 # ---- Claude Code local settings ---------------------------------------------
-.claude/
+.claude/*
+!.claude/settings.json
 
 # ---- Scratch space -----------------------------------------------------------
 # Throwaway compose overrides, env files and fixtures used to stand a test

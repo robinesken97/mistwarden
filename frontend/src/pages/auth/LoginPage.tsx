@@ -11,12 +11,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isValidEmail } from '@/utils/validation';
 import { api } from '@/services/api';
 import Button from '@/components/ui/Button';
-import CheckChip from '@/components/ui/CheckChip';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { readSignInNotice, forgetSignInNotice } from '@/services/signInNotice';
 import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
 import { Lantern } from '@/components/common/MistwardenArt';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 
 export default function LoginPage() {
   const { login, authenticated, mfaPending } = useAuth();
@@ -217,9 +217,10 @@ export default function LoginPage() {
 
           {/* Remember Me & Forgot Password */}
           <div className="flex items-center justify-between">
-            <CheckChip id="remember-me" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} disabled={loading}>
-              Remember me
-            </CheckChip>
+            <span className="flex items-center gap-3 text-sm text-ink">
+              <span aria-hidden="true">Remember me</span>
+              <OnOff label="Remember me" checked={rememberMe} onChange={setRememberMe} disabled={loading} />
+            </span>
 
             <Link
               to="/auth/forgot-password"

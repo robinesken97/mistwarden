@@ -32,7 +32,7 @@ const token = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const gmUser = await createTestUser({ displayName: 'Link GM' });
+  const gmUser = await createTestUser({ displayName: 'Link DM' });
   gmId = gmUser.id;
   campaignId = (await createTestCampaign(gmId, { name: 'Linked creatures' })).id;
   otherCampaignId = (await createTestCampaign(gmId, { name: 'Someone else' })).id;

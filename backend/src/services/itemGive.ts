@@ -6,6 +6,17 @@
  * character's row lock, as hit points are, so a save landing meanwhile is
  * neither lost nor undoes this; the write moves updatedAt, so an editor open
  * on the sheet gets its 409 and loads the new version.
+ *
+ * Mistwarden (2026-12-14): a magic variant of a base item
+ * (utils/rules/effects/itemVariants.ts). `bonus` on a base armor, shield,
+ * weapon or ammunition row gives "+N <Base>": the base's fields, its
+ * `armor.bonus` (a weapon's bonus is the "+N" of its name, weaponBonus), and
+ * the rarity and price the campaign library's family row ("Armor, +1, +2, or
+ * +3") names for that bonus. A family row itself is given only with
+ * `baseItemId` and `bonus`; a base-dependent entry (Adamantine Armor) takes
+ * `baseItemId` alone. The variant links to its base (or to the entry it
+ * stands on its base) and carries `libraryBonus` / `libraryBaseItemId`, so
+ * giving it again adds to the same row and never to the plain item's.
  */
 
 import type { ItemTemplate } from '@prisma/client';
@@ -17,8 +28,14 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { toJson } from '../utils/prisma-json';
-import { armorOf } from '../utils/rules/fifthEdition';
+import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
+import { itemStructureOf } from '../utils/rules/effects/itemFields';
+import {
+  baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
+} from '../utils/rules/effects/itemVariants';
+import { chargedItemFields } from '../utils/rules/effects/chargedItems';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
+import { campaignItems } from './itemLinks';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
@@ -26,16 +43,29 @@ export const MAX_GIVE_QUANTITY = 10_000;
 const GiveItemSchema = z.object({
   itemId: z.uuid({ error: 'itemId is an item id' }),
   quantity: z.number().int().min(1).max(MAX_GIVE_QUANTITY).default(1),
+  bonus: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: 'bonus is 1, 2 or 3' }).optional(),
+  baseItemId: z.uuid({ error: 'baseItemId is an item id' }).optional(),
 }, { error: 'Give an itemId and a quantity' });
+
+export const FAMILY_NEEDS_BASE = 'A family entry is given on a base item: send baseItemId and a bonus of 1, 2 or 3';
+export const NO_BONUS_HERE = 'Only an armor, shield, weapon or ammunition item takes a bonus';
+export const NO_BASE_HERE = 'baseItemId is for a family entry or a base-dependent entry (Adamantine Armor) only';
+export const DEPENDENT_NO_BONUS = 'A base-dependent entry takes a baseItemId, and no bonus';
+export const BASE_DOES_NOT_FIT = 'The base item does not fit the entry';
+
+const RARITIES = new Set(['common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact']);
+const rarityOf = (text: string | null | undefined) => (text && RARITIES.has(text.trim().toLowerCase()) ? text.trim().toLowerCase() : null);
 
 const EQUIPPABLE = new Set(['weapon', 'armor', 'shield']);
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the sheet row shows without the library. */
 function summary(item: ItemTemplate): string {
+  // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
+  const weapon = item.kind === 'weapon';
   return [
-    item.damage,
-    item.properties.length ? item.properties.join(', ') : null,
-    item.armorClass ? `AC ${item.armorClass}` : null,
+    weapon && item.damage,
+    weapon && item.properties.length ? item.properties.join(', ') : null,
+    (item.kind === 'armor' || item.kind === 'shield') && item.armorClass ? `AC ${item.armorClass}` : null,
   ].filter(Boolean).join('; ');
 }
 
@@ -55,10 +85,92 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     requiresAttunement: item.requiresAttunement,
     attuned: false,
     ...(armor && { armor }),
+    ...itemRowData(item),
+    // An SRD wand or staff: its charges and the roll each charge spent grows (effects/chargedItems.ts); the library keeps no charges.
+    ...chargedItemFields({ name: item.name }),
+    ...(rarityOf(item.rarity) && { rarity: rarityOf(item.rarity) }),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt.toISOString(),
   };
+}
+
+/**
+ * The row of a base item's "+N" variant: the base's fields, named "+N
+ * <Base>", its armor's bonus, and the rarity and price of the family row
+ * (null: none found, and the row has neither; the plain item's price is no
+ * price for the magic one).
+ */
+export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: ItemTemplate | null, quantity: number) {
+  const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
+  const rarity = family ? familyRarity(family, bonus) : null;
+  return {
+    ...row,
+    name: variantName(base.name, bonus),
+    ...(row.armor ? { armor: { ...row.armor, bonus } } : { bonus }),
+    ...(family?.costCp != null && { value: family.costCp / 100 }),
+    ...(rarity && { rarity }),
+    requiresAttunement: family?.requiresAttunement ?? false,
+    libraryBonus: bonus,
+  };
+}
+
+/** The row of a base-dependent entry on its base: the base's fields, the entry's name, rarity, attunement, price and link. */
+export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
+  const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
+  const rarity = rarityOf(entry.rarity);
+  // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
+  // asks no Strength and gives no Stealth disadvantage. The entry's own material, or its name's on a row the backfill has not reached.
+  const material = entry.material !== 'none' ? entry.material : itemStructureOf(entry).material;
+  const { strengthReq: _s, stealthDisadvantage: _d, ...unburdened } = row.armor ?? {};
+  const armor = row.armor && (material === 'adamantine' ? { ...row.armor, adamantine: true as const } : material === 'mithral' ? unburdened : row.armor);
+  return {
+    ...row,
+    ...(armor && { armor }),
+    name: dependentName(entry.name, base.name),
+    ...(entry.costCp !== null && { value: entry.costCp / 100 }),
+    ...(rarity && { rarity }),
+    requiresAttunement: entry.requiresAttunement,
+    libraryItemId: entry.baseItemId ?? entry.id,
+    libraryAppliedId: entry.id,
+    librarySyncedAt: entry.updatedAt.toISOString(),
+    libraryBaseItemId: base.baseItemId ?? base.id,
+  };
+}
+
+/** The campaign library's family row for a family, as its GM sees it: the campaign's own first. Null for none. */
+async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTemplate | null> {
+  const rows = (await campaignItems(campaignId, { userId: '', isGm: true })).filter((r) => itemFamilyOf(r.name) === family);
+  const pick = rows.find((r) => r.campaignId !== null) ?? rows[0];
+  return pick ? gmItem(campaignId, pick.id) : null;
+}
+
+type Plan = { row: Record<string, unknown>; root: string; bonus: number; baseRoot: string | null };
+
+/** What a give writes, or the refusal: a plain item, a base with a bonus, a family on a base, a base-dependent entry on a base. */
+async function plan(campaignId: string, item: ItemTemplate, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
+  const family = itemFamilyOf(item.name);
+  const dependent = isBaseDependent(item);
+  if (!family && !dependent && baseItemId) return outcome(400, 'Validation Error', NO_BASE_HERE);
+  if (family && (!baseItemId || !bonus)) return outcome(400, 'Validation Error', FAMILY_NEEDS_BASE);
+  if (dependent && bonus) return outcome(400, 'Validation Error', DEPENDENT_NO_BONUS);
+
+  const base = baseItemId ? await gmItem(campaignId, baseItemId) : null;
+  if (baseItemId && !base) return outcome(404, 'Not Found', 'Base item not found');
+  if (family && base && bonus) {
+    if (familyOfBase(base) !== family) return outcome(400, 'Validation Error', BASE_DOES_NOT_FIT);
+    return { row: variantRowFrom(base, bonus, item, quantity), root: base.baseItemId ?? base.id, bonus, baseRoot: null };
+  }
+  if (dependent && base) {
+    if (!baseFits(item, base)) return outcome(400, 'Validation Error', BASE_DOES_NOT_FIT);
+    return { row: dependentRowFrom(item, base, quantity), root: item.baseItemId ?? item.id, bonus: 0, baseRoot: base.baseItemId ?? base.id };
+  }
+  if (bonus) {
+    const of = familyOfBase(item);
+    if (!of) return outcome(400, 'Validation Error', NO_BONUS_HERE);
+    return { row: variantRowFrom(item, bonus, await familyRow(campaignId, of), quantity), root: item.baseItemId ?? item.id, bonus, baseRoot: null };
+  }
+  return { row: inventoryRowFrom(item, quantity), root: item.baseItemId ?? item.id, bonus: 0, baseRoot: null };
 }
 
 const outcome = (status: number, error: string, message: string) => ({ status, body: { error, message } } as const);
@@ -66,7 +178,7 @@ const outcome = (status: number, error: string, message: string) => ({ status, b
 export async function giveItem(campaignId: string, characterId: string, input: unknown) {
   const parsed = GiveItemSchema.safeParse(input);
   if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
-  const { itemId, quantity } = parsed.data;
+  const { itemId, quantity, bonus, baseItemId } = parsed.data;
 
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { campaignId: true, userId: true, gameSystem: true } });
   // A character of another campaign, or one whose owner left this one, answers as one that is not there.
@@ -76,20 +188,24 @@ export async function giveItem(campaignId: string, characterId: string, input: u
   if (character.gameSystem !== 'FIFTH_EDITION') return outcome(400, 'Validation Error', 'Items can be given to a 5E character only');
   const item = await gmItem(campaignId, itemId);
   if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
+  const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
+  if ('status' in planned) return planned;
 
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
     const sheet = migrateLegacySheetFields('FIFTH_EDITION', sheetAsRead('FIFTH_EDITION', fresh.data)) as Record<string, unknown> | null;
     const inventory = Array.isArray(sheet?.inventory) ? [...sheet.inventory] as Array<Record<string, unknown>> : [];
-    const root = item.baseItemId ?? item.id;
-    const at = inventory.findIndex((row) => row?.libraryItemId === root);
+    // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row.
+    const at = inventory.findIndex((row) => row?.libraryItemId === planned.root
+      && (Number(row.libraryBonus) || 0) === planned.bonus
+      && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);
     if (at >= 0) {
       const total = (Number(inventory[at].quantity) || 0) + quantity;
       if (total > MAX_GIVE_QUANTITY) return outcome(400, 'Validation Error', `A row holds at most ${MAX_GIVE_QUANTITY.toLocaleString('en-US')} of an item`);
       inventory[at] = { ...inventory[at], quantity: total };
     } else {
-      inventory.push(inventoryRowFrom(item, quantity));
+      inventory.push(planned.row);
     }
     const checked = validateCharacterData('FIFTH_EDITION', { ...(sheet ?? {}), inventory });
     if (!checked.success) {

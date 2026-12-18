@@ -47,7 +47,7 @@ async function signedIn(displayName: string) {
 }
 
 beforeAll(async () => {
-  const g = await signedIn('Zip GM');
+  const g = await signedIn('Zip DM');
   const p = await signedIn('Zip Player');
   gm = g.agent;
   player = p.agent;
@@ -218,7 +218,7 @@ describe('POST /api/assets/import-zip', () => {
     expect([row.name, row.tags]).toEqual(['skeleton archer', ['Drive', 'Set 1', 'Pack', 'Undead']]);
   });
 
-  it("lets the campaign's GM import into its library, and refuses a player", async () => {
+  it("lets the campaign's DM import into its library, and refuses a player", async () => {
     const zip = await zipOf([{ name: 'Npcs/guard.png', data: await markedPng('#3333aa') }]);
     const refused = await send(player, zip, { type: 'TOKEN', scope: 'CAMPAIGN', campaignId });
     expect(refused.status).toBe(403);

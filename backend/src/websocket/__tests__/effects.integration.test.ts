@@ -120,7 +120,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, p1Id, p2Id] } } });
 });
 
-describe('the GM applies', () => {
+describe('the DM applies', () => {
   it('a 10-round effect to an NPC token and a player character, shown to every client, kept across a reconnect', async () => {
     const [gm, p1, p2] = [await seat('gm'), await seat('p1'), await seat('p2')];
     const answer = await call(gm.socket, 'effect.apply', {
@@ -148,7 +148,7 @@ describe('the GM applies', () => {
     expect(row).toMatchObject({ targetCharacterId: charA, targetTokenId: null });
   });
 
-  it('sends a hidden row, or one on a token the player is not sent, to the GM alone', async () => {
+  it('sends a hidden row, or one on a token the player is not sent, to the DM alone', async () => {
     const [gm, p1] = [await seat('gm'), await seat('p1')];
     await call(gm.socket, 'effect.apply', { targets: [{ characterId: charB }], effect: effect('Curse'), hidden: true });
     await call(gm.socket, 'effect.apply', { targets: [{ tokenId: 'lurker' }, { tokenId: 'stranger' }], effect: effect('Haste') });
@@ -157,6 +157,21 @@ describe('the GM applies', () => {
     await eventually(() => p1.state(), (rows) => rows.length === 1);
     expect(names(p1)).toEqual(['Bane']);
     expect(gm.state().find((e) => e.effect.name === 'Curse')?.hidden).toBe(true);
+  });
+
+  it('lets the DM mark an effect DM only and show it again; a player is sent it only while shown', async () => {
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const answer = await call(gm.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Bane'), sourceTokenId: 'gob' });
+    const id = answer.applied![0];
+    await eventually(() => p1.state(), (rows) => rows.length === 1);
+    // The source is a token the player is sent, so they are told which: the map links it.
+    expect(p1.state()[0]).toMatchObject({ sourceTokenId: 'gob' });
+    expect(await call(p1.socket, 'effect.hide', { id, hidden: true })).toMatchObject({ ok: false });
+    expect(await call(gm.socket, 'effect.hide', { id, hidden: true })).toMatchObject({ ok: true });
+    await eventually(() => p1.state(), (rows) => rows.length === 0);
+    expect(gm.state().find((e) => e.id === id)?.hidden).toBe(true);
+    expect(await call(gm.socket, 'effect.hide', { id, hidden: false })).toMatchObject({ ok: true });
+    await eventually(() => p1.state(), (rows) => rows.length === 1);
   });
 
   it('refuses what is not there or not valid', async () => {
@@ -196,7 +211,7 @@ describe('a player applies', () => {
     expect(answer.applied).toHaveLength(1);
   });
 
-  it('on a creature they do not control: suggest holds it for the GM, who accepts it', async () => {
+  it('on a creature they do not control: suggest holds it for the DM, who accepts it', async () => {
     await setMode('suggest');
     const [gm, p1, p2] = [await seat('gm'), await seat('p1'), await seat('p2')];
     const answer = await call(p1.socket, 'effect.apply', { targets: [{ characterId: charB }, { tokenId: 'gob' }], effect: effect('Bless', { duration: { rounds: 10 } }), sourceCharacterId: charA });
@@ -228,14 +243,14 @@ describe('a player applies', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
   });
 
-  it('holds at most ten proposals waiting for the GM', async () => {
+  it('holds at most ten proposals waiting for the DM', async () => {
     const p1 = await seat('p1');
     for (let i = 0; i < 10; i += 1) expect((await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect(`Bane ${i}`), sourceCharacterId: charA })).ok).toBe(true);
     expect(await call(p1.socket, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('One too many'), sourceCharacterId: charA }))
       .toMatchObject({ ok: false, error: expect.stringContaining('too many') });
   });
 
-  it('a proposal the GM leaves for ten minutes expires: not sent, not accepted, not counted', async () => {
+  it('a proposal the DM leaves for ten minutes expires: not sent, not accepted, not counted', async () => {
     const [gm, p1] = [await seat('gm'), await seat('p1')];
     const old = new Date(Date.now() - PENDING_TTL_MS - 1000);
     const ids: string[] = [];
@@ -282,7 +297,7 @@ describe('a player applies', () => {
 });
 
 describe('who may end one', () => {
-  it('the GM, whoever applied it, the owner of its source, the owner of its target: nobody else', async () => {
+  it('the DM, whoever applied it, the owner of its source, the owner of its target: nobody else', async () => {
     await setMode('auto');
     const [gm, p1, p2] = [await seat('gm'), await seat('p1'), await seat('p2')];
     const put = async (socket: ClientSocket, targets: unknown[], extra: object = {}) =>
@@ -326,7 +341,7 @@ describe('who may end one', () => {
 });
 
 describe('what a player is sent', () => {
-  it('an allowlist: no hooks, no ids of who applied it or what holds it, and the source named Unknown when its token is not sent', async () => {
+  it('an allowlist: no hooks, no ids of who applied it or what holds it, and the source named Unknown (and no id) when its token is not sent', async () => {
     const [gm, p1] = [await seat('gm'), await seat('p1')];
     await call(gm.socket, 'effect.apply', {
       targets: [{ characterId: charB }], sourceTokenId: 'lurker', concentration: true,
@@ -339,7 +354,10 @@ describe('what a player is sent', () => {
     expect(hold.effect.hooks).toBeUndefined();
     expect(hold.concentration).toBe(true);
     expect(p1.state().find((e) => e.effect.name === 'Bane')!.effect.source.name).toBe('Bane');
-    for (const secret of ['appliedById', 'concentrationOf', 'clockTokenId', 'sourceTokenId', 'sourceCharacterId', 'lurker', 'lib-secret', 'Save again', gmId]) {
+    // The source's id only where the player is sent the source (the map links the two).
+    expect(hold).not.toHaveProperty('sourceTokenId');
+    expect(p1.state().find((e) => e.effect.name === 'Bane')).toMatchObject({ sourceTokenId: 'gob' });
+    for (const secret of ['appliedById', 'concentrationOf', 'clockTokenId', 'lurker', 'lib-secret', 'Save again', gmId]) {
       expect(p1.raw()).not.toContain(secret);
     }
     // The GM is told all of it.

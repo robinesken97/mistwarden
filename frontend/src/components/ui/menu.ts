@@ -26,6 +26,8 @@ export interface MenuCommandBase {
   icon?: LucideIcon;
   /** A tooltip. */
   title?: string;
+  /** Drawn dimmed and cannot be pressed, its label unchanged (Move up on the first row); `busy` swaps the label instead. */
+  disabled?: boolean;
   /**
    * For a command whose work takes a moment. While `active` an action shows
    * `label` in its own label's place and cannot be pressed, and a submenu
@@ -127,6 +129,9 @@ export function flipOntoScreen(
   };
 }
 
+/** The ⋯ button in a row's 44 px action slot, its 8 px overhang above and below given back: the token roster's and the initiative tracker's rows (CampaignSettings' members rows have the same, one shared token is a follow-up). */
+export const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+
 /** Each tone's text colour, and the background it takes under the pointer. */
 export const MENU_TONES: Record<MenuTone, { text: string; hover: string }> = {
   plain: { text: 'text-stone-gray', hover: 'hover:bg-moss-green/10' },
@@ -140,7 +145,7 @@ export const MENU_TONES: Record<MenuTone, { text: string; hover: string }> = {
  * A command's look by its tone, the one rule both popovers lay out in their
  * own order: the tone's text colour (with `font-medium` for a strong
  * command), the background it takes under the pointer, and
- * `disabled:opacity-50` for an action that can be busy, which dims while it
+ * `disabled:opacity-50` for an action that can be busy or disabled, which dims while it
  * is; a submenu never dims.
  */
 export function commandLook(item: MenuCommand): { text: string; hover: string; dims: string } {
@@ -148,6 +153,6 @@ export function commandLook(item: MenuCommand): { text: string; hover: string; d
   return {
     text: item.strong ? `${text} font-medium` : text,
     hover,
-    dims: item.busy && !item.children ? 'disabled:opacity-50' : '',
+    dims: (item.busy || item.disabled) && !item.children ? 'disabled:opacity-50' : '',
   };
 }

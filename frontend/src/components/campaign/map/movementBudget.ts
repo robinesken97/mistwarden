@@ -1,0 +1,108 @@
+// Added for Mistwarden on 2026-12-14 (p08 move-tele).
+// ============================================
+// What the token card's movement block, the measured path and a token being
+// carried read, so they never disagree: the feet a combatant has moved this
+// turn and the feet it may move, both the server's (the turn economy,
+// C-p07/C-p08), which holds a move to the same number. The budget is sent to
+// the DM and the token's player alone; null for anyone else, and where the
+// speed is not known: then only the feet moved are shown.
+//
+// Nothing of it while the campaign's movement rule is off
+// (utils/movementCost.ts movementRule): the table moves by feel.
+// ============================================
+
+import { useMemo } from 'react';
+import { useGameStore } from '@/stores/gameStore';
+import type { CampaignMap, Token } from '@/types';
+import { difficultCellSet, moveIsSlowed, type Cell, type MoveRules } from '@/utils/movementCost';
+import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+
+/** The feet a combatant moved this turn and whether it took Dash; null outside an active fight or for a token not in it. */
+export interface TurnMovement {
+  movedFt: number;
+  /** The feet it may move this turn, Dash counted; null where this viewer is not told or the speed is not known. */
+  budgetFt: number | null;
+  dashed: boolean;
+  /** Climbing or swimming this turn (TurnEconomy.moving), null walking. */
+  moving: 'climb' | 'swim' | null;
+  /** Surprised (CombatantEntry.surprised). */
+  surprised: boolean;
+  /** The turn's action and bonus action as the server marks them. */
+  actionUsed: boolean;
+  bonusUsed: boolean;
+}
+
+export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
+  // Primitives, so a resent fight that changes nothing of this token re-renders nothing.
+  const movedFt = useGameStore((s) => {
+    if (!tokenId || !s.combat.active) return null;
+    const entry = s.combat.combatants.find((c) => c.tokenId === tokenId);
+    return entry ? (entry.economy?.movementFt ?? 0) : null;
+  });
+  const budgetFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.budgetFt ?? null : null));
+  const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
+  const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
+  const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
+  const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
+  const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed };
+}
+
+/** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
+export interface MovePathSource {
+  from: Cell;
+  rules: MoveRules;
+  movedFt: number;
+  budgetFt: number | null;
+}
+
+/** Whether `cell` is one of the token's squares. */
+const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
+  const x = Math.round(cell.x);
+  const y = Math.round(cell.y);
+  const left = Math.round(t.position.x);
+  const bottom = Math.round(t.position.y);
+  return x >= left && x < left + Math.max(1, Math.ceil(t.size?.width ?? 1)) && y >= bottom && y < bottom + Math.max(1, Math.ceil(t.size?.height ?? 1));
+};
+
+const NO_CELLS: ReadonlySet<string> = new Set();
+
+/**
+ * The measured path's token and its budget: the token on the ruler's start
+ * square (the selected one first where several stand there), on a square
+ * grid. Null for a ruler started on an empty square, which stays the plain ruler. With the movement rule off it has no
+ * budget, as out of a fight.
+ */
+export function useMovePath(
+  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
+  /** The squares areas make difficult terrain (utils/areaGeometry.ts areaDifficultCells), counted as painted ones. */
+  areaCells: ReadonlySet<string> = NO_CELLS,
+  /** Whether the campaign's movement rule is on. */
+  counted = true,
+): MovePathSource | null {
+  const square = !!map && (map.gridType ?? 'square') === 'square';
+  const token = useMemo(() => {
+    if (!square || !origin) return null;
+    const there = tokens.filter((t) => covers(t, origin));
+    return there.find((t) => t.id === selectedTokenId) ?? there[0] ?? null;
+  }, [square, origin, tokens, selectedTokenId]);
+  const fighting = useTurnMovement(token?.id);
+  const moved = counted ? fighting : null;
+  const cells = map?.difficultCells;
+  const difficult = useMemo(() => new Set([...difficultCellSet(cells), ...areaCells]), [cells, areaCells]);
+  const feetPerSquare = map?.feetPerSquare || 5;
+  const diagonalRule = map?.diagonalRule === 'alternating' ? 'alternating' : 'flat';
+  const movedFt = moved?.movedFt ?? 0;
+  const budgetFt = moved?.budgetFt ?? null;
+  const x = token?.position.x;
+  const y = token?.position.y;
+  const size = token?.size;
+  // Climbing or swimming without the speed costs double, as the server counts it (services/movement.ts).
+  // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
+  const statSpeed = token?.statBlock?.speed;
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
+  return useMemo(
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, size, slowed }, movedFt, budgetFt }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, slowed, movedFt, budgetFt],
+  );
+}

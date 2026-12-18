@@ -124,7 +124,7 @@ type PictureKey = keyof typeof PICTURES;
 const PICTURE_KEYS = Object.keys(PICTURES) as PictureKey[];
 
 const NOTE_TEXT = [
-  'This campaign is for trying things out. Nothing here matters, and Reset practice campaign in Campaign Settings puts it back as it was.',
+  'This campaign is for trying things out. Nothing here matters, and Reset campaign in Campaign Settings puts it back as it was.',
   '',
   'Try these:',
   '- Invite a player, then give them the Warden: open the token and set who controls it.',
@@ -231,7 +231,7 @@ const TOKENS = [
   token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(2, 9), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
   token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(12, 13), hp: { current: 11, max: 11, temp: 0 } }),
   token({ name: 'Skeleton', type: 'npc', disposition: 'hostile', icon: 'undead', position: at(20, 13), hp: { current: 13, max: 13, temp: 0 } }),
-  token({ name: 'Cellar Rat', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(18, 15), hp: { current: 1, max: 1, temp: 0 }, visible: false, notes: 'Hidden: in the initiative order, but only the GM sees it.' }),
+  token({ name: 'Cellar Rat', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(18, 15), hp: { current: 1, max: 1, temp: 0 }, visible: false, notes: 'Hidden: in the initiative order, but only the DM sees it.' }),
   token({ name: 'Merchant', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: at(6, 4), notes: 'Sells rope and lamp oil.' }),
 ];
 
@@ -427,7 +427,7 @@ const WILDS_TOKENS = [
   }),
   token({ name: 'Torchbearer', type: 'npc', disposition: 'friendly', icon: 'person', position: hexAt(WILDS, 440, 790), light: { brightRadius: 2, dimRadius: 4, color: '#ffaa44', enabled: true } }),
   token({ name: 'Supply Chest', type: 'object', disposition: null, icon: null, position: hexAt(WILDS, 560, 860), notes: 'An object token: something on the map that is not a creature.' }),
-  token({ name: 'Lurking Bandit', type: 'npc', disposition: 'hostile', icon: 'humanoid', position: hexAt(WILDS, 1180, 600), visible: false, notes: 'Hidden: only the GM sees this token.' }),
+  token({ name: 'Lurking Bandit', type: 'npc', disposition: 'hostile', icon: 'humanoid', position: hexAt(WILDS, 1180, 600), visible: false, notes: 'Hidden: only the DM sees this token.' }),
   token({ name: 'Shape in the Reeds', type: 'npc', disposition: 'hostile', icon: 'beast', position: hexAt(WILDS, 830, 860), obscured: true, notes: 'Obscured: players see that something is there, not what.' }),
   token({
     name: PRACTICE_REVEALED_NAME, type: 'npc', disposition: 'neutral', icon: 'humanoid', position: hexAt(WILDS, 760, 260), obscured: true,
@@ -447,7 +447,7 @@ const WILDS_AREAS = [
   { shape: 'cone', anchorX: 640, anchorY: 330, angle: 0, sizeFt: 15, widthFt: null, element: 'none', label: 'Cone, no element' },
   { shape: 'line', anchorX: 160, anchorY: 470, angle: 0, sizeFt: 30, widthFt: 5, element: 'lightning', label: 'Line' },
   { shape: 'cube', anchorX: 700, anchorY: 980, angle: 0, sizeFt: 10, widthFt: null, element: 'acid', label: 'Cube' },
-  { shape: 'cylinder', anchorX: 560, anchorY: 140, angle: 0, sizeFt: 10, widthFt: null, element: 'cold', label: 'Cylinder, GM only', audience: 'GM' },
+  { shape: 'cylinder', anchorX: 560, anchorY: 140, angle: 0, sizeFt: 10, widthFt: null, element: 'cold', label: 'Cylinder, DM only', audience: 'GM' },
 ].map((a) => ({ exact: false, animated: true, audience: 'ALL', share: 'GM', ...a }));
 
 /** One drawing of each kind, the GM's; the text over the woods is for the GM alone. */
@@ -606,7 +606,7 @@ const PRACTICE_SPIRIT_STYLE = 'ethereal';
 /** The past session, numbered 0 so a session the GM starts is 1 and never shares its number. */
 export const PRACTICE_SESSION_NUMBER = 0;
 const SESSION_NOTES = [
-  'A sample of a past session, with the notes the GM wrote when it ended.',
+  'A sample of a past session, with the notes the DM wrote when it ended.',
   '',
   'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt; something moves in the reeds.',
   '',

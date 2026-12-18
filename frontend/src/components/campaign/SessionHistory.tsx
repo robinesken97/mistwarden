@@ -20,6 +20,12 @@ import { ScrollText, ChevronDown, ChevronRight, RefreshCw, Pencil, Check, X } fr
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
+import { Row } from '@/components/ui/Row';
+import { BlockHeader, Hint } from '@/components/ui/Block';
+import IconButton from '@/components/ui/IconButton';
+import { Textarea } from '@/components/ui/Input';
+import { CAP } from '@/components/ui/SettingsBlocks';
 import { formatDuration } from '@/utils/format';
 import type { SessionSummary } from '@/types';
 
@@ -107,126 +113,112 @@ export default function SessionHistory() {
   const past = sessions.filter((session) => session.endedAt !== null);
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
+    <div>
+      {/* The head is the title line: its two buttons stand 44 px high around it and add nothing to it (hit-44). */}
+      <div className="flex items-center justify-between gap-3">
         <button
           onClick={() => setExpanded((open) => !open)}
-          className="touch-target flex items-center gap-2 text-left"
+          className="hit-44 flex min-w-0 items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
           aria-expanded={expanded}
         >
-          {expanded ? (
-            <ChevronDown className="w-3.5 h-3.5 text-stone-gray" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-stone-gray" />
-          )}
-          <ScrollText className="w-4 h-4 text-accent-ink" />
-          <h3 className="text-sm font-semibold text-brand-ink">Past Sessions</h3>
-          {past.length > 0 && (
-            <span className="text-xs text-stone-gray">({past.length})</span>
-          )}
+          {expanded ? <ChevronDown className="-my-0.5 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-0.5 size-4 shrink-0 text-ink-muted" />}
+          <BlockHeader size={16} bold icon={ScrollText} count={past.length > 0 ? past.length : undefined}>Past sessions</BlockHeader>
         </button>
 
-        <button
-          onClick={() => void load()}
-          disabled={loading}
-          className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-moss-green/10 transition-colors text-stone-gray hover:text-brand-ink disabled:opacity-50"
-          title="Refresh"
-          aria-label="Refresh past sessions"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="flex h-0 items-center">
+          <IconButton
+            ghost
+            size="hit"
+            icon={RefreshCw}
+            label="Refresh past sessions"
+            title="Refresh"
+            onClick={() => void load()}
+            disabled={loading}
+            className={loading ? '[&_svg]:animate-spin' : undefined}
+          />
+        </div>
       </div>
 
       {expanded && (
-        <div className="space-y-3">
-          {error && <p className="text-xs text-danger-ink">{error}</p>}
+        <div className="card-body">
+          {error && <Hint className="text-danger-ink">{error}</Hint>}
 
           {!error && past.length === 0 && !loading && (
-            <p className="text-xs text-warm-gray">
-              No finished sessions yet. When the GM ends a session, whatever they write
-              about it appears here.
-            </p>
+            <Hint>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</Hint>
           )}
 
           {past.map((session) => {
             const duration = sessionLength(session.startedAt, session.endedAt);
             return (
-              <article
-                key={session.id}
-                className="rounded-ui border border-warm-amber/30 bg-parchment/40 p-3"
-              >
-                <header className="flex items-baseline justify-between gap-2 mb-1">
-                  <h4 className="text-xs font-semibold text-brand-ink">
-                    Session {session.sessionNumber}
-                  </h4>
-                  <div className="flex items-baseline gap-2 shrink-0">
-                    <span className="text-[11px] text-stone-gray">
-                      {formatDate(session.startedAt)}
-                      {duration && ` · ${duration}`}
+              <article key={session.id} data-row-item="" aria-label={`Session ${session.sessionNumber}`}>
+                <Row
+                  title={<h4 className="inline font-body">Session {session.sessionNumber}</h4>}
+                  line={(
+                    <span className="library-row-parts text-sm">
+                      <span>{formatDate(session.startedAt)}</span>
+                      {duration && <span>{duration}</span>}
                     </span>
-                    {isGM && editingId !== session.id && (
-                      <button
-                        onClick={() => {
-                          setEditingId(session.id);
-                          setDraft(session.notes ?? '');
-                        }}
-                        className="touch-target inline-flex items-center justify-center p-1 rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink"
-                        title="Edit these notes"
-                        aria-label={`Edit notes for session ${session.sessionNumber}`}
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </header>
+                  )}
+                  trailing={isGM && editingId !== session.id && (
+                    <IconButton
+                      ghost
+                      size="hit"
+                      icon={Pencil}
+                      label={`Edit notes for session ${session.sessionNumber}`}
+                      title="Edit these notes"
+                      onClick={() => {
+                        setEditingId(session.id);
+                        setDraft(session.notes ?? '');
+                      }}
+                    />
+                  )}
+                />
 
                 {editingId === session.id ? (
-                  <div className="space-y-2">
-                    <textarea
+                  <div className="flex flex-col gap-3 pb-(--row-air)">
+                    <Textarea
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
                       maxLength={MAX_SESSION_NOTES}
                       rows={5}
                       aria-label={`Notes for session ${session.sessionNumber}`}
                       placeholder="What happened this session? Leave empty to clear these notes."
-                      className="w-full px-2 py-1.5 text-xs border border-warm-amber/30 rounded-ui bg-parchment/60 resize-y focus:outline-hidden focus:ring-2 focus:ring-warm-amber"
+                      className="resize-y text-base"
                     />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-warm-gray">
+                    <div className="flex items-center justify-between gap-3">
+                      <Hint>
                         {draft.trim()
                           ? `${draft.length.toLocaleString()} / ${MAX_SESSION_NOTES.toLocaleString()}`
                           : 'Saving empty will clear these notes.'}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
+                      </Hint>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <IconButton
+                          size="hit"
+                          icon={X}
+                          label="Cancel editing"
+                          title="Cancel"
                           onClick={() => { setEditingId(null); setDraft(''); }}
                           disabled={savingNotes}
-                          className="touch-target inline-flex items-center justify-center p-1 rounded-sm border border-warm-amber/30 text-stone-gray hover:text-brand-ink disabled:opacity-50"
-                          title="Cancel"
-                          aria-label="Cancel editing"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                        <button
+                        />
+                        {/* active: IconButton's brand tint, the one that tells Save from Cancel (its aria is the label). */}
+                        <IconButton
+                          size="hit"
+                          active
+                          icon={Check}
+                          label="Save notes"
+                          title="Save"
                           onClick={() => void saveNotes(session.id)}
                           disabled={savingNotes}
-                          className="touch-target inline-flex items-center justify-center p-1 rounded-sm border border-moss-green/40 bg-moss-green/10 text-brand-ink hover:bg-moss-green/15 disabled:opacity-50"
-                          title="Save"
-                          aria-label="Save notes"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
+                        />
                       </div>
                     </div>
                   </div>
-                ) : session.notes ? (
+                ) : (
                   // `whitespace-pre-wrap` so the GM's own line breaks survive —
                   // these are usually written as a short list of what happened.
-                  <p className="text-xs text-brand-ink whitespace-pre-wrap wrap-break-word">
-                    {session.notes}
+                  <p className={cn('pb-(--row-air) text-sm leading-5 whitespace-pre-wrap wrap-break-word', CAP, session.notes ? 'text-ink' : 'text-ink-muted')}>
+                    {session.notes || 'No notes were written.'}
                   </p>
-                ) : (
-                  <p className="text-xs text-warm-gray italic">No notes were written.</p>
                 )}
               </article>
             );

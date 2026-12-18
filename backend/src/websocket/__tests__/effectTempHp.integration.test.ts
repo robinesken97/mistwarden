@@ -146,7 +146,7 @@ describe('an effect that gives temporary hit points', () => {
     expect((await stored(charB)).hp.temporary).toBe(3);
   });
 
-  it('holds a player\'s proposal on another creature until the GM accepts it', async () => {
+  it('holds a player\'s proposal on another creature until the DM accepts it', async () => {
     const answer = await call(p1, 'effect.apply', { targets: [{ characterId: charB }], effect: gift(6), sourceCharacterId: charA });
     expect(answer).toMatchObject({ ok: true, applied: [] });
     expect(answer.pending).toHaveLength(1);
@@ -169,7 +169,7 @@ describe('an effect that gives temporary hit points', () => {
     expect((await stored(charA)).hp.temporary).toBe(0);
   });
 
-  it('says a hidden effect to its owner without naming it, and to the GM in full', async () => {
+  it('says a hidden effect to its owner without naming it, and to the DM in full', async () => {
     const [toGm, toOwner]: Hook[][] = [[], []];
     gm.on('effect.hook', (h: Hook) => toGm.push(h));
     p1.on('effect.hook', (h: Hook) => toOwner.push(h));

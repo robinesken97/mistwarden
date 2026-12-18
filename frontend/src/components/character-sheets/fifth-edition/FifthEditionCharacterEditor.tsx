@@ -58,6 +58,7 @@ import {
   fifthEditionArmorClass,
   fifthEditionPreparedMax,
   fifthEditionSpeed,
+  takenOffRow,
 } from '@/utils/rules/fifthEdition';
 import {
   fifthEditionInitiativeModifier,
@@ -100,6 +101,8 @@ import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { inspirationCount } from '@/utils/inspiration';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Select } from '@/components/ui/Input';
 
 /**
  * The sheet as this editor holds it.
@@ -1379,7 +1382,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   type="button"
                   onClick={handleSubmit}
                   disabled={isSaving}
-                  className="flex min-h-11 items-center gap-2 rounded-[10px] bg-(--sheet-fill) px-3.5 font-semibold text-(--sheet-on-fill) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex min-h-11 items-center gap-2 rounded-[10px] bg-(--sheet-fill) px-3 font-semibold text-(--sheet-on-fill) transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Save className="w-4 h-4" aria-hidden="true" />
                   <span>{isSaving ? 'Saving...' : 'Save'}</span>
@@ -1387,7 +1390,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3.5 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg)"
+                  className="flex min-h-11 items-center gap-2 rounded-[10px] border-2 border-(--sheet-accent) px-3 font-semibold text-(--sheet-accent) transition-colors hover:bg-(--sheet-accent-bg)"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                   <span>Cancel</span>
@@ -1822,18 +1825,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   className="flex-1 min-w-36 px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
 
-                <select
+                <Select
                   value={custom.ability}
                   onChange={(e) => updateField(`customSkills.${index}.ability`, e.target.value)}
                   aria-label={`Ability used by ${custom.name || 'this skill'}`}
-                  className="px-2 py-1 text-sm border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
+                  className="w-auto text-sm"
                 >
                   {FIFTH_EDITION_ABILITY_NAMES.map((ability) => (
                     <option key={ability} value={ability}>
                       {ability.slice(0, 3).toUpperCase()}
                     </option>
                   ))}
-                </select>
+                </Select>
 
                 <CheckChip
                   checked={!!custom.proficient}
@@ -2021,19 +2024,20 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </p>
         </div>
         <div className="sm:col-span-2 sm:pt-7">
-          <CheckChip id="initiative-advantage" checked={formData.initiativeAdvantage === true} onChange={(e) => updateField('initiativeAdvantage', e.target.checked)}>
-            Advantage on initiative
-          </CheckChip>
-          <p className="mt-1 text-xs text-ink-muted">
-            Initiative rolls two d20s and keeps the higher. A level of exhaustion
-            or the Poisoned condition cancels it, and one d20 is rolled.
-          </p>
+          <SettingsRow
+            bare
+            label="Advantage on initiative"
+            hint="Initiative rolls two d20s and keeps the higher. A level of exhaustion or the Poisoned condition cancels it, and one d20 is rolled."
+            hintId="initiative-advantage-help"
+          >
+            <OnOff label="Advantage on initiative" checked={formData.initiativeAdvantage === true} onChange={(on) => updateField('initiativeAdvantage', on)} describedBy="initiative-advantage-help" />
+          </SettingsRow>
         </div>
       </div>
 
       {/* In feet, as the rules give it. The GM's save puts it on the tokens
           bound to this character, converted to the map's squares; a player's
-          save stores it for the GM to apply, since a token's sight decides
+          save stores it for the DM to apply, since a token's sight decides
           what the server sends its player. */}
       <div className="grid grid-cols-3 gap-4">
         <div>
@@ -3113,7 +3117,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div>
                   <label htmlFor={`item-${index}-armor-kind`} className="block text-xs font-semibold text-ink-secondary mb-1">Armor</label>
-                  <select
+                  <Select
                     id={`item-${index}-armor-kind`}
                     value={item.armor?.kind ?? ''}
                     onChange={(e) => {
@@ -3126,14 +3130,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                         updateField(`inventory.${index}.acBonus`, undefined);
                       }
                     }}
-                    className="w-full px-2 py-1 border border-ink/20 rounded-sm bg-paper focus:outline-hidden focus:ring-2 focus:ring-brand"
+                    className="w-full"
                   >
                     <option value="">None</option>
                     <option value="light">Light</option>
                     <option value="medium">Medium</option>
                     <option value="heavy">Heavy</option>
                     <option value="shield">Shield</option>
-                  </select>
+                  </Select>
                 </div>
                 {/* A flat Armor Class bonus from a row that is not armor (a ring, a cloak): counted while equipped, and attuned where it asks. */}
                 {!item.armor && (
@@ -3173,7 +3177,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
-                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)}>
+                <CheckChip checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}`, { ...takenOffRow(item), equipped: e.target.checked })}>
                   Equipped
                 </CheckChip>
                 <CheckChip
@@ -3374,7 +3378,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                     </label>
                     <label className="flex items-center gap-2">
                       <span className="max-sm:min-w-16">Recharge</span>
-                      <select
+                      <Select
                         value={feature.uses?.recharge ?? 'long'}
                         disabled={!feature.uses}
                         onChange={(e) =>
@@ -3386,13 +3390,13 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                           )
                         }
                         aria-label={`Feature ${index + 1} recharge`}
-                        className="px-2 py-1 text-sm border border-ink/20 rounded-sm bg-paper disabled:opacity-50 focus:outline-hidden focus:ring-2 focus:ring-brand"
+                        className="w-auto text-sm"
                       >
                         <option value="short">Short rest</option>
                         <option value="long">Long rest</option>
                         <option value="dawn">Dawn</option>
                         <option value="none">By hand</option>
-                      </select>
+                      </Select>
                     </label>
                     {/* d20s the feature rolls in advance after a long rest, to replace a d20 later (utils/foretold.ts). 0 or empty: none. Set by the owner, never by a rule. */}
                     <label className="flex items-center gap-2">

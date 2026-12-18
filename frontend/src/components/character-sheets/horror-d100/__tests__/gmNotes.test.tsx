@@ -21,21 +21,21 @@ function openStory(character: ReturnType<typeof horrorD100Character>) {
   fireEvent.click(screen.getByRole('tab', { name: 'Story' }));
 }
 
-describe("the editor's GM's Notes box", () => {
-  it('is offered to the GM, whose sheet carries the field', () => {
+describe("the editor's DM's Notes box", () => {
+  it('is offered to the DM, whose sheet carries the field', () => {
     openStory(horrorD100Character({ notes: '' }));
-    expect(screen.getByRole('heading', { name: "GM's Notes" })).toBeInTheDocument();
-    expect(screen.getByText('Only you, as the GM, can see or change these.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "DM's Notes" })).toBeInTheDocument();
+    expect(screen.getByText('Only you, as the DM, can see or change these.')).toBeInTheDocument();
   });
 
   it('is not offered to anyone else, whose sheet arrives without it', () => {
     openStory(horrorD100Character());
-    expect(screen.queryByRole('heading', { name: "GM's Notes" })).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Notes kept by the GM about this character')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "DM's Notes" })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Notes kept by the DM about this character')).not.toBeInTheDocument();
   });
 });
 
-describe("the view's GM's Notes", () => {
+describe("the view's DM's Notes", () => {
   it('shows them when the sheet carries some', () => {
     render(<HorrorD100CharacterView character={horrorD100Character({ notes: 'A cultist' })} />);
     fireEvent.click(screen.getByRole('tab', { name: /Story/ }));

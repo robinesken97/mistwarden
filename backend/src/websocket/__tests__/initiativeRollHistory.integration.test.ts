@@ -144,7 +144,7 @@ describe('the dice history', () => {
     await nothingToPlayer;
   });
 
-  it('stores a roll for a token on a map the table is not on as a secret roll, for the GM alone', async () => {
+  it('stores a roll for a token on a map the table is not on as a secret roll, for the DM alone', async () => {
     const prepared = await prisma.map.create({
       data: {
         campaignId, name: 'Prepared', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
@@ -194,7 +194,7 @@ describe('a player\'s roll', () => {
 
     const refused = waitForEvent<{ message: string }>(player, 'error');
     player.emit('initiative.roll', { tokenId: 'Corvel', mapId });
-    expect((await refused).message).toBe('You have rolled initiative for this fight already. Ask your GM to change it.');
+    expect((await refused).message).toBe('You have rolled initiative for this fight already. Ask your DM to change it.');
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(1);
 
     // Out of the order and back in: a new roll. Waited for by what the order

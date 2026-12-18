@@ -73,7 +73,7 @@ describe('map.change', () => {
     player.disconnect();
   });
 
-  it('sends nothing for another map of the campaign, and tells the GM why', async () => {
+  it('sends nothing for another map of the campaign, and tells the DM why', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const silence = expectNoEvent(player, 'map.changed');

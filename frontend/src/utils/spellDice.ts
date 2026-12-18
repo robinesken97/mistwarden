@@ -33,7 +33,8 @@ export function readHigherLevel(text: string | null | undefined): HigherLevel | 
   const raw = (text ?? '').trim().toLowerCase();
   const cantrip = raw.match(/^cantrip:(\d+d\d+)$/);
   if (cantrip) return { kind: 'cantrip', dice: cantrip[1] };
-  const slot = raw.match(/^(\d+d\d+)(?:\/(2))?$/);
+  // A flat step ("10", Heal) grows a flat healing amount only: addDice leaves damage dice alone for it.
+  const slot = raw.match(/^(\d+d\d+|\d+)(?:\/(2))?$/);
   return slot ? { kind: 'slot', dice: slot[1], every: slot[2] ? 2 : 1 } : null;
 }
 
@@ -48,6 +49,32 @@ export function addDice(base: string, extra: string, times: number): string {
   const count = Number(e[1]) * times;
   if (b[2] === e[2]) return `${Number(b[1]) + count}d${b[2]}${b[3] ?? ''}`;
   return `${b[1]}d${b[2]}${b[3] ?? ''}+${count}d${e[2]}`;
+}
+
+export interface SpellHealingInput {
+  /** The library's `healing`: "1d8+mod", "4d8+15" or "70". */
+  healing: string | null | undefined;
+  higherLevel: string | null | undefined;
+  spellLevel: number;
+  /** The slot it is cast with; leave out for the spell at its own level. */
+  slotLevel?: number | null;
+}
+
+/** A healing spell's roll before any modifier: `expression` without the ability modifier ("2d8", "5d8+15", "80"), and whether the modifier is added to it. */
+export interface SpellHealing { expression: string; addsAbilityMod: boolean }
+
+/** The healing a cast gives, the library's grown by the slot above the spell's level; null when the spell heals nothing (or its text is not a roll). */
+export function spellHealing({ healing, higherLevel, spellLevel, slotLevel }: SpellHealingInput): SpellHealing | null {
+  const raw = (healing ?? '').trim().toLowerCase();
+  const read = raw.match(/^(\d+d\d+(?:\+\d+)?|\d+)(\+mod)?$/);
+  if (!read) return null;
+  let expression = read[1];
+  const step = readHigherLevel(higherLevel);
+  if (step?.kind === 'slot' && spellLevel > 0 && slotLevel != null && slotLevel > spellLevel) {
+    const times = Math.floor((slotLevel - spellLevel) / step.every);
+    if (times > 0) expression = /^\d+$/.test(expression) && /^\d+$/.test(step.dice) ? String(Number(expression) + Number(step.dice) * times) : addDice(expression, step.dice, times);
+  }
+  return { expression, addsAbilityMod: !!read[2] };
 }
 
 /** The entries of a library's `damage`: "8d6 fire; 1d8 radiant". */

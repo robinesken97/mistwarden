@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 describe(`the ${DRAWN_MAP_TAG} tag on an upload`, () => {
-  it("is kept on a map picture the GM uploads into the campaign's library", async () => {
+  it("is kept on a map picture the DM uploads into the campaign's library", async () => {
     const res = await upload(gm, { type: 'MAP', scope: 'CAMPAIGN', campaignId, tags: DRAWN_MAP_TAG });
     expect(res.status).toBe(201);
     expect(res.body.asset.tags).toEqual([DRAWN_MAP_TAG]);

@@ -23,6 +23,7 @@ import { toJson } from '../../utils/prisma-json';
 import { canReadMap, canToggleDoor } from '../../services/permissions';
 import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE, GRID_FRAME_SELECT } from '../../validators/maps';
 import { withMapsLocked } from '../../utils/mapTokens';
+import { withMagicalDarkness } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 
@@ -75,7 +76,7 @@ async function doorSightFor(
   const map = await prisma.map.findUnique({
     where: { id: mapId },
     select: {
-      ...EXTENT, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
+      ...EXTENT, id: true, feetPerSquare: true, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
       campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
     },
   });
@@ -84,7 +85,7 @@ async function doorSightFor(
   const spiritVisible = await getSpiritVisibility(campaignId, userId);
   return playerSightOnLitMap(
     filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
-    map, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
+    await withMagicalDarkness(map), map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
   );
 }
 
@@ -106,7 +107,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
       if (socket.role !== 'GM') {
-        refuse('Only GMs can add wall segments');
+        refuse('Only DMs can add wall segments');
         return;
       }
 
@@ -158,7 +159,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       if (!socket.campaignId) return;
       if (!mapEditLimiter.check(limiterKey(socket), MAP_EDITS_PER_SECOND, 1000)) return; // flood ceiling, per user
       if (socket.role !== 'GM') {
-        socket.emit('error', { message: 'Only GMs can remove wall segments' });
+        socket.emit('error', { message: 'Only DMs can remove wall segments' });
         return;
       }
 
@@ -318,7 +319,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
       if (socket.role !== 'GM') {
-        refuse('Only GMs can replace wall segments');
+        refuse('Only DMs can replace wall segments');
         return;
       }
 

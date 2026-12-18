@@ -22,19 +22,18 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 import CampaignInfo from '../CampaignInfo';
 
 it.each([
-  [CampaignRole.GM, 'GM'],
+  [CampaignRole.GM, 'Dungeon Master'],
   [CampaignRole.PLAYER, 'Player'],
   [CampaignRole.SPECTATOR, 'Spectator'],
 ])('names the role %s as %s', (role, label) => {
   context.userRole = role;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  const badge = screen.getByText('Your role:').nextElementSibling;
-  expect(badge?.textContent).toBe(label);
+  const row = screen.getByText('Your role').closest('.row');
+  expect(row?.querySelector('.row-trail')?.textContent).toBe(label);
 });
 
-it('names the person running the game as the GM', () => {
+it('names the person running the game as the DM', () => {
   context.userRole = CampaignRole.PLAYER;
   render(<CampaignInfo onLeft={vi.fn()} />);
-  expect(screen.getByText('GM:')).toBeTruthy();
-  expect(screen.queryByText(/\bDM\b/)).toBeNull();
+  expect(screen.getByText(/^DM$/)).toBeTruthy();
 });

@@ -34,12 +34,12 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')) } }));
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
+  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string, damageParts?: unknown) => void }) => (
     <div>
       <div data-roll="1d20+3" data-roll-purpose="Perception Check" onClick={() => onRoll?.('1d20+3', 'Perception Check')}>
         <span>Perception</span>
       </div>
-      <div data-sheet-roll="" onClick={() => onRoll?.('1d8+3', 'Longsword Damage')}>Damage 1d8+3</div>
+      <div data-sheet-roll="" onClick={() => onRoll?.('1d8+3', 'Longsword Damage', [{ expression: '1d8+3', type: 'slashing' }])}>Damage 1d8+3</div>
       <p onClick={() => undefined}>Background</p>
     </div>
   ),
@@ -86,6 +86,8 @@ describe('the stat tapped', () => {
     const damage = screen.getByText('Damage 1d8+3');
     await act(async () => { fireEvent.click(damage); });
     expect(damage.classList.contains('roll-pulse')).toBe(true);
+    // The damage roll goes to the table with its typed parts.
+    expect(h.rollDice).toHaveBeenLastCalledWith(expect.objectContaining({ expression: '1d8+3', damageParts: [{ expression: '1d8+3', type: 'slashing' }] }));
   });
 
   it('is the only thing that pulses: a click elsewhere on the sheet pulses nothing', async () => {

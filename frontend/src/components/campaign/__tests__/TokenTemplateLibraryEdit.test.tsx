@@ -13,6 +13,7 @@ import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { TokenTemplate } from '@/types';
 import { TokenType, TokenDisposition } from '@/types';
+import { chooseOption } from '@/test/select';
 import TokenTemplateLibrary from '../TokenTemplateLibrary';
 
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -138,9 +139,9 @@ describe('the search row and filter of the token templates', () => {
     expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n))).toEqual(['New template']);
     const type = screen.getByRole('combobox', { name: 'Token type' });
-    expect((type.nextElementSibling as HTMLElement).textContent).toBe('Type');
-    await userEvent.selectOptions(type, 'npc');
-    expect((type.nextElementSibling as HTMLElement).textContent).toBe('NPCs');
+    expect(type.textContent).toBe('Type');
+    chooseOption(type, 'npc');
+    expect(type.textContent).toBe('NPCs');
   });
 });
 

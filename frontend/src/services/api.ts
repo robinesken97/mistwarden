@@ -13,6 +13,7 @@ import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, Spel
 import type { MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
+import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
 import type {
   User,
   AdminListedUser,
@@ -835,7 +836,7 @@ class ApiClient {
     await this.client.delete(`/api/campaigns/${campaignId}/moods/${moodId}`);
   }
 
-  async listGallery(campaignId: string): Promise<{ pictures: import('@/types').GalleryPicture[] }> {
+  async listGallery(campaignId: string): Promise<import('@/types').GalleryList> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/gallery`);
     return response.data;
   }
@@ -859,6 +860,18 @@ class ApiClient {
 
   async removeGalleryPicture(campaignId: string, pictureId: string): Promise<{ message: string }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/gallery/${pictureId}`);
+    return response.data;
+  }
+
+  /** GM only: the gallery's folders in this order. Answers them as listGallery orders them. */
+  async orderGalleryFolders(campaignId: string, folders: string[]): Promise<{ folders: string[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/gallery/folders`, { folders });
+    return response.data;
+  }
+
+  /** GM only: move every picture in `from` to `to` (merging if `to` exists). 404 when `from` holds no picture. */
+  async renameGalleryFolder(campaignId: string, from: string, to: string): Promise<import('@/types').GalleryFolderRenameResult> {
+    const response = await this.client.patch(`/api/campaigns/${campaignId}/gallery/folders/rename`, { from, to });
     return response.data;
   }
 
@@ -981,6 +994,27 @@ class ApiClient {
   // Mistwarden, 2026-11-27: a GM's writing help.
   async writeWithAi(campaignId: string, kind: 'npc' | 'read-aloud' | 'note', prompt: string): Promise<{ text: string }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/ai/write`, { kind, prompt }, { timeout: 70_000 });
+    return response.data;
+  }
+
+  // Mistwarden, 2026-12-13: a player's writing help.
+  async getAiHelpStatus(campaignId: string): Promise<AiHelpStatus> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/ai/player-help`);
+    return response.data;
+  }
+
+  async writeBackstory(campaignId: string, body: BackstoryRequest): Promise<AiDraftResult> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/ai/backstory`, body, { timeout: 70_000 });
+    return response.data;
+  }
+
+  async summarizeSession(campaignId: string, body: { noteId: string; useNotes: boolean; useLog: boolean }): Promise<AiDraftResult> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/ai/session-summary`, body, { timeout: 70_000 });
+    return response.data;
+  }
+
+  async listAiDrafts(campaignId: string): Promise<{ drafts: AiDraftSummary[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/ai/drafts`);
     return response.data;
   }
 
@@ -1641,8 +1675,14 @@ class ApiClient {
     return response.data;
   }
 
-  /** The GM gives a 5E character of the campaign `quantity` of an item. */
-  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number }): Promise<void> {
+  /**
+   * The GM gives a 5E character of the campaign `quantity` of an item. With
+   * `bonus`, a base armor, shield, weapon or ammunition item is given as its
+   * "+N" variant (rarity and price from the library's family row); a family
+   * entry ("Armor, +1, +2, or +3") needs `baseItemId` and `bonus`, a
+   * base-dependent entry (Adamantine Armor) `baseItemId` alone.
+   */
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string }): Promise<void> {
     await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
   }
 

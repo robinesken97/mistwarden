@@ -51,6 +51,7 @@ vi.mock('@/services/api', () => {
 vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
 import NpcQuickEditor from '../NpcQuickEditor';
+import { nativeSelect } from '@/test/select';
 
 const cultist: Token = {
   id: 'cultist', name: 'Cultist', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
@@ -64,7 +65,7 @@ function open(controlledBy: string | null) {
   render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
 }
 
-const controller = () => screen.getByRole('combobox', { name: 'Controlled By' }) as HTMLSelectElement;
+const controller = () => screen.getByRole('combobox', { name: 'Controlled By' }) as HTMLElement;
 
 beforeEach(() => {
   updateToken.mockReset();
@@ -73,7 +74,7 @@ beforeEach(() => {
 
 it('shows a player controller as able to move the token', () => {
   open('pia');
-  expect(controller().value).toBe('pia');
+  expect((controller() as HTMLButtonElement).value).toBe('pia');
   expect(screen.getByText('This player can move the token on the map.')).toBeInTheDocument();
 });
 
@@ -82,8 +83,8 @@ it.each([
   ['someone who left', 'gone', 'A former member (no longer a player)'],
 ])('shows a controller who is %s, unable to move it', (_who, id, label) => {
   open(id);
-  expect(controller().value).toBe(id);
-  const option = Array.from(controller().options).find((o) => o.value === id)!;
+  expect((controller() as HTMLButtonElement).value).toBe(id);
+  const option = Array.from(nativeSelect(controller()).options).find((o) => o.value === id)!;
   expect(option.text).toBe(label);
   expect(option.disabled).toBe(true);
   expect(screen.queryByText('This player can move the token on the map.')).not.toBeInTheDocument();

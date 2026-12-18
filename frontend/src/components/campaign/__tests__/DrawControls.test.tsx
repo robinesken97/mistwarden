@@ -104,14 +104,14 @@ describe('who is offered what', () => {
 
   // The laser pointer goes to everyone, so a box ticked for a secret note
   // must not seem to keep it to the GM.
-  it('offers the GM no Only I can see this under the laser pointer, and says everyone sees it', () => {
+  it('offers the DM no Only I can see this under the laser pointer, and says everyone sees it', () => {
     panel({ isGM: true, kind: 'laser', settings: { ...DEFAULT_DRAW_SETTINGS, gmOnly: true } });
 
     expect(screen.queryByRole('radiogroup', { name: 'Who sees it' })).not.toBeInTheDocument();
     expect(screen.getByText('Everyone sees the laser pointer.')).toBeInTheDocument();
   });
 
-  it('gives the GM Only I can see this, and Clear drawings, which asks first and says how many', () => {
+  it('gives the DM Only I can see this, and Clear drawings, which asks first and says how many', () => {
     const props = panel({ isGM: true, clearable: 3 });
 
     expect(screen.getByRole('radiogroup', { name: 'Who sees it' })).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('who is offered what', () => {
 describe('clearing one player’s drawings', () => {
   const members = [{ authorId: 'mara', name: 'Mara', count: 3 }, { authorId: 'tom', name: 'Tom', count: 1 }];
 
-  it('lists each player with drawings on the map and how many, for the GM', () => {
+  it('lists each player with drawings on the map and how many, for the DM', () => {
     panel({ isGM: true, members });
 
     expect(screen.getByRole('button', { name: "Clear Mara's drawings (3)" })).toBeInTheDocument();
