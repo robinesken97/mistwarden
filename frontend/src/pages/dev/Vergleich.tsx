@@ -9,6 +9,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Shield, Sword, Wrench } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { rollColumns } from '@/components/campaign/DiceResult';
 import DiceResult from '@/components/campaign/DiceResult';
@@ -55,14 +56,21 @@ const CSS = `
 .vgl-sep28 .row::after { top: 50%; height: 28px; transform: translateY(-50%); }
 .vgl-septall .row::after { top: var(--row-air); bottom: var(--row-air); }
 
-/* R8: the symbols of the second line (damage type, coin) at the size of the row's ring icon (24 px), the numbers as the type scale has them (14). */
-.vgl-sym .library-row-parts svg { width: 24px !important; height: 24px !important; }
-.vgl-sym .library-row-parts i { width: 24px; height: 24px; margin-block: -7px; }
-.vgl-sym .library-row-parts span.relative.inline-flex { vertical-align: calc(.5cap - 12px) !important; margin-block: -5px; }
+/* R8 / R8b: the symbols of the second line (damage type, coin) at --vs (24 px = the row's ring icon, R8b 20 px), the numbers as the type scale has them (14). */
+.vgl-sym { --vs: 24px; }
+.vgl-sym20 { --vs: 20px; }
+.vgl-sym .library-row-parts svg { width: var(--vs) !important; height: var(--vs) !important; }
+.vgl-sym .library-row-parts i { width: var(--vs); height: var(--vs); margin-block: calc((10px - var(--vs)) / 2); }
+.vgl-sym .library-row-parts span.relative.inline-flex { vertical-align: calc(.5cap - var(--vs) / 2) !important; margin-block: calc((14px - var(--vs)) / 2); }
 /* R12: the proficiency mark as circle-check-big on saves and on the Armor, Weapons and Tools labels; skill rows keep their dots. */
 .vgl-prof [data-save-pip] { width: 14px; height: 14px; border: 0; border-radius: 0; background: var(--sheet-accent); -webkit-mask: ${CHECK_BIG} center / contain no-repeat; mask: ${CHECK_BIG} center / contain no-repeat; }
 .vgl-prof [data-save-pip=none] { background: transparent; }
 .vgl-prof [data-prof]::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; background: var(--sheet-accent); -webkit-mask: ${CHECK_BIG} center / contain no-repeat; mask: ${CHECK_BIG} center / contain no-repeat; }
+/* R12b: the proposal's entries, one per line under the group head; the symbol sits on the cap band of its word. */
+.vgl-entry { display: block; margin-top: 4px; }
+.vgl-prof p[data-grouped] + p[data-grouped] { margin-top: 12px; }
+.vgl-entry > span:first-child { display: inline-block; width: 14px; height: 14px; margin-right: 4px; line-height: 0; vertical-align: calc(.5cap - 7px); }
+.vgl-entry > span:first-child svg { width: 14px; height: 14px; color: var(--sheet-accent); }
 `;
 
 
@@ -94,6 +102,37 @@ function Crop({ pick, children, width }: { pick: (root: HTMLElement) => [Element
     return () => timers.forEach(window.clearTimeout);
   }, [pick]);
   return <div ref={outer} className="overflow-hidden" style={{ width }}><div ref={inner}>{children}</div></div>;
+}
+
+/** R12b: after the render, the Armor / Weapons / Tools lines become a head with the proficiency mark and one line per entry with its own symbol (the app draws them as one comma line). */
+function GroupedProficiencies({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const kinds: Record<string, ReactNode> = { Armor: <Shield />, Weapons: <Sword />, Tools: <Wrench /> };
+    const build = () => {
+      root.querySelectorAll<HTMLElement>('p:has([data-prof])').forEach((p) => {
+        if (p.hasAttribute("data-grouped")) return;
+        const heads = [...p.querySelectorAll<HTMLElement>('[data-prof]')];
+        const html = heads.map((head, i) => {
+          let text = '';
+          for (let n = head.nextSibling; n && n !== heads[i + 1] && !(n instanceof HTMLElement && n.getAttribute('aria-hidden') === 'true'); n = n.nextSibling) text += n.textContent ?? '';
+          const label = head.textContent ?? '';
+          const icon = renderToStaticMarkup(<>{kinds[label]}</>);
+          const entries = text.split(',').map((e) => e.trim()).filter(Boolean).map((e) => `<span class="vgl-entry"><span>${icon}</span><span data-entry-word>${e}</span></span>`).join('');
+          return `<p class="${p.className}" data-grouped><span class="${head.className}" data-prof>${label}</span>${entries}</p>`;
+        }).join('');
+        p.insertAdjacentHTML('beforebegin', html);
+        p.remove();
+      });
+    };
+    build();
+    const mo = new MutationObserver(build);
+    mo.observe(root, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
+  return <div ref={ref}>{children}</div>;
 }
 
 const TOOLS = SAMPLES.find((sample) => sample.id === 'tools') ?? SAMPLES[0];
@@ -199,6 +238,22 @@ function Page() {
       return <Pair items={[
         { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
         { tag: 'VORSCHLAG: Symbole 24, Zahlen 14', width: R8W, cls: 'vgl-sym', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+      ]} />;
+    }
+    case 'R8b': {
+      const R8W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
+      const weapons = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Weapons\s*4$/), byText(root, /^Rings\s*1$/)];
+      return <Pair items={[
+        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+        { tag: 'VORSCHLAG: Symbole 20, Zahlen 14', width: R8W, cls: 'vgl-sym vgl-sym20', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+      ]} />;
+    }
+    case 'R12b': {
+      const prof = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Proficiencies\s*&\s*Senses$/), byText(root, /^Conditions\b/)?.parentElement ?? null];
+      const W = window.innerWidth >= 1280 ? 640 : 520;
+      return <Pair items={[
+        { tag: 'HEUTE: Rüstung, Waffen, Werkzeug als Text', width: W, node: <Crop pick={prof}><Sheet sample={TOOLS} whole /></Crop> },
+        { tag: 'VORSCHLAG: Zeichen am Kopf, Symbol je Eintrag', width: W, cls: 'vgl-prof vgl-prof-head', node: <Crop pick={prof}><GroupedProficiencies><Sheet sample={TOOLS} whole /></GroupedProficiencies></Crop> },
       ]} />;
     }
     case 'R12': {
