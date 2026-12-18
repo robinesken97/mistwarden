@@ -445,12 +445,25 @@ function UpcastGem() {
   );
 }
 
-/** "[gem+] Upcast: +1d6 fire per level above 3rd": one line, a long text wraps under itself (never cut); the symbol on the first line's capitals. */
-function UpcastLine({ words }: { words: string }) {
+/** The damage word of "+1d6 fire per level above 3rd" (upcastWords' own shape), to be drawn as its coloured symbol. */
+const UPCAST_DAMAGE = new RegExp(`^(\\+\\S+) (${DAMAGE_TYPES.join('|')}) (per .*)$`);
+
+/**
+ * "[gem+] Upcast: +1d6 [fire symbol] per level above 3rd": one line, a long text wraps under itself (never cut); the symbol on the first
+ * line's capitals. The damage type is its symbol, not its word (Robin 18.12.), the name in its tooltip; healing keeps its word (the app has
+ * no heal symbol).
+ */
+export function UpcastLine({ words }: { words: string }) {
+  const m = UPCAST_DAMAGE.exec(words);
   return (
     <p data-upcast="" className="m-0 grid grid-cols-[0.875rem_minmax(0,1fr)] gap-x-2 text-sm leading-5 text-ink-secondary">
       <span aria-hidden="true"><UpcastGem /></span>
-      <span><span className="font-semibold text-ink">Upcast:</span> {words}</span>
+      <span>
+        <span className="font-semibold text-ink">Upcast:</span>{' '}
+        {m
+          ? <>{m[1]} <span className="inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]"><DamageTypeIcon type={m[2] as DamageType} size={14} named /></span> {m[3]}</>
+          : words}
+      </span>
     </p>
   );
 }

@@ -82,8 +82,9 @@ export default function PromptCard({ title, countdown, lead, note, row, ruled, p
         {countdown && <Countdown {...countdown} />}
       </div>
       {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. 24 px of
-          ink under the title (the card head rule; it was 19.5) and the lead's words a step brighter than the note, so title, lead and note stand apart (Robin 18.12.). */}
-      <div className="-mt-0.75 text-ink-secondary"><RowText title={lead} line={note} /></div>
+          ink under the title (the card head rule; it was 19.5). The lead's own words are semibold full ink (who accent, what bold) over the muted
+          14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
+      <div className="-mt-0.75"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
       {row && <ul className={cn(ruled ? '-mb-2.5 border-t border-ink/12' : '-my-2.5')}>{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
