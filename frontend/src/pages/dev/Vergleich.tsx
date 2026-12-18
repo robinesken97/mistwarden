@@ -68,7 +68,7 @@ const CSS = `
 .vgl-prof [data-prof]::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; background: var(--sheet-accent); -webkit-mask: ${CHECK_BIG} center / contain no-repeat; mask: ${CHECK_BIG} center / contain no-repeat; }
 /* R12b: the proposal's entries, one per line under the group head; the symbol sits on the cap band of its word. */
 .vgl-entry { display: block; margin-top: 4px; }
-.vgl-prof p[data-grouped] + p[data-grouped] { margin-top: 12px; }
+.vgl-prof p[data-grouped] + p { margin-top: 12px; }
 .vgl-entry > span:first-child { display: inline-block; width: 14px; height: 14px; margin-right: 4px; line-height: 0; vertical-align: calc(.5cap - 7px); }
 .vgl-entry > span:first-child svg { width: 14px; height: 14px; color: var(--sheet-accent); }
 `;
@@ -120,7 +120,7 @@ function GroupedProficiencies({ children }: { children: ReactNode }) {
           for (let n = head.nextSibling; n && n !== heads[i + 1] && !(n instanceof HTMLElement && n.getAttribute('aria-hidden') === 'true'); n = n.nextSibling) text += n.textContent ?? '';
           const label = head.textContent ?? '';
           const icon = renderToStaticMarkup(<>{kinds[label]}</>);
-          const entries = text.split(',').map((e) => e.trim()).filter(Boolean).map((e) => `<span class="vgl-entry"><span>${icon}</span><span data-entry-word>${e}</span></span>`).join('');
+          const entries = text.split(',').map((e) => e.trim()).filter(Boolean).map((e) => e.charAt(0).toUpperCase() + e.slice(1)).map((e) => `<span class="vgl-entry"><span>${icon}</span><span data-entry-word>${e}</span></span>`).join('');
           return `<p class="${p.className}" data-grouped><span class="${head.className}" data-prof>${label}</span>${entries}</p>`;
         }).join('');
         p.insertAdjacentHTML('beforebegin', html);
