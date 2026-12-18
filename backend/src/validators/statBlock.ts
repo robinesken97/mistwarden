@@ -65,7 +65,7 @@ export const MAX_STAT_BLOCK_LENGTH = 64 * 1024;
 export const MAX_EXTRA_STAT_BLOCK_KEYS = 20;
 
 export interface StatBlockSchemaOptions {
-  /** Max entries in each of traits/actions/bonusActions/reactions/legendaryActions. */
+  /** Max entries in each of traits/actions/bonusActions/reactions/legendaryActions/lairActions/regionalEffects. */
   maxListEntries: number;
   /** Max length of an action or trait name. */
   maxNameLength: number;
@@ -216,6 +216,11 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     bonusActions: listSchema,
     reactions: listSchema,
     legendaryActions: listSchema,
+    // Mistwarden, 2026-12-18: the words before the legendary actions ("The dragon can take 3 legendary actions, ..."),
+    // which give how many (utils/creatureActions.ts legendaryOf), and the creature's lair as an import reads it.
+    legendaryDescription: z.string().max(options.maxDescriptionLength).optional(),
+    lairActions: listSchema,
+    regionalEffects: listSchema,
     creatureType: z.string().max(STAT_BLOCK_LIMITS.maxCreatureTypeLength).optional(),
     alignment: z.string().max(STAT_BLOCK_LIMITS.maxAlignmentLength).optional(),
     // The system the stat block's numbers are on. One an older version

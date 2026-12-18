@@ -8,6 +8,7 @@
 // ============================================
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
+import type { CreatureCombatState } from '../utils/creatureState';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -87,6 +88,12 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-18: a creature's state in combat (spent recharges, legendary actions and resistances used,
+   * damage types taken since its turn began); services/creatureCombat.ts. The GM's alone: not in PLAYER_TOKEN_FIELDS,
+   * and written only by the server and the GM's `token.creature.update`, never by a token update.
+   */
+  creatureState?: CreatureCombatState | null;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -385,6 +392,15 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // The GM's view of a stat block creature in combat, and a change by hand: a read, or a write under the map's lock.
+  'token.creature.get': {
+    windows: [{ limit: 30, windowMs: SECOND }],
+    refusal: 'Too many creature lookups at once. Wait a moment, then try again.',
+  },
+  'token.creature.update': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many creature changes at once. Wait a moment, then try again.',
+  },
   // Combat events (Mistwarden, 2026-12-18): one request per attack or save, one answer per pending save; each rolls dice.
   'combat.request': {
     windows: [{ limit: 10, windowMs: SECOND }],
@@ -415,6 +431,11 @@ export const SOCKET_CEILINGS = {
   'contest.roll': gmEvent('contest rolls'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
+  // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.
+  'item.ammo.spend': gmEvent('shots'),
+  'item.ammo.recover': gmEvent('searches for ammunition'),
+  'item.charges.cast': gmEvent('spells cast from items'),
+  'item.scroll.read': gmEvent('scrolls read'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.
