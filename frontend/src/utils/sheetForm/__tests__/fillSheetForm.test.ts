@@ -141,7 +141,7 @@ describe('filling a sheet form', () => {
   it('lists the worked-out attacks after the stored ones, as the sheet does', () => {
     const data = wizard({ attacks: [{ name: 'Fist', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] });
     const derived = sheetDerivedAttacks(data);
-    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);
+    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)', 'Unarmed Strike']);
     const text = sheetFormValues(data, derived).text;
     expect([text['Wpn Name'], text['Wpn Name 2'], text['Wpn Name 3']]).toEqual(['Fist', 'Shortsword', 'Dagger']);
     expect(text['Wpn2 AtkBonus']).toBe(`+${derived[0].attackBonus}`);

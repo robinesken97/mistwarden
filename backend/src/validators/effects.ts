@@ -127,6 +127,9 @@ export const modifierSchema = z.discriminatedUnion('kind', [
       die: z.object({ count: formulaSchema, sides: formulaSchema }),
       damageType,
       range: whole(5, 1000).optional(),
+      properties: z.array(shortText.min(1).max(60)).max(8).optional(),
+      monkWeapons: z.literal(true).optional(),
+      when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
     }),
   }),
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
