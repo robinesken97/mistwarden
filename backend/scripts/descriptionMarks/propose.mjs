@@ -76,7 +76,7 @@ export function propose(text, spellNames = [], selfName = '') {
 
   // Sheet elements with a symbol of their own.
   all(/\bhit points?\b/gi, (m) => add(m, 'hitPoints', 'hitPoints', 'safe', 'hit points'));
-  all(/\bhp\b/g, (m) => add(m, 'hitPoints', 'hitPoints', 'safe', 'hp'));
+  all(/(?<![A-Za-z])hp\b/g, (m) => add(m, 'hitPoints', 'hitPoints', 'safe', 'hp'));
   all(/\bArmor Class\b|\bAC\b/g, (m) => add(m, 'armorClass', 'armorClass', 'safe', 'Armor Class'));
   all(/\barmor class\b/gi, (m) => { if (!out.some((o) => o.start === m.index)) add(m, 'armorClass', 'armorClass', 'review', 'armor class in lowercase'); });
   all(/\badvantage\b/gi, (m) => add(m, 'advantage', 'advantage', 'safe', 'advantage'));

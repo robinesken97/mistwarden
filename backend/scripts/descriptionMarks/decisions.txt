@@ -7,9 +7,9 @@
 #     word, and a spell's own name inside its own text, stay plain words unless a line here says otherwise.
 #   - areas: only the shape word tied to its length ("20-foot-radius sphere", "15-foot cone", "a line 100 feet long"), not later mentions ("the sphere"). A volume that only limits an object or an image ("no larger than a 5-foot cube") is listed as uncertain.
 #   - a spell's own name inside its own text ("contingency ends", "as long as guards and wards lasts") stays a plain word; "<name> spell" is marked, also for the spell itself.
-#   - hp, "hit points" and "d10s" count; "d100" has no die symbol and stays unmarked; a table header ("AC" over a column) is marked like any AC.
-#   - "saving throw" with its ability ("dexterity saving throw") is ONE savingThrow mark whose ref is the ability; without one its ref is "any".
+#   - "saving throw" with its ability ("dexterity saving throw") is ONE savingThrow mark whose ref is the ability; without one its ref is "any". An elided one ("Strength, Dexterity, and constitution saving throws") marks each ability word as that saving throw.
 #   - movement kinds named with "speed" ("flying speed", "climbing speed") are ONE action mark; "speed" and "walking speed" are speed marks.
+#   - hp, "hit points" and "d10s" count; "d100" has no die symbol and stays unmarked; a table header ("AC" over a column) is marked like any AC.
 Acid Arrow | and bursts in a spray of | acid | skip | damage word is flavour or a substance, not damage
 Acid Arrow | splashes the target with | acid | skip | damage word is flavour or a substance, not damage
 Acid Splash | You hurl a bubble of | acid | skip | damage word is flavour or a substance, not damage
@@ -98,7 +98,7 @@ Expeditious Retreat | spell ends, you can take the | Dash | mark |  | a named ac
 Eyebite | The target | falls | skip | plain verb, not the action
 Eyebite | creature must take the | Dash | mark |  | a named action
 Fabricate | (contained within a 10-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
-Fabricate | or eight connected 5-foot | cubes | uncertain | area:cubes | a volume that limits an object or an image, not a place the spell covers
+Fabricate | or eight connected 5-foot | cubes | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
 Fabricate | within a single 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
 Faerie Fire | Each object in a 20-foot | cube | mark |  | the shape of the spell's area
 Fear | Each creature in a 30-foot | cone | mark |  | the shape of the spell's area
@@ -173,6 +173,7 @@ Incendiary Cloud | appears in a 20-foot-radius | sphere | mark |  | the shape of
 Incendiary Cloud | a wind of moderate or greater | speed | skip | wind speed
 Insect Plague | locusts fill a 20-foot-radius | sphere | mark |  | the shape of the spell's area
 Instant Summons | or less. The spell leaves an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Invisibility | is wearing or carrying is | invisible | uncertain | condition:invisible | what the target wears or carries is invisible: an object, not the creature
 Levitate | it to move as if it were | climbing | uncertain | action:climb | "as if it were climbing": the movement kind or a comparison?
 Lightning Bolt | A stroke of | lightning | skip | damage word is flavour or a substance, not damage
 Lightning Bolt | on a successful one. The | lightning | skip | damage word is flavour or a substance, not damage
@@ -324,6 +325,8 @@ Spider Climb | equal to its | walking speed | add | speed:speed | the walking sp
 Prismatic Wall | shape the wall into a | sphere | add | area:sphere | a shape named before its length
 Private Sanctum | The area is a | cube | add | area:cube | a shape named before its length
 Symbol | taking | 10d 10 | add | die:d10 | the dice term as the source garbles it
+Gaseous Form | advantage on | Strength | add | savingThrow:strength | an elided saving throw: Strength, Dexterity, and constitution saving throws
+Gaseous Form | Strength, | Dexterity | add | savingThrow:dexterity | an elided saving throw
 Hold Monster | must make a | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
 Hold Monster | can make a new | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
 Lightning Bolt | forming a | line | add | area:line | the line the spell covers

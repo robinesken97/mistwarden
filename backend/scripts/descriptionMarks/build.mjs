@@ -104,6 +104,7 @@ export function build(folder) {
     entries.push({ name: s.name, hash: sha256(text), text, marks });
   }
   for (const r of rules) if (r.used === 0) problems.push(`decisions.txt:${r.line}: matches nothing (${r.spell} | ${r.before} | ${r.word})`);
+  if (process.env.AUDIT) for (const r of rules) if (r.used > 1 && r.before !== '*') console.error(`rule used ${r.used}x: ${r.spell} | ${r.before} | ${r.word} | ${r.verdict}`);
   entries.sort((a, b) => a.name.localeCompare(b.name));
   uncertain.sort((a, b) => a.spell.localeCompare(b.spell));
   return { problems, skippedNotes, data: {
