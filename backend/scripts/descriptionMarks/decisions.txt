@@ -1,0 +1,318 @@
+# Decisions for the SRD spell description marks (R9). Read by build.mjs; format in its header.
+# Each line is the result of reading the sentence around the word. A word that is also plain English is marked only where the sentence uses it as the element.
+# Policies applied (owner decision 18.12.: decided by context, once, by reading):
+#   - damage types: "<type> damage" (and a list of types ending in "damage") is marked; so is a bare list of types ("except for bludgeoning, piercing, or slashing") and "immune to poison".
+#     A type word that only colours a noun ("a bolt of lightning", "magical force", "the fire spreads", "a bubble of acid") is left unmarked, as in the descriptions pilot (#382).
+#   - spells: marked where the sentence names a spell (name followed by "spell(s)", or a name of two words or more that is not a plain phrase). A one-word name that is also a common
+#     word, and a spell's own name inside its own text, stay plain words unless a line here says otherwise.
+#   - areas: only the shape word right after a length ("20-foot-radius sphere", "15-foot cone"), not later mentions ("the sphere").
+#   - "saving throw" with its ability ("dexterity saving throw") is ONE savingThrow mark whose ref is the ability; without one its ref is "any".
+#   - movement kinds named with "speed" ("flying speed", "climbing speed") are ONE action mark; "speed" and "walking speed" are speed marks.
+Acid Arrow | and bursts in a spray of | acid | skip | damage word is flavour or a substance, not damage
+Acid Arrow | splashes the target with | acid | skip | damage word is flavour or a substance, not damage
+Acid Splash | You hurl a bubble of | acid | skip | damage word is flavour or a substance, not damage
+Alarm | is no larger than a 20-foot | cube | mark |  | the shape of the spell's area
+Animal Messenger | 50 miles per 24 hours for a | flying | uncertain | action:fly | a flying creature: the movement kind or the plain word?
+Animal Shapes | actions it can perform by the | nature | skip | plain word, not the skill
+Animate Objects | 3, and its Charisma is 1. Its | speed | mark |  | speed as the movement element
+Animate Objects | a chain bolted to a wall, its | speed | mark |  | speed as the movement element
+Antimagic Field | A 10-foot-radius | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Antimagic Field | A 10-foot-radius invisible | sphere | mark |  | the shape of the spell's area
+Antimagic Field | or magical effect, such as | fireball | mark |  | the fireball spell
+Antimagic Field | sphere (for example, if you | fire | skip | damage word is flavour or a substance, not damage
+Antipathy/Sympathy | is no larger than a 200-foot | cube | mark |  | the shape of the spell's area
+Antipathy/Sympathy | A creature that successfully | saves | uncertain | savingThrow:any | the verb "saves": is the verb the element?
+Arcane Eye | You create an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Arcane Hand | of shimmering, translucent | force | skip | damage word is flavour or a substance, not damage
+Arcane Hand | Hand.** The hand attempts to | grapple | mark |  | the grapple action
+Arcane Hand | Strength score to resolve the | grapple | mark |  | the grapple action
+Arcane Hand | the check. While the hand is | grappling | mark |  | the grapple action
+Arcane Lock | or suppressed. Casting | knock | mark |  | the knock spell
+Arcane Lock | is more difficult to break or | force | skip | damage word is flavour or a substance, not damage
+Arcane Sword | a sword-shaped plane of | force | skip | damage word is flavour or a substance, not damage
+Bestow Curse | cast this spell, choose the | nature | skip | plain word, not the skill
+Black Tentacles | tentacles fill a 20-foot | square | mark |  | the shape of the spell's area
+Black Tentacles | choice) against your spell | save | skip | spell save DC, not a saving throw
+Burning Hands | Each creature in a 15-foot | cone | mark |  | the shape of the spell's area
+Burning Hands | on a successful one. The | fire | skip | damage word is flavour or a substance, not damage
+Call Lightning | see within range. A bolt of | lightning | skip | damage word is flavour or a substance, not damage
+Call Lightning | use your action to call down | lightning | skip | damage word is flavour or a substance, not damage
+Calm Emotions | humanoid in a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Chain Lightning | You create a bolt of | lightning | skip | damage word is flavour or a substance, not damage
+Circle of Death | out in a 60-foot-radius | sphere | mark |  | the shape of the spell's area
+Clairvoyance | You create an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Cloudkill | You create a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Color Spray | Creatures in a 15-foot | cone | mark |  | the shape of the spell's area
+Command | The target | falls | skip | plain verb, not the action
+Command | move and takes no actions. A | flying | uncertain | action:fly | a flying creature: the movement kind or the plain word?
+Command | must move to stay aloft, it | flies | uncertain | action:fly | a flying creature: the movement kind or the plain word?
+Commune with Nature | You briefly become one with | nature | skip | plain word, not the skill
+Commune with Nature | spell doesn't function where | nature | skip | plain word, not the skill
+Compulsion | deadly hazard, such as a | fire | skip | damage word is flavour or a substance, not damage
+Cone of Cold | A blast of | cold | skip | damage word is flavour or a substance, not damage
+Cone of Cold | Each creature in a 60-foot | cone | mark |  | the shape of the spell's area
+Confusion | creature in a 10 foot radius | sphere | mark |  | the shape of the spell's area
+Conjure Elemental | Choose an area of air, earth, | fire | skip | damage word is flavour or a substance, not damage
+Conjure Elemental | or water that fills a 10-foot | cube | mark |  | the shape of the spell's area
+Conjure Elemental | 10 feet of it. For example, a | fire | skip | damage word is flavour or a substance, not damage
+Contact Other Plane | Contacting this extraplanar | intelligence | skip | the word as a plain noun, not the ability
+Contagion | creature stops making these | saves | mark |  | a save as a noun
+Control Water | of water at least 50 feet | square | mark |  | the shape of the spell's area
+Control Water | toward it. A creature can | swim | mark |  | swimming as movement
+Control Water | check against your spell | save | skip | spell save DC, not a saving throw
+Control Water | can use its action to try to | swim | mark |  | swimming as movement
+Create or Destroy Water | Alternatively, the water | falls | skip | plain verb, not the action
+Create or Destroy Water | falls as rain in a 30-foot | cube | mark |  | the shape of the spell's area
+Create or Destroy Water | you destroy fog in a 30-foot | cube | mark |  | the shape of the spell's area
+Creation | be no larger than a 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Darkness | to fill a 15-foot-radius | sphere | mark |  | the shape of the spell's area
+Daylight | A 60-foot-radius | sphere | mark |  | the shape of the spell's area
+Delayed Blast Fireball | creature in a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Delayed Blast Fireball | and the bead explodes. The | fire | skip | damage word is flavour or a substance, not damage
+Demiplane | Additionally, if you know the | nature | skip | plain word, not the skill
+Detect Poison and Disease | You also identify the kind of | poison | skip | damage word is flavour or a substance, not damage
+Detect Thoughts | throw. If it fails, you gain | insight | skip | plain word, not the skill
+Disguise Self | check against your spell | save | skip | spell save DC, not a saving throw
+Disintegrate | or a creation of magical | force | skip | damage word is flavour or a substance, not damage
+Disintegrate | larger object or creation of | force | skip | damage word is flavour or a substance, not damage
+Divine Word | or a fiend that fails its | save | mark |  | a save as a noun
+Dream | or wait for the target to | fall | skip | plain verb, not the action
+Druidcraft | Whispering to the spirits of | nature | skip | plain word, not the skill
+Druidcraft | skies, a cloud for rain, | falling | skip | plain verb, not the action
+Druidcraft | sensory effect, such as | falling | skip | plain verb, not the action
+Druidcraft | must fit in a 5-­--foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Earthquake | ground in a 100-foot-radius | circle | mark |  | the shape of the spell's area
+Earthquake | a dexterity saving throw or | fall | skip | plain verb, not the action
+Earthquake | A creature that successfully | saves | uncertain | savingThrow:any | the verb "saves": is the verb the element?
+Earthquake | or lower, depending on the | nature | skip | plain word, not the skill
+Earthquake | as much damage and doesn't | fall | skip | plain verb, not the action
+Enhance Ability | the spell ends. **Bull's | Strength | skip | part of a heading naming a spell
+Enhance Ability | also doesn't take damage from | falling | mark |  | falling damage
+Enhance Ability | intelligence checks. **Owl's | Wisdom | skip | part of a heading naming a spell
+Entangle | from the ground in a 20-foot | square | mark |  | the shape of the spell's area
+Entangle | check against your spell | save | skip | spell save DC, not a saving throw
+Enthrall | it has advantage on the | save | mark |  | a save as a noun
+Expeditious Retreat | spell ends, you can take the | Dash | mark |  | a named action
+Eyebite | The target | falls | skip | plain verb, not the action
+Eyebite | creature must take the | Dash | mark |  | a named action
+Fabricate | (contained within a 10-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Fabricate | within a single 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Faerie Fire | Each object in a 20-foot | cube | mark |  | the shape of the spell's area
+Fear | Each creature in a 30-foot | cone | mark |  | the shape of the spell's area
+Fear | a creature must take the | Dash | mark |  | a named action
+Feather Fall | Choose up to five | falling | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Feather Fall | creatures within range. A | falling | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Feather Fall | the spell ends, it takes no | falling | mark |  | falling damage
+Feeblemind | ended by greater restoration, | heal | mark |  | a spell in a list of spells
+Feeblemind | greater restoration, heal, or | wish | mark |  | a spell in a list of spells
+Find Traps | but you do learn the general | nature | skip | plain word, not the skill
+Fire Bolt | You hurl a mote of | fire | skip | damage word is flavour or a substance, not damage
+Fire Shield | around you a heat shield or | cold | uncertain | damageType:cold | the text names a heat shield or a cold shield: the type of the shield or of its damage?
+Fire Shield | damage resistance and the | cold | uncertain | damageType:cold | the text names a heat shield or a cold shield: the type of the shield or of its damage?
+Fire Shield | 2d8 points of fire damage or | cold | mark |  | a list of damage types, or immunity to one
+Fire Storm | on a successful one. The | fire | skip | damage word is flavour or a substance, not damage
+Fireball | creature in a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Fireball | on a successful one. The | fire | skip | damage word is flavour or a substance, not damage
+Flame Strike | A vertical column of divine | fire | skip | damage word is flavour or a substance, not damage
+Flame Strike | 10-foot-radius, 40-foot-high | cylinder | mark |  | the shape of the spell's area
+Flaming Sphere | A 5-foot-diameter | sphere | skip | the spell's own object, not an area
+Flaming Sphere | A 5-foot-diameter sphere of | fire | skip | damage word is flavour or a substance, not damage
+Flesh to Stone | its turns. If it successfully | saves | uncertain | savingThrow:any | the verb "saves": is the verb the element?
+Flesh to Stone | spell ends. If it fails its | saves | mark |  | a save as a noun
+Floating Disk | circular, horizontal plane of | force | skip | damage word is flavour or a substance, not damage
+Floating Disk | and everything on the disk | falls | skip | plain verb, not the action
+Fly | the spell ends, the target | falls | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Fly | aloft, unless it can stop the | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Fog Cloud | You create a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Fog Cloud | a wind of moderate or greater | speed | skip | wind speed
+Forcecage | An immobile, | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Forcecage | prison composed of magical | force | skip | damage word is flavour or a substance, not damage
+Freedom of Movement | neither reduce the target's | speed | mark |  | speed as the movement element
+Freezing Sphere | A frigid globe of | cold | skip | damage word is flavour or a substance, not damage
+Freezing Sphere | explodes in a 60-foot-radius | sphere | mark |  | the shape of the spell's area
+Freezing Sphere | 6 inches over an area 30 feet | square | mark |  | the shape of the spell's area
+Freezing Sphere | 1 minute. Creatures that were | swimming | uncertain | action:swim | creatures that were swimming: movement kind or plain verb?
+Freezing Sphere | check against your spell | save | skip | spell save DC, not a saving throw
+Gaseous Form | surfaces. The target can't | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Glyph of Warding | The glyph is nearly | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Glyph of Warding | check against your spell | save | skip | spell save DC, not a saving throw
+Glyph of Warding | energy in a 20-­foot-­radius | sphere | mark |  | the shape of the spell's area
+Grease | the ground in a 10-foot | square | mark |  | the shape of the spell's area
+Grease | a dexterity saving throw or | fall | skip | plain verb, not the action
+Guards and Wards | floor space (an area 50 feet | square | mark |  | the shape of the spell's area
+Guards and Wards | corridor or room. - Place a | suggestion | mark |  | a spell placed by the spell
+Guards and Wards | an area of up to 5 feet | square | mark |  | the shape of the spell's area
+Hallow | of your choice, except for | bludgeoning | mark |  | a list of damage types, or immunity to one
+Hallow | except for bludgeoning, | piercing | mark |  | a list of damage types, or immunity to one
+Hallow | for bludgeoning, piercing, or | slashing | mark |  | a list of damage types, or immunity to one
+Hallucinatory Terrain | natural terrain in a 150-foot | cube | mark |  | the shape of the spell's area
+Hallucinatory Terrain | check against your spell | save | skip | spell save DC, not a saving throw
+Haste | the spell ends, the target's | speed | mark |  | speed as the movement element
+Haste | (one weapon attack only), | Dash | mark |  | a named action
+Haste | weapon attack only), Dash, | Disengage | mark |  | a named action
+Haste | only), Dash, Disengage, | Hide | mark |  | a named action
+Haste | Dash, Disengage, Hide, or | Use an Object | mark |  | a named action
+Heroes' Feast | is cured of all diseases and | poison | skip | damage word is flavour or a substance, not damage
+Heroes' Feast | and poison, becomes immune to | poison | mark |  | a list of damage types, or immunity to one
+Hideous Laughter | as hilariously funny and | falls | skip | plain verb, not the action
+Hideous Laughter | on a wisdom saving throw or | fall | skip | plain verb, not the action
+Hideous Laughter | incapacitated and unable to | stand up | mark |  | the stand up action
+Hypnotic Pattern | the air inside a 30-foot | cube | mark |  | the shape of the spell's area
+Hypnotic Pattern | is incapacitated and has a | speed | mark |  | speed as the movement element
+Ice Storm | 20-foot-radius, 40-foot-high | cylinder | mark |  | the shape of the spell's area
+Imprisonment | earth in a sphere of magical | force | skip | damage word is flavour or a substance, not damage
+Imprisonment | The target | falls | skip | plain verb, not the action
+Incendiary Cloud | appears in a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Incendiary Cloud | a wind of moderate or greater | speed | skip | wind speed
+Insect Plague | locusts fill a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Instant Summons | or less. The spell leaves an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Levitate | it to move as if it were | climbing | uncertain | action:climb | "as if it were climbing": the movement kind or a comparison?
+Lightning Bolt | A stroke of | lightning | skip | damage word is flavour or a substance, not damage
+Lightning Bolt | on a successful one. The | lightning | skip | damage word is flavour or a substance, not damage
+Locate Animals or Plants | Concentrating on the voice of | nature | skip | plain word, not the skill
+Longstrider | a creature. The target's | speed | mark |  | speed as the movement element
+Mage Armor | and a protective magical | force | skip | damage word is flavour or a substance, not damage
+Magic Circle | 20-­--foot-­--tall | cylinder | mark |  | the shape of the spell's area
+Magic Jar | Your body | falls | skip | plain verb, not the action
+Magic Missile | glowing darts of magical | force | skip | damage word is flavour or a substance, not damage
+Magnificent Mansion | While closed, the portal is | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Major Image | is no larger than a 20-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Major Image | create sufficient heat or | cold | skip | damage word is flavour or a substance, not damage
+Major Image | check against your spell | save | skip | spell save DC, not a saving throw
+Mass Cure Wounds | creatures in a 30-foot-radius | sphere | mark |  | the shape of the spell's area
+Meld into Stone | to you. If expelled, you | fall | skip | plain verb, not the action
+Meteor Swarm | Blazing orbs of | fire | skip | damage word is flavour or a substance, not damage
+Meteor Swarm | creature in a 40-foot-radius | sphere | mark |  | the shape of the spell's area
+Minor Illusion | be no larger than a 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Minor Illusion | check against your spell | save | skip | spell save DC, not a saving throw
+Mislead | double up to twice your | speed | mark |  | speed as the movement element
+Modify Memory | enjoyed dousing itself in | acid | skip | damage word is flavour or a substance, not damage
+Moonbeam | a 5-foot-radius, 40-foot-high | cylinder | mark |  | the shape of the spell's area
+Move Earth | So, if you affect a 40-foot | square | mark |  | the shape of the spell's area
+Phantom Steed | riding horse, except it has a | speed | mark |  | speed as the movement element
+Planar Ally | could range from simple ( | fly | skip | plain verb, not the action
+Plane Shift | on the Elemental Plane of | Fire | skip | damage word is flavour or a substance, not damage
+Plane Shift | city from across the Sea of | Fire | skip | damage word is flavour or a substance, not damage
+Plane Shift | If the creature fails this | save | mark |  | a save as a noun
+Polymorph | actions it can perform by the | nature | skip | plain word, not the skill
+Prismatic Spray | Each creature in a 60-foot | cone | mark |  | the shape of the spell's area
+Prismatic Spray | its turns. If it successfully | saves | uncertain | savingThrow:any | the verb "saves": is the verb the element?
+Prismatic Spray | spell ends. If it fails its | save | mark |  | a save as a noun
+Prismatic Spray | blindness. If it fails that | save | mark |  | a save as a noun
+Prismatic Wall | its turns. If it successfully | saves | uncertain | savingThrow:any | the verb "saves": is the verb the element?
+Prismatic Wall | spell ends. If it fails its | save | mark |  | a save as a noun
+Prismatic Wall | blindness. If it fails that | save | mark |  | a save as a noun
+Programmed Illusion | be no larger than a 30-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Programmed Illusion | it makes. This scripted | performance | skip | plain word, not the skill
+Programmed Illusion | check against your spell | save | skip | spell save DC, not a saving throw
+Project Image | illusion up to twice your | speed | mark |  | speed as the movement element
+Project Image | check against your spell | save | skip | spell save DC, not a saving throw
+Protection from Energy | damage type of your choice: | acid | mark |  | a list of damage types, or immunity to one
+Protection from Energy | type of your choice: acid, | cold | mark |  | a list of damage types, or immunity to one
+Protection from Energy | of your choice: acid, cold, | fire | mark |  | a list of damage types, or immunity to one
+Protection from Energy | choice: acid, cold, fire, | lightning | mark |  | a list of damage types, or immunity to one
+Protection from Energy | cold, fire, lightning, or | thunder | mark |  | a list of damage types, or immunity to one
+Protection from Poison | poisoned, you neutralize the | poison | skip | damage word is flavour or a substance, not damage
+Protection from Poison | the poison. If more than one | poison | skip | damage word is flavour or a substance, not damage
+Protection from Poison | target, you neutralize one | poison | skip | damage word is flavour or a substance, not damage
+Purify Food and Drink | drink within a 5-foot radius | sphere | mark |  | the shape of the spell's area
+Purify Food and Drink | purified and rendered free of | poison | skip | damage word is flavour or a substance, not damage
+Raise Dead | or organs integral for its | survival | skip | plain word, not the skill
+Ray of Frost | 1d8 cold damage, and its | speed | mark |  | speed as the movement element
+Resilient Sphere | A sphere of shimmering | force | skip | damage word is flavour or a substance, not damage
+Resilient Sphere | at up to half the creature's | speed | mark |  | speed as the movement element
+Reverse Gravity | 50-foot-radius, 100-foot high | cylinder | mark |  | the shape of the spell's area
+Reverse Gravity | to the ground in the area | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Reverse Gravity | can reach, thus avoiding the | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Reverse Gravity | is encountered in this | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Reverse Gravity | is encountered in this fall, | falling | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Reverse Gravity | during a normal downward | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Reverse Gravity | objects and creatures | fall | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Rope Trick | the upper end of the rope, an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Rope Trick | space can be reached by | climbing | skip | plain verb, not the action
+Sanctuary | such as the explosion of a | fireball | mark |  | the fireball spell
+Scorching Ray | You create three rays of | fire | skip | damage word is flavour or a substance, not damage
+Scrying | be observed. **Knowledge & | Save | skip | spell save DC, not a saving throw
+Scrying | well) -5 **Connection & | Save | skip | spell save DC, not a saving throw
+Scrying | save, the spell creates an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Scrying | A creature that can see | invisible | uncertain | condition:invisible | invisible objects, not creatures
+Seeming | check against your spell | save | skip | spell save DC, not a saving throw
+Sequester | the target is a creature, it | falls | skip | plain verb, not the action
+Shapechange | choose whether your equipment | falls | skip | plain verb, not the action
+Shapechange | form can't wear must either | fall | skip | plain verb, not the action
+Shatter | in a 10-­--foot-­--radius | sphere | mark |  | the shape of the spell's area
+Shield | An | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Shield | invisible barrier of magical | force | skip | damage word is flavour or a substance, not damage
+Shillelagh | are holding is imbued with | nature | skip | plain word, not the skill
+Shocking Grasp |  | Lightning | skip | damage word is flavour or a substance, not damage
+Silence | pass through a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Silent Image | is no larger than a 15-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Silent Image | check against your spell | save | skip | spell save DC, not a saving throw
+Sleep | affected by this spell | falls | skip | plain verb, not the action
+Sleet Storm | ends, freezing rain and sleet | fall | skip | plain verb, not the action
+Sleet Storm | sleet fall in a 20-foot-tall | cylinder | mark |  | the shape of the spell's area
+Sleet Storm | throw. On a failed save, it | falls | skip | plain verb, not the action
+Sleet Storm | throw against your spell | save | skip | spell save DC, not a saving throw
+Slow | of your choice in a 40-foot | cube | mark |  | the shape of the spell's area
+Slow | An affected target's | speed | mark |  | speed as the movement element
+Speak with Animals | beasts is limited by their | intelligence | uncertain | ability:intelligence | "limited by their intelligence": the ability or the plain noun?
+Speak with Dead | the semblance of life and | intelligence | skip | the word as a plain noun, not the ability
+Speak with Plants | difficult terrain caused by | plant growth | mark |  | the plant growth spell
+Spike Growth | check against your spell | save | skip | spell save DC, not a saving throw
+Spirit Guardians | by it. An affected creature's | speed | mark |  | speed as the movement element
+Stinking Cloud | You create a 20-foot-radius | sphere | mark |  | the shape of the spell's area
+Stinking Cloud | saving throw against | poison | skip | damage word is flavour or a substance, not damage
+Stinking Cloud | to breathe or are immune to | poison | mark |  | a list of damage types, or immunity to one
+Storm of Vengeance | to a radius of 360 feet. | Lightning | skip | damage word is flavour or a substance, not damage
+Storm of Vengeance | flashes in the area, | thunder | skip | damage word is flavour or a substance, not damage
+Storm of Vengeance | 2.** Acidic rain | falls | skip | plain verb, not the action
+Storm of Vengeance | 3.** You call six bolts of | lightning | skip | damage word is flavour or a substance, not damage
+Sunbeam | a 5-foot-wide, 60-foot-long | line | mark |  | the shape of the spell's area
+Symbol | The glyph is nearly | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Symbol | check against your spell | save | skip | spell save DC, not a saving throw
+Symbol | filling a 60-foot-radius | sphere | mark |  | the shape of the spell's area
+Symbol | a wisdom saving throw and | falls | skip | plain verb, not the action
+Teleport | fit entirely inside a 10-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Teleport | successfully. The DM rolls | d100 | skip | no die symbol for this die
+Teleportation Circle | you draw a 10-foot-diameter | circle | mark |  | the shape of the spell's area
+Thaumaturgy | range, such as a rumble of | thunder | skip | damage word is flavour or a substance, not damage
+Thaumaturgy | an unlocked door or window to | fly | skip | plain verb, not the action
+Thunderwave | A wave of thunderous | force | skip | damage word is flavour or a substance, not damage
+Thunderwave | Each creature in a 15-foot | cube | mark |  | the shape of the spell's area
+Tiny Hut | immobile dome of | force | skip | damage word is flavour or a substance, not damage
+True Polymorph | 0 hit points or dies. If you | concentrate | mark |  | concentrate as the concentration element
+True Polymorph | actions it can perform by the | nature | skip | plain word, not the skill
+True Resurrection | all wounds, neutralizes any | poison | skip | damage word is flavour or a substance, not damage
+True Strike | Your magic grants you a brief | insight | skip | plain word, not the skill
+Unseen Servant | This spell creates an | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Unseen Servant | mindless, shapeless | force | skip | damage word is flavour or a substance, not damage
+Vampiric Touch | hand can siphon life | force | skip | damage word is flavour or a substance, not damage
+Wall of Force | An | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
+Wall of Stone | reaction to move up to its | speed | mark |  | speed as the movement element
+Water Walk | liquid surface-such as water, | acid | skip | damage word is flavour or a substance, not damage
+Web | The webs fill a 20-foot | cube | mark |  | the shape of the spell's area
+Web | check against your spell | save | skip | spell save DC, not a saving throw
+Web | are flammable. Any 5-foot | cube | mark |  | the shape of the spell's area
+Web | cube of webs exposed to | fire | skip | damage word is flavour or a substance, not damage
+Web | that starts its turn in the | fire | skip | damage word is flavour or a substance, not damage
+Weird | creature in a 30-foot-radius | sphere | mark |  | the shape of the spell's area
+Wind Walk | can take in this form are the | Dash | mark |  | a named action
+Wind Walk | creature is in cloud form and | flying | mark |  | a creature that is flying
+Wind Walk | after 1 minute, the creature | falls | uncertain | action:fall | a creature or object falling through the air: the fall element or the plain verb?
+Wind Wall | at bay. Small or smaller | flying | uncertain | action:fly | a flying creature: the movement kind or the plain word?
+Wind Wall | brought into the wall | fly | skip | plain verb, not the action
+Wish | friend's failed save. You can | force | skip | damage word is flavour or a substance, not damage
+Zone of Truth | zone that guards against | deception | skip | plain word, not the skill
+Zone of Truth | deception in a 15-foot-radius | sphere | mark |  | the shape of the spell's area
+Alter Self | gain a | swimming speed | add | action:swim | a swimming speed
+Alter Self | equal to your | walking speed | add | speed:speed | the walking speed
+Animate Objects | it instead has a | flying speed | add | action:fly | a flying speed
+Fly | The target gains a | flying speed | add | action:fly | a flying speed
+Gaseous Form | movement is a | flying speed | add | action:fly | a flying speed
+Wind Walk | a creature has a | flying speed | add | action:fly | a flying speed
+Spider Climb | also gains a | climbing speed | add | action:climb | a climbing speed
+Spider Climb | equal to its | walking speed | add | speed:speed | the walking speed
+Hold Monster | must make a | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
+Hold Monster | can make a new | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
+Lightning Bolt | forming a | line | add | area:line | the line the spell covers
+Gust of Wind | A | line | add | area:line | the line the spell covers
