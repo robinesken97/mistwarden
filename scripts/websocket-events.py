@@ -70,6 +70,8 @@ CALLS = (
     (r"\bemitNewestState\(", r"emitNewestState\(\s*[^,()]+,\s*" + NAME),
     # The DM and the players of some tokens (services/turnEconomy.ts): the event after the list of controllers.
     (r"\bemitToTokenPeople\(", r"emitToTokenPeople\(\s*[^'\"{};]*?" + NAME),
+    # Whoever may read a sheet's hit points (services/sheetHp.ts): the event after the server, campaign and character.
+    (r"\bemitToSheetHpReaders\(", r"emitToSheetHpReaders\(\s*[^'\"{};]*?" + NAME),
 )
 
 # The helpers whose call sites are read above. Inside them the event is a
@@ -77,7 +79,7 @@ CALLS = (
 # a declaration this table misses.
 FORWARDERS = ('broadcastToCampaign', 'broadcastToUser', 'emitMoveToVisibleSockets',
               'emitToMapReaders', 'emitToMapReadersAs', 'tellMapReaders', 'tellMapReadersAs',
-              'emitNewestState', 'emitToTokenPeople')
+              'emitNewestState', 'emitToTokenPeople', 'emitToSheetHpReaders')
 
 
 def sources():

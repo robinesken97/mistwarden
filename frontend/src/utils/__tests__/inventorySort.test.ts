@@ -20,11 +20,10 @@ const ROWS: FifthEditionInventoryItem[] = [
 ];
 
 describe('grouping the inventory by type', () => {
-  it('puts Equipped first, then the kinds in their fixed order, by name inside, and what has no kind in Other, last', () => {
+  it('the kinds in their fixed order, by name inside, what is in use among them, and what has no kind in Other, last', () => {
     expect(names(ROWS, 'type')).toEqual([
-      ['Equipped', ['Longsword', 'Shield']],
-      ['Weapons', ['Dagger']],
-      ['Armor', ['Chain Mail']],
+      ['Weapons', ['Dagger', 'Longsword']],
+      ['Armor', ['Chain Mail', 'Shield']],
       ['Potions', ['Potion of Healing']],
       ['Wands, rods, staffs', ['Wand of Fire']],
       ['Gear', ['Rope', 'Torch']],
@@ -32,9 +31,15 @@ describe('grouping the inventory by type', () => {
     ]);
   });
 
-  it('shows an equipped item only under Equipped, and leaves out empty groups', () => {
+  it('sorts a magic item by its shown name: "+2 Longsword" is shown "Longsword +2", under L', () => {
+    expect(names([{ name: 'Mace', kind: 'weapon' }, { name: '+2 Longsword', kind: 'weapon' }, { name: 'Dagger', kind: 'weapon' }], 'name'))
+      .toEqual([['All items', ['Dagger', '+2 Longsword', 'Mace']]]);
+  });
+
+  it('lists every item once, and leaves out empty groups', () => {
     const groups = groupInventory(entries(ROWS), 'type', true);
-    expect(groups.flatMap((g) => g.entries.map((e) => e.item.name)).filter((n) => n === 'Longsword')).toHaveLength(1);
+    expect(groups.flatMap((g) => g.entries.map((e) => e.index)).sort()).toEqual(ROWS.map((_, i) => i));
+    expect(groupInventory([], 'name', true)).toEqual([]);
     expect(groups.map((g) => g.label)).not.toContain('Rings');
   });
 
@@ -48,43 +53,40 @@ describe('grouping the inventory by type', () => {
     expect(groups.map((g) => g.label)).toEqual(['Potions']);
   });
 
-  it('marks kind groups, so their rows drop the kind word, and not Equipped or Other', () => {
+  it('marks kind groups, so their rows drop the kind word, and not Other', () => {
     expect(groupInventory(entries(ROWS), 'type', true).map((g) => [g.label, g.byKind])).toEqual([
-      ['Equipped', false], ['Weapons', true], ['Armor', true], ['Potions', true], ['Wands, rods, staffs', true], ['Gear', true], ['Other', false],
+      ['Weapons', true], ['Armor', true], ['Potions', true], ['Wands, rods, staffs', true], ['Gear', true], ['Other', false],
     ]);
   });
 });
 
 describe('the other sorts', () => {
-  it('Name: Equipped, then the Backpack, A to Z', () => {
+  it('Name: one group, A to Z', () => {
     expect(names(ROWS, 'name')).toEqual([
-      ['Equipped', ['Longsword', 'Shield']],
-      ['Backpack', ['Chain Mail', 'Dagger', 'Lucky Coin', 'Potion of Healing', 'Rope', 'Torch', 'Wand of Fire']],
+      ['All items', ['Chain Mail', 'Dagger', 'Longsword', 'Lucky Coin', 'Potion of Healing', 'Rope', 'Shield', 'Torch', 'Wand of Fire']],
     ]);
   });
 
-  it('Weight: the heaviest row total first (weight times quantity), Equipped first', () => {
+  it('Weight: the heaviest row total first (weight times quantity)', () => {
     expect(names(ROWS, 'weight')).toEqual([
-      ['Equipped', ['Shield', 'Longsword']],
       // Torch is 1 lb x 10 = 10 and ties Rope (10): by name.
-      ['Backpack', ['Chain Mail', 'Rope', 'Torch', 'Potion of Healing', 'Dagger', 'Wand of Fire', 'Lucky Coin']],
+      ['All items', ['Chain Mail', 'Rope', 'Torch', 'Shield', 'Longsword', 'Potion of Healing', 'Dagger', 'Wand of Fire', 'Lucky Coin']],
     ]);
   });
 
   it('Weight counts an item with no weight as nothing', () => {
-    expect(names([{ name: 'A' }, { name: 'B', weight: 2 }], 'weight')).toEqual([['Backpack', ['B', 'A']]]);
+    expect(names([{ name: 'A' }, { name: 'B', weight: 2 }], 'weight')).toEqual([['All items', ['B', 'A']]]);
   });
 
-  it('Recent: the order the items were added, Equipped first', () => {
+  it('Recent: the order the items were added', () => {
     expect(names(ROWS, 'recent')).toEqual([
-      ['Equipped', ['Longsword', 'Shield']],
-      ['Backpack', ['Torch', 'Wand of Fire', 'Lucky Coin', 'Chain Mail', 'Potion of Healing', 'Dagger', 'Rope']],
+      ['All items', ROWS.map((row) => row.name)],
     ]);
   });
 
   it('keeps the place in the sheet\'s list on every entry', () => {
     const groups = groupInventory(entries(ROWS), 'name', true);
-    expect(groups[0].entries.map((e) => e.index)).toEqual([2, 4]);
+    expect(groups[0].entries.map((e) => ROWS[e.index].name)).toEqual(groups[0].entries.map((e) => e.item.name));
   });
 
   it('Weight is Type where the campaign does not track encumbrance', () => {

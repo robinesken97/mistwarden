@@ -10,7 +10,10 @@ import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-
 import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
 import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
-import { itemMeta } from '@/utils/libraryRowContent';
+import { itemMeta, libraryItemFacts, type ItemFacts, type MetaPart } from '@/utils/libraryRowContent';
+import { itemStructureOf } from '@/utils/rules/effects/itemFields';
+import { chargesLine } from '@/utils/sheetMechanics';
+import type { DamageType } from '@/utils/rules/effects/model';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -24,7 +27,6 @@ const SRD_WEAPON = /\b(club|dagger|greatclub|handaxe|javelin|light hammer|mace|q
 const SRD_ARMOR = /\b(padded|leather|studded leather|hide|chain shirt|scale mail|breastplate|half plate|ring mail|chain mail|splint|plate|shield)( armou?r)?\b/i;
 const DAMAGE = /\b\d+d\d+(?:\s*[+-]\s*\d+)?\s+(?:slashing|piercing|bludgeoning|acid|cold|fire|force|lightning|necrotic|poison|psychic|radiant|thunder)\b/i;
 const ARMOR_CLASS = /\bAC\s+\d+(?:\s*\+\s*(?:Dex|Dexterity)\s+modifier(?:\s*\(max\s*\d+\))?)?/i;
-const RANGE = /\brange\s+(\d+(?:\/\d+)?)/i;
 
 /**
  * Whether the row offers Equip. A row already equipped always does. A row
@@ -52,19 +54,6 @@ export function canEquip(row: Pick<FifthEditionInventoryItem, 'name' | 'equippab
 /** UI text has no semicolons (and no middle dots): the library writes "1d8 slashing; Versatile (1d10)", the sheet "1d8 slashing, Versatile (1d10)". */
 export const noSemicolons = (text: string) => text.replace(/\s*;\s*/g, ', ');
 
-/**
- * The grey line of a row as whole parts: a weapon's damage and range (["1d8 piercing", "150/600 ft"]), or an armor's AC. The other
- * properties (ammunition, heavy, two-handed) are for the row's details. Text with neither (an item typed by hand, a plain item) is one part,
- * as written.
- */
-export function shortParts(text: string): string[] {
-  const damage = DAMAGE.exec(text)?.[0];
-  const range = RANGE.exec(text)?.[1];
-  const ac = ARMOR_CLASS.exec(text)?.[0];
-  if (!damage && !ac) return text.trim() ? [noSemicolons(text.trim())] : [];
-  return [damage ?? ac!, damage && range ? `${range} ft` : null].filter((part): part is string => !!part);
-}
-
 /** An armor row's AC in brief, its magic bonus added (mock itemvar 5, 18): "AC 17", "AC 15 + Dex" (medium armor's cap of 2 is in its details), a shield's "AC +3". */
 export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['armor']>): string {
   const ac = armor.base + (armor.bonus ?? 0);
@@ -72,36 +61,37 @@ export function armorClassPart(armor: NonNullable<FifthEditionInventoryItem['arm
   return `AC ${ac}${armor.kind === 'heavy' ? '' : ' + Dex'}`;
 }
 
-/** The key values of an armor in brief: its weight class and AC ("Medium", "AC 14 + Dex"), a shield its AC; null for no armor. */
-export function armorParts(armor: FifthEditionInventoryItem['armor']): string[] | null {
-  if (!armor) return null;
-  return armor.kind === 'shield' ? [armorClassPart(armor)] : [capitalWord(armor.kind), armorClassPart(armor)];
-}
-
 /**
- * An inventory row's meta line (mock itemvar 18): only its key values, the row's own and not its library row's, so "+1 Chain Mail"
- * reads AC 17 where its link (Chain Mail) says 16. Armor: its weight class and AC; a shield its AC; a weapon its kind (Martial) and
- * its "+N to hit", else its damage and range; anything else the Library's kind words and the dice it rolls (a potion's 2d4+2). A row
- * typed by hand: what its notes say (shortParts).
+ * An inventory row's facts for its meta line (libraryRowContent.ts itemMeta): the row's own and not its library row's, so
+ * "+1 Chain Mail" reads AC 17 where its link (Chain Mail) says 16; its charges left, its attunement, what it rolls. A row typed
+ * by hand: its armor data, its charges, and the damage its notes name ("1d8 piercing").
  */
-export function inventoryParts(row: FifthEditionInventoryItem, linked: ItemSummary | null): string[] {
+export function inventoryFacts(row: FifthEditionInventoryItem, linked: ItemSummary | null): ItemFacts {
   // A "+N" in the name counts where the row sets no bonus of its own, as the sheet's AC reads it (fifthEdition.ts armorOfRow).
   const own = !!row.armor?.bonus || !!row.acBonus;
-  const armor = armorParts(row.armor && { ...row.armor, bonus: own ? row.armor.bonus : magicNameBonus(row.name) || undefined });
-  if (armor) return armor;
-  const text = (linked && itemSummary(linked)) || row.notes || '';
-  const bonus = row.libraryBonus ?? magicNameBonus(row.name);
-  if (linked?.kind === 'weapon' || (!linked && DAMAGE.test(text))) {
-    const [damage, range] = shortParts(text);
-    // "Martial", "Simple": the kind, without melee or ranged (mock itemvar 18).
-    const kind = /^(simple|martial)\b/i.exec(linked?.subtype ?? '')?.[1];
-    return [kind ? capitalWord(kind.toLowerCase()) : null, ...(bonus ? [`+${bonus} to hit`] : [damage, range])].filter((part): part is string => !!part);
-  }
-  if (!linked) return shortParts(text);
-  return [...itemMeta(linked), row.useRoll ?? ''].filter(Boolean);
+  const armor = row.armor ? { ...row.armor, bonus: own ? row.armor.bonus : magicNameBonus(row.name) || undefined } : null;
+  const base = linked ? libraryItemFacts(linked) : null;
+  // The row's own copy of the library's weapon data (itemRowData), else its link's; a row typed by hand, the damage in its notes.
+  const ownWeapon = row.kind ? itemStructureOf({ kind: row.kind, name: row.name, subtype: row.subtype ?? null, damage: row.damage ?? null, properties: row.properties ?? [], armorClass: null, strengthReq: null, stealthDisadvantage: false }) : null;
+  const typed = !row.kind && !linked ? /^(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+([a-z]+)$/i.exec(DAMAGE.exec(row.notes ?? '')?.[0] ?? '') : null;
+  const kind = row.kind ?? linked?.kind ?? (armor ? (armor.kind === 'shield' ? 'shield' : 'armor') : '');
+  return {
+    ...base,
+    kind,
+    subtype: row.subtype ?? base?.subtype,
+    weaponCategory: ownWeapon?.weaponCategory ?? base?.weaponCategory,
+    damageDice: ownWeapon?.damageDice ?? base?.damageDice ?? typed?.[1].replace(/\s+/g, ''),
+    damageType: ownWeapon?.damageType ?? base?.damageType ?? (typed?.[2].toLowerCase() as DamageType | undefined),
+    armor: armor ?? base?.armor,
+    useRoll: row.useRoll,
+    charges: chargesLine(row),
+    attunement: row.attuned ? 'attuned' : row.requiresAttunement || base?.attunement ? 'needs' : null,
+  };
 }
 
-const capitalWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** An inventory row's meta line (mock itemvar 18): the key facts of its kind; the weight stays in the open row, it does not fit beside the slots at 360 px. */
+export const inventoryParts = (row: FifthEditionInventoryItem, linked: ItemSummary | null): MetaPart[] => itemMeta(inventoryFacts(row, linked));
+
 
 /** "1d8 slashing; Versatile (1d10)", "AC 11 + Dex modifier": what the row says without the library. */
 export function itemSummary(item: ItemSummary): string {

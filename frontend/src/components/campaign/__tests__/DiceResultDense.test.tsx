@@ -1,10 +1,9 @@
 /**
- * A roll in the Dice log is a card: a left edge in the kind's colour, line 1
- * whose it is (with the Secret pill), line 2 the kind word, the label and an
- * Advantage/Disadvantage pill, line 3 the dice as chips with the modifier and
- * the expression (its own line above the dice, not on a phone); a right column as wide as its widest line with the time, the total and a
- * critical's text. A GM's copy of a roll for a token kept from the table
- * names the token, marked hidden.
+ * A roll in the Dice log is a row (ui/Row, ruled by the list): a ring with the die, then the text block, then the total.
+ * Line 1 is whose it is (in the accent, with the time after it and the Secret pill), line 2 the kind word (in the kind's
+ * colour), the label and an Advantage/Disadvantage pill, then the expression (its own line above the dice, not on a
+ * phone), the dice as chips with the modifier, and the chips (a critical's word, the rules' terms). A GM's copy of a roll
+ * for a token kept from the table names the token, marked hidden.
  */
 
 import { it, expect, vi } from 'vitest';
@@ -81,31 +80,34 @@ function renderDense(r: DiceRolledEvent, isCurrentUser = true, rollerIsGM = fals
   return view.container.firstElementChild as HTMLElement;
 }
 
-/** The card's parts: the left column's three lines and the right column (time, total, crit). */
+/** The row's parts: the text block's lines (the time is on line 1), the dice, the chips, and the total's column. */
 function parts(entry: HTMLElement) {
-  const [left, right] = [...entry.children] as HTMLElement[];
+  const [ring, left, right] = [...entry.children] as HTMLElement[];
   const line = (n: string) => left.querySelector(`[data-dice-line="${n}"]`) as HTMLElement;
   const [name, what, expr] = [line('name'), line('what'), line('expr')];
-  const dice = left.lastElementChild as HTMLElement;
-  const [time, total, crit] = [...right.children] as HTMLElement[];
-  return { name, what, expr, dice, right, time, total, crit };
+  // The dice row's chips (the row holds the formula as well in layout b).
+  const dice = left.querySelector(':scope > div:not([data-dice-line]):not([data-dice-terms]) > div') as HTMLElement;
+  const chips = left.querySelector('[data-dice-terms]') as HTMLElement | null;
+  const total = right.firstElementChild as HTMLElement;
+  return { ring, name, what, expr, dice, chips, crit: chips?.firstElementChild as HTMLElement | undefined, right, total };
 }
 
-it('edges the card in the kind colour and names the kind, label and time', () => {
+it('names the kind in its colour, then the label, and the time after the name, with no box or edge', () => {
   const entry = renderDense(roll({ kind: 'attack', label: 'Longsword' }));
-  expect(entry.className).toContain('border-l-warning-ink');
-  const { name, what, time, total, right } = parts(entry);
+  expect(entry.className.split(' ')).toEqual(expect.arrayContaining(['row', 'row-lead']));
+  expect(entry.className).not.toMatch(/border|bg-|rounded/);
+  const { name, what, total, right } = parts(entry);
   expect(name).toHaveTextContent("Aria's Sellsword");
   expect(what).toHaveTextContent('Attack Longsword');
   expect(within(what).getByText('Attack').className).toContain('text-warning-ink');
-  expect(time).toHaveTextContent('8m ago');
+  expect(name).toHaveTextContent('8m ago');
   expect(total).toHaveTextContent('18');
-  expect(right.className).toContain('items-center');
+  expect(right.className).toContain('row-trail');
 });
 
-it('keeps a neutral edge for initiative, hit dice and free rolls', () => {
-  for (const r of [roll({ kind: 'initiative', label: 'Goblin' }), roll({ purpose: null }), roll({ kind: 'hitdie', label: 'Fighter' })]) {
-    expect(renderDense(r).className).toContain('border-l-ink-muted/40');
+it('keeps a neutral word for initiative, hit dice and free rolls', () => {
+  for (const [r, word] of [[roll({ kind: 'initiative', label: 'Goblin' }), 'Initiative'], [roll({ purpose: null }), 'Roll'], [roll({ kind: 'hitdie', label: 'Fighter' }), 'Hit Die']] as const) {
+    expect(within(parts(renderDense(r)).what).getByText(word).className).toContain('text-ink-muted');
   }
   expect(parts(renderDense(roll({ purpose: 'Free roll' }))).what).toHaveTextContent('Roll Free roll');
 });
@@ -129,14 +131,14 @@ it('shows both d20s of an advantage roll, the dropped one struck, with the mode 
   expect(expr).not.toHaveTextContent('kh');
 });
 
-it('puts a critical\'s text under the total, on two lines, by kind', () => {
+it('puts a critical\'s word in a chip under the dice, by kind', () => {
   const hit = renderDense({ ...advantage([20, 9], 20), kind: 'attack', label: 'Longsword' });
-  expect(parts(hit).crit.textContent).toBe('Critical\nHit!');
-  expect(parts(hit).crit.className).toContain('text-success-ink');
-  expect(parts(renderDense(advantage([20, 9], 20))).crit.textContent).toBe('Critical\nSuccess!');
+  expect(parts(hit).crit!.textContent).toBe('Critical Hit!');
+  expect(parts(hit).crit!.className).toContain('text-success-ink');
+  expect(parts(renderDense(advantage([20, 9], 20))).crit!.textContent).toBe('Critical Success!');
   const miss = renderDense(advantage([1, 9], 1));
-  expect(parts(miss).crit.textContent).toBe('Critical\nMiss!');
-  expect(parts(miss).crit.className).toContain('text-danger-ink');
+  expect(parts(miss).crit!.textContent).toBe('Critical Miss!');
+  expect(parts(miss).crit!.className).toContain('text-danger-ink');
   expect(parts(renderDense({ ...advantage([20, 9], 20), kind: 'damage' })).crit).toBeUndefined();
 });
 
@@ -161,7 +163,7 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
   expect(name).not.toHaveTextContent('(hidden)');
 });
 
-it('writes the expression on its own line, then each die as a chip, the modifier only on a phone', () => {
+it('writes the formula on its own line, then each die as a chip, the bonus in the formula only', () => {
   const { expr, dice } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
@@ -173,23 +175,41 @@ it('writes the expression on its own line, then each die as a chip, the modifier
       ],
     },
   })));
-  expect(expr).toHaveTextContent('1d8+1d6-2');
+  expect(expr).toHaveTextContent('1d8 + 1d6 - 2');
   expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4']);
 });
 
-it('uses the compact padding and smaller chips on the compact layout, without the expression', () => {
-  const entry = renderDense(roll(), true, false, true);
-  expect(entry.className).toContain('p-u8');
-  expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
-  expect(parts(entry).expr).toBeNull();
-  expect(parts(entry).dice).toHaveTextContent('+ 5');
-  expect(parts(renderDense(roll())).dice).not.toHaveTextContent('+');
-  expect(entry).not.toHaveTextContent('1d20+5');
-  expect(renderDense(roll()).className).toContain('p-u12');
+it('has the same formula on every layout, a phone included, and no bonus beside the dice', () => {
+  for (const compact of [false, true]) {
+    const entry = renderDense(roll(), true, false, compact);
+    expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
+    expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
+    expect(parts(entry).dice).not.toHaveTextContent('+');
+  }
+});
+
+it('gives every dice term of the formula its die and leaves the rest as written', () => {
+  const { expr } = parts(renderDense(roll({ expression: '2d8+4+1d6', result: 20 })));
+  expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
+  expect(expr.querySelectorAll('svg')).toHaveLength(2);
+  const written = parts(renderDense(roll({ expression: '(1d6+2)*2', result: 12 }))).expr;
+  expect(written).toHaveTextContent('(1d6+2)*2');
+});
+
+it('has no formula for a flat number or a roll that rolled nothing', () => {
+  expect(parts(renderDense(roll({ expression: '16+3+4', result: 23, breakdown: {} as DiceRolledEvent['breakdown'] }))).expr).toBeNull();
+  const failed = renderDense(roll({ expression: '1d20+0', result: 0, kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }));
+  expect(parts(failed).expr).toBeNull();
+  expect(failed).not.toHaveTextContent('+ 0');
+});
+
+it('shows the die the roll is made of in the ring, the plain dice for a roll with none', () => {
+  expect(parts(renderDense(roll())).ring.querySelector('svg')).not.toBeNull();
+  expect(parts(renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }))).ring.querySelector('svg')).not.toBeNull();
 });
 
 it('still shows the total of a roll stored without its dice', () => {
   const entry = renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }));
   expect(parts(entry).total).toHaveTextContent('18');
-  expect(parts(entry).expr).toHaveTextContent('1d20+5');
+  expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
 });

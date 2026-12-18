@@ -80,15 +80,15 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       accentHover: '188 177 232',
       accentText: '27 26 29',
       // Calm neutral warm greys (style B): page, card, one fill, and a darker well.
-      bgBase: '38 38 36',
-      bgSurface: '48 48 46',
-      bgSurfaceLight: '58 58 55',
-      bgSurfaceDark: '31 30 29',
+      bgBase: '20 20 19',
+      bgSurface: '30 30 29',
+      bgSurfaceLight: '40 40 38',
+      bgSurfaceDark: '14 14 13',
       ink: '236 235 232',
       inkSecondary: '194 192 182',
-      inkMuted: '172 170 162',
+      inkMuted: '177 175 167',
       // Panels drawn on paper are cards: the surface, not the fill.
-      paper: '48 48 46',
+      paper: '30 30 29',
       danger: '200 70 60',
       spirit: '160 130 230',
     },
@@ -592,22 +592,24 @@ export const DAMAGE_HUES = {
   acid: '190 242 100',
   cold: '125 190 240',
   fire: '234 100 16',
-  force: '221 214 254',
+  // Dark red (Robin 15.12.), lightened per theme as far as it must be to read.
+  force: '190 40 45',
   lightning: '234 179 8',
   necrotic: '167 139 250',
   poison: '101 163 13',
   psychic: '236 72 153',
   radiant: '254 249 195',
-  thunder: '150 143 138',
+  // Dark pink (Robin 15.12.), well under psychic's bright one.
+  thunder: '160 40 100',
 } as const;
 
-/** A coin's metal (ui/Price), the same in every theme: gold, silver, copper, electrum, platinum. */
+/** A coin's metal (ui/Price), the same in every theme: the colours of the sheet's purse (Robin 15.12.: every coin looks like those). */
 export const COIN_HUES = {
-  gp: '240 192 44',
-  sp: '143 154 168',
-  cp: '200 100 42',
-  ep: '185 196 106',
-  pp: '219 232 255',
+  gp: '224 180 105',
+  sp: '201 201 209',
+  cp: '201 138 90',
+  ep: '159 195 216',
+  pp: '227 225 234',
 } as const;
 
 /**

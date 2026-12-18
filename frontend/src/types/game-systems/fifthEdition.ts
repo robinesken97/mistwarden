@@ -12,6 +12,8 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { ChoicePick } from '@/utils/rules/effects/choices';
+import type { ItemSpellList } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
 /**
@@ -111,6 +113,26 @@ export interface FifthEditionHitPoints {
   temporary: number;
   /** Which effect's grant the temporary hit points are, so they go when it ends (rules/effects/tempHp.ts). Server-written. */
   temporaryFrom?: { effectId: string; amount: number };
+  /** A form the character is in (Wild Shape, Polymorph): its hit points on top of these, and what ends it (backend services/transform.ts). Server-written. */
+  form?: FifthEditionForm;
+}
+
+/** A creature's shape the character has taken; a whole-sheet save keeps the stored one. */
+export interface FifthEditionForm {
+  creatureId: string;
+  name: string;
+  current: number;
+  maximum: number;
+  source: { kind: 'feature' | 'spell'; name: string };
+  /** Intelligence, Wisdom and Charisma: the character's own, or the form's. */
+  mind: 'own' | 'form';
+  /** The row of the table's effects that times it. */
+  effectId?: string;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  spellLevel?: number;
+  /** Each of the character's tokens as it looked before. */
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
 
 /**
@@ -241,6 +263,14 @@ export interface FifthEditionInventoryItem {
   bonus?: number;
   /** The hands a weapon is held in, as its Two-handed switch set it; absent, its two-handed property decides (rules/fifthEdition.ts equipSlotUse). */
   hands?: 1 | 2;
+  /** The hand an equipped item is in; `each` is two of the row, one in each. Absent, its place in the list decides (rules/fifthEdition.ts equipPlaces). */
+  hand?: 'main' | 'off' | 'each';
+  /** Ammunition fired from this row since its last recovery (utils/rules/itemUse.ts; the server's item.ammo.* events). */
+  ammoSpent?: number;
+  /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
+  itemSpells?: ItemSpellList;
+  /** A Spell Scroll's spell and level, where its name does not give them. */
+  scroll?: { spell: string; level?: number };
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -339,6 +369,8 @@ export interface FifthEditionSpellcasting {
   pactSlots?: FifthEditionPactSlots;
   /** Slots of 1st to 5th level made from sorcery points, by level: counted in `slots` and taken away again by a long rest (Mistwarden, 2026-12-12). */
   createdSlots?: Partial<Record<'1' | '2' | '3' | '4' | '5', number>>;
+  /** What the player changes of the spells a feature gives without a slot, as rows keyed `feature|spell` lower case: the uses spent, and the spell picked (rules/effects/innate.ts; Mistwarden, 2026-12-13). */
+  innate?: Array<{ key: string; used?: number; spell?: string }>;
   spells?: FifthEditionSpell[];
 }
 
@@ -446,6 +478,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
+  /** The options picked for a feature's choice (rules/effects/choices.ts), each also written as a feature entry; the server checks a pick. */
+  choices?: ChoicePick[];
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;

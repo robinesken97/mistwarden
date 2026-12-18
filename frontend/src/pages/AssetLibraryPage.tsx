@@ -31,6 +31,7 @@ import AssetCardSkeleton from '../components/skeletons/AssetCardSkeleton';
 import Button from '@/components/ui/Button';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { Select } from '@/components/ui/Input';
+import { Block } from '@/components/ui/Block';
 
 type ViewMode = 'grid' | 'list';
 type FolderScope = 'all' | 'global' | 'user' | 'campaign';
@@ -290,7 +291,7 @@ export default function AssetLibraryPage() {
 
         {/* Tag chips + result count */}
         {!loading && (
-          <div className="flex flex-col gap-2 mb-6">
+          <Block className="mb-6">
             {/* Result count */}
             <p className="text-sm text-stone-gray">
               {filteredAssets.length === 0
@@ -304,7 +305,7 @@ export default function AssetLibraryPage() {
             {availableTags.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap">
                 <Tag className="w-4 h-4 text-stone-gray shrink-0" aria-hidden="true" />
-                <span className="text-xs text-stone-gray">Tags on this page:</span>
+                <span className="text-sm text-stone-gray">Tags on this page:</span>
                 {availableTags.map((tag) => (
                   <button
                     key={tag}
@@ -324,14 +325,14 @@ export default function AssetLibraryPage() {
                 {selectedTags.length > 0 && (
                   <button
                     onClick={() => setSelectedTags([])}
-                    className="text-xs text-stone-gray hover:text-stone-gray underline ml-1 transition-colors"
+                    className="text-sm text-stone-gray hover:text-stone-gray underline ml-1 transition-colors"
                   >
                     Clear tags
                   </button>
                 )}
               </div>
             )}
-          </div>
+          </Block>
         )}
 
         {/* Assets Grid/List */}
@@ -380,7 +381,7 @@ export default function AssetLibraryPage() {
               className={
                 viewMode === 'grid'
                   ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'
-                  : 'space-y-4'
+                  : 'row-list'
               }
             >
               <AnimatePresence>

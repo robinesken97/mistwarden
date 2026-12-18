@@ -4,9 +4,9 @@
 //
 // PanelHeader is a side panel's top row: 52 px ('panel');
 // the title in the heading face 16 px from the left and taking the room, then
-// the count in a pill as SectionHeader's, then the actions, the last 4 px from the
-// right edge (usually a borderless 40-px button, whose icon then sits 16 px
-// in); a line under it. SectionHeader is a group's label inside a panel, as
+// the count in a pill as SectionHeader's, then the actions, the last 16 px from the
+// right edge (a 40-px button, 44 on touch), the edge the Library's toolbar and filter
+// row end on; a line under it. SectionHeader is a group's label inside a panel, as
 // the Gallery's folders: small, semibold, muted, its count in a pill. It can
 // be the <summary> of a <details>. Both take any node as actions, a portal
 // target included.
@@ -52,7 +52,7 @@ export interface PanelHeaderProps {
 export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle }: PanelHeaderProps) {
   if (Icon) {
     return (
-      <div className={cn('flex shrink-0 items-center gap-3 pt-3 pr-3 pb-3 pl-4', className)}>
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', className)}>
         <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill text-brand-ink">
           <Icon className="w-5 h-5" />
         </span>
@@ -69,7 +69,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
     );
   }
   return (
-    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 pl-u16 pr-u4', className)}>
+    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 px-u16', className)}>
       <h2 id={titleId} className={size === 'card' ? cn(CARD_TITLE_CLASS, 'grow shrink-0') : 'min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink'}>{title}</h2>
       {count !== undefined && <span className={cn(COUNT_PILL, 'shrink-0 text-xs text-warm-gray')} aria-label={countLabel}>{count}</span>}
       {actions}

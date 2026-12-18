@@ -7,14 +7,15 @@
  */
 
 import { useState } from 'react';
-import { Book } from 'lucide-react';
+import { Book, Swords } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BLOCK_ROW, OnOff, ROW, RowLabel, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { BLOCK_ROW, BLOCKS, OnOff, SEG, SettingsCard, SettingsRow, SettingsSegRow, TRACK } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
@@ -22,6 +23,7 @@ import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
+import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -31,6 +33,9 @@ import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, Libr
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
   ['standard', 'Standard array', '15, 14, 13, 12, 10 and 8'], ['pointBuy', 'Point buy', '27 points to spend'], ['roll', 'Roll', '4d6, the lowest die dropped'], ['manual', 'Manual', 'Any scores, typed in'],
 ];
+
+const EQUIP_COSTS = [['none', 'None'], ['bonus', 'Bonus action'], ['action', 'Action']] as const;
+const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
@@ -53,37 +58,35 @@ const RING: Record<'builtIn' | 'imported' | 'next', string> = {
   next: 'ring-warning',
 };
 
+/** A book as a row of the primitive (ring | name over its tag | the switch): the row's spacing, nothing of its own. */
 function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource; disabled: boolean; onToggle: (allowed: boolean) => void }) {
   const name = shownName(source);
   const ring = source.builtIn ? RING.builtIn : source.edition === '2024' ? RING.next : RING.imported;
   return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3 border-t border-ink/10 py-4">
-      <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
-        <Book className="size-5" aria-hidden="true" />
-      </span>
-      <span className="flex min-w-0 flex-col gap-1.5">
-        <b className="line-clamp-2 text-[1rem] leading-5 font-semibold text-ink">{name}</b>
-        <span className="text-sm leading-5 text-ink-muted">{source.builtIn ? 'Built in' : sourceName(source.tag)}</span>
-      </span>
-      <OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />
-    </div>
+    <Row
+      as="li"
+      lead={(
+        <span className={cn('grid size-10 place-items-center rounded-full bg-surface-light text-brand-ink ring-2 ring-inset', ring)}>
+          <Book className="size-5" aria-hidden="true" />
+        </span>
+      )}
+      title={name}
+      line={source.builtIn ? 'Built in' : sourceName(source.tag)}
+      trailing={<OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />}
+    />
   );
 }
 
-/** The books of one edition, one row each, the switch in the column every other switch of the page uses. */
+/** The books of one edition under a sub-header (how many are allowed beside it), one row each, the switch in the column every other switch of the page uses. */
 function BookGroup({ title, note, sources, disabled, onToggle }: {
   title: string; note: string; sources: CampaignLibrarySource[]; disabled: boolean; onToggle: (tag: string, allowed: boolean) => void;
 }) {
   return (
-    <div role="group" aria-label={title}>
-      <div className={ROW}>
-        <span className="flex items-baseline gap-3">
-          <b className="text-base font-semibold text-ink">{title}</b>
-          <span className="text-sm text-ink-muted">{note}</span>
-        </span>
-      </div>
-      {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
-    </div>
+    <RowGroup as="div" role="group" aria-label={title} title={title} count={note}>
+      <ul>
+        {sources.map((s) => <BookRow key={s.tag} source={s} disabled={disabled} onToggle={(allowed) => onToggle(s.tag, allowed)} />)}
+      </ul>
+    </RowGroup>
   );
 }
 
@@ -170,6 +173,15 @@ export default function RulesSettings() {
   const allowedNote = (list: CampaignLibrarySource[]) => `${list.filter((s) => s.allowed).length} of ${list.length} allowed`;
   const onSource = (tag: string, allowed: boolean) => toggleSource.mutate({ tag, allowed });
 
+  // Each of the five house settings saves only its own key: the server merges rules one level deep, and a ruleset pick leaves them alone (constants/ruleset.ts).
+  const equip = equipRulesOf({ ...campaign.rules, ...shown.rules });
+  const saveEquip = (patch: Partial<EquipRules>) => void save({ rules: patch }, 'Could not change the rules');
+  const costRow = (key: 'equipCostWeapon' | 'equipCostShield' | 'equipCostWorn', label: string, hint: string) => (
+    <SettingsSegRow label={label} hint={hint}>
+      <ChoiceSegments label={label} hideLabel fit value={equip[key]} onChange={(v: EquipSlotCost) => saveEquip({ [key]: v })} options={EQUIP_COSTS} className={SEG} />
+    </SettingsSegRow>
+  );
+
   const ruleset = derivePreset(edition, rules);
   // Custom is what the rows make, not a choice; a preset asks first.
   // 2024 stays off until the server has a 2024 book: today an edition changes only what the Library lists.
@@ -178,10 +190,9 @@ export default function RulesSettings() {
 
   return (
     <>
-      <div className="flex flex-col gap-6">
         {/* Two columns from 1280 px, each its own flow, so a wrapped note in one never moves a row in the other. */}
-        <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
-        <div className="flex flex-col gap-6">
+        <div className={cn(BLOCKS, 'xl:grid xl:grid-cols-2 xl:items-start')}>
+        <div className={BLOCKS}>
         {is5e && (
           <SettingsCard
             title="Ruleset"
@@ -221,16 +232,6 @@ export default function RulesSettings() {
             <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
               v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
           </SettingsRow>
-          {is5e && (
-            <div role="group" aria-label="Optional rules">
-              <div className={BLOCK_ROW}><RowLabel label="Optional rules" hint="Rules the 2014 books leave to the DM" /></div>
-              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
-                <SettingsRow key={rule} label={label} hint={hint} className="pl-4">
-                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
-                </SettingsRow>
-              ))}
-            </div>
-          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
               v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
@@ -239,17 +240,19 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses',
               v ? 'Players see creature defenses now' : 'Only you see creature defenses now')} />
           </SettingsRow>
+          {/* Last in its section: no row after it may read as its member. */}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM" className="row-group-ruled">
+              {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
+                <SettingsRow key={rule} label={label} hint={hint}>
+                  <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
+                </SettingsRow>
+              ))}
+            </RowGroup>
+          )}
         </SettingsCard>
 
         <SettingsCard title="Character builder" note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
-          <div role="group" aria-label="Ability scores">
-            <div className={BLOCK_ROW}><RowLabel label="Ability scores" hint="Ways players may choose from" /></div>
-            {ABILITY_METHODS.map(([m, label, hint]) => (
-              <SettingsRow key={m} label={label} hint={hint} className="pl-4">
-                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
-              </SettingsRow>
-            ))}
-          </div>
           <SettingsSegRow label="Leveling">
             <ChoiceSegments
               label="Leveling"
@@ -265,6 +268,13 @@ export default function RulesSettings() {
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
               v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
           </SettingsRow>
+          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
+            {ABILITY_METHODS.map(([m, label, hint]) => (
+              <SettingsRow key={m} label={label} hint={hint}>
+                <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
+              </SettingsRow>
+            ))}
+          </RowGroup>
         </SettingsCard>
 
         {is5e && (
@@ -273,8 +283,29 @@ export default function RulesSettings() {
           </SettingsCard>
         )}
 
+        {is5e && (
+          <SettingsCard title="Changing equipment in combat" icon={Swords} titleBold>
+            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
+            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
+              <ChoiceSegments
+                label="Free weapon changes"
+                hideLabel
+                value={String(equip.freeWeaponChanges) as '0' | '1' | '2'}
+                onChange={(v) => void saveEquip({ freeWeaponChanges: Number(v) as 0 | 1 | 2 })}
+                options={FREE_CHANGES}
+                className={SEG}
+              />
+            </SettingsSegRow>
+            {costRow('equipCostShield', 'Shields', 'Put on or take off')}
+            {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
+            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
+              <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
+            </SettingsRow>
+          </SettingsCard>
+        )}
+
         </div>
-        <div className="flex flex-col gap-6">
+        <div className={BLOCKS}>
         <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">
           <AutomationPresetControl values={automation} onPick={saveAutomation} />
           <AutomationGroups values={automation} onChange={saveAutomation} />
@@ -285,9 +316,12 @@ export default function RulesSettings() {
             title="Books in this campaign"
             note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
           >
-            <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
-              <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
-            </SettingsSegRow>
+            {/* A group of its own, so the book groups after it start with their hairline (row-group + row-group). */}
+            <RowGroup as="div">
+              <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
+                <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
+              </SettingsSegRow>
+            </RowGroup>
             {sourcesQuery.isError && <p className={cn(BLOCK_ROW, 'text-sm text-danger-ink')}>{apiErrorMessage(sourcesQuery.error) ?? 'The books could not be loaded.'}</p>}
             {sourcesQuery.isPending && <p className={cn(BLOCK_ROW, 'text-sm text-ink-muted')}>Loading the books</p>}
             {books2014.length > 0 && <BookGroup title="2014 books" note={allowedNote(books2014)} sources={books2014} disabled={false} onToggle={onSource} />}
@@ -298,8 +332,6 @@ export default function RulesSettings() {
         )}
         </div>
         </div>
-
-      </div>
 
       <ConfirmDialog
         isOpen={confirm.open}

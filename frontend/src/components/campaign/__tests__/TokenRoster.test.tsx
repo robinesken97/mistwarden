@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import TokenRoster from '../TokenRoster';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
+import { HP_HUES, hueColour } from '@/utils/tokenColours';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 
 const showToast = vi.fn();
@@ -63,12 +64,23 @@ describe("the roster's groups", () => {
       t('Wolf', TokenType.NPC, TokenDisposition.HOSTILE), t('Crate', TokenType.OBJECT, null), goblin,
     ], 'map-1');
     render(<TokenRoster />);
-    const headings = screen.getAllByRole('button').map((b) => b.textContent ?? '').filter((x) => /\(\d+\)$/.test(x) && !x.startsWith('Token Roster'));
-    expect(headings).toEqual(['Players (1)', 'Allies (1)', 'NPCs (2)', 'Enemies (1)', 'Objects (1)']);
+    // A group's sub-header is the folding button and its count beside it.
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Players1', 'Allies1', 'NPCs2', 'Enemies1', 'Objects1']);
   });
 });
 
 // The map draws a condition in two letters; a GM had to ask what PO and PR meant.
+describe('The hit points in a row', () => {
+  it('stand beside a dot in the bar\'s colour, not an emoji taller than the digits', () => {
+    useGameStore.getState().setTokens([{ ...goblin, hp: { current: 3, max: 30, temp: 0 } }], 'map-1');
+    render(<TokenRoster />);
+    const dot = screen.getByText('3/30').previousElementSibling as HTMLElement;
+    expect(dot).toHaveClass('size-2.5', 'rounded-full');
+    expect(dot).toHaveStyle({ backgroundColor: hueColour(HP_HUES.critical) });
+  });
+});
+
 describe("a row's conditions", () => {
   it('are written out in full under the name, a typed one as typed', () => {
     useGameStore.getState().setTokens([{ ...goblin, conditions: ['Poisoned', 'Prone', 'marked by the hag'] }], 'map-1');
@@ -128,7 +140,7 @@ describe('the roster row actions', () => {
     render(<TokenRoster onEditToken={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
     const more = screen.getByRole('button', { name: 'Actions for Goblin' });
-    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'touch-hit']));
+    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'size-11']));
     await userEvent.click(more);
     const menu = await screen.findByRole('menu', { name: 'Actions for Goblin' });
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
@@ -147,7 +159,7 @@ describe('the roster row actions', () => {
       render(<TokenRoster onEditToken={() => undefined} />);
       expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
       const more = screen.getByRole('button', { name: 'Actions for Goblin' });
-      expect(more.className.split(/\s+/)).toContain('pointer-coarse:size-9');
+      expect(more.className.split(/\s+/)).toContain('size-11');
       await userEvent.click(more);
       const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
       for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']) {
@@ -174,5 +186,15 @@ describe('the roster row actions', () => {
     await choose('Obscure identity');
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/identity/i), 'error'));
+  });
+});
+
+describe('a token bound to a sheet whose hit points are not sent', () => {
+  it('shows no HP badge and no NaN', () => {
+    useGameStore.setState({ characterHp: {} });
+    useGameStore.getState().setTokens([{ ...goblin, id: 'warden', name: 'Warden', characterId: 'npc-sheet', hp: null }], 'map-1');
+    const { container } = render(<TokenRoster />);
+    expect(screen.getByText('Warden')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/NaN|\d+\/\d+/);
   });
 });

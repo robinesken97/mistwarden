@@ -38,3 +38,21 @@ it('offers a Flexible character a campaign of a system this build does not have,
   expect(screen.getByText('Old Table')).toBeTruthy();
   expect(screen.queryByText('Typed Table')).toBeNull();
 });
+
+it('names each campaign for a screen reader by its name, description and game system', async () => {
+  listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-open', name: 'Open Table', description: 'Drop-in games', gameSystem: null }] });
+  render(<AssignCharacterModal isOpen character={flexible} onClose={vi.fn()} onConfirm={vi.fn()} />);
+  const radio = await screen.findByRole('radio', { name: /Open Table/ });
+  expect(radio).toHaveAccessibleName(/Open Table.*Drop-in games.*Flexible/);
+});
+
+it('starts a campaign row\'s second line with who runs it, then the description; a campaign with neither has no line', async () => {
+  listCampaigns.mockResolvedValue({ campaigns: [
+    { id: 'camp-a', name: 'Open Table', description: 'Drop-in games', gameSystem: null, memberships: [{ role: 'PLAYER', user: { displayName: 'Mirel' } }, { role: 'GM', user: { displayName: 'Arlo' } }] },
+    { id: 'camp-b', name: 'Bare Table', description: null, gameSystem: null, memberships: [] },
+  ] });
+  render(<AssignCharacterModal isOpen character={flexible} onClose={vi.fn()} onConfirm={vi.fn()} />);
+  const parts = (await screen.findByText('Open Table')).closest('label')!.querySelectorAll('.library-row-parts > span');
+  expect([...parts].map((p) => p.textContent)).toEqual(['DM: Arlo', 'Drop-in games']);
+  expect(screen.getByText('Bare Table').closest('label')!.querySelector('.row-line')).toBeNull();
+});

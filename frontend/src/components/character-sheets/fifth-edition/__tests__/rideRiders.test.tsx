@@ -20,7 +20,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectMark: vi.fn(async () => ({ ok: true, markTargetId: 'captain' })) };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 
-const sheet = { level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 } }, inventory: [{ name: 'Longbow', equipped: true }] } as unknown as FifthEditionCharacterData;
+// Every sheet lists an Unarmed Strike (deriveAttacks); a stored one keeps these tests to the weapons.
+const sheet = { attacks: [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 } }, inventory: [{ name: 'Longbow', equipped: true }] } as unknown as FifthEditionCharacterData;
 const view = (id: string, name: string, extra: Partial<EffectView['effect']> = {}): EffectView => ({
   id, remainingRounds: 8, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-1',
   effect: { ...srdSpellEffect(name)!, ...extra },
@@ -45,11 +46,13 @@ describe('riders on an attack', () => {
     const riders = screen.getByRole('list', { name: 'Riders on Longbow' });
     expect(within(riders).getByText('Cult Fanatic')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d6+1d4' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d6+1d4', "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)");
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d6+1d4', "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)",
+      [{ expression: '1d8+4', type: 'piercing' }, { expression: '1d6', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
 
     await userEvent.click(within(riders).getByRole('switch', { name: "Hunter's Mark on Longbow" }));
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d4' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d4', 'Longbow Damage (piercing, radiant, Divine Favor +1d4)');
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d4', 'Longbow Damage (piercing, radiant, Divine Favor +1d4)',
+      [{ expression: '1d8+4', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
   });
 
   it('is off against a creature the mark is not on, and says why', () => {

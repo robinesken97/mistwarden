@@ -40,18 +40,32 @@ const tokenA = randomUUID();
 const tokenB = randomUUID();
 /** On the map and not in the fight, so the GM can add it. */
 const tokenC = randomUUID();
+/** On the token layer, so the player is sent it: the target of the combat events below. */
+const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
+const waitingEventId = randomUUID();
+const resolvedEventId = randomUUID();
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
+/** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
+const creatureB = () => ({
+  ...token(tokenB),
+  statBlock: {
+    ac: 10, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    legendaryDescription: 'The creature can take 3 legendary actions, choosing from the options below.',
+    legendaryActions: [{ name: 'Detect', description: 'The creature makes a Wisdom (Perception) check.' }],
+  },
+});
 const entry = (tokenId: string, initiative: number): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc', disposition: null, characterId: null,
 });
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
+  tokens: toJson([token(tokenA), creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
   wallSegments: toJson([wall]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
@@ -64,6 +78,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
+  'combat.apply': () => ({ eventId: resolvedEventId }),
+  'combat.resolve': () => ({ eventId: waitingEventId }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'exploration:reset': () => ({ mapId }),
@@ -85,6 +101,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'time.pass': () => ({ minutes: 1 }),
+  'token.creature.get': () => ({ mapId, tokenId: tokenB }),
+  'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
@@ -102,6 +120,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.effect.set': 'atmosphere.effect.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
+  'combat.apply': 'combat.event',
+  'combat.resolve': 'combat.event',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
@@ -131,6 +151,13 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'walls:replace': 'walls:replaced',
 };
 
+/**
+ * GM-only events the table never hears of: the GM's own view and change of a
+ * stat block creature's state (handlers/creatureCombat.ts), which no player is
+ * ever sent. Answered to the GM and sent to the GM's pages alone.
+ */
+const GM_ALONE = ['token.creature.get', 'token.creature.update'];
+
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
   const guide = fs.readFileSync(path.resolve(__dirname, '../../../docs/WEBSOCKET_DOCUMENTATION.md'), 'utf8');
@@ -139,13 +166,14 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings] = await Promise.all([
+  const [campaign, map, rolls, drawings, events] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
+    prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, combat: getState(campaignId) });
+  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -187,7 +215,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }, { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -195,6 +223,15 @@ beforeEach(async () => {
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  const combatEvent = (id: string, stage: string, target: object) => ({
+    id, kind: 'save', stage, groupId: null, actor: null, against: { kind: 'dc', dc: 10, ability: 'dex' }, round: null, turn: null, secret: false,
+    createdAt: new Date().toISOString(), targets: [{ creature: { tokenId: tokenD, mapId, name: tokenD }, ...target }],
+  });
+  await prisma.combatEvent.createMany({ data: [
+    { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
+    { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+  ] });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
@@ -218,7 +255,7 @@ it('has a payload for every event the guide marks DM only, and none for any othe
 });
 
 it('knows what the table hears from the DM for every one of those events', () => {
-  expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
+  expect([...Object.keys(REACHES_TABLE_AS), ...GM_ALONE].sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
@@ -272,6 +309,14 @@ describe('the DM, sending the same payloads', () => {
     });
     gm.emit(event, PAYLOADS[event]());
     expect(await outcome).toBe(broadcast);
+  });
+
+  it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
+    const heard = record(player);
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    expect(answer).toMatchObject({ ok: true });
+    await expectNoEvent(player, 'never-sent', 400);
+    expect(heard).toEqual([]);
   });
 
   it('initiative.reorder puts the combatants in the order sent', async () => {

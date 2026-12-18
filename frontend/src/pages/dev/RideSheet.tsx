@@ -21,7 +21,8 @@ import { recklessEffect } from '@/utils/rules/effects';
 import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { ActiveEffects } from '@/components/character-sheets/fifth-edition/components/ActiveEffects';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
+import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult from '@/components/campaign/DiceResult';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 
@@ -59,6 +60,15 @@ const view = (id: string, name: string, remainingRounds: number, extra: Partial<
   id, remainingRounds, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-tamsin', sourceCharacterId: 'char-tamsin',
   effect: { ...srdSpellEffect(name)!, ...extra },
 });
+
+/** Someone else's Bless on Tamsin, for the Dispel states (Robin 14.12.): a caster who may Dispel, one who has it unprepared, one without it. */
+const OTHERS: EffectView[] = [{ ...view('fx-bless', 'Bless', 8), sourceCharacterId: 'char-cleric' }];
+const DISPEL_CASTERS = [
+  ['dispel-active', 'Dispel Magic prepared, a 3rd-level slot left', { slots: { '3': { total: 2, expended: 0 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: true }] }],
+  ['dispel-unprepared', 'Dispel Magic on the list, not prepared', { slots: { '3': { total: 2, expended: 0 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: false }] }],
+  ['dispel-noslot', 'Dispel Magic prepared, no 3rd-level slot left', { slots: { '3': { total: 2, expended: 2 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: true }] }],
+  ['dispel-none', 'Dispel Magic not on the list', { slots: { '3': { total: 2, expended: 0 } }, spells: [] }],
+] as const;
 
 const APPLIED: EffectView[] = [view('fx-mark', "Hunter's Mark", 580, { markTargetId: 'fanatic' }), view('fx-favor', 'Divine Favor', 8)];
 
@@ -98,19 +108,30 @@ export default function RideSheet() {
       <h1 className="mb-4 text-xl font-semibold">Ride (dev): riders, attacks, log</h1>
       <div className="grid items-start gap-6 min-[820px]:grid-cols-2">
         <div className="flex flex-col gap-6">
-          <div className={card} data-ride="marked">
+          {/* AttacksList's sections (Actions, Reactions) in the sheet's column (SHEET_COLUMN). */}
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="marked">
             <AttacksList attacks={[]} derived={[bow]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={card} data-ride="other">
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="other">
             <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
-          <div className={card} data-ride="options">
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="options">
             <AttacksList attacks={[]} derived={sheetDerivedAttacks(BARBARIAN, [], { applied: RECKLESS })} applied={RECKLESS} mods={sheetAttackModifiers(BARBARIAN, RECKLESS)}
               characterId="char-brann" critFor="Greatsword" onRollAttack={noop} onRollDamage={noop} />
           </div>
         </div>
         <div className="flex flex-col gap-6">
           <div className={card}><ActiveEffects effects={[]} applied={APPLIED} characterId="char-tamsin" schoolOf={schoolOf} /></div>
+          {DISPEL_CASTERS.map(([key, note, casting]) => (
+            // The state's caption is the harness's, not the app's: outside the card, a dashed tag, so no one reads it as UI.
+            <div key={key} className="flex flex-col items-start gap-2">
+              <p data-harness-note className="rounded-md border border-dashed border-warning-ink/60 px-2 py-1.5 text-xs text-warning-ink"><span className="block [text-box:trim-both_cap_alphabetic]">Harness: {note}</span></p>
+              <div className={`${card} self-stretch`} data-ride={key}>
+                <ActiveEffects effects={[]} applied={OTHERS} characterId="char-tamsin" schoolOf={schoolOf}
+                  spellcasting={{ ability: 'wisdom', spellSaveDC: 15, spellAttackBonus: 7, ...casting } as unknown as Spellcasting} />
+              </div>
+            </div>
+          ))}
           <div className={`${card} flex flex-col gap-3`} data-ride="log">
             <DiceResult dense isCurrentUser roll={roll(hit1.purpose, hit1.expression, [{ sides: 8, results: [6] }, { sides: 6, results: [3] }, { sides: 4, results: [2] }], 4, 15)} />
             <DiceResult dense isCurrentUser roll={roll(hit2.purpose, hit2.expression, [{ sides: 6, results: [5] }, { sides: 4, results: [2] }], 4, 11)} />

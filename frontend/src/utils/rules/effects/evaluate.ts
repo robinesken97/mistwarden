@@ -26,10 +26,11 @@ import {
   type AbilityKey,
   type BreakdownTerm,
   type RollModeReason,
+  handsFilled,
 } from '../fifthEdition';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { SENSES, readEffects, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
+import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
@@ -189,15 +190,15 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const { body, shield } = fifthEditionWornArmor(data);
   const weapons = rowsInUse(data).flatMap((row) => {
     const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
-    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon.
-    return stats ? [{ ranged: stats.ranged, twoHands: row.hands === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
+    // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon, nor is one of the row in each hand.
+    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
   });
   const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   return { noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
 }
 
 /** Whether a modifier's `when` holds on the sheet. A roll-context tag never holds for a stat: its bonus is not counted. */
-function holds(when: When | undefined, tags: Record<SheetTag, boolean>): boolean {
+export function holds(when: When | undefined, tags: Record<SheetTag, boolean>): boolean {
   return (when ?? []).every((tag) => tags[tag as SheetTag] === true);
 }
 
@@ -247,14 +248,26 @@ export function speedFactor(mods: readonly SourcedModifier[]): { factor: number;
   return mods.reduce((acc, { source, modifier: m }) => (m.kind === 'speedScale' && Number.isFinite(m.factor) ? { factor: acc.factor * m.factor, labels: [...acc.labels, source.name] } : acc), { factor: 1, labels: [] as string[] });
 }
 
-/** The auras the modifiers give (Aura of Protection), each with its reach in feet on this sheet; the widest of an effect counts. */
-export function featureAuras(mods: readonly SourcedModifier[], data: unknown): Array<{ effect: 'protection' | 'courage'; feet: number; name: string }> {
-  const out = new Map<string, { effect: 'protection' | 'courage'; feet: number; name: string }>();
+/**
+ * One aura a sheet gives: `effect` the area effect (`aura` for a generic one, with its `grants` and `reach`), `key` what tells it
+ * from the holder's other auras (the effect, or a generic one's name), `feet` its reach on this sheet.
+ */
+export interface FeatureAura { effect: 'protection' | 'courage' | 'aura'; key: string; feet: number; name: string; grants?: AuraGrants; reach?: AuraReach }
+
+/** The key of a generic aura: its name in lower case, every run of other characters a dash ("g-sacred-ring"). */
+export const genericAuraKey = (name: string): string => `g-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'aura'}`;
+
+/** The auras the modifiers give (Aura of Protection, a generic aura), each with its reach in feet on this sheet; the widest of a key counts. */
+export function featureAuras(mods: readonly SourcedModifier[], data: unknown): FeatureAura[] {
+  const out = new Map<string, FeatureAura>();
   for (const { effectName, modifier: m } of mods) {
     if (m.kind !== 'aura') continue;
     const feet = formulaValue(m.feet, data);
-    const had = out.get(m.effect);
-    if (feet > 0 && (!had || feet > had.feet)) out.set(m.effect, { effect: m.effect, feet, name: effectName });
+    const aura: FeatureAura = 'effect' in m
+      ? { effect: m.effect, key: m.effect, feet, name: effectName }
+      : { effect: 'aura', key: genericAuraKey(effectName), feet, name: effectName, grants: m.grants, ...(m.reach && { reach: m.reach }) };
+    const had = out.get(aura.key);
+    if (feet > 0 && (!had || feet > had.feet)) out.set(aura.key, aura);
   }
   return [...out.values()];
 }
@@ -288,6 +301,14 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   movedHalfSpeed: 'when you moved no more than half your speed',
   withProficiency: 'when the check includes your proficiency bonus',
   inSunlight: 'in direct sunlight',
+  vsSpell: 'against spells',
+  vsBlinded: 'against being blinded',
+  vsDeafened: 'against being deafened',
+  vsParalyzed: 'against being paralyzed',
+  vsPetrified: 'against being petrified',
+  vsPoisoned: 'against being poisoned',
+  vsRestrained: 'against being restrained',
+  vsStunned: 'against being stunned',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -446,7 +467,9 @@ export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
  * (hitPoints.ts hitPointsWithMaxBonus).
  */
 export function hpMaxTerms(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): BreakdownTerm[] {
-  return statTerms(['hpMax'], mods, data);
+  const terms = statTerms(['hpMax'], mods, data);
+  // "Its hit point maximum can't be reduced" (`hpMaxKept`): a reduction counts for nothing while it lasts.
+  return mods.some(({ modifier: m }) => m.kind === 'hpMaxKept') ? terms.filter((t) => t.amount >= 0) : terms;
 }
 
 /** What `hpMax` bonuses add to the hit point maximum, in all. */

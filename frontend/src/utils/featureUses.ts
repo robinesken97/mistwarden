@@ -16,6 +16,7 @@ import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, na
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
+import { restInnate } from '@/utils/innateSpells';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 
 /** One die rolled in the browser, 1 to `sides`. */
@@ -178,6 +179,12 @@ export function takeRest(
       restored.push(`${entry.name} (${uses.used})`);
       return { ...entry, uses: { ...uses, used: 0 } };
     });
+  }
+  // The spells a feature gives without a slot: their own uses come back on the same rests.
+  const innate = restInnate(out, kind);
+  if (innate.restored.length) {
+    Object.assign(out, innate.sheet);
+    restored.push(...innate.restored);
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
 

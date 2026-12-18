@@ -54,7 +54,8 @@ function roll(expression: string) {
 /** The total shown beside a rolled expression. */
 /** A roll's total: the last part of its entry in the log, read "= 3". */
 const totalOf = (expression: string) =>
-  screen.getByText(expression, { selector: '[data-dice-line="expr"]' }).closest('div.rounded-md')?.lastElementChild?.textContent?.split('=').pop()?.trim();
+  // The formula's dice terms carry a die each, so its text is spread over elements: match the line's whole text.
+  screen.getByText((_, el) => el?.getAttribute('data-dice-line') === 'expr' && el.textContent === expression).closest('[data-dice-card]')?.lastElementChild?.textContent?.split('=').pop()?.trim();
 
 it.each([
   ['4d1dl1', '3'],

@@ -14,7 +14,7 @@ describe('the automation presets', () => {
     expect(Object.entries(AUTOMATION_PRESETS.table).every(([k, v]) => v === (k === 'dice' ? 'table' : 'manual'))).toBe(true);
     expect(AUTOMATION_PRESETS.hybrid).toMatchObject({
       dice: 'table', slotsOnCast: 'auto', ammoCharges: 'auto', effectClock: 'auto', conditionsOnRolls: 'auto', deathSaves: 'auto',
-      attackDamage: 'suggest', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest', effects: 'suggest', equipSlots: 'suggest',
+      attackDamage: 'suggest', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest', effects: 'suggest', equipSlots: 'suggest', movement: 'auto',
     });
   });
 
@@ -29,6 +29,15 @@ describe('the automation presets', () => {
       expect(deriveAutomationPreset(picked)).not.toBe('custom');
     }
     expect(AUTOMATION_DEFAULTS.reactionTimeout).toBe('none');
+  });
+
+  it('are kept by a campaign stored before the Movement rule, and by one that stored it as Suggest', () => {
+    for (const [name, values] of Object.entries(AUTOMATION_PRESETS)) {
+      const { movement: _movement, ...before } = values;
+      expect(deriveAutomationPreset(withAutomationDefaults(before))).toBe(name);
+    }
+    expect(deriveAutomationPreset(withAutomationDefaults({ ...AUTOMATION_PRESETS.hybrid, movement: 'suggest' }))).toBe('hybrid');
+    expect(withAutomationDefaults({ deathSaves: 'manual', effects: 'suggest' }).movement).toBe('auto');
   });
 
   it('read Custom after any single change', () => {
@@ -60,8 +69,8 @@ describe('the automation defaults', () => {
     expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
     for (const live of AUTOMATION_LIVE) expect(keys).toContain(live);
     // The effect store reads effects, the turn economy standard actions and opportunity attacks, the sheet attack and damage
-    // (utils/attackAutomation.ts) and charges (sheetMechanics chargeSpendChoice); nothing reads dice or reactions yet.
-    expect([...AUTOMATION_LIVE].sort()).toEqual(['ammoCharges', 'attackDamage', 'concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'equipSlots', 'opportunityAttacks', 'slotsOnCast', 'standardActions']);
+    // (utils/rules/attackAutomation.ts) and charges (sheetMechanics chargeSpendChoice); nothing reads dice or reactions yet.
+    expect([...AUTOMATION_LIVE].sort()).toEqual(['ammoCharges', 'attackDamage', 'concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'equipSlots', 'movement', 'opportunityAttacks', 'slotsOnCast', 'standardActions'].sort());
     expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

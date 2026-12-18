@@ -1,9 +1,8 @@
 // Added for Mistwarden on 2026-12-14 (p05b).
 import { describe, it, expect } from 'vitest';
 import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
-import { characterDamageRequest, hitPieces, previewPieces, hitTraits, tokenDamageRequest, turnAttacker, type HandWeapon, type Piece } from '../handDamage';
+import { characterDamageRequest, hitResult, previewLines, hitTraits, tokenDamageRequest, turnAttacker, type HandWeapon } from '../handDamage';
 
-const words = (pieces: Piece[]) => pieces.map((p) => (typeof p === 'string' ? p : 'what' in p ? p.what : p.capital ? p.type.toUpperCase() : p.type)).join('');
 const WIGHT = { damageResistances: 'necrotic; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered' };
 const none = { magical: false, silvered: false, adamantine: false };
 const longbow: HandWeapon = { id: 'bow', name: 'Longbow', type: 'piercing', traits: { magical: false, silvered: false, adamantine: false } };
@@ -19,33 +18,47 @@ describe('damage typed by hand', () => {
     expect(hitTraits(silvered, none).silvered).toBe(true);
   });
 
-  it('says a resistance against non-magical, non-silvered weapons, and that a magical hit gets through', () => {
+  it('shows a resisted type as old and new value, with the reason', () => {
     const resisted = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], hitTraits(longbow, none));
     expect(resisted.amount).toBe(5);
-    expect(words(hitPieces(resisted.amount, resisted))).toBe(' resists piercing from non-magical, non-silvered weapons: 10 becomes 5');
-    const magic = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { magical: true });
-    expect(words(hitPieces(magic.amount, magic))).toBe(' takes 10, the resistance does not apply, magical weapon');
+    expect(hitResult(resisted.amount, resisted)).toEqual({
+      rows: [{ type: 'piercing', level: 'resistance', from: 10, amount: 5 }], total: 5,
+      reasons: [['Resists non-magical, non-silvered weapons']],
+    });
+  });
+
+  it('says a magical or silvered hit gets through in full', () => {
+    const magic = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { ...none, magical: true });
+    expect(hitResult(magic.amount, magic)).toEqual({ rows: [], total: 10, reasons: [['Full damage, magical weapon']] });
     const silver = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'slashing' }], hitTraits(silvered, none));
-    expect(words(hitPieces(silver.amount, silver))).toBe(' takes 10, the resistance does not apply, silvered weapon');
+    expect(hitResult(silver.amount, silver)).toMatchObject({ rows: [], total: 10, reasons: [['Full damage, silvered weapon']] });
   });
 
-  it('says no resistance, immunity, a part in full, effects kept by hand, and only the damage without defenses', () => {
+  it('keeps one untouched type, and a player without defenses, as a short line', () => {
     const plain = defendedNpcHit({}, [], [{ amount: 15, type: 'piercing' }], none);
-    expect(words(hitPieces(plain.amount, plain))).toBe(' takes 15, no resistance');
-    const immune = defendedNpcHit({ damageImmunities: 'poison' }, [], [{ amount: 8, type: 'poison' }], none);
-    expect(words(hitPieces(immune.amount, immune))).toBe(' is immune to poison, takes 0');
-    const two = defendedNpcHit(WIGHT, [], [{ amount: 11, type: 'piercing' }, { amount: 3, type: 'radiant' }], none);
-    expect(words(hitPieces(two.amount, two))).toBe(' resists piercing from non-magical, non-silvered weapons: 11 becomes 5. RADIANT 3 in full. Takes 8');
-    expect(words(hitPieces(10, defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none), false))).toBe(' resists piercing from non-magical, non-silvered weapons: 10 becomes 5. Not applied, effects are kept by hand: takes 10');
-    expect(words(hitPieces(5, undefined))).toBe(' takes 5');
+    expect(hitResult(plain.amount, plain)).toEqual([' takes ', { what: '15' }]);
+    expect(hitResult(5, undefined)).toEqual([' takes ', { what: '5' }]);
   });
 
-  it('says before Apply what the defenses make of the hit (mock ride 12)', () => {
+  it('shows immunity and vulnerability, and an untouched type beside a resisted one, with the sum', () => {
+    const immune = defendedNpcHit({ damageImmunities: 'poison' }, [], [{ amount: 8, type: 'poison' }], none);
+    expect(hitResult(immune.amount, immune)).toEqual({ rows: [{ type: 'poison', level: 'immunity', from: 8, amount: 0 }], total: 0, reasons: [['Immune to ', { type: 'poison' }]] });
+    const weak = defendedNpcHit({ damageVulnerabilities: 'cold' }, [], [{ amount: 7, type: 'cold' }], none);
+    expect(hitResult(weak.amount, weak)).toMatchObject({ rows: [{ level: 'vulnerability', from: 7, amount: 14 }], total: 14 });
+    const two = defendedNpcHit(WIGHT, [], [{ amount: 11, type: 'piercing' }, { amount: 3, type: 'radiant' }], none);
+    expect(hitResult(two.amount, two)).toMatchObject({ rows: [{ type: 'piercing', level: 'resistance', from: 11, amount: 5 }, { type: 'radiant', level: null, from: 3, amount: 3 }], total: 8 });
+  });
+
+  it('says where effects are kept by hand: the defenses, and the damage that went in as typed', () => {
+    const kept = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
+    expect(hitResult(10, kept, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand']] });
+  });
+
+  it('shows the same lines before Apply', () => {
     const resisted = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
-    expect(words(previewPieces('Wight', resisted.parts))).toBe('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing');
-    expect(words(previewPieces('Wight', defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { magical: true }).parts))).toBe('Full damage, the resistance does not apply, magical weapon');
-    expect(words(previewPieces('Ogre', defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts))).toBe('Full damage, no resistance');
-    expect(words(previewPieces('Wight', resisted.parts, false))).toBe('Resisted: piercing ×½ (10 → 5). The Wight resists non-magical, non-silvered piercing. Not applied, effects are kept by hand');
+    expect(previewLines(resisted.parts)).toEqual(hitResult(5, resisted));
+    expect(previewLines(resisted.parts, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand']] });
+    expect(previewLines(defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts)).toEqual({ rows: [], total: 10, reasons: [] });
   });
 });
 

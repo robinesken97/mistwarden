@@ -20,6 +20,7 @@ import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
@@ -134,7 +135,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
   const byId = new Map(options.map((o) => [o.token.id, o.token]));
   return (
     <Block>
-      <BlockHeader as="label" htmlFor="roll-target">Target</BlockHeader>
+      <FieldLabel htmlFor="roll-target">Target</FieldLabel>
       <Select
         id="roll-target"
         aria-label="Target"
@@ -156,10 +157,10 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
             ))}
             {notes.map((n) => <StatusPill key={n} size="md" tone="brand">{n}</StatusPill>)}
           </div>
-          <Hint className="mb-0!">Read from the token: disposition, distance and conditions</Hint>
+          <Hint className="mb-1">Read from the token: disposition, distance and conditions</Hint>
         </>
       ) : (
-        <Hint className="mb-0!">Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
+        <Hint className="mb-1">Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
       )}
     </Block>
   );
@@ -185,7 +186,7 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
           </Fragment>
         ))}
       </div>
-      <Hint className="mb-0!">Class features this target triggers. Add their dice to the damage roll</Hint>
+      <Hint className="mb-1">Class features this target triggers. Add their dice to the damage roll</Hint>
     </Block>
   );
 }

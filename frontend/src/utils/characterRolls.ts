@@ -6,7 +6,7 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './h
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
 import { attackDamageRoll, listedAttacks } from './sheetAttacks';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
 // Re-exported so the many callers that reach for it here keep working.
@@ -21,7 +21,7 @@ import {
   type FifthEditionAbilityName,
   ABILITY_KEYS,
 } from '@/utils/rules/fifthEdition';
-import { checkTerms, sheetModifiers } from '@/utils/rules/effects';
+import { checkTerms, readDamageType, sheetModifiers } from '@/utils/rules/effects';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -75,6 +75,8 @@ export interface RollOption {
   ability?: FifthEditionAbilityName;
   /** A skill's check: its key, for what features give that skill (Reliable Talent, Supreme Sneak). */
   skill?: string;
+  /** A 5E weapon's damage roll: its typed parts, sent with the roll. */
+  damageParts?: DamageRollPart[];
 }
 
 export interface CharacterRolls {
@@ -281,6 +283,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
           label:             `${atk.name} (Damage ${damage.expression})`,
           expression:        damage.expression,
           purpose:           damage.purpose,
+          damageParts:       damage.damageParts,
           supportsAdvantage: false,
         });
       }
@@ -292,11 +295,12 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const roll = extra.damageRoll?.trim();
         if (!roll || !isValidDiceExpression(roll)) continue;
         const label = extra.label?.trim() || 'Alternate';
-        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || atk.damageType || '', riders }, { label });
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || readDamageType(label) || atk.damageType || '', riders }, { label });
         combat.push({
           label:             `${atk.name} — ${label} (${damage.expression})`,
           expression:        damage.expression,
           purpose:           damage.purpose,
+          damageParts:       damage.damageParts,
           supportsAdvantage: false,
         });
       }

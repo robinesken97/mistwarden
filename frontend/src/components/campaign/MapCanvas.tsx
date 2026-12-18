@@ -117,7 +117,7 @@ import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -135,7 +135,7 @@ import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
 import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
-import { difficultCellSet } from '@/utils/movementCost';
+import { difficultCellSet, movementRule } from '@/utils/movementCost';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
@@ -143,6 +143,7 @@ import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type 
 import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { burningSideArea } from './map/spellWalls';
+import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -157,7 +158,8 @@ import { createTokenTurns } from './map/tokenTurns';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, Help, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from './map/cardParts';
+import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -168,7 +170,10 @@ import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
+import PushDialog from './map/PushDialog';
+import type { ForcedMoveRequest } from '@/types/movement';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -196,7 +201,7 @@ import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import ActiveEffectsCard from './map/ActiveEffectsCard';
 // p08 move-tele: the measured path's costs, difficult terrain, the Teleport card.
 import { useMovePath, useTurnMovement } from './map/movementBudget';
-import { drawMovePath } from './map/layers/drawMovePath';
+import { drawMovePath, planMovePath } from './map/layers/drawMovePath';
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
@@ -570,6 +575,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [npcRollPicker, setNpcRollPicker] = useState<{ tokenId: string; at: { x: number; y: number } } | null>(null);
   // The token whose Temporary HP... dialog is open.
   const [temporaryHpTokenId, setTemporaryHpTokenId] = useState<string | null>(null);
+  // Push or pull... (D2, map/PushDialog.tsx): the token it moves.
+  const [pushTokenId, setPushTokenId] = useState<string | null>(null);
   /**
    * Where the token menu was last opened. A roll picker its Roll... opens
    * stands there; the items themselves carry no position.
@@ -959,6 +966,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const spellLights = useMemo(() => (areaFrame ? areaLights(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
   const areaTerrain = useMemo(() => (areaFrame ? areaDifficultCells(mapAreas.areas, areaFrame) : new Set<string>()), [areaFrame, mapAreas.areas]);
+  const areaCosts = useMemo(() => (areaFrame ? areaMovementCosts(mapAreas.areas, areaFrame) : new Map<string, number>()), [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
     if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
@@ -1233,7 +1241,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Effective ruler origin: players use their token position, GM uses clicked point
   const effectiveRulerOrigin = isGM ? rulerOrigin : (myToken ? myToken.position : null);
   // p08: a ruler started on a token's square measures that token's move, square by square, against its budget.
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain);
+  const movementCounted = movementRule(campaign?.automation) === 'auto';
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts);
+  // A token being carried, against the same budget (heldOver, below).
+  const heldTurn = useTurnMovement(draggedToken?.id);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts);
+  const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
   /**
@@ -1560,8 +1573,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!socket) return;
     const handleRefusal = () => arrowSentRef.current.clear();
     socket.onServerRefusal(handleRefusal);
+    socket.onTokenMoveRefused(handleRefusal);
     return () => {
       socket.off('error', handleRefusal);
+      socket.off('token.move.refused', handleRefusal);
     };
   }, [socket]);
 
@@ -2338,6 +2353,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
+  // Forced movement (D2): token.push through the socket, for Push or pull...
+  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected' })), [socket]);
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
   // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.
@@ -3051,6 +3068,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);
+    // Faerie Fire's outline: a light following each token in the area, on the same clock (map/spellLights.ts).
+    if (isGM && !trigger && areaChoices.tokenLight && areaFrame) for (const light of tokenLightAreas(placed, areaFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
@@ -3207,9 +3226,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * pick-up first, for a token that was not held, so the move is a drag's
    * pair and a drop the server refuses is put back on this screen. True when
    * the drop was sent. `besides` are the selected tokens moving with it,
-   * whose old squares do not block it.
+   * whose old squares do not block it, and `others` where each of them goes,
+   * sent with it: the server moves them all or none.
    */
-  const putDown = (token: Token, at: Position, { start = false, besides }: { start?: boolean; besides?: ReadonlySet<string> } = {}): boolean => {
+  const putDown = (token: Token, at: Position, { start = false, besides, others = [] }: { start?: boolean; besides?: ReadonlySet<string>; others?: Array<{ token: Token; square: Position }> } = {}): boolean => {
     if (!currentMap) return false;
     // A rider and its mount stop together at the edge, where the server will put them.
     const square = keepCoupledOnMap(tokens, token, at, currentMap);
@@ -3228,8 +3248,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // `blockingTokensAt`, which explains why enforcing this server-side would
     // turn a refused move into a way to find hidden creatures.
     if (userRole !== 'GM') {
-      const others = besides ? tokens.filter((t) => t.id === token.id || !besides.has(t.id)) : tokens;
-      const blockedBy = blockingTokensAt(others, token, square, characterHpCache, gridFrame(currentMap));
+      const standing = besides ? tokens.filter((t) => t.id === token.id || !besides.has(t.id)) : tokens;
+      const blockedBy = blockingTokensAt(standing, token, square, characterHpCache, gridFrame(currentMap));
       if (blockedBy.length > 0) {
         // A creature under the player's fog still holds its square, but the
         // note names only one this screen draws, so it gives none away.
@@ -3253,6 +3273,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         mapId: currentMap.id,
         x: square.x,
         y: square.y,
+        ...(others.length > 0 && { with: others.map((o) => ({ tokenId: o.token.id, x: o.square.x, y: o.square.y })) }),
       };
       socket!.emitTokenMoveEnd(event);
     } else {
@@ -3262,8 +3283,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Update local token position; the token put down stays selected, with
     // the rest of a selection it is part of. Its mount or riders stay drawn
     // beside it until the server moves them too.
-    useGameStore.getState().holdFollowers(token.id, square, gridFrame(currentMap));
-    useGameStore.getState().applyTokenMove(token.id, square);
+    for (const put of [{ token, square }, ...others]) {
+      useGameStore.getState().holdFollowers(put.token.id, put.square, gridFrame(currentMap));
+      useGameStore.getState().applyTokenMove(put.token.id, put.square);
+    }
     if (!useGameStore.getState().selectedTokenIds.includes(token.id)) useGameStore.getState().selectToken(token.id);
 
     // Clear drag state
@@ -3275,13 +3298,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /**
    * Put down the selected tokens a drag or an arrow key moves together:
    * `lead` on `leadAt`, each of the others by the same step
-   * (map/tokenGroup.ts), each by the put-down a single token takes, so each
-   * move is the server's to allow. A mount and its rider both selected are
-   * sent once, as the server moves the two together. `from` gives where a
+   * (map/tokenGroup.ts), in one drop, so the server moves them all or, where
+   * one may not (past a creature's speed on its turn), none. A mount and its
+   * rider both selected are sent once, as the server moves the two together. `from` gives where a
    * member is taken to stand (the arrows' last square sent). The squares put
    * down, by id.
    */
-  // shortcut: one token.move.start and token.move.end per token, under the server's 30 a second ceiling for each; a batch event if groups that large are wanted.
+  // shortcut: the server takes 200 tokens along in one drop (token.move.end `with`) and refuses more; send them in several if groups that large are wanted.
   const putDownGroup = (lead: Token, ids: readonly string[], leadAt: Position, snap: boolean, from: (t: Token) => Position = (t) => t.position, { leadStarts = false }: { leadStarts?: boolean } = {}) => {
     const placed = new Map<string, Position>();
     if (!currentMap) return placed;
@@ -3309,16 +3332,20 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return placed;
       }
     }
-    const sent = new Set<string>();
-    for (const id of [lead.id, ...ids.filter((i) => i !== lead.id)]) {
-      const token = id === lead.id ? lead : store[id];
+    const leadSquare = landing.get(lead.id);
+    if (!leadSquare) return placed;
+    const sent = new Set<string>(coupledIds(tokens, lead.id));
+    const others: Array<{ token: Token; square: Position }> = [];
+    for (const id of ids) {
+      const token = store[id];
       const square = landing.get(id);
       if (!token || !square || sent.has(id)) continue;
       for (const c of coupledIds(tokens, id)) sent.add(c);
-      const moved = square.x !== from(token).x || square.y !== from(token).y;
-      if (id !== lead.id && !moved) continue;
-      if (putDown(token, square, { start: id === lead.id ? leadStarts : true, besides })) placed.set(id, square);
+      if (square.x !== from(token).x || square.y !== from(token).y) others.push({ token, square });
     }
+    if (!putDown(lead, leadSquare, { start: leadStarts, besides, others })) return placed;
+    placed.set(lead.id, leadSquare);
+    for (const o of others) placed.set(o.token.id, o.square);
     return placed;
   };
 
@@ -4269,6 +4296,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     mayTeleport: canMoveToken(token),
+    // A player pushes from a creature they control (the server's rule, services/forcedMove.ts).
+    mayPush: token.type !== 'object' && (isGM || (campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
+      && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
   });
 
   /**
@@ -4609,8 +4639,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * names the token it is for, so the server names the roll by it and keeps
    * a hidden token's roll secret; otherwise `secret` is left to the server.
    */
-  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
+  const rollAtTable = (tokenId: string) => (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) =>
+    tableRoll({ expression, purpose, characterName, damageParts, ...tokenRollFields(tokenId, currentMap?.id), ...(isPreparing ? { secret: true } : {}) });
 
   /**
    * The GM's way into a token's stat block (the token card, a double-click,
@@ -4645,6 +4675,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenMenuActions: TokenMenuActions = {
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
+    push: (token) => setPushTokenId(token.id),
     viewSheet: async (token) => {
       if (!token.characterId) return;
       try {
@@ -5285,8 +5316,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       currentMap,
     )
     : null;
+  // On its own turn, past the feet it has left (counted as the server will, difficult terrain with it): the server would refuse the drop.
+  const heldOver = !!heldDistance && movementCounted && !!heldTurn && heldTurn.budgetFt !== null && draggedToken!.id === actingTokenId && !draggedToken!.mountedOn
+    && heldTurn.movedFt + (heldPath && currentMap && carrierSquare && dragOffset
+      ? planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, 0, null).costFt
+      : heldDistance.feet) > heldTurn.budgetFt;
   const heldDistanceText = heldDistance && (
-    <span className="text-xs text-stone-gray font-semibold tabular-nums">Carried {gridDistanceLabel(heldDistance)}</span>
+    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>Carried {gridDistanceLabel(heldDistance)}</span>
   );
   // In the compact layout's dock a card of its own; on the wide layout a
   // pill in the token card's line, once the token has moved.
@@ -5494,7 +5530,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gridLook = currentMap ? gridLookOf(currentMap) : null;
   const gridPopover = (
-    <div className="flex flex-col gap-2 px-4 pt-3 pb-2">
+    <div data-card-body="" className="flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" hint="The square lines over the map" off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
@@ -5514,7 +5550,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
         <Binary label="Grid lines" hint="Off if the map shows its own" off="Hidden" on="Shown" value={currentMap.gridLinesHidden !== true} onChange={(shown) => setSceneGrid({ gridLinesHidden: !shown })} />
         <Seg label="Snap tokens" options={GRID_OR_OFF} value={currentMap.snapTokens !== false} onChange={(v) => v !== null && setSceneGrid({ snapTokens: v })} />
-        <Help>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Help>
+        <Hint>Grid: everyone&apos;s tokens stop on squares. Off: they go anywhere.</Hint>
         <button
           type="button"
           onClick={() => { closeRailPopover(); setGridSettingsOpen(true); }}
@@ -5551,11 +5587,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       />
       {/* Without a token a player's note stands at the map's foot instead. */}
       {!rulerNeedsToken && (
-        <Help>
+        <Hint>
           {isGM
             ? (coarsePointer ? 'Tap the start, then the end; a third tap starts again.' : 'Click the start, then move the pointer to measure.')
             : (coarsePointer ? 'Tap or slide to a square to measure from your token.' : 'Move the pointer to measure from your token.')}
-        </Help>
+        </Hint>
       )}
     </>
   );
@@ -5751,7 +5787,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
       <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
         <GroupHeading>Display</GroupHeading>
-        {lookingThrough && <Help>Looking through someone shows what that player sees; choose Nobody to change these.</Help>}
+        {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
         {fogEnabled && (<>
           <Binary label="Fog tint" hint="Fog as players see it, as a tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
         </>)}
@@ -6539,6 +6575,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onClose={() => setTemporaryHpTokenId(null)}
           />
         );
+      })()}
+
+      {/* Push or pull..., from the token menu (D2). It goes with the token. */}
+      {pushTokenId && socket && currentMap?.id && (() => {
+        const token = tokens.find((t) => t.id === pushTokenId);
+        if (!token) return null;
+        const origins = tokens.filter((t) => t.type !== 'object' && t.layer === token.layer && (isGM || isOwnToken(t)));
+        return <PushDialog token={token} mapId={currentMap.id} origins={origins} push={pushToken} onClose={() => setPushTokenId(null)} />;
       })()}
 
       {/* Character Sheet Viewer (opened from token context menu) */}

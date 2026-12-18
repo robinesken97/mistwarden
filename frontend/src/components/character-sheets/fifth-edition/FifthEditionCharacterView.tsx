@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { Box, Minus, Plus } from 'lucide-react';
+import { AlertTriangle, Box, Check, Minus, Pencil, Plus, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -24,12 +24,14 @@ import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { critText } from '@/utils/rollKinds';
 import type { DiceRolledEvent } from '@/types';
+import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
-import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
+import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
+import HeadButton from './components/HeadButton';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
@@ -57,17 +59,19 @@ import {
   FIFTH_EDITION_ABILITY_NAMES,
   FIFTH_EDITION_SKILLS,
   breakdown,
+  fifthEditionPreparedMax,
   type EffectiveStat,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
+import { getModeLabels } from '@/utils/rollModes';
 import { statTerms } from '@/utils/rules/effects/evaluate';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/rules/attackAutomation';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
@@ -80,29 +84,66 @@ import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { cn } from '@/utils/cn';
 import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader } from '@/components/ui/Block';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { DieIcon } from '@/components/ui/DieButton';
+import Tooltip from '@/components/ui/Tooltip';
+import { dieForExpression } from '@/utils/rollFormula';
+import { SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
   LINE_LABEL,
   PIP,
+  SHEET_COLUMN,
   SHEET_TITLE,
+  SHEET_TITLE_TEXT,
   SHEET_CHIP,
   SHEET_PILL,
   SHEET_PILL_OFF,
   SHEET_PILL_ON,
   CAP,
-  EX,
   EX_LIFTED,
   SHEET_LINE,
-  SHEET_TILE,
   TILE_LABEL,
-  TILE_NOTE,
-  TILE_VALUE,
   sheetAccentVariables,
 } from './sheetStyle';
 
 /** A short hairline between two parts of a prose line ("Armor none | Weapons simple"), instead of a middle dot. */
 const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
+
+/**
+ * The six vital tiles (Armor Class, Hit Points, Speed, Initiative, Proficiency, Hit Dice): a label on its capitals, 12 px of ink under it the value,
+ * nothing else in the normal case, 16 px of padding all round. Content is pinned to the top, so a tile is as high as its content (about 76 px); the Hit
+ * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
+ * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
+ */
+// --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
+const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
+/** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (8 / 4 / 12 = 24). A tile with a fact line keeps 16. */
+const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
+// 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
+// container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
+const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
+/** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
+const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
+// The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
+// Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
+const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
+const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
+/** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
+const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
+/** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
+const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
+
+/** A flag on a tile (typed by hand, armor data missing): a 16 px box in the bottom corner, 4 px from both edges, so a three-figure value in a 107 px tile keeps 8 px from its symbol. Its words are in the tile's tooltip and accessible name. */
+function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
+  const Icon = kind === 'manual' ? Pencil : AlertTriangle;
+  return (
+    <span data-tile-flag={kind} aria-hidden="true" className={cn('absolute right-1 bottom-1 grid size-4 place-items-center', kind === 'warning' ? 'text-warning-ink' : 'text-ink-secondary')}>
+      <Icon className="size-3.5" strokeWidth={2.25} />
+    </span>
+  );
+}
 
 interface FifthEditionCharacterViewProps {
   character: Character;
@@ -252,7 +293,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
     return !row || row.range == null || row.range <= 10;
   };
-  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/attackAutomation.ts tableAutoCrit), read from the
+  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/rules/attackAutomation.ts tableAutoCrit), read from the
   // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
   const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
   const autoCrit = (name: string) => {
@@ -268,7 +309,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     socketService.onCreatureReducedToZero(onKill);
     return () => socketService.off('creature.reducedToZero', onKill);
   }, [character.id]);
-  // The campaign's Attack and damage rule after a weapon attack's roll (utils/attackAutomation.ts): the attack whose damage is rolled at
+  // The campaign's Attack and damage rule after a weapon attack's roll (utils/rules/attackAutomation.ts): the attack whose damage is rolled at
   // once (`roll`, auto on a hit) or offered (`offer`), and the roll it follows (`at`), so each attack roll rolls its damage once.
   const damageRule = attackDamageMode(rollRules?.automation);
   const [hitFor, setHitFor] = useState<{ name: string; then: 'roll' | 'offer'; at: number } | null>(null);
@@ -278,12 +319,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const ac = token && token.characterId !== character.id ? token.statBlock?.ac : undefined;
     return typeof ac === 'number' ? ac : null;
   });
-  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose) => {
+  const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose, ...damageParts) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
     if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
     // Its damage rolled: the offer is taken.
     if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
-    if (!name) return onRoll(expression, purpose);
+    if (!name) return onRoll(expression, purpose, ...damageParts);
     setCritFor(null);
     setKillFor(null);
     setHitFor(null);
@@ -444,46 +485,66 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const die = hitDieExpression(hd, con);
       return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
     });
-    const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean }> = [];
-    const tile = (key: string, label: string, value: React.ReactNode, note?: React.ReactNode) => ({
+    // `note` is a fact worth a line (another speed, advantage); `flag` a mark on the tile (typed by hand, armor data missing) whose words are `flagText`.
+    // `said` is the tile's words for a screen reader (label and value), `foot` what hangs under the value (the Hit Points bar).
+    const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean; note?: string; foot?: React.ReactNode; said: string; flagText?: string }> = [];
+    const tile = (key: string, label: string, value: string | number, extra: { note?: string; flag?: { node: React.ReactNode; text: string } } = {}) => ({
       key,
-      node: <><div data-tile-label className={TILE_LABEL}>{label}</div><div data-tile-value className={TILE_VALUE}>{value}</div>{note ? <div className={TILE_NOTE}>{note}</div> : null}</>,
+      note: extra.note,
+      said: [`${label} ${value}`, extra.note].filter(Boolean).join(', '),
+      flagText: extra.flag?.text,
+      node: (
+        <>
+          <div data-tile-label className={VITAL_LABEL}>{label}</div>
+          <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
+          {extra.flag?.node}
+        </>
+      ),
     });
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const ac = fifthEditionArmorClass(data, tableMods);
     const speed = fifthEditionSpeed(data, exhaustionRule, tableMods);
-    const statNote = (stat: EffectiveStat) => (!stat.computed ? undefined : stat.incomplete ? (stat.mode === 'computed' ? 'armor data missing' : 'manual') : stat.mode === 'computed' ? 'computed' : `manual · computed ${stat.computed.total}`);
-    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, statNote(ac)));
+    // Worked out and complete is the normal case and says nothing; a typed number or missing armor data gets a flag.
+    const statFlag = (stat: EffectiveStat) => {
+      if (!stat.computed || (stat.mode === 'computed' && !stat.incomplete)) return undefined;
+      if (stat.incomplete) return { node: <VitalFlag kind="warning" />, text: stat.mode === 'computed' ? 'Armor data is missing, so the typed number stands.' : 'Typed by hand. Armor data is missing, so it cannot be worked out.' };
+      return { node: <VitalFlag kind="manual" />, text: stat.computed.total === stat.value ? 'Typed by hand.' : `Typed by hand. Worked out: ${stat.computed.total}.` };
+    };
+    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { flag: statFlag(ac) }));
     if (data.hp) {
       // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
       const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
+      // Exhaustion 4 halves the maximum (2014): said, never written, so ending it needs no undo.
+      const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule);
+      const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved < data.hp.maximum ? `max ${halved} while exhausted` : undefined;
       tiles.push({
         key: 'hp',
         hp: true,
+        note,
+        said: [`Hit Points ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (
           <>
-            <div data-tile-label className={TILE_LABEL}>Hit Points</div>
-            <div data-tile-value className={TILE_VALUE} data-hit-points>
-              {data.hp.current}<span className="text-base text-ink-secondary"> / {max}</span>
-              {data.hp.temporary > 0 && <span className="text-sm text-info-ink"> +{data.hp.temporary} temp</span>}
+            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
+            <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
+              <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
+                <span className={CAP}>{data.hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
+                {data.hp.temporary > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{data.hp.temporary} temp</span>}
+              </div>
             </div>
-            <div className="mt-1 h-1.25 w-4/5 rounded-full bg-ink/10" role="presentation">
-              <div className="h-1.25 rounded-full bg-success" style={{ width: `${share}%` }} />
-            </div>
-            {/* Exhaustion 4 halves the maximum (2014): said, never written, so ending it needs no undo. */}
-            {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum && (
-              <div data-exhaustion-max className={TILE_NOTE}>max {exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule)} while exhausted</div>
-            )}
-            {diedOfExhaustion(data.exhaustionLevel) && <div data-exhaustion-dead className={TILE_NOTE}>dead: exhaustion 6</div>}
           </>
+        ),
+        foot: (
+          <div className="mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10" role="presentation">
+            <div className="h-1.25 @min-[45rem]:h-1 rounded-full bg-success" style={{ width: `${share}%` }} />
+          </div>
         ),
       });
     }
     // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
     const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods));
-    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, [statNote(speed), otherSpeeds].filter(Boolean).join(' · ') || undefined));
+    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, { flag: statFlag(speed), note: otherSpeeds || undefined }));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -491,22 +552,45 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // of exhaustion or the poisoned condition that cancels it shows.
       const advantage = fifthEditionInitiativeAdvantage(data);
       const initiative = fifthEditionInitiativeBreakdown(data, tableMods);
-      const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : onRoll ? 'roll' : undefined;
-      tiles.push({ ...tile('init', 'Initiative', formatModifier(initiative.total), note), key: 'init' });
+      const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined;
+      tiles.push(tile('init', 'Initiative', formatModifier(initiative.total), { note }));
     }
-    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus), data.level ? `level ${data.level}` : undefined));
+    tiles.push(tile('prof', 'Proficiency', formatModifier(data.proficiencyBonus)));
     if (pools.length > 0) {
       const remaining = pools.reduce((sum, p) => sum + p.hd.remaining, 0);
       const max = pools.every((p) => p.max !== null) ? pools.reduce((sum, p) => sum + (p.max ?? 0), 0) : null;
-      const dice = [...new Set(pools.map((p) => p.die).filter(Boolean))].join(' + ');
-      const single = pools.length === 1 ? pools[0] : null;
+      // The dice of the pools, each once, as their symbols right of the count; spoken as words for the accessible name.
+      const faces = [...new Set(pools.map((p) => (p.die ? dieForExpression(p.die) : null)).filter((f): f is NonNullable<typeof f> => f !== null))];
+      const dice = [...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ');
+      const isButton = pools.length > 1 || pools[0].spendable;
+      // Where the symbols go [C]: right of the count on its line for one kind of die or two, under it for three kinds, and for two kinds with a count of
+      // five characters ("10/10") only where the tile is too narrow for both (under 6.4 rem of value row: the 7-column row, where every tile shares the height).
+      // The value row is a container (@container/tile): narrower than 7.2 rem the symbols are 20 px, the gap 4 and the "/10" 14 px, narrower than 5.3 rem the gap 2 and the "/10" 12
+      // (measured: "10/10" with a 20 px die is 84 px at 14 px, 79 at 12 px with the gap 2; a 103 px tile has 87 px inside its padding, 96 px has 80).
+      const kinds = faces.length;
+      const long = `${remaining}/${max ?? ''}`.length >= 5;
+      const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-(--vline)', 'mt-3 gap-0.5']
+        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto! @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
+        : [VITAL_LINE, cn('-my-1', kinds > 1 && '-space-x-1')];
+      const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
       tiles.push({
         key: 'hd',
+        said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
         node: (
           <>
-            <div data-tile-label className={TILE_LABEL}>Hit Dice</div>
-            <div data-tile-value className={TILE_VALUE}>{remaining}{max !== null && <span className="text-base text-ink-secondary">/{max}</span>}</div>
-            <div className={TILE_NOTE}>{[dice, single ? (single.spendable ? 'spend' : null) : 'pools'].filter(Boolean).join(' · ')}</div>
+            <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
+            <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
+              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
+                <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
+                {faces.length > 0 && (
+                  // Beside the count the symbols hang out of the line (-my-1: a 28 px box in a 22 px line), so they never make the tile taller than the figures.
+                  <span data-hit-die className={cn('flex items-center @max-[7.2rem]/tile:[&_svg]:size-5!', stack[1])}>
+                    {faces.map((face) => <DieIcon key={face} face={face} size={dieSize} className="text-ink-secondary" label={isButton ? undefined : `d${face}`} />)}
+                  </span>
+                )}
+              </div>
+            </div>
+            {isButton && dice && <span className="sr-only">{dice}</span>}
           </>
         ),
       });
@@ -517,12 +601,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
     const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
     const singlePool = pools.length === 1 ? pools[0] : null;
+    const body = (t: (typeof tiles)[number]) => (
+      <>
+        {t.node}
+        {t.foot}
+        {t.note && <div data-tile-note className={VITAL_NOTE}>{t.note}</div>}
+      </>
+    );
+    // A tile that opens or rolls: the button fills its place in the grid, its words are the styled tooltip (hover and focus) and its accessible name.
+    const press = (t: (typeof tiles)[number], tip: string, action: string, button: (props: { className: string; 'aria-label': string }) => React.ReactNode) => (
+      <Tooltip key={t.key} side="top" content={[tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>
+        {button({ className: cn(VITAL_TILE, vitalAir(t), 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') })}
+      </Tooltip>
+    );
 
     return (
-      <div className="@container">
+      <div className="@container @container/sheet">
         <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
-            const cls = cn(SHEET_TILE, spanOf(t));
+            const cls = cn(VITAL_TILE, vitalAir(t), spanOf(t));
             if (t.key === 'init' && onRoll) {
               const advantage = fifthEditionInitiativeAdvantage(data);
               const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
@@ -533,43 +630,48 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const own = counted ? advantage !== 'none' : advantage === 'advantage';
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
               const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules };
-              return (
-                <button key={t.key} type="button" className={cn(cls, ROLLABLE)}
-                  onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}
-                  {...rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL))}>
-                  {t.node}
+              // rollTarget's title (a native bubble) is dropped: its breakdown goes in the styled tooltip, with the hint in whole sentences.
+              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL));
+              const labels = getModeLabels(character.gameSystem);
+              const tip = [target['data-roll-breakdown'], `Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`].filter(Boolean).join('\n');
+              return press(t, tip, 'Roll initiative', (props) => (
+                <button type="button" {...props} {...target} title={undefined}
+                  onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}>
+                  {body(t)}
                 </button>
-              );
+              ));
             }
             if ((t.key === 'ac' || t.key === 'speed') && (t.key === 'ac' ? ac : speed).computed) {
-              return (
-                <button key={t.key} type="button" className={cn(cls, 'h-full w-full', ROLLABLE)} aria-expanded={statOpen === t.key} title="Show how it is worked out"
-                  onClick={() => setStatOpen(statOpen === t.key ? null : t.key as 'ac' | 'speed')}>
-                  {t.node}
+              return press(t, 'Show how it is worked out.', 'Show how it is worked out', (props) => (
+                <button type="button" {...props} aria-expanded={statOpen === t.key} onClick={() => setStatOpen(statOpen === t.key ? null : t.key as 'ac' | 'speed')}>
+                  {body(t)}
                 </button>
-              );
+              ));
             }
             if (t.key === 'hp' && live) {
-              return (
-                <button key={t.key} type="button" className={cn(cls, 'h-full w-full', ROLLABLE)} aria-expanded={hpOpen} title="Change hit points" onClick={() => setHpOpen(!hpOpen)}>
-                  {t.node}
+              return press(t, 'Change hit points.', 'Change hit points', (props) => (
+                <button type="button" {...props} aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)}>
+                  {body(t)}
                 </button>
-              );
+              ));
             }
             if (t.key === 'hd' && singlePool?.spendable) {
-              return (
-                <button key={t.key} type="button" className={cn(cls, ROLLABLE)} title={`Spend one hit die: roll ${singlePool.expr}`} disabled={spending.pending('hd')}
+              return press(t, `Spend one hit die: roll ${singlePool.expr}.`, `Spend one hit die: roll ${singlePool.expr}`, (props) => (
+                <button type="button" {...props} disabled={spending.pending('hd')}
                   onClick={() => spendHitDie(singlePool.expr, singlePool.purpose, singlePool.index)} {...sheetRoll}>
-                  {t.node}
+                  {body(t)}
                 </button>
-              );
+              ));
             }
             if (t.key === 'hd' && pools.length > 1) {
+              const pick = `Choose a Hit Die pool to spend: ${[...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ')}`;
               return (
                 <div key={t.key} className={cn('relative', spanOf(t))}>
-                  <button type="button" className={cn(SHEET_TILE, 'w-full h-full', ROLLABLE)} aria-expanded={poolsOpen} onClick={() => setPoolsOpen(!poolsOpen)}>
-                    {t.node}
-                  </button>
+                  <Tooltip side="top" content={`${pick}.`} className="h-full w-full">
+                    <button type="button" className={cn(VITAL_TILE, vitalAir(t), 'h-full w-full', ROLLABLE)} aria-label={`${t.said}. ${pick}.`} aria-expanded={poolsOpen} onClick={() => setPoolsOpen(!poolsOpen)}>
+                      {body(t)}
+                    </button>
+                  </Tooltip>
                   {poolsOpen && (
                     <ul className="absolute top-full right-0 z-10 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-[10px] border border-(--sheet-accent)/60 bg-surface-light p-1.5 shadow-lg"
                       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setPoolsOpen(false); } }}>
@@ -586,7 +688,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </div>
               );
             }
-            return <div key={t.key} className={cls}>{t.node}</div>;
+            return <div key={t.key} className={cls}>{body(t)}</div>;
           })}
           {/* Under the HP tile on a phone, under the whole row from 45 rem: pushes the sheet down, covers nothing. */}
           {statOpen && (
@@ -656,7 +758,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
-                <b className="text-[13px] leading-[1.2] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>{label}</b>
+                {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
+                <b className="flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>
+                  <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
+                </b>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
               </>
             );
@@ -665,9 +770,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out. */}
+                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
-                <span className={EX}>Save {formatModifier(worked.total)}</span>
+                <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
@@ -727,34 +833,32 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
     const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
-    const COLUMN = 'flex min-w-0 flex-col gap-4';
 
     return (
-      <div className="grid gap-7 @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
-        <div className={COLUMN}>
+      <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
+        <div className={SHEET_COLUMN}>
           {skills && (
-            <section>
-              <h3 className={cn(SHEET_TITLE, 'mb-2.5')}><span className="flex min-h-11 items-center">All Skills</span></h3>
+            <section className="sheet-ends-in-skills">
+              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
+          <EquipmentPlaces inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
-        <div className={COLUMN}>
+        <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
           <section>
-            <h3 className={cn(SHEET_TITLE, 'mb-2.5')}>
-              <span className="flex min-h-11 items-center">Proficiencies &amp; Senses</span>
+            <h3 className={SHEET_TITLE}>
+              <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right. */}
               {live && (
-                <button type="button" className={cn(SHEET_CHIP, 'shrink-0 font-body', conditionsOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)}>
-                  <span className={CAP}>{conditionsOpen ? 'Done' : 'Edit'}</span>
-                </button>
+                <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
               )}
             </h3>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
@@ -786,19 +890,22 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </ol>
             )}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} schoolOf={(name) => sheetSpellSchool(data, name)} />
+          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
         </div>
       </div>
     );
   };
 
   // ── Spells ──
+  // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
+  const innateCount = innateEntries(data).length;
+  const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
-    hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+    showsSpells ? (
+      <SpellcastingBlock spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
     )
@@ -819,9 +926,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (data.additionalFeaturesAndTraits?.trim()) parts.push(['Additional features & traits', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.additionalFeaturesAndTraits}</p>]);
     return (
       <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h3 className="font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
-          <button type="button" className={SHEET_CHIP} onClick={() => setNotesOpen(false)}><span className={CAP}>Close</span></button>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <h3 className="[text-box:trim-both_cap_alphabetic] font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
+          <HeadButton icon={X} label="Close" onClick={() => setNotesOpen(false)} />
         </div>
         {parts.length === 0 ? (
           <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>
@@ -842,7 +949,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const counts = spellCounts(data.spellcasting);
   const tabs: SheetTab<TabId>[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? String(counts.spells) : undefined },
+    { id: 'spells', label: 'Spells', badge: showsSpells ? String(counts.spells + innateCount) : undefined },
   ];
   // Only these two; anything else held (an older sheet's tab) shows the Overview.
   const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';

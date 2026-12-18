@@ -37,6 +37,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
 import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
 import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
@@ -177,7 +178,7 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
   breakdownId?: string;
 }
 
-/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps the air under its baseline (mb-0!), so the hairline has 16 px of air on both sides. */
+/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
 const SECTION = 'p-4 border-t border-ink/10';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
@@ -319,7 +320,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId} className="mb-0!">The die rolls with the selected mode</Hint>}
+        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode</Hint>}
       </Block>
       {attack && table && (
         <div className={SECTION}>
@@ -339,7 +340,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
       )}
       {attack && ctx && coverLevel && (
         <Block className={SECTION}>
-          <BlockHeader as="div">Cover</BlockHeader>
+          <FieldLabel as="div">Cover</FieldLabel>
           <ChoiceSegments<CoverLevel>
             label="Cover"
             hideLabel
@@ -348,7 +349,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
             options={COVER_OPTIONS}
             onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
           />
-          <Hint className="mb-0!">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+          <Hint className="mb-1">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
         </Block>
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
@@ -356,32 +357,29 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
         // The rows keep 10 px under their last ring: 6 more make the section's 16.
         <Block className={`${SECTION} pb-1.5`}>
           <BlockHeader tone="sub" as="div">Situation</BlockHeader>
-          {/* The rows bring their own 10 px above the ring: 12 px from the header to the ring is 2 more. */}
-          <div className="-mt-2">
-            <RollSituationRows
-              value={situation}
-              onChange={(next) => {
-                const prone = next.targetProne !== situation.targetProne;
-                if (prone) setProneTouched(true);
-                const sunlit = next.context?.includes('inSunlight');
-                setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
-              }}
-              frightened={frightened}
-              sunlight={sunlight}
-              attack={!!situationRows && attack}
-              setByApp={appProne}
-            >
-              {onInspiredAdvantage && modes && (
-                <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
-              )}
-            </RollSituationRows>
-          </div>
+          <RollSituationRows
+            value={situation}
+            onChange={(next) => {
+              const prone = next.targetProne !== situation.targetProne;
+              if (prone) setProneTouched(true);
+              const sunlit = next.context?.includes('inSunlight');
+              setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
+            }}
+            frightened={frightened}
+            sunlight={sunlight}
+            attack={!!situationRows && attack}
+            setByApp={appProne}
+          >
+            {onInspiredAdvantage && modes && (
+              <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
+            )}
+          </RollSituationRows>
         </Block>
       )}
       {dieRows.length > 0 && (
         <Block data-roll-dice className={SECTION}>
           <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
-          <div className="-my-1">
+          <div className="row-list">
             {dieRows.map((row) => (
               <button
                 key={row.key}
@@ -394,7 +392,7 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
               </button>
             ))}
           </div>
-          <Hint className="mb-0!">Each rolls at once</Hint>
+          <Hint className="mb-1">Each rolls at once</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

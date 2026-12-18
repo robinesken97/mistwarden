@@ -8,6 +8,8 @@
 import { useId, useState } from 'react';
 import type { GridType } from '@/utils/tokenCentre';
 import { MAP_LIMITS } from '@/constants/mapLimits';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 
 // Short labels keep the three segments on one line; the title says it in full.
@@ -75,9 +77,9 @@ export default function MapGridShapeFields({
   const xId = useId();
   const yId = useId();
   return (
-    <>
-      <div>
-        <span className="block text-sm font-medium text-stone-gray mb-1.5">Grid Type</span>
+    <BlockStack>
+      <Block>
+        <FieldLabel as="div">Grid Type</FieldLabel>
         <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
           {CHOICES.map(({ type, label, title }) => (
             <button
@@ -93,14 +95,12 @@ export default function MapGridShapeFields({
           ))}
         </div>
         {gridType !== 'square' && (
-          <p className="text-xs text-stone-gray mt-1">
-            Grid Size is the distance between neighbouring hex centres. Fog stays in squares, and templates are placed freely.
-          </p>
+          <Hint>Grid Size is the distance between neighbouring hex centres. Fog stays in squares, and templates are placed freely.</Hint>
         )}
-      </div>
+      </Block>
 
-      <div>
-        <span className="block text-sm font-medium text-stone-gray mb-1.5">Grid Offset (px)</span>
+      <Block>
+        <FieldLabel as="div">Grid Offset (px)</FieldLabel>
         <div className="flex gap-2">
           <label htmlFor={xId} className="flex items-center gap-1.5 text-sm text-stone-gray">
             X
@@ -111,8 +111,8 @@ export default function MapGridShapeFields({
             <OffsetBox id={yId} value={offsetY} onChange={onOffsetY} />
           </label>
         </div>
-        <p className="text-xs text-stone-gray mt-1">Where the grid starts, from the picture&apos;s top-left corner.</p>
-      </div>
-    </>
+        <Hint>Where the grid starts, from the picture&apos;s top-left corner.</Hint>
+      </Block>
+    </BlockStack>
   );
 }

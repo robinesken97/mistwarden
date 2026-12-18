@@ -227,7 +227,6 @@ export default function NpcRollPicker({
       </div>
 
       <CustomRollFooter
-        compact={compact}
         onRoll={(expression, purpose) => { onRoll(expression, purpose, tokenPublicName(token)); onClose(); }}
       />
     </>
@@ -252,7 +251,7 @@ export default function NpcRollPicker({
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   260,
           maxWidth:   320,
-          maxHeight:  560,
+          maxHeight:  'min(620px, calc(100dvh - 2rem))',
         }}
       >
         {/* Header */}

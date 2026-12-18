@@ -10,12 +10,11 @@
  */
 
 import { DISPOSITION_PICKED } from '@/utils/tokenColours';
-import { CHOICE_BTN, CHOICE_OFF, CHOICE_ROW } from './choiceRow';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { FilterSelect, ImportedSourceOptions, LibrarySortButton, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { creatureKind, creatureLine, creatureSource, CR_WORDS, SCOPE_WORDS, shortSourceFilter } from '@/utils/libraryRowContent';
-import { FILTER_SCOPES, SPELL_SCOPE_LABELS } from '@/utils/spells';
+import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
+import { creatureKind, creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
   X,
@@ -69,7 +68,7 @@ import { sizeOnMap } from '@/utils/tokenSize';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
-import { BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -79,6 +78,9 @@ import { BlockHeader } from '@/components/ui/Block';
 // and the creature form cannot drift apart — and so a CR the form offers is
 // always one the proficiency-bonus table recognises.
 const CR_OPTIONS = CHALLENGE_RATINGS;
+
+/** A type in the closed filter: "Swarm" for "Swarm of beasts", which does not fit between its neighbours on a phone. */
+const shortKind = (kind: string) => kind.replace(/^Swarm of .*/i, 'Swarm');
 
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
@@ -90,12 +92,12 @@ const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
  * creature. GAME_CONTENT_NOTICES.md has the full notices, and About CozyVTT
  * shows every system's credits.
  */
-function SrdCredit({ className = '' }: { className?: string }) {
+function SrdCredit({ className }: { className?: string }) {
   return (
-    <div className={`space-y-1 ${className}`}>
-      <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
-      <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
-    </div>
+    <Block className={className}>
+      <Hint as="div"><NoticeText text={SRD_ATTRIBUTION} /></Hint>
+      <Hint as="div"><NoticeText text={SRD_MODIFIED} /></Hint>
+    </Block>
   );
 }
 
@@ -119,7 +121,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
   // ── Search & filter state ──
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('');
+  const [sources, setSources] = useState<string[]>([]);
+  /** As the server takes them: one value or several separated by commas, any of which a creature may be from. */
+  const sourceFilter = sources.join(',');
   const [crFilter, setCrFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   /** Every type this campaign's creatures have (the server's, not just the loaded pages'), for the type filter. */
@@ -134,10 +138,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings. The source pills' slot is as wide as the widest tag of the loaded creatures and the imports.
+  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
   const rowsRef = useLibraryColumns<HTMLDivElement>({
     line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS],
-    sources: [...new Set([...creatures.map(creatureSource), ...importedSources.map((source) => creatureSource({ source, campaignId: null }))].filter((src) => !src.own).map((src) => src.label))],
   });
   const [offset, setOffset] = useState(0);
   const LIMIT = 30;
@@ -183,9 +186,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // that differs, where it used to fire on opening too and load it twice.
   const searchedFor = useRef(searchQuery);
 
+  /** The newest list asked for: the Source menu stays open, so a second pick can overtake the first one's answer. */
+  const asked = useRef(0);
+
   // ── Fetch creatures ──
   const fetchCreatures = useCallback(async (resetOffset = false) => {
     if (!campaign) return;
+    const ask = ++asked.current;
     setIsLoading(true);
     setError(null);
 
@@ -205,6 +212,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         limit: LIMIT,
         offset: newOffset,
       });
+      if (ask !== asked.current) return;
       if (resetOffset) {
         setCreatures(result.creatures);
       } else {
@@ -214,9 +222,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setImportedSources(result.importedSources ?? []);
       setKinds(result.creatureKinds ?? []);
     } catch {
-      setError('Failed to load creature library');
+      if (ask === asked.current) setError('Failed to load creature library');
     } finally {
-      setIsLoading(false);
+      if (ask === asked.current) setIsLoading(false);
     }
   }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, typeFilter, sort, offset]);
 
@@ -492,21 +500,17 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <LibraryScroll ref={scrollRef}>
       {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
       <LibraryFilterRow>
-          <FilterSelect short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
+          <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
               <option key={cr} value={cr}>CR {cr}</option>
             ))}
           </FilterSelect>
-          <FilterSelect short={typeFilter || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
+          <FilterSelect widest={['Monstrosity', ...kinds.map(shortKind)]} short={shortKind(typeFilter) || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
             <option value="">All types</option>
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
-          <FilterSelect short={shortSourceFilter(sourceFilter, SCOPE_WORDS)} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source">
-            <option value="">All sources</option>
-            {FILTER_SCOPES.map((k) => <option key={k} value={k}>{SPELL_SCOPE_LABELS[k]}</option>)}
-            <ImportedSourceOptions sources={importedSources} />
-          </FilterSelect>
+          <SourceFilter sources={importedSources} picks={sources} onPicks={setSources} />
       </LibraryFilterRow>
       <div className="space-y-2 px-4 pb-3 empty:hidden">
         {seedResult && (
@@ -523,9 +527,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         </div>
       ))}
 
-      {/* ── Favorites Section ── */}
+      {/* ── Favorites Section ── (group break, rules §2: 16 px of ink each side of the line = the rows' 12 plus 4 below here and above the list) */}
       {ofType(favoriteCreatures).length > 0 && (
-        <div className="border-b border-moss-green/20">
+        <div className="border-b border-(--row-rule)">
           <button
             onClick={() => setShowFavorites(!showFavorites)}
             className="touch-target w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
@@ -538,7 +542,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             )}
           </button>
           {showFavorites && (
-            <div className="bg-warning/2">
+            <div className="bg-warning/2 pb-1">
+              {/* The note explains the whole group, so it stands under the sub-header. */}
+              <div className="px-4 pb-3"><Hint>Favorites are per campaign</Hint></div>
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -562,16 +568,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   />
                 ))}</ul>
               )}
-              <p className="text-xs text-stone-gray px-4 py-1.5 italic">
-                Favorites are per campaign
-              </p>
             </div>
           )}
         </div>
       )}
 
-      {/* ── Creature List ── (no line over the first row: ROWS) */}
-      <div>
+      {/* ── Creature List ── (no line over the first row: ROWS; under Favorites the group break's last 4 px) */}
+      <div className={cn(showFavorites && ofType(favoriteCreatures).length > 0 && 'pt-1')}>
         {isLoading && creatures.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
@@ -580,16 +583,18 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         ) : creatures.length === 0 ? (
           <LibraryEmpty icon={Skull} title={searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}>
             {!searchQuery && srdCount === 0 && !canSeed && (
-              <p className="mt-4 text-xs text-stone-gray">
-                The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
-                Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
-              </p>
+              <div className="mt-3">
+                <Hint>
+                  The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
+                  Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
+                </Hint>
+              </div>
             )}
             {!searchQuery && srdCount === 0 && canSeed && (
-              <div className="mt-4 space-y-2">
-                <p className="text-xs text-stone-gray">
+              <Block className="mt-3 items-center">
+                <Hint>
                   Import ~320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.
-                </p>
+                </Hint>
                 <Button
                   onClick={handleSeedSrd}
                   disabled={isSeeding}
@@ -602,12 +607,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   )}
                 </Button>
                 <SrdCredit />
-              </div>
+              </Block>
             )}
             {!searchQuery && (srdCount === null || srdCount > 0) && (
-              <p className="text-xs text-stone-gray mt-1">
-                Try adjusting your filters, or create a custom creature.
-              </p>
+              <div className="mt-3">
+                <Hint>Try adjusting your filters, or create a custom creature.</Hint>
+              </div>
             )}
           </LibraryEmpty>
         ) : (
@@ -652,7 +657,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="px-4 py-2 border-t border-moss-green/10" />
+        <SrdCredit className="border-t border-ink/12 p-4" />
       )}
       </LibraryScroll>
       </div>{/* the list */}
@@ -752,9 +757,9 @@ function CreatureRow({
     >
       {/* Expanded details */}
       {isExpanded && (
-        <div className="px-4 pb-3 space-y-2">
-          {/* Action buttons: they wrap in a narrow panel, five with the star. */}
-          <div className="flex flex-wrap gap-2">
+        <div className="library-row-details flex flex-col gap-3">
+          {/* Action buttons: they wrap in a narrow panel, five with the star; the three of a shared creature fit one line at 360 px. */}
+          <div className="flex flex-wrap gap-1.5">
             <button
               onClick={onPlace}
               disabled={isPlacing}
@@ -813,6 +818,7 @@ function CreatureRow({
               gameSystem={gameSystem}
             />
           </div>
+          <SourceHint from={creature} />
         </div>
       )}
     </LibraryRow>
@@ -1104,16 +1110,19 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Image — browse the campaign's token assets or upload a new one.
           Uploads go through the same endpoint as before, so magic-byte
           validation and the campaign scope are unchanged. */}
-      <AssetPicker
-        label="Token Image"
-        type={AssetType.TOKEN}
-        campaignId={campaignId}
-        selectedAssetId={extractAssetId(imageUrl)}
-        onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
-        columns={5}
-        searchPlaceholder="Search token images..."
-        emptyMessage="No token images yet. Upload one to get started."
-      />
+      {/* A block of its own: 24 px above, so Clear's 44 px area stays off the name field. */}
+      <div className="pt-3">
+        <AssetPicker
+          label="Token Image"
+          type={AssetType.TOKEN}
+          campaignId={campaignId}
+          selectedAssetId={extractAssetId(imageUrl)}
+          onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
+          columns={5}
+          searchPlaceholder="Search token images..."
+          emptyMessage="No token images yet. Upload one to get started."
+        />
+      </div>
 
       {/* Type & Alignment */}
       <div className="grid grid-cols-2 gap-2">
@@ -1300,29 +1309,13 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Disposition */}
       <div>
-        <label className="text-xs text-stone-gray block mb-0.5">Disposition</label>
-        <div className={CHOICE_ROW}>
-          {([
-            { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
-            { d: TokenDisposition.NEUTRAL, label: 'Neutral', color: 'amber' },
-            { d: TokenDisposition.HOSTILE, label: 'Hostile', color: 'red' },
-          ]).map(({ d, label, color }) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDisposition(d)}
-              className={`${CHOICE_BTN} ${
-                disposition === d
-                  ? color === 'teal'  ? DISPOSITION_PICKED.friendly
-                  : color === 'amber' ? DISPOSITION_PICKED.neutral
-                  :                    DISPOSITION_PICKED.hostile
-                  : CHOICE_OFF
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <ChoiceSegments
+          label="Disposition"
+          value={disposition}
+          options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+          onChange={setDisposition}
+          chosenClass={DISPOSITION_PICKED}
+        />
       </div>
 
       {/* ── Advanced Stats (collapsible) ── */}
@@ -1398,9 +1391,9 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       </div>
 
       {!isEdit && (
-        <p className="text-xs text-stone-gray">
+        <Hint>
           Expand "Advanced Stats" to add traits, actions, and detailed stat block fields.
-        </p>
+        </Hint>
       )}
     </div>
   );

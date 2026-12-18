@@ -1,0 +1,208 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * A creature's state in combat, kept on its token (`Token.creatureState`), and
+ * every change to it, pure: services/creatureCombat.ts reads and writes it under
+ * the map's lock. What the state counts comes from the stat block
+ * (creatureActions.ts); the state holds only what was spent:
+ *
+ * - `spent`: the recharge entries used and not back yet, by key (the name without its notes);
+ * - `legendaryUsed`: legendary actions spent since the creature's turn last began;
+ * - `legendaryMax`: the DM's count where the stat block gives none, or a different one;
+ * - `resistanceUsed`: Legendary Resistance used since the last long rest;
+ * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration).
+ *
+ * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
+ */
+
+import { DAMAGE_TYPES } from './rules/effects/model';
+import {
+  legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
+  type LegendaryAction, type RechargeEntry, type TurnStartHeal,
+} from './creatureActions';
+
+export interface CreatureCombatState {
+  spent?: string[];
+  legendaryUsed?: number;
+  legendaryMax?: number;
+  resistanceUsed?: number;
+  damagedBy?: string[];
+}
+
+/** The most any count of the state may be: far above any stat block's. */
+export const CREATURE_COUNT_MAX = 20;
+
+const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+const count = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? Math.min(value, CREATURE_COUNT_MAX) : undefined);
+const names = (value: unknown): string[] | undefined => {
+  const list = Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200))] : [];
+  return list.length ? list : undefined;
+};
+
+/** The state as stored, each field checked; a field that is not well formed is none. */
+export function readCreatureState(value: unknown): CreatureCombatState {
+  const v = rec(value);
+  const damagedBy = names(v.damagedBy)?.filter((t) => (DAMAGE_TYPES as readonly string[]).includes(t));
+  const state: CreatureCombatState = {
+    spent: names(v.spent),
+    legendaryUsed: count(v.legendaryUsed),
+    legendaryMax: count(v.legendaryMax),
+    resistanceUsed: count(v.resistanceUsed),
+    damagedBy: damagedBy?.length ? damagedBy : undefined,
+  };
+  return Object.fromEntries(Object.entries(state).filter(([, x]) => x !== undefined)) as CreatureCombatState;
+}
+
+/** The state to store: null where nothing is spent or set. */
+export function storedCreatureState(state: CreatureCombatState): CreatureCombatState | null {
+  const clean = readCreatureState(state);
+  return Object.keys(clean).length ? clean : null;
+}
+
+/** What the GM is shown of a creature: what its stat block gives, and what of it is left. */
+export interface CreatureView {
+  recharge: Array<RechargeEntry & { ready: boolean }>;
+  /** `max` null: the stat block does not say how many, and the DM has set none. */
+  legendary: { max: number | null; fromStatBlock: number | null; used: number; left: number | null; actions: LegendaryAction[] } | null;
+  legendaryResistance: { max: number; used: number; left: number } | null;
+  turnStartHeals: Array<Omit<TurnStartHeal, 'hook'>>;
+  multiattack: ReturnType<typeof multiattackOf>;
+  lair: ReturnType<typeof lairOf>;
+  damagedBy: string[];
+}
+
+export function creatureView(statBlock: unknown, stored: unknown): CreatureView {
+  const state = readCreatureState(stored);
+  const spent = new Set(state.spent ?? []);
+  const legendary = legendaryOf(statBlock);
+  const max = state.legendaryMax ?? legendary.count;
+  const used = state.legendaryUsed ?? 0;
+  const resistance = legendaryResistanceOf(statBlock);
+  const resistanceUsed = Math.min(state.resistanceUsed ?? 0, resistance ?? 0);
+  return {
+    recharge: rechargeEntries(statBlock).map((e) => ({ ...e, ready: !spent.has(e.key) })),
+    legendary: legendary.actions.length || state.legendaryMax
+      ? { max, fromStatBlock: legendary.count, used, left: max === null ? null : Math.max(0, max - used), actions: legendary.actions }
+      : null,
+    legendaryResistance: resistance ? { max: resistance, used: resistanceUsed, left: resistance - resistanceUsed } : null,
+    turnStartHeals: turnStartHeals(statBlock).map(({ hook: _hook, ...rest }) => rest),
+    multiattack: multiattackOf(statBlock),
+    lair: lairOf(statBlock),
+    damagedBy: state.damagedBy ?? [],
+  };
+}
+
+/** A change the GM makes by hand (`token.creature.update`). */
+export interface CreatureUpdate {
+  /** Mark a recharge entry used (`ready: false`) or ready again. */
+  recharge?: { key: string; ready: boolean };
+  /** Spend a legendary action by its key, at its cost; or set how many are spent. */
+  legendary?: { spend: string } | { used: number };
+  /** The number of legendary actions a round, where the stat block gives none or the DM wants another; null goes back to the stat block's. */
+  legendaryMax?: number | null;
+  /** Use one Legendary Resistance, or set how many are used. */
+  resistance?: { spend: true } | { used: number };
+  /** Forget the damage types taken since the creature's turn began. */
+  clearDamage?: true;
+}
+
+/**
+ * Why the creature cannot spend a legendary action now, or null (SRD 5.1, Legendary Creatures: "only at the end of
+ * another creature's turn", "can't use them while incapacitated", "If surprised, it can't use them until after its
+ * first turn in the combat"). `conditions` are its token's; `ownTurn` and `surprised` its place in the combat.
+ */
+export function legendaryRefusal(now: { conditions?: readonly string[]; ownTurn?: boolean; surprised?: boolean }): string | null {
+  const held = (now.conditions ?? []).map((c) => c.trim().toLowerCase());
+  const why = INCAPACITATING.find((c) => held.includes(c));
+  if (why) return `It is ${why}, so it can't take legendary actions`;
+  if (now.surprised) return 'It is surprised: it can\'t take legendary actions until after its first turn';
+  if (now.ownTurn) return 'Legendary actions are taken at the end of another creature\'s turn, not on its own';
+  return null;
+}
+
+/** The conditions that make a creature incapacitated (SRD 5.1, Conditions: Incapacitated, and those that say so). */
+const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+
+/** The state after the GM's change, or why it cannot be made. `now` is what a spend of a legendary action is checked against. */
+export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update: CreatureUpdate, now: Parameters<typeof legendaryRefusal>[0] = {}): { state: CreatureCombatState } | { error: string } {
+  const state = readCreatureState(stored);
+  if (update.legendaryMax !== undefined) {
+    if (update.legendaryMax === null) delete state.legendaryMax;
+    else state.legendaryMax = update.legendaryMax;
+  }
+  if (update.recharge) {
+    const entry = rechargeEntries(statBlock).find((e) => e.key === update.recharge!.key);
+    if (!entry) return { error: `The stat block has no entry "${update.recharge.key}" that recharges` };
+    const spent = new Set(state.spent ?? []);
+    if (update.recharge.ready) spent.delete(entry.key);
+    else spent.add(entry.key);
+    state.spent = [...spent];
+  }
+  if (update.legendary) {
+    const view = creatureView(statBlock, state);
+    if (!view.legendary) return { error: 'The stat block has no legendary actions' };
+    if ('used' in update.legendary) {
+      if (view.legendary.max !== null && update.legendary.used > view.legendary.max) return { error: `It can take only ${view.legendary.max} legendary actions` };
+      state.legendaryUsed = update.legendary.used;
+    } else {
+      const key = update.legendary.spend;
+      const action = view.legendary.actions.find((a) => a.key === key);
+      if (!action) return { error: `The stat block has no legendary action "${key}"` };
+      const refused = legendaryRefusal(now);
+      if (refused) return { error: refused };
+      if (view.legendary.left === null) return { error: 'The stat block does not say how many legendary actions it can take: set the number first' };
+      if (action.cost > view.legendary.left) return { error: `${action.key} costs ${action.cost} and ${view.legendary.left} ${view.legendary.left === 1 ? 'is' : 'are'} left` };
+      state.legendaryUsed = view.legendary.used + action.cost;
+    }
+  }
+  if (update.resistance) {
+    const max = legendaryResistanceOf(statBlock);
+    if (!max) return { error: 'The stat block has no Legendary Resistance' };
+    const used = 'used' in update.resistance ? update.resistance.used : Math.min(state.resistanceUsed ?? 0, max) + 1;
+    if (used > max) return { error: `Legendary Resistance is used up (${max}/Day)` };
+    state.resistanceUsed = used;
+  }
+  if (update.clearDamage) delete state.damagedBy;
+  return { state: readCreatureState(state) };
+}
+
+/** The spent entries that roll to recharge at the start of the creature's turn. */
+export function rechargeDue(statBlock: unknown, stored: unknown): Array<RechargeEntry & { recharge: { min: number } }> {
+  const spent = new Set(readCreatureState(stored).spent ?? []);
+  return rechargeEntries(statBlock).filter((e): e is RechargeEntry & { recharge: { min: number } } => spent.has(e.key) && 'min' in e.recharge);
+}
+
+/**
+ * The state as the creature's turn begins: the entries whose roll came up are
+ * back, its legendary actions are all there again, and the damage types taken
+ * since its last turn began are forgotten (read before, by its turn-start heals).
+ */
+export function startTurnState(stored: unknown, recharged: readonly string[]): CreatureCombatState {
+  const state = readCreatureState(stored);
+  const back = new Set(recharged);
+  return readCreatureState({ ...state, spent: (state.spent ?? []).filter((k) => !back.has(k)), legendaryUsed: undefined, damagedBy: undefined });
+}
+
+/**
+ * The state after a rest (SRD 5.1, Monsters: Limited Usage): a short rest
+ * gives back the entries that recharge on a d6 ("The ability also recharges
+ * when the monster finishes a short or long rest") and those "after a Short or
+ * Long Rest"; a long rest those too, the ones "after a Long Rest", and the
+ * uses of Legendary Resistance (X/Day: "must finish a long rest to regain
+ * expended uses").
+ */
+export function restState(statBlock: unknown, stored: unknown, rest: 'short' | 'long'): { state: CreatureCombatState; restored: string[] } {
+  const state = readCreatureState(stored);
+  const spent = new Set(state.spent ?? []);
+  const restored = rechargeEntries(statBlock)
+    .filter((e) => spent.has(e.key) && (rest === 'long' || 'min' in e.recharge || e.recharge.rest === 'short'))
+    .map((e) => e.key);
+  const next = { ...state, spent: [...spent].filter((k) => !restored.includes(k)), ...(rest === 'long' && { resistanceUsed: undefined }) };
+  if (rest === 'long' && state.resistanceUsed) restored.push('Legendary Resistance');
+  return { state: readCreatureState(next), restored };
+}
+
+/** The state after the creature took damage of these types (amounts above 0). */
+export function withDamageTaken(stored: unknown, types: readonly string[]): CreatureCombatState {
+  const state = readCreatureState(stored);
+  return readCreatureState({ ...state, damagedBy: [...(state.damagedBy ?? []), ...types] });
+}

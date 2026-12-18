@@ -30,6 +30,7 @@ import { sheetAccentVariables } from '@/components/character-sheets/fifth-editio
 import { spellAoE } from '@/utils/spells';
 import DiceResult from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const CAMPAIGN = 'dev';
@@ -39,6 +40,7 @@ const GLYPH: MapArea = {
   id: 'glyph', authorId: null, audience: 'ALL', shape: 'cube', anchorX: 4.5 * CELL, anchorY: 4.5 * CELL, angle: 0, sizeFt: 5, widthFt: null,
   exact: false, element: 'none', animated: false, label: 'Glyph of Warding', spellId: 'gow',
   followTokenId: null, remainingRounds: null, effect: 'none', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
   kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true,
   createdAt: '2026-12-14T00:00:00.000Z',
 };
@@ -65,7 +67,7 @@ const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Potion of Healing', quantity: 2, useRoll: '2d4+2', consumable: true },
   { name: 'Bag of Holding', quantity: 1, rarity: 'uncommon', notes: 'Holds 500 lb' },
 ];
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
@@ -104,7 +106,7 @@ function SampleMap() {
       for (const [x, y, ring] of [[2.5, 4.5, 'rgb(59, 130, 246)'], [7.5, 1.5, 'rgb(239, 68, 68)']] as const) {
         ctx.beginPath();
         ctx.arc(x * CELL, y * CELL, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = ring;

@@ -35,6 +35,7 @@ let ilseId: string;
 let campaignId: string;
 let mapId: string;
 let heroId: string;
+let wardenId: string;
 const open: ClientSocket[] = [];
 let gm: ClientSocket;
 let odo: ClientSocket;
@@ -69,8 +70,10 @@ beforeAll(async () => {
   [gmId, odoId, ilseId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Control ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   heroId = (await prisma.character.create({ data: { userId: ilseId, campaignId, name: 'Ilse', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Ilse', hp: { current: 27, maximum: 27, temporary: 0 } }) } })).id;
+  // A sheet the GM keeps (an NPC), with a token bound to it.
+  wardenId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Warden sheet', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Warden sheet', hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
   await prisma.campaignMembership.createMany({ data: [
-    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: gmId, campaignId, role: 'GM', characterIds: [wardenId] },
     { userId: odoId, campaignId, role: 'PLAYER', characterIds: [] },
     { userId: ilseId, campaignId, role: 'PLAYER', characterIds: [heroId] },
   ] });
@@ -84,6 +87,7 @@ beforeAll(async () => {
       tok('captain', { hp: { current: 65, max: 65, temp: 0 }, statBlock: { savingThrows: { wis: 0 }, actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }] } }),
       tok('caster'),
       tok('hero', { characterId: heroId, controlledBy: ilseId, type: 'player' }),
+      tok('warden', { characterId: wardenId }),
     ]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -99,6 +103,7 @@ beforeEach(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
   await setController(null);
   await setController(ilseId, 'hero');
+  await setController(null, 'warden');
   clearState(campaignId);
 });
 
@@ -178,6 +183,26 @@ describe('taking and giving back control', () => {
     expect(await call(gm, 'effect.end', { id: answer.applied![0] })).toMatchObject({ ok: true });
     await sleep(200);
     expect(await controller('hero')).toBe(ilseId);
+  });
+});
+
+describe('control of an NPC sheet\'s token by an effect', () => {
+  const controlled = (socket: ClientSocket) => waitForEvent<{ action?: string; characterId?: string }>(socket, 'roster.updated', 1500);
+
+  it('tells the new controller to refetch the sheets, and the one who loses it when it ends, as the GM setting control does', async () => {
+    const taken = controlled(odo);
+    const answer = await call(gm, 'effect.apply', { targets: [{ tokenId: 'warden' }], effect: dominate(), control: { controlledBy: odoId } });
+    expect(answer.ok).toBe(true);
+    expect(await taken).toMatchObject({ action: 'character.controlled', characterId: wardenId });
+    expect(await controller('warden')).toBe(odoId);
+
+    // Ilse controls nothing of it and is told nothing.
+    const quiet = controlled(ilse).then(() => true, () => false);
+    const released = controlled(odo);
+    expect(await call(gm, 'effect.end', { id: answer.applied![0] })).toMatchObject({ ok: true });
+    expect(await released).toMatchObject({ action: 'character.controlled', characterId: wardenId });
+    expect(await quiet).toBe(false);
+    expect(await controller('warden')).toBe(null);
   });
 });
 

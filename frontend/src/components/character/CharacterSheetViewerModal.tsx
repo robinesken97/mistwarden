@@ -12,6 +12,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
 import { foretoldFromRoll } from '@/utils/foretold';
 import { tableDieRoll } from '@/utils/dieRolls';
+import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import { useToast } from '@/contexts/ToastContext';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
@@ -210,8 +211,8 @@ export default function CharacterSheetViewerModal({
     ownsCharacter: !!user && character.userId === user.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
-      ? async (expression, purpose) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+      ? async (expression, purpose, damageParts) => {
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
       }
       : undefined,
@@ -255,10 +256,10 @@ export default function CharacterSheetViewerModal({
   // is, not with whoever happens to be reading it.
   // The stat pressed pulses, and the result is said where the Dice log
   // cannot be seen (hooks/useRollFeedback.ts).
-  const handleRoll = (expression: string, purpose: string) => {
+  const handleRoll: SheetRollHandler = (expression, purpose, damageParts) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+      { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };

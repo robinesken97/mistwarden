@@ -6,8 +6,10 @@
 //
 // The same file, byte for byte, in backend/src/utils and frontend/src/utils
 // (visionParity.test.ts). The server counts the feet a combatant moved on its
-// turn with it (services/movement.ts); the measure tool draws the same costs
-// square by square, so the two never disagree.
+// turn with it and refuses a move past the speed (services/movement.ts); the
+// measure tool draws the same costs square by square, so the two never
+// disagree. Both only while the campaign's `automation.movement` is on
+// (movementRule).
 //
 // Cells are grid squares as token positions count them: x from the left, y
 // from the bottom. A token's footprint is its size in squares from there.
@@ -24,6 +26,11 @@ export interface MoveRules {
   diagonalRule?: 'flat' | 'alternating';
   /** The map's difficult squares (difficultCellSet). */
   difficult: ReadonlySet<string>;
+  /**
+   * Squares where each foot costs more than difficult terrain's 2, by cellKey: the feet a foot costs there (Plant
+   * Growth, Wall of Thorns: 4; utils/areaGeometry.ts areaMovementCosts). Not added to difficult terrain: the dearer counts.
+   */
+  costly?: ReadonlyMap<string, number>;
   /** The moving token's size in squares; 1 by 1 when missing. */
   size?: { width: number; height: number } | null;
   /**
@@ -44,9 +51,13 @@ export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?
   return !(typeof speed === 'number' && speed > 0);
 }
 
-/** What one foot costs: 1, plus 1 into difficult terrain, plus 1 while climbing or swimming without the speed (3 for both). */
-export function moveMultiplier(difficult: boolean, slowed: boolean): number {
-  return 1 + (difficult ? 1 : 0) + (slowed ? 1 : 0);
+/**
+ * What one foot costs: 1, plus 1 into difficult terrain, plus 1 while climbing or swimming without the speed (3 for
+ * both). `ground`: what a foot of the ground costs where it costs more than that (Plant Growth's 4), in place of the 1
+ * and the difficult terrain's 1; climbing or swimming adds its foot on top.
+ */
+export function moveMultiplier(difficult: boolean, slowed: boolean, ground = 1): number {
+  return Math.max(1 + (difficult ? 1 : 0), ground) + (slowed ? 1 : 0);
 }
 
 export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
@@ -77,22 +88,27 @@ export function straightPath(from: Cell, to: Cell): Cell[] {
   return path;
 }
 
-/** Whether any square of a token's footprint at `cell` is difficult terrain. */
-function entersDifficult(cell: Cell, rules: MoveRules): boolean {
+/** Whether any square of a token's footprint at `cell` is difficult terrain, and the dearest foot of ground under it (1 where none costs more). */
+function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; ground: number } {
   const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
   const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
+  let difficult = false;
+  let ground = 1;
   for (let dx = 0; dx < width; dx++) {
     for (let dy = 0; dy < height; dy++) {
-      if (rules.difficult.has(cellKey({ x: cell.x + dx, y: cell.y + dy }))) return true;
+      const key = cellKey({ x: cell.x + dx, y: cell.y + dy });
+      if (rules.difficult.has(key)) difficult = true;
+      ground = Math.max(ground, rules.costly?.get(key) ?? 1);
     }
   }
-  return false;
+  return { difficult, ground };
 }
 
 /**
  * What each step of `path` costs in feet, from `from`: a square is the map's
  * feet per square, twice that where the token's footprint enters difficult
- * terrain, once more while climbing or swimming without the speed (`slowed`);
+ * terrain, four times where it enters Plant Growth's overgrowth (`costly`),
+ * once more while climbing or swimming without the speed (`slowed`);
  * on the alternating rule every second diagonal counts two squares.
  */
 export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): number[] {
@@ -105,7 +121,8 @@ export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): 
       if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
     }
     prev = cell;
-    return squares * rules.feetPerSquare * moveMultiplier(entersDifficult(cell, rules), rules.slowed === true);
+    const under = groundUnder(cell, rules);
+    return squares * rules.feetPerSquare * moveMultiplier(under.difficult, rules.slowed === true, under.ground);
   });
 }
 
@@ -119,19 +136,32 @@ export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRu
   return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });
 }
 
-/** The feet a combatant may move this turn: its speed, doubled while it has taken Dash. */
+/**
+ * The campaign's movement rule (`automation.movement`): `auto` counts the feet moved on a turn and stops the creature at
+ * its speed, `manual` counts nothing and says nothing. Two states: a stored `suggest` reads as `auto`. A campaign from
+ * before the rule has no value: `manual` where every rule it stored is by hand (the Table preset), else `auto`.
+ */
+export function movementRule(automation: unknown): 'auto' | 'manual' {
+  const stored = automation && typeof automation === 'object' ? (automation as Record<string, unknown>) : {};
+  if (stored.movement !== undefined) return stored.movement === 'manual' ? 'manual' : 'auto';
+  // `dice` and `reactionTimeout` are no rules with a mode.
+  const modes = Object.entries(stored).filter(([key, mode]) => key !== 'dice' && key !== 'reactionTimeout' && mode !== undefined).map(([, mode]) => mode);
+  return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
+}
+
+/** The feet a combatant may move this turn: its speed for how it moves, the same again once it has taken Dash. */
 export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
   return speedFt * (economy.dashed ? 2 : 1);
 }
 
-/** The feet left this turn; below 0 once a move went past the budget (allowed, and shown as over). */
+/** The feet left this turn; below 0 where the speed dropped after the move. */
 export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
   return movementBudgetFt(speedFt, economy) - economy.movementFt;
 }
 
 /**
  * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
- * The speed is the walking speed as the budget reads it, before Dash.
+ * The speed is the one the budget is made of, before Dash.
  */
 export function standUpCostFt(speedFt: number): number {
   return Math.max(0, Math.floor(speedFt / 2));

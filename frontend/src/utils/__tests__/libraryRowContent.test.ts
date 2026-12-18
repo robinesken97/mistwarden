@@ -1,10 +1,12 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, importedSourceOptions, itemLine, itemMeta, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
+  creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
+import type { ItemSummary } from '@/types/items';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
 
 const creature = (challengeRating: string | null, creatureType: string | null) =>
@@ -45,25 +47,68 @@ describe("a Library row's line 2", () => {
 
   it('gives an item its kind and price, and an empty cell without a cost', () => {
     expect(itemLine({ kind: 'armor', costCp: 150_000 })).toEqual({ value: 'Armor', facts: ['1500 gp'] });
-    expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous', facts: [''] });
+    expect(itemLine({ kind: 'wondrous', costCp: null })).toEqual({ value: 'Wondrous item', facts: [''] });
   });
 
-  it("gives an item's meta line its kind first, then the details as whole parts", () => {
-    const base = { subtype: null, armorClass: null, damage: null };
-    expect(itemMeta({ ...base, kind: 'armor', subtype: 'Heavy armor', armorClass: '16' })).toEqual(['Armor', 'Heavy', 'AC 16']);
-    expect(itemMeta({ ...base, kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex (max 2)' })).toEqual(['Armor', 'Medium', 'AC 14']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Martial', damage: '1d8 slashing' })).toEqual(['Martial']);
-    expect(itemMeta({ ...base, kind: 'weapon' })).toEqual(['Weapon']);
-    expect(itemMeta({ ...base, kind: 'wondrous' })).toEqual(['Wondrous item']);
-    expect(itemMeta({ ...base, kind: 'gear', subtype: 'Gear' })).toEqual(['Gear']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword that deals slashing damage)' })).toEqual(['Sword']);
-    expect(itemMeta({ ...base, kind: 'weapon', subtype: 'Weapon (any sword)' })).toEqual(['Sword']);
+  it('gives an item its kind and price, the kind as the meta line words it', () => {
+    expect(itemLine({ kind: 'wondrous', costCp: 100 }).value).toBe('Wondrous item');
+  });
+
+  // Robin 14.12.: one line of key facts per kind (KIND_FACTS), never a sentence.
+  describe("an item's meta line, one schema per kind", () => {
+    const lib = (over: Partial<ItemSummary>): ItemSummary => ({
+      ...EMPTY_STRUCTURE, id: 'x', name: 'Thing', source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null,
+      requiresAttunement: false, attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null,
+      bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '', ...over,
+    });
+    const meta = (over: Partial<ItemSummary>, weight = false) => itemMeta(libraryItemFacts(lib(over)), { weight });
+    it('weapon: category | die with its damage type', () => {
+      expect(meta({ name: 'Longsword', kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'] }))
+        .toEqual([{ text: 'Martial' }, { text: '1d8', damageType: 'slashing' }]);
+      // A base-dependent weapon: the subtype's word, no die of its own.
+      expect(meta({ name: 'Vorpal Sword', kind: 'weapon', subtype: 'Weapon (any sword that deals slashing damage)' })).toEqual([{ text: 'Sword' }]);
+    });
+    it('armor: weight class | AC, the bonus added; a base-dependent armor its weight classes', () => {
+      expect(meta({ name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16' })).toEqual([{ text: 'Heavy' }, { text: 'AC 16' }]);
+      expect(meta({ name: '+1 Breastplate', kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex modifier (max 2)', bonus: 1 })).toEqual([{ text: 'Medium' }, { text: 'AC 15' }]);
+      expect(meta({ name: 'Adamantine Armor', kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)' })).toEqual([{ text: 'Medium or heavy' }]);
+      expect(meta({ name: 'Mithral Armor', kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)' })).toEqual([{ text: 'Medium or heavy' }]);
+    });
+    it('shield: its AC', () => expect(meta({ name: 'Shield', kind: 'shield', armorClass: '+2' })).toEqual([{ text: 'AC +2' }]));
+    it('potion: the roll it makes, else its kind', () => {
+      expect(itemMeta({ kind: 'potion', useRoll: '2d4+2' })).toEqual([{ text: '2d4+2' }]);
+      expect(meta({ name: 'Potion of Healing', kind: 'potion' })).toEqual([{ text: '2d4+2' }]);
+      expect(meta({ name: 'Potion of Supreme Healing', kind: 'potion' })).toEqual([{ text: '10d4+20' }]);
+      expect(meta({ name: 'Potion of Climbing', kind: 'potion' })).toEqual([{ text: 'Potion' }]);
+    });
+    it('scroll: its kind (no spell level is stored)', () => expect(meta({ name: 'Spell Scroll', kind: 'scroll' })).toEqual([{ text: 'Scroll' }]));
+    it("wand: an SRD wand's charges", () => expect(meta({ name: 'Wand of Magic Missiles', kind: 'wand' })).toEqual([{ text: '7 charges' }]));
+    it('ring and wondrous: attunement, else the kind', () => {
+      expect(meta({ name: 'Ring of Protection', kind: 'ring', requiresAttunement: true })).toEqual([{ text: 'Attunement' }]);
+      expect(meta({ name: 'Bag of Holding', kind: 'wondrous' })).toEqual([{ text: 'Wondrous item' }]);
+    });
+    it('gear: its subtype, else the kind', () => {
+      expect(meta({ name: 'Arrows', kind: 'gear', subtype: 'Ammunition' })).toEqual([{ text: 'Ammunition' }]);
+      expect(meta({ name: 'Rope', kind: 'gear' })).toEqual([{ text: 'Gear' }]);
+    });
+    it('adds the weight only where the campaign tracks encumbrance', () => {
+      expect(meta({ name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', weightLb: 55 }, true).map((p) => p.text)).toEqual(['Heavy', 'AC 16', '55 lb']);
+      expect(meta({ name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', weightLb: 55 }).map((p) => p.text)).toEqual(['Heavy', 'AC 16']);
+    });
+  });
+
+  it("shows a magic item's bonus after its name, and leaves every other name as it is", () => {
+    expect(itemDisplayName('+2 Longsword')).toBe('Longsword +2');
+    expect(itemDisplayName('+1 Chain Mail')).toBe('Chain Mail +1');
+    expect(itemDisplayName('Longsword +2')).toBe('Longsword +2');
+    expect(itemDisplayName('Armor, +1, +2, or +3')).toBe('Armor, +1, +2, or +3');
+    expect(itemDisplayName('Adamantine Armor (Breastplate)')).toBe('Adamantine Armor (Breastplate)');
   });
 
   it("names an item's source in full", () => {
     const titles = new Map<string, string | null>([['custom:vault', 'The Vault Of Odds'], ['custom:bare', null]]);
     expect(itemSourceTitle({ source: 'custom:vault', campaignId: null, baseItemId: null }, titles)).toBe('The Vault Of Odds');
-    expect(itemSourceTitle({ source: 'custom:bare', campaignId: null, baseItemId: null }, titles)).toBe('bare');
+    expect(itemSourceTitle({ source: 'custom:bare', campaignId: null, baseItemId: null }, titles)).toBe('BARE');
     expect(itemSourceTitle({ source: 'srd', campaignId: null, baseItemId: null }, titles)).toBe('System Reference Document 5.1');
     expect(itemSourceTitle({ source: 'custom', campaignId: null, baseItemId: null }, titles)).toBe('Server');
     expect(itemSourceTitle({ source: 'custom', campaignId: 'c', baseItemId: null }, titles)).toBe('This campaign');
@@ -84,14 +129,14 @@ describe("a Library row's line 2", () => {
 });
 
 describe("a Library row's source", () => {
-  it("shows a book's tag as stored and marks the campaign's own, which has no pill", () => {
-    expect(creatureSource({ source: 'custom:bst', campaignId: null })).toEqual({ label: 'bst', own: false });
+  it("shows a book's tag in capitals and marks the campaign's own, which has no pill", () => {
+    expect(creatureSource({ source: 'custom:bst', campaignId: null })).toEqual({ label: 'BST', own: false });
     expect(creatureSource({ source: 'srd', campaignId: null })).toEqual({ label: 'SRD', own: false });
     expect(creatureSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
-    expect(spellSource({ source: 'custom:arc', campaignId: null })).toEqual({ label: 'arc', own: false });
+    expect(spellSource({ source: 'custom:arc', campaignId: null })).toEqual({ label: 'ARC', own: false });
     expect(spellSource({ source: 'custom', campaignId: 'c' })).toEqual({ label: 'Campaign', own: true });
     expect(spellSource({ source: 'custom', campaignId: null })).toEqual({ label: 'Server', own: false });
-    expect(itemSource({ source: 'custom:vault', campaignId: null, baseItemId: null })).toEqual({ label: 'vault', own: false });
+    expect(itemSource({ source: 'custom:vault', campaignId: null, baseItemId: null })).toEqual({ label: 'VAULT', own: false });
     expect(itemSource({ source: 'custom', campaignId: 'c', baseItemId: null })).toEqual({ label: 'Campaign', own: true });
     expect(itemSource({ source: 'custom:vault', campaignId: 'c', baseItemId: 'b' })).toEqual({ label: 'Changed', own: true });
   });
@@ -133,23 +178,59 @@ describe("a Library row's symbol", () => {
 describe("a Library tab's source filter", () => {
   it('lists each import once, by its tag as the source pill shows it, in order', () => {
     expect(importedSourceOptions(['custom:tome', 'srd', 'custom', 'custom:ledger', 'custom:tome', 'custom:grimoire-2'])).toEqual([
-      { value: 'custom:grimoire-2', label: 'grimoire-2', short: 'grimoire-2' },
-      { value: 'custom:ledger', label: 'ledger', short: 'ledger' },
-      { value: 'custom:tome', label: 'tome', short: 'tome' },
+      { value: 'custom:grimoire-2', label: 'GRIMOIRE-2', short: 'GRIMOIRE-2' },
+      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' },
+      { value: 'custom:tome', label: 'TOME', short: 'TOME' },
     ]);
   });
 
   it('lists nothing without an import', () => {
     expect(importedSourceOptions(['srd', 'custom'])).toEqual([]);
     expect(importedSourceOptions(['custom:tome', 'custom:ledger'], new Map([['custom:tome', 'Tome of Tests'], ['custom:ledger', null]]))).toEqual([
-      { value: 'custom:ledger', label: 'ledger', short: 'ledger' }, { value: 'custom:tome', label: 'Tome of Tests', short: 'tome' },
+      { value: 'custom:ledger', label: 'LEDGER', short: 'LEDGER' }, { value: 'custom:tome', label: 'Tome of Tests', short: 'TOME' },
     ]);
   });
 
   it("names the choice in a narrow row's short word: Source for none, an import's tag, else the tab's word", () => {
     expect(['', 'campaign', 'instance', 'srd', 'imported', 'custom:tome'].map((v) => shortSourceFilter(v, SCOPE_WORDS))).toEqual([
-      'Source', 'Own', 'Server', 'SRD', 'Imports', 'tome',
+      'Source', 'Own', 'Server', 'SRD', 'Imports', 'TOME',
     ]);
+  });
+});
+
+describe('the source filter choosing several', () => {
+  const titles = new Map([['custom:tol', 'Tome of Lanterns'], ['custom:wca', 'Wyrmcoil Atlas']]);
+  const editions = new Map([['custom:tol', '2014'], ['custom:wca', '2024']]);
+  const STATE = { label: 'State', state: true, choices: [{ value: 'hidden', label: 'Hidden', short: 'Hidden' }] };
+  const groups = [...sourceGroups(['campaign', 'srd'], ['srd', 'custom:wca', 'custom:tol', 'custom:new', 'custom:tol'], titles, editions), STATE];
+
+  it('groups the books by edition, one whose edition is not known under Books, and leaves an empty group out', () => {
+    expect(groups.map((g) => [g.label, g.choices.map((c) => c.label)])).toEqual([
+      ['Origin', ['Campaign', 'SRD 5.1']], ['2014 books', ['Tome of Lanterns']], ['2024 books', ['Wyrmcoil Atlas']], ['Books', ['NEW']], ['State', ['Hidden']],
+    ]);
+    expect(sourceGroups([], ['srd'], titles, editions)).toEqual([]);
+    expect(sourceGroups([], ['custom:tol'], new Map(), new Map()).map((g) => g.label)).toEqual(['Books']);
+  });
+
+  it('adds and takes away a pick, takes a group along with its head, and clears the sources but no state with All sources', () => {
+    expect(pickSource(groups, [], 'srd')).toEqual(['srd']);
+    expect(pickSource(groups, ['srd', 'custom:tol'], 'srd')).toEqual(['custom:tol']);
+    const origin = sourceHead(groups[0]);
+    expect(pickSource(groups, ['srd', 'custom:tol'], origin)).toEqual(['srd', 'custom:tol', 'campaign']);
+    expect(pickSource(groups, ['srd', 'custom:tol', 'campaign'], origin)).toEqual(['custom:tol']);
+    expect(pickSource(groups, ['srd', 'hidden'], '')).toEqual(['hidden']);
+    // A source no longer offered goes too.
+    expect(pickSource(groups, ['custom:gone'], '')).toEqual([]);
+  });
+
+  it('lets a row through for any picked source, by its scope or as stored, and every row for none', () => {
+    const srd = { source: 'srd', campaignId: null }, own = { source: 'custom', campaignId: 'c' }, server = { source: 'custom', campaignId: null }, tome = { source: 'custom:tol', campaignId: null };
+    const kept = (...picks: string[]) => [srd, own, server, tome].filter((row) => fromSources(row, picks));
+    expect(kept()).toHaveLength(4);
+    expect(kept('srd', 'custom:tol')).toEqual([srd, tome]);
+    expect(kept('campaign')).toEqual([own]);
+    expect(kept('instance')).toEqual([server]);
+    expect(kept('custom:nowhere')).toEqual([]);
   });
 });
 

@@ -26,16 +26,11 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
 
 /**
  * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
- * (ui/Block BlockHeader tone="sub", 16/600 accent), 12 px of ink to its first row, 24 from the hairline that starts its group.
+ * (ui/Block BlockHeader tone="sub", 16/600 accent), 16 px of ink to its first row or control, 16 from the hairline that starts its group.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  // The card's column spaces it (index.css ROWS): 16 px of ink under a Sep's line, 12 to its first row or control.
-  return <BlockHeader tone="sub" as="div" className="row-sub">{children}</BlockHeader>;
-}
-
-/** Help under the control it explains: 13 px, muted, left. */
-export function Help({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('m-0 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</p>;
+  // The card's column spaces it (index.css ROWS): 16 px of ink under a Sep's line, 16 to its first row or control.
+  return <BlockHeader tone="sub" as="div">{children}</BlockHeader>;
 }
 
 /** A line between groups: 16 px of ink above and below it, as every group break (index.css ROWS, [data-card-body] > [data-sep]). */

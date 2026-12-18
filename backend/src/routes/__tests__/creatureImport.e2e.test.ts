@@ -142,16 +142,21 @@ describe('POST /api/creatures/import-markdown', () => {
     ]);
   });
 
-  it('imports only the blocks under a heading, and updates them in place when run again', async () => {
+  it('imports only the blocks under a heading, keeps them when run again, and updates them in place when asked', async () => {
     const first = await importFile(admin.agent, { onlyUnderHeading: '## Checked Blocks' });
     expect(first.status).toBe(200);
-    expect(first.body.counts).toEqual({ imported: 2, updated: 0, skipped: 1, errors: 0 });
+    expect(first.body.counts).toEqual({ imported: 2, updated: 0, kept: 0, skipped: 1, errors: 0 });
     const before = await imported();
     expect(before.map((c) => c.name)).toEqual([`Moss Toad ${run}`, `Reed Stalker ${run}`]);
     expect(before[0]).toMatchObject({ campaignId: null, createdById: null, imageUrl: null, challengeRating: '1/4', creatureType: 'Medium beast', alignment: 'unaligned' });
 
-    const again = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: FILE.replace(block(`Moss Toad ${run}`), block(`Moss Toad ${run}`, 13)) });
-    expect(again.body.counts).toEqual({ imported: 0, updated: 2, skipped: 1, errors: 0 });
+    const changedFile = FILE.replace(block(`Moss Toad ${run}`), block(`Moss Toad ${run}`, 13));
+    const kept = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile });
+    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, kept: 2, skipped: 1, errors: 0 });
+    expect(((await imported())[0].statBlock as { hpMax: number }).hpMax).toBe((before[0].statBlock as { hpMax: number }).hpMax);
+
+    const again = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile, replaceExisting: true });
+    expect(again.body.counts).toEqual({ imported: 0, updated: 2, kept: 0, skipped: 1, errors: 0 });
     const after = await imported();
     expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
     expect((after[0].statBlock as { hpMax: number }).hpMax).toBe(13);

@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-14 (C-p07).
 // ============================================
 // Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
-// economy.use / economy.set, contest.start / contest.roll,
-// reaction.resolve, ready.fire, reactions.request_state; and token.teleport
-// (services/teleport.ts, C-p08).
+// economy.use / economy.set / economy.equip, contest.start / contest.roll,
+// reaction.resolve, ready.fire, reactions.request_state; token.teleport
+// (services/teleport.ts, C-p08); token.push (services/forcedMove.ts, D2)
+// and area.move (services/areaMove.ts, D2).
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. The economy itself goes out in `initiative.state`
@@ -16,11 +17,14 @@ import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
-import { setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
+import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
-import { TeleportSchema } from '../../validators/movement';
-import { ContestRollSchema, ContestStartSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
+import { openSavePrompts } from '../../services/combatEvents';
+import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
+import { forceMove } from '../../services/forcedMove';
+import { moveArea } from '../../services/areaMove';
+import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
 
@@ -50,8 +54,11 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** ECONOMY.USE — take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
-  /** ECONOMY.SET — change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
+  /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
   socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
+
+  /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
+  socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
 
   /** CONTEST.START — start a Grapple or Shove contest against a creature on the same map (ContestStartSchema). */
   socket.on('contest.start', (data: unknown, ack?: unknown) => handle('contest.start', ContestStartSchema, data, ack, (d) => startContest(io, actor(), d)));
@@ -71,13 +78,20 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
-  socket.on('reactions.request_state', () => {
+  /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. */
+  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d)));
+
+  /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
+  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
+
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests and save prompts (services/combatEvents.ts) of this member, sent again after a reload. */
+  socket.on('reactions.request_state', async () => {
     try {
       if (!socket.campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
       const open = openFor(socket.campaignId, socket.role, socket.userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
       for (const contest of open.contests) socket.emit('contest.state', contest);
+      for (const prompt of await openSavePrompts(socket.campaignId, socket.role, socket.userId)) socket.emit('combat.save.prompt', prompt);
     } catch (error) {
       logger.error('reactions.request_state failed', { err: error });
     }

@@ -30,20 +30,20 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { ItemRow, RarityRing, useLibraryColumns } from './LibraryRow';
+import { FilterSelect, ItemRow, RarityRing, SourceFilter, SourceHint, metaNodes, useLibraryColumns } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
-import FilterBar from './FilterBar';
-import { importedSourceOptions, itemMeta, itemSourceTitle, itemSymbol, itemType } from '@/utils/libraryRowContent';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { fromSources, itemDisplayName, itemMeta, itemSymbol, itemType, libraryItemFacts, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { armorOf } from '@/utils/rules/fifthEdition';
-import { armorClassPart, armorParts } from '@/utils/libraryRows';
+import { armorClassPart } from '@/utils/libraryRows';
 import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -55,11 +55,8 @@ const MUNDANE = 'mundane';
 export type ItemOrigin = 'server' | 'changed' | 'campaign';
 export const itemOrigin = (i: ItemSummary): ItemOrigin => (i.campaignId === null ? 'server' : i.baseItemId ? 'changed' : 'campaign');
 
-const ORIGIN_FILTERS: Array<[string, string]> = [
-  ['', 'All sources'], ['campaign', 'Campaign’s own'], ['changed', 'Changed here'], ['server', 'Server’s'], ['hidden', 'Hidden'],
-];
-/** The same in a narrow row (FilterSelect). */
-const ORIGIN_WORDS: Record<string, string> = { campaign: 'Own', changed: 'Changed', server: 'Server', hidden: 'Hidden', imported: 'Imports' };
+/** What the Source filter also narrows by: no sources, so they do not add rows but leave some out, and All sources keeps them. */
+const STATES: SourceGroup = { label: 'State', state: true, choices: [{ value: 'changed', label: 'Changed here', short: 'Changed' }, { value: 'hidden', label: 'Hidden', short: 'Hidden' }] };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -98,7 +95,8 @@ function ItemLibraryContent() {
   const itemsQuery = useCampaignItemsQuery(campaignId);
 
   const [search, setSearch] = useState('');
-  const [origin, setOrigin] = useState('');
+  /** Picked sources and STATES; none for all. */
+  const [sources, setSources] = useState<string[]>([]);
   const [rarity, setRarity] = useState('');
   const [kind, setKind] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -120,17 +118,19 @@ function ItemLibraryContent() {
   const kinds = useMemo(() => ITEM_KINDS.filter((k) => items.some((i) => i.kind === k)), [items]);
   // Every value the columns may show, so a search or SHOWN_MAX leaves them where they are.
   const rowsRef = useLibraryColumns<HTMLDivElement>({ line2: [] });
-  // The books' titles an administrator gave, for the last line of an open row; the list reads without them while they load or if they cannot.
-  const sourcesQuery = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId, retry: false });
-  const titles = useMemo(() => new Map((sourcesQuery.data?.sources ?? []).map((s) => [s.tag, s.name] as const)), [sourcesQuery.data]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
+    const origins = sources.filter((v) => !STATES.choices.some((c) => c.value === v));
     return items.filter((i) =>
-      (!wanted || i.name.toLowerCase().includes(wanted))
-      && (origin === '' || (origin === 'hidden' ? i.hidden : origin === 'imported' ? i.source.startsWith('custom:') : itemOrigin(i) === origin || i.source === origin))
+      // The stored name or the shown one ("+2 Longsword", "Longsword +2").
+      (!wanted || i.name.toLowerCase().includes(wanted) || itemDisplayName(i.name).toLowerCase().includes(wanted))
+      // The campaign's version of a server item keeps that item's source, as its open row says.
+      && fromSources({ source: i.source, campaignId: i.baseItemId ? null : i.campaignId }, origins)
+      && (!sources.includes('changed') || itemOrigin(i) === 'changed')
+      && (!sources.includes('hidden') || i.hidden)
       && (kind === '' || i.kind === kind)
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
-  }, [items, search, origin, rarity, kind]);
+  }, [items, search, sources, rarity, kind]);
 
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
@@ -206,22 +206,17 @@ function ItemLibraryContent() {
       )}
 
       <LibraryScroll>
-        <FilterBar fields={[
-          { label: 'Kind', value: kind, allLabel: 'All kinds', onChange: setKind, choices: kinds.map((k) => ({ value: k, label: capital(k) })) },
-          {
-            label: 'Rarity', value: rarity, allLabel: 'All rarities', onChange: setRarity,
-            choices: [MUNDANE, ...rarities].map((r) => ({ value: r, label: capital(r), color: itemType(r === MUNDANE ? null : r).color })),
-          },
-          {
-            label: 'Source', value: origin, allLabel: 'All sources', onChange: setOrigin,
-            choices: [
-              ...ORIGIN_FILTERS.filter(([value]) => value).map(([value, label]) => ({ value, label, short: ORIGIN_WORDS[value] })),
-              // An import's items: its server items and the campaign's changed versions of them.
-              { value: 'imported', label: 'All imported', short: ORIGIN_WORDS.imported },
-              ...importedSourceOptions(items.map((i) => i.source), titles).map((o) => ({ ...o, hint: o.label === o.short ? undefined : o.short, group: 'Books' })),
-            ],
-          },
-        ]} />
+        <LibraryFilterRow>
+          <FilterSelect aria-label="Kind" widest={ITEM_KINDS.map(capital)} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All kinds</option>
+            {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+          </FilterSelect>
+          <FilterSelect aria-label="Rarity" widest={[MUNDANE, ...ITEM_RARITIES].map(capital)} short={rarity === '' ? 'Rarity' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
+            <option value="">All rarities</option>
+            {[MUNDANE, ...rarities].map((r) => <option key={r} value={r} data-color={itemType(r === MUNDANE ? null : r).color}>{capital(r)}</option>)}
+          </FilterSelect>
+          <SourceFilter sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
+        </LibraryFilterRow>
 
       <div ref={rowsRef} className="@container library-rows-item">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
@@ -236,8 +231,8 @@ function ItemLibraryContent() {
             return (
               <ItemRow
                 key={i.id}
-                name={i.name}
-                parts={itemMeta(i)}
+                name={itemDisplayName(i.name)}
+                parts={metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance }))}
                 rarity={itemType(i.rarity).label}
                 price={<Price costCp={i.costCp} />}
                 expanded={open}
@@ -245,8 +240,8 @@ function ItemLibraryContent() {
                 symbol={<RarityRing kind={i.kind} rarity={i.rarity} />}
               >
                 {open && campaignId && (
-                  // In the text column: the 16 px row inset, then the 40 px symbol and its 12 px gap. Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
-                  <div className="px-4 pt-0.5 pb-2.5"><BlockStack className="ml-13">
+                  // In the text column, 12 px of ink under the row (index.css .library-row-details). Groups 24 px apart, the parts of one 12 px (BlockStack, Block, Hint).
+                  <BlockStack className="library-row-details">
                     <ItemDescription campaignId={campaignId} item={i} inRow showWeight={trackEncumbrance} />
                     <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
                     <Block>
@@ -269,8 +264,8 @@ function ItemLibraryContent() {
                       <Hint>{from === 'server' ? 'Change edits it for this campaign. ' : ''}Give puts a copy on a character. {i.hidden ? 'Show lets the players see it' : 'Hide keeps it from the players'}</Hint>
                     </Block>
                     {/* The source only here, as the open row's last line (mock itemvar 7). */}
-                    <Hint>Source: <b className="font-semibold text-ink-secondary">{itemSourceTitle(i, titles)}</b></Hint>
-                  </BlockStack></div>
+                    <SourceHint from={i} />
+                  </BlockStack>
                 )}
               </ItemRow>
             );
@@ -362,13 +357,14 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
+  // Nothing to say (no fact the row lacks, no description): nothing at all, no placeholder.
+  if (extra.length === 0 && !full.isLoading && !full.data?.description) return null;
   return (
     <Block>
       {extra.map((part) => <Hint key={part}>{part}</Hint>)}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
-      {full.data && !full.data.description && <Hint>No description.</Hint>}
     </Block>
   );
 }
@@ -380,13 +376,13 @@ function variantValue(base: ItemSummary, bonus: number): string | null {
   return bonus ? `+${bonus} to hit and damage` : base.damage;
 }
 
-/** A base's key values in brief, as the inventory row of its copy reads them (mock itemvar 10, 12): "Heavy", "AC 16"; else the Library's meta line. */
-const baseParts = (base: ItemSummary): string[] => armorParts(armorOf(base)) ?? itemMeta(base);
+/** A base's meta line (itemMeta), as its row in the Library reads it: "Heavy | AC 16". */
+const baseParts = (base: ItemSummary) => metaNodes(itemMeta(libraryItemFacts(base)));
 
-/** The name a give writes (services/itemGive.ts): "+1 Breastplate", "Adamantine Armor (Breastplate)", or the item's own. */
+/** The name a give writes (services/itemGive.ts), as it is shown: "Breastplate +1", "Adamantine Armor (Breastplate)", or the item's own. */
 function givenName({ item, variant }: Giving): string {
-  if (variant.bonus) return variantName(item.name, variant.bonus);
-  return variant.base ? dependentName(item.name, variant.base.name) : item.name;
+  if (variant.bonus) return itemDisplayName(variantName(item.name, variant.bonus));
+  return itemDisplayName(variant.base ? dependentName(item.name, variant.base.name) : item.name);
 }
 
 const BONUS_CHOICES = [['0', 'Base'], ['1', '+1'], ['2', '+2'], ['3', '+3']] as const;
@@ -408,16 +404,16 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
     <>
       {family ? (
         <Block>
-          <BlockHeader as="div">Give as</BlockHeader>
+          <FieldLabel as="div">Give as</FieldLabel>
           <ChoiceSegments label="Give as" hideLabel describedBy={hintId} value={String(variant.bonus) as (typeof BONUS_CHOICES)[number][0]} options={BONUS_CHOICES}
             onChange={(v) => onChange({ bonus: Number(v) as Variant['bonus'], base: null })} />
           <Hint id={hintId}>The bonus the copy gets. Base is the plain item</Hint>
         </Block>
       ) : (
         <Block>
-          <BlockHeader as="div">Base {noun}</BlockHeader>
+          <FieldLabel as="div">Base {noun}</FieldLabel>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
-            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base?.name} parts={base ? baseParts(base) : []} />
+            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
           <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC' : 'The base gives the damage'}</Hint>
         </Block>
       )}
@@ -440,7 +436,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState('');
   const groupOf = (i: ItemSummary) => (i.subtype ? capital(i.subtype) : capital(i.kind));
-  const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || a.name.localeCompare(b.name)), [items, entry]);
+  const fitting = useMemo(() => items.filter((i) => baseFits(entry, i)).sort((a, b) => groupOf(a).localeCompare(groupOf(b)) || itemDisplayName(a.name).localeCompare(itemDisplayName(b.name))), [items, entry]);
   const groups = [...new Set(fitting.map(groupOf))];
   const noun = entry.kind === 'weapon' ? 'weapon' : 'armor';
   const shown = fitting.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()) && (group === '' || groupOf(i) === group));
@@ -459,7 +455,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       }
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
-      rows={shown.map((i) => ({ id: i.id, name: i.name, parts: [...baseParts(i).slice(-1), priceInBrief(i.costCp)].filter((p): p is string => !!p), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), priceInBrief(i.costCp)].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}
@@ -531,14 +527,14 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
           {characters.length > 0 && (
             <>
               <Block>
-                <BlockHeader as="label" htmlFor={characterField}>Character</BlockHeader>
+                <FieldLabel htmlFor={characterField}>Character</FieldLabel>
                 <Select id={characterField} value={chosen?.id ?? ''} onChange={(e) => setCharacterId(e.target.value)} aria-describedby={`${characterField}-hint`}>
                   {characters.map((c) => <option key={c.id} value={c.id} data-hint={c.player}>{c.name}</option>)}
                 </Select>
                 {chosen && <Hint id={`${characterField}-hint`}>Played by {chosen.player}</Hint>}
               </Block>
               <Block>
-                <BlockHeader as="label" htmlFor={quantityField}>Quantity</BlockHeader>
+                <FieldLabel htmlFor={quantityField}>Quantity</FieldLabel>
                 <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
                   aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped</Hint>

@@ -124,7 +124,7 @@ type PictureKey = keyof typeof PICTURES;
 const PICTURE_KEYS = Object.keys(PICTURES) as PictureKey[];
 
 const NOTE_TEXT = [
-  'This campaign is for trying things out. Nothing here matters, and Reset practice campaign in Campaign Settings puts it back as it was.',
+  'This campaign is for trying things out. Nothing here matters, and Reset campaign in Campaign Settings puts it back as it was.',
   '',
   'Try these:',
   '- Invite a player, then give them the Warden: open the token and set who controls it.',
@@ -679,7 +679,8 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   } else {
     const fields = CreateCharacterSchema.parse({ name: PRACTICE_CHARACTER_NAME, gameSystem: 'FIFTH_EDITION', campaignId });
     hero = await tx.character.create({
-      data: { userId: gmId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null },
+      // The GM's, so an NPC sheet (Character.npc), as every sheet a GM makes in a campaign.
+      data: { userId: gmId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null, npc: true },
       select: { id: true },
     });
     await addToMemberCharacters(tx, gmId, campaignId, hero.id);

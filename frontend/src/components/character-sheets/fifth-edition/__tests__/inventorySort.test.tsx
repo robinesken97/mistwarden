@@ -1,5 +1,5 @@
 /**
- * The inventory's Sort field (mock invsort): Type, Name, Weight (only where encumbrance is tracked) and Recent; Equipped always first;
+ * The inventory's Sort field (mock invsort): Type, Name, Weight (only where encumbrance is tracked) and Recent; what is in use stays in its group;
  * the choice kept per sheet; under a kind's sub-header the grey line leaves the kind word out.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -35,11 +35,11 @@ beforeEach(() => {
 });
 
 describe('the inventory Sort field', () => {
-  it('starts at Type: Equipped first, the kinds after, a row with no kind under Other', () => {
+  it('starts at Type: a group a kind, a row with no kind under Other', () => {
     render(<InventoryList inventory={ROWS} characterId="s1" />);
-    expect(groupLabels()).toEqual(['Equipped', 'Potions', 'Gear', 'Other']);
+    expect(groupLabels()).toEqual(['Potions', 'Wondrous items', 'Gear', 'Other']);
     expect(rowNames('Other')).toEqual(['Lucky Coin']);
-    expect(sortField()).toHaveTextContent('Sort: Type');
+    expect(sortField()).toHaveTextContent('Type');
   });
 
   it('offers Type, Name, Weight and Recent where the campaign tracks encumbrance, and no Weight where it does not', () => {
@@ -50,15 +50,15 @@ describe('the inventory Sort field', () => {
     expect(optionLabels(sortField())).toEqual(['Type', 'Name', 'Recent']);
   });
 
-  it('Name lists Equipped and then one Backpack, A to Z; Weight sorts the Backpack by row total, heaviest first', () => {
+  it('Name lists one group, A to Z; Weight sorts it by row total, heaviest first', () => {
     render(<InventoryList inventory={ROWS} characterId="s1" />);
     chooseOption(sortField(), 'Name');
-    expect(groupLabels()).toEqual(['Equipped', 'Backpack']);
-    expect(rowNames('Backpack')).toEqual(['Lucky Coin', 'Potion of Healing', 'Rope']);
+    expect(groupLabels()).toEqual(['All items']);
+    expect(rowNames('All items')).toEqual(['Bag of Holding', 'Lucky Coin', 'Potion of Healing', 'Rope']);
     chooseOption(sortField(), 'Weight');
-    expect(rowNames('Backpack')).toEqual(['Rope', 'Potion of Healing', 'Lucky Coin']);
+    expect(rowNames('All items')).toEqual(['Bag of Holding', 'Rope', 'Potion of Healing', 'Lucky Coin']);
     chooseOption(sortField(), 'Recent');
-    expect(rowNames('Backpack')).toEqual(['Rope', 'Potion of Healing', 'Lucky Coin']);
+    expect(rowNames('All items')).toEqual(['Rope', 'Potion of Healing', 'Bag of Holding', 'Lucky Coin']);
   });
 
   it('keeps the choice for the sheet on this device, and a kept Weight reads as Type where encumbrance is off', () => {
@@ -66,34 +66,33 @@ describe('the inventory Sort field', () => {
     chooseOption(sortField(), 'Name');
     first.unmount();
     const again = render(<InventoryList inventory={ROWS} characterId="s1" />);
-    expect(sortField()).toHaveTextContent('Sort: Name');
-    expect(groupLabels()).toEqual(['Equipped', 'Backpack']);
+    expect(sortField()).toHaveTextContent('Name');
+    expect(groupLabels()).toEqual(['All items']);
     again.unmount();
     window.localStorage.setItem('mistwarden.inventorySort.s1', 'weight');
     render(<InventoryList inventory={ROWS} characterId="s1" showWeight={false} />);
-    expect(sortField()).toHaveTextContent('Sort: Type');
-    expect(groupLabels()).toEqual(['Equipped', 'Potions', 'Gear', 'Other']);
+    expect(sortField()).toHaveTextContent('Type');
+    expect(groupLabels()).toEqual(['Potions', 'Wondrous items', 'Gear', 'Other']);
   });
 
-  it('shows an equipped item only under Equipped, in every sort', () => {
+  it('lists an item in use once, under its own kind, in every sort', () => {
     render(<InventoryList inventory={ROWS} characterId="s1" />);
     for (const sort of ['Type', 'Name', 'Weight', 'Recent']) {
       chooseOption(sortField(), sort);
       expect(screen.getAllByText('Bag of Holding')).toHaveLength(1);
-      expect(groupLabels()[0]).toBe('Equipped');
+      expect(groupLabels()).not.toContain('Equipped');
     }
   });
 });
 
 describe('the kind word in the grey line', () => {
-  it('is left out under the kind\'s sub-header and stays under Equipped and in the Name sort', async () => {
+  it('is left out under the kind\'s sub-header and stays in the Name sort', async () => {
     wrap(<InventoryList inventory={ROWS} campaignId="c1" characterId="s1" />);
-    // Bag of Holding is equipped: the kind word stays there.
-    await waitFor(() => expect(within(document.querySelector('[data-inventory-group="Equipped"]') as HTMLElement).getByText('Wondrous item')).toBeInTheDocument());
-    const potions = document.querySelector('[data-inventory-group="Potions"]') as HTMLElement;
-    expect(within(potions).getByText('Potion of Healing')).toBeInTheDocument();
-    expect(within(potions).queryByText('Potion')).toBeNull();
+    const group = (label: string) => within(document.querySelector(`[data-inventory-group="${label}"]`) as HTMLElement);
+    expect(group('Potions').getByText('Potion of Healing')).toBeInTheDocument();
+    expect(group('Potions').queryByText('Potion')).toBeNull();
     chooseOption(sortField(), 'Name');
-    await waitFor(() => expect(within(document.querySelector('[data-inventory-group="Backpack"]') as HTMLElement).getByText('Potion')).toBeInTheDocument());
+    await waitFor(() => expect(group('All items').getByText('Potion')).toBeInTheDocument());
+    expect(group('All items').getByText('Wondrous item')).toBeInTheDocument();
   });
 });

@@ -21,6 +21,7 @@
 import type { ReactNode } from 'react';
 import { SHEET_WIDTH } from '@/components/campaign/compact/BottomSheet';
 import { cn } from '@/utils/cn';
+import { Hint } from '@/components/ui/Block';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SHORT_SCREEN_QUERY } from '@/constants/layout';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -97,7 +98,7 @@ export default function ToolStrip({ label, title, actions, hint, tools, children
 
       {/* Under the header, scrolling inside the strip's height. */}
       <div data-strip-body="" className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-        <p className="pr-2 text-sm leading-snug text-ink-muted">{hint}</p>
+        <Hint className="pr-2">{hint}</Hint>
         {!short && toolRow}
         {children}
       </div>

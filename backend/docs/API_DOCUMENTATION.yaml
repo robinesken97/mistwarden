@@ -8032,6 +8032,107 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/characters/{id}/choices:
+    get:
+      tags:
+        - Characters
+      summary: List a 5E character's choices (options picked from a list)
+      description: |
+        Every feature of the sheet that lets the character choose options from
+        a list (Fighting Style, Eldritch Invocations, Pact Boon, Metamagic,
+        Favored Enemy, Natural Explorer, Draconic Ancestry, and any an
+        instance's `FeatureMapping` rows add): its key (`feature`), how many
+        picks the level allows (`count`), the picks, how many are still open
+        (`open`, shown on the sheet until chosen) and each option with its
+        unmet prerequisites. With `class` and `level`, also `levelUp`: what
+        taking that class to that level opens (more picks, a new choice, a
+        swap offered), for the level-up's choice step. The owner, or the GM of
+        the character's campaign; a spectator and anyone else is answered 404.
+      operationId: listCharacterChoices
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: class
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: level
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: '`{ choices }`, and `levelUp` with `class` and `level`: each `{ feature, name, className?, classLevel, count, picked, open, over, options, swap? }`, a level-up entry with `gained` and `swapOffered` too.'
+        '400':
+          description: '`class` without `level` or the other way round, or the sheet is not a 5E one.'
+        '404':
+          description: No character with this id that the caller may change.
+    post:
+      tags:
+        - Characters
+      summary: Pick, take back or replace an option of a 5E character's choice
+      description: |
+        `pick` checks the count, the choice's group (a Fighting Style option is
+        taken once) and the option's prerequisites (a class level, another
+        option, a spell known), then stores the pick in the sheet's `choices`
+        and writes it as a feature entry the effect engine reads (its own
+        entry, or the feature's entry named for its picks). `unpick` takes one
+        back, refused while another pick needs it. `swap` replaces a known
+        option by another, where the choice allows it (Eldritch Invocations),
+        once per class level. Locks the character's row and re-reads it. The
+        owner, or the GM of the character's campaign; a spectator and anyone
+        else is answered 404. The campaign's members are sent
+        `character.updated`.
+      operationId: changeCharacterChoice
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, feature, option]
+              properties:
+                action:
+                  type: string
+                  enum: [pick, unpick, swap]
+                feature:
+                  type: string
+                  description: The choice's key from the list, e.g. `class:warlock:eldritch invocations`.
+                option:
+                  type: string
+                out:
+                  type: string
+                  description: For `swap`, the option replaced.
+                detail:
+                  type: string
+                  description: Text an option asks for (Favored Enemy's humanoid races).
+      responses:
+        '200':
+          description: '`{ character, choice }`, and `learn` where the option lets the character learn spells (as the level-up''s spell step reads it).'
+        '400':
+          description: The request is malformed, the sheet is not a 5E one, or the change is refused (its `message` says why).
+        '404':
+          description: No character with this id that the caller may change.
+
   /api/characters/{id}/validate:
     get:
       tags:
@@ -12514,8 +12615,11 @@ paths:
           in: query
           schema:
             type: string
-            enum: [srd, custom]
-          description: Filter by source. Any other value matches nothing.
+          description: |
+            Filter by source: `campaign` (the campaign's own), `instance` (the server's own),
+            `imported` (every import), `srd`, `custom` (the campaign's and the server's own),
+            or `custom:<tag>` (one import). Several, separated by commas
+            (`srd,custom:my-book`), match any of them. A value outside these answers 400.
         - name: cr
           in: query
           schema:
@@ -18930,6 +19034,36 @@ components:
           type: string
           nullable: true
           description: 'The hit points a healing spell gives back: dice, a flat bonus, and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15"), or a flat amount ("70"); grown by higherLevel; read from the description when left out.'
+        projectiles:
+          type: integer
+          minimum: 1
+          maximum: 20
+          nullable: true
+          description: 'Darts or rays the spell makes at its own level (Magic Missile 3); each is its own spell attack where attackType is set; read from the description when left out.'
+        projectilesPerSlot:
+          type: integer
+          minimum: 1
+          maximum: 20
+          nullable: true
+          description: 'More projectiles per slot level above the spell''s (1); read from the description when left out.'
+        delayedDamage:
+          type: string
+          nullable: true
+          description: 'Damage on a hit at the end of the target''s next turn, as damage gives it ("2d4 acid"), not counted in damage; grown by higherLevel like damage; read from the description when left out.'
+        missEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a missed spell attack still deals: half of the damage on a hit, or none; read from the description when left out.'
+        hpPool:
+          type: string
+          nullable: true
+          description: 'Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel; read from the description when left out.'
+        saveEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a successful saving throw leaves of the damage: half or none; null keeps half; read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -18991,6 +19125,32 @@ components:
           type: string
           nullable: true
           description: 'The hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"); see SpellInput.'
+        projectiles:
+          type: integer
+          nullable: true
+          description: 'Darts or rays at the spell''s own level; see SpellInput.'
+        projectilesPerSlot:
+          type: integer
+          nullable: true
+          description: 'More projectiles per slot level above the spell''s; see SpellInput.'
+        delayedDamage:
+          type: string
+          nullable: true
+          description: 'Damage at the end of the target''s next turn ("2d4 acid"); see SpellInput.'
+        missEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a missed spell attack still deals; see SpellInput.'
+        hpPool:
+          type: string
+          nullable: true
+          description: 'Hit points of creatures the spell affects ("5d8"); see SpellInput.'
+        saveEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a successful saving throw leaves of the damage; see SpellInput.'
         castingTimeKind:
           type: string
           nullable: true

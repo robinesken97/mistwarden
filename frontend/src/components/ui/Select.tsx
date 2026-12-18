@@ -19,12 +19,18 @@
 // select. The rows are read from its options. An option's `data-short`, if
 // it has one, is what the closed button shows for it (an import's tag where the
 // menu lists the book's title); the menu always shows the option's words, and
-// an option's `data-hint` as a short muted word at the row's right (the tag).
+// an option's `data-hint` as a short muted word at the row's right (the tag),
+// its `data-color` as a dot before the words (a rarity's).
+//
+// `multiple` (the native attribute; the Library's source filter): the rows are a listbox with
+// aria-multiselectable, every chosen option checked. A click, Enter or Space toggles the row and the menu stays open;
+// Escape, Tab and a press outside close it. `onChange` reads `e.target.selectedOptions`. A menu with a search field
+// (menuLook) takes the focus there on Tab; from the field Tab goes on from the button.
 // ============================================
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { MenuPanel } from '@/components/ui/MenuPanel';
+import { MenuPanel, type MenuLook } from '@/components/ui/MenuPanel';
 import { menuShown } from '@/components/ui/openMenus';
 import { cn } from '@/utils/cn';
 
@@ -39,10 +45,19 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   display?: React.ReactNode;
   /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
   optionIcon?: (value: string) => React.ReactNode;
+  /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
+  optionValue?: (value: string) => React.ReactNode;
+  /**
+   * The closed button is a whole list row (index.css ROWS .select-row): `display` draws its symbol and text, on the list's
+   * lines, the chevron ends on its right line, and the rounded highlight and the menu reach 12 px past both.
+   */
+  row?: boolean;
   /** The menu's rows in two columns (short choices of one kind, the 13 damage types). */
   menuColumns?: 2;
   /** A muted line at the foot of the menu (MenuPanel note). */
   note?: string;
+  /** The menu's opt-in look (MenuPanel look; the pilot page). */
+  menuLook?: MenuLook;
 }
 
 interface Row {
@@ -51,6 +66,13 @@ interface Row {
   disabled: boolean;
   group?: string;
   hint?: string;
+  color?: string;
+  /** The option's data-short (a book's tag): the menu's search finds it too. */
+  short?: string;
+  /** The option's data-head: it stands for its whole group (MenuPanel head). */
+  head: boolean;
+  /** The option is chosen (with `multiple`, any number of them). */
+  selected: boolean;
 }
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -66,6 +88,10 @@ function readRows(select: HTMLSelectElement): Row[] {
     disabled: o.disabled || (o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled),
     group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
     hint: o.dataset.hint,
+    color: o.dataset.color,
+    short: o.dataset.short,
+    head: o.dataset.head !== undefined,
+    selected: o.selected,
   }));
 }
 
@@ -75,14 +101,18 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
   return from;
 }
 
+/** The row a menu starts on: the (first) chosen one, else the first. */
+const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
+
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, menuColumns, note, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
   const button: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) ((NATIVE_KEYS as readonly string[]).includes(k) ? native : button)[k] = v;
   const disabled = rest.disabled === true;
+  const multiple = rest.multiple === true;
 
   const selectRef = useRef<HTMLSelectElement>(null);
   useImperativeHandle(ref, () => selectRef.current as HTMLSelectElement);
@@ -115,18 +145,29 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     setRows(list);
     const first = nextEnabled(list, -1, 1);
     const last = nextEnabled(list, list.length, -1);
-    setActive(at === 'first' ? first : at === 'last' ? last : select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : first);
+    // Several chosen: opens with no row active (none filled, also on touch); the first arrow key activates one (startRow).
+    setActive(at === 'first' ? first : at === 'last' ? last : multiple ? -1 : startRow(select, list));
     // Safari does not focus a button on a click; the keys are heard on the button.
     buttonRef.current?.focus({ preventScroll: true });
     setOpen(true);
-  }, [disabled]);
+  }, [disabled, multiple]);
 
   const close = useCallback(() => setOpen(false), []);
+  /** An arrow key: the next row, or, while none is active (a `multiple` menu just opened), the start row. */
+  const step = (dir: 1 | -1) => setActive((i) => (i < 0 && selectRef.current ? startRow(selectRef.current, rows) : nextEnabled(rows, i, dir)));
 
   const choose = (index: number) => {
     const select = selectRef.current;
     const row = rows[index];
+    if (multiple) {
+      // Toggled, and the menu stays open for the next one.
+      if (!select || !row || row.disabled) return;
+      select.options[index].selected = !select.options[index].selected;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
     setOpen(false);
+    if (panelRef.current?.contains(document.activeElement)) buttonRef.current?.focus(); // chosen from the search field
     if (!select || !row || row.disabled) return;
     if (select.selectedIndex !== index) {
       select.selectedIndex = index;
@@ -211,12 +252,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     switch (key) {
       case 'ArrowDown':
         e.preventDefault();
-        setActive((i) => nextEnabled(rows, i, 1));
+        step(1);
         return;
       case 'ArrowUp':
         e.preventDefault();
-        if (e.altKey) choose(active);
-        else setActive((i) => nextEnabled(rows, i, -1));
+        if (e.altKey) { if (multiple) close(); else choose(active); }
+        else step(-1);
         return;
       case 'Home':
       case 'PageUp':
@@ -241,9 +282,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       case 'Escape':
         // Taken by the listener on the button below, before a dialog's.
         return;
-      case 'Tab':
-        close();
+      case 'Tab': {
+        const field = e.shiftKey ? null : panelRef.current?.querySelector<HTMLInputElement>('input[type=search]');
+        if (!field) { close(); return; }
+        e.preventDefault();
+        e.stopPropagation(); // a dialog's focus trap would pull the focus back into the dialog
+        field.focus();
         return;
+      }
       default:
         if (key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && typeAhead(key)) e.preventDefault();
     }
@@ -265,10 +311,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         value={chosen.value}
         style={style}
         className={cn(
-          'inline-flex min-h-10 min-w-0 items-center gap-2 rounded-[10px] bg-transparent py-2 pl-3 pr-2 text-start text-ink transition-colors pointer-coarse:min-h-11 pointer-coarse:text-base',
+          asRow ? 'select-row focus-visible:-outline-offset-2' : 'inline-flex min-h-10 gap-2 py-2 pl-3 pr-2 pointer-coarse:min-h-11 focus-visible:outline-offset-1',
+          'min-w-0 items-center rounded-[10px] bg-transparent text-start text-ink transition-colors pointer-coarse:text-base',
           // Full width unless the caller sets one: two width utilities would be decided by the stylesheet's order, not the caller.
-          !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
-          'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+          !asRow && !/(^|\s)(\S+:)?!?w-/.test(className ?? '') && 'w-full',
+          'hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand',
           'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
           invalid && 'ring-2 ring-danger/60',
           className
@@ -282,12 +329,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         onKeyDown={onKeyDown}
         onBlur={(e) => {
           (button.onBlur as React.FocusEventHandler<HTMLButtonElement> | undefined)?.(e);
+          // The focus going into the menu (its search field) keeps it open.
+          if (e.relatedTarget instanceof Node && panelRef.current?.contains(e.relatedTarget)) return;
           close();
         }}
       >
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
-        {optionIcon && chosen.index >= 0 && optionIcon(chosen.value)}
-        <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', CAP)}>{display ?? chosen.short ?? chosen.label}</span>
+        {optionIcon && !asRow && chosen.index >= 0 && optionIcon(chosen.value)}
+        <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', !asRow && CAP)}>{display ?? chosen.short ?? chosen.label}</span>
         {/* 20 px; the button gap is 8, so -ml-0.5 makes the text-chevron gap 6. */}
         <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
       </button>
@@ -306,9 +355,20 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, icon: optionIcon?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
+          aria-multiselectable={multiple || undefined}
+          // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' && e.key !== 'Tab') return;
+            if (e.key === 'Escape' || e.shiftKey) e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            buttonRef.current?.focus();
+          }}
           columns={menuColumns}
           note={note}
+          fit={asRow}
+          look={menuLook}
           active={active}
           onActive={setActive}
           onChoose={choose}

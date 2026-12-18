@@ -19,6 +19,8 @@ const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(async () => ({ o
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 
 const stats = { strength: { score: 16 }, dexterity: { score: 12 } };
+// Every sheet lists an Unarmed Strike (deriveAttacks); a stored one keeps these tests to the weapons.
+const attacks = [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }];
 const inventory = [{ name: 'Greatsword', equipped: true }, { name: 'Longbow', equipped: true }];
 const heavySwing = {
   name: 'Heavy Swing',
@@ -27,8 +29,8 @@ const heavySwing = {
     { kind: 'attackNote', on: 'melee', text: 'Bonus action: one melee weapon attack', after: 'critOrKill' },
   ] }],
 };
-const fighter = { level: 5, proficiencyBonus: 3, stats, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [heavySwing], inventory } as unknown as FifthEditionCharacterData;
-const barbarian = { level: 2, proficiencyBonus: 2, stats, classes: [{ name: 'Barbarian', level: 2 }], inventory } as unknown as FifthEditionCharacterData;
+const fighter = { level: 5, proficiencyBonus: 3, stats, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [heavySwing], inventory, attacks } as unknown as FifthEditionCharacterData;
+const barbarian = { level: 2, proficiencyBonus: 2, stats, classes: [{ name: 'Barbarian', level: 2 }], inventory, attacks } as unknown as FifthEditionCharacterData;
 
 const list = (data: FifthEditionCharacterData, extra: Partial<React.ComponentProps<typeof AttacksList>> = {}) => (
   <AttacksList attacks={[]} derived={sheetDerivedAttacks(data, [], { applied: extra.applied })} mods={sheetAttackModifiers(data, extra.applied)} {...extra} />
@@ -59,7 +61,7 @@ describe('a −5 / +10 option on an attack', () => {
     await userEvent.click(screen.getByRole('button', { name: 'To hit +1' }));
     expect(onRollAttack).toHaveBeenLastCalledWith('1d20+1', 'Greatsword Attack');
     await userEvent.click(screen.getByRole('button', { name: 'Damage 2d6+3+10' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)');
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)', [{ expression: '2d6+3', type: 'slashing' }, { expression: '10', type: 'slashing' }]);
   });
 
   it('says the bonus attack after a critical hit, and doubles the dice but not the 10', async () => {
