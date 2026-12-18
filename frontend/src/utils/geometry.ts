@@ -7,33 +7,15 @@
 // unit-testable and reusable by the upcoming draw-layer modules.
 // ============================================
 
-import { hexDistance, isHexGrid, type GridFrame } from './tokenCentre';
+import { calcGridDistance, hexDistance, isHexGrid, type GridFrame } from './tokenCentre';
 
 export interface Point {
   x: number;
   y: number;
 }
 
-/**
- * Calculate grid distance in feet between two positions.
- * flat: Chebyshev — every diagonal costs the same as a straight move (5E)
- * alternating: every second diagonal costs two squares instead of one (Fantasy d20:
- * 5 ft, then 10 ft, on 5 ft squares)
- */
-export function calcGridDistance(
-  dx: number,
-  dy: number,
-  feetPerSquare: number,
-  diagonalRule: 'flat' | 'alternating'
-): number {
-  if (diagonalRule === 'alternating') {
-    const diag = Math.min(dx, dy);
-    const straight = Math.max(dx, dy) - diag;
-    const diagCost = (diag + Math.floor(diag / 2)) * feetPerSquare;
-    return diagCost + straight * feetPerSquare;
-  }
-  return Math.max(dx, dy) * feetPerSquare;
-}
+/** Grid distance in feet: in tokenCentre.ts, which the server shares (rules/targetContext.ts reads it on both sides). */
+export { calcGridDistance };
 
 /** A distance over the grid: the squares crossed, and the feet they come to. */
 export interface GridMeasure {

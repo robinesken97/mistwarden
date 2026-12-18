@@ -30,6 +30,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
+import { emitToSheetHpReaders, sheetHpRule, sheetWithoutHp } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -527,7 +528,11 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
+      const read = characterForReader(sent, isGm, userId);
+      // Its hit points, death saves and hit dice only where they may go (services/sheetHp.ts).
+      const reader = { userId, role: membership.role };
+      const mayReadHp = await sheetHpRule(character.campaignId, [character], [reader]);
+      return res.status(200).json({ character: mayReadHp(reader, character) ? read : sheetWithoutHp(read) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -1167,10 +1172,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           readJsonObject(updatedCharacter.data)
         );
         if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
-          broadcastToCampaign(sheetCampaignId, 'character.hp.updated', {
+          await emitToSheetHpReaders(getSocketInstance(), sheetCampaignId, updatedCharacter.id, 'character.hp.updated', () => ({
             characterId: updatedCharacter.id,
             hp: currentHp,
-          });
+          }));
         }
       } catch (error) {
         logger.error('Failed to broadcast character update', { err: error });
