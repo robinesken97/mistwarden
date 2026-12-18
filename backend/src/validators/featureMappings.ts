@@ -9,7 +9,7 @@
 
 import { z } from 'zod';
 import { FEATURE_RECHARGES, type FeatureRecharge } from '../utils/featureEntries';
-import { FEATURE_KINDS, GRANT_WHATS } from '../utils/rules/effects/srdFeatures';
+import { FEATURE_KINDS, GRANT_WHATS, TRANSFORM_SPEEDS } from '../utils/rules/effects/srdFeatures';
 import { CHOICE_TEXT_MAX, CHOICE_WRITES } from '../utils/rules/effects/choices';
 import { mappingName } from '../utils/rules/effects/resync';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
@@ -73,6 +73,14 @@ export const featureMappingSchema = z.object({
     spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
   }).strict()).min(1).max(20).optional(),
   choice: featureChoiceSchema.optional(),
+  // Mistwarden (2026-12-18): a transforming feature's limits by class level (srdFeatures.ts TransformLimits), so an instance's feature can widen them.
+  transform: z.object({
+    class: z.string().trim().min(1).max(60),
+    maxCr: z.array(z.object({ level: z.number().int().min(1).max(20), cr: z.number().min(0).max(30) }).strict()).min(1).max(20).optional(),
+    types: z.array(z.string().trim().min(1).max(40)).min(1).max(10).optional(),
+    noSpeed: z.array(z.object({ speed: z.enum(TRANSFORM_SPEEDS), below: z.number().int().min(1).max(21) }).strict()).min(1).max(TRANSFORM_SPEEDS.length).optional(),
+    hoursDivisor: z.number().int().min(1).max(20).optional(),
+  }).strict().optional(),
 }).strict() as unknown as z.ZodType<FeatureMapping>;
 
 const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });

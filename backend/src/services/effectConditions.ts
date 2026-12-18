@@ -36,15 +36,18 @@ import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, s
 import type { AuthenticatedFields } from '../websocket/auth';
 import { releaseControl } from './effectControl';
 import { endHookEffect, runEndHooks } from './effectEndHooks';
+// A cycle as below (transform.ts reaches effects.ts), used at call time only.
+import { endFormsOfRows, isFormRow } from './transform';
 // A cycle (effects.ts imports this file), used at call time only, as effects.ts and areaZones.ts do.
 import { resendEffects } from './effects';
 
 /** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
-export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect'>;
-export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true } as const;
+/** `remainingRounds` (Mistwarden, 2026-12-18): at 0, its rounds ran out, which a form reads (services/transform.ts). */
+export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect'> & { remainingRounds?: number | null };
+export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true, remainingRounds: true } as const;
 
-/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run. */
-export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null;
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end. */
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row);
 
 /** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
 export function effectConditions(effect: Effect | undefined): string[] {
@@ -212,6 +215,8 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  */
 export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean } = {}): Promise<void> {
   await releaseControl(rows);
+  // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
+  if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
   if (opts.endHooks !== false && rows.some((r) => endHookEffect(r) !== null)) {
     await bestEffort('effects.endHooks', async () => {

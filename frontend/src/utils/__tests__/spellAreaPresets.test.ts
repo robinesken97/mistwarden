@@ -164,4 +164,27 @@ describe('burningSideArea', () => {
   it('is none for a wall that is no line', () => {
     expect(burningSideArea({ ...wall, shape: 'sphere' }, FRAME, side)).toBeNull();
   });
+
+  // D2: held by the wall's concentration, it ends with the wall.
+  it('keeps the concentration that holds the wall', () => {
+    expect(burningSideArea({ ...wall, concentrationOf: 'c-ilse' }, FRAME, side)).toMatchObject({ concentrationOf: 'c-ilse' });
+    expect(burningSideArea(wall, FRAME, side)).toMatchObject({ concentrationOf: null });
+  });
+});
+
+// D2: SRD 5.1 (Open5e wotc-srd): Spike Growth "2d4 piercing damage for every 5 feet it travels"; Plant Growth and Wall
+// of Thorns "4 feet of movement for every 1 foot"; Flaming Sphere 2d6 fire, Dexterity save, "ends its turn within 5 feet".
+describe('the D2 presets', () => {
+  it('give Spike Growth its dice per 5 ft moved', () => {
+    expect(srdAreaPreset('Spike Growth')).toEqual({ difficult: true, damageWhen: 'moved', damage: { dice: '2d4', type: 'piercing', save: null } });
+  });
+
+  it('make a foot of Plant Growth and Wall of Thorns cost 4', () => {
+    expect(srdAreaPreset('Plant Growth')).toMatchObject({ difficult: true, movementCost: 4, area: { shape: 'sphere', sizeFt: 100 } });
+    expect(srdAreaPreset('Wall of Thorns')).toMatchObject({ difficult: true, movementCost: 4 });
+  });
+
+  it('give Flaming Sphere its dice at a turn\'s end, in a 5 ft reach', () => {
+    expect(srdAreaPreset('Flaming Sphere')).toMatchObject({ area: { shape: 'sphere', sizeFt: 5 }, damageWhen: 'turnEnd', damage: { dice: '2d6', type: 'fire', save: 'dex' } });
+  });
 });
