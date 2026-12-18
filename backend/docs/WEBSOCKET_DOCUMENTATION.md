@@ -1521,7 +1521,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.role.changed` | The campaign | `campaigns.ts` |
 | `campaign.settings.updated` | The campaign | `campaigns.ts` |
-| `character.hp.updated` | Members the handler picks; the campaign | `characters.ts` |
+| `character.hp.updated` | Members the handler picks | `characters.ts` |
 | `character.updated` | Members the handler picks; the campaign | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | The campaign | `utils.ts` |
@@ -1531,7 +1531,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `creature.reducedToZero` | Members the handler picks | `featureKill.ts` |
 | `deathSave.prompt` | Members the handler picks | `deathSavePrompt.ts` |
 | `deathSave.proposals` | Members the handler picks; the sender | `characters.ts` |
-| `deathSave.result` | The campaign | `characters.ts` |
+| `deathSave.result` | Members the handler picks | `characters.ts` |
 | `dice.historyCleared` | The campaign | `dice.ts` |
 | `dice.rolled` | Members the handler picks; the campaign | `dice.ts` |
 | `dice.rolled.secret` | Members the handler picks | `dice.ts` |

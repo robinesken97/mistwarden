@@ -240,7 +240,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         // No answer to character.hp.update: the line comes with the hit points the table is sent.
         const characterId = token.characterId!;
         const told = (e: CharacterHpUpdatedBroadcast) => {
-          if (e.characterId !== characterId) return;
+          if (e.characterId !== characterId || !e.hp) return;
           stop();
           const d = e.defense;
           if (d) {

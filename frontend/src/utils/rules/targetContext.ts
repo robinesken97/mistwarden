@@ -13,13 +13,19 @@
  * server's hidden filter. A DM-only condition (`hiddenConditions`) is never
  * counted, even on the GM's client, where `conditions` still holds it: a
  * public roll names its reasons in the log, which would tell the table.
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — it exists in
+ *   backend/src/utils/rules/targetContext.ts
+ *   frontend/src/utils/rules/targetContext.ts
+ * byte for byte. backend/src/__tests__/keepInStep.test.ts compares the two.
+ * The client reads it for an attack (SheetRollPopup), the server will for the
+ * attacks it resolves. It imports only files that are duplicated the same way.
+ * ---------------------------------------------------------------------------
  */
 
-import type { CampaignMap, Token } from '@/types';
-import type { EffectView } from '@/types/effects';
-import { calcGridDistance } from '../geometry';
-import { hexDistance, isHexGrid } from '../tokenCentre';
-import type { ContextTag } from './effects/model';
+import { calcGridDistance, hexDistance, isHexGrid, type GridType } from '../tokenCentre';
+import type { ContextTag, Effect } from './effects/model';
 import type { AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
@@ -28,17 +34,52 @@ export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
 export type CreatureSize = 'Tiny' | 'Small' | 'Medium' | 'Large' | 'Huge' | 'Gargantuan';
 
-/** The fields of a token the context reads; a sent `Token` will do. */
-export type ContextToken = Pick<Token, 'id' | 'position' | 'size' | 'conditions'>
-  & Partial<Pick<Token, 'characterId' | 'disposition' | 'type' | 'layer' | 'visible' | 'statBlock' | 'hiddenConditions' | 'elevation' | 'hp' | 'down'>>;
+/** The fields of a token the context reads; a sent `Token` (the client's types/index.ts) will do. */
+export interface ContextToken {
+  id: string;
+  /** In grid squares, as stored (utils/tokenCentre.ts). */
+  position: { x: number; y: number };
+  size: { width: number; height: number };
+  conditions: string[];
+  characterId?: string | null;
+  /** 'friendly' | 'neutral' | 'hostile' (TokenDisposition). */
+  disposition?: string | null;
+  /** 'player' | 'npc' | 'object' (TokenType). */
+  type?: string;
+  /** 'token' | 'spirit' (TokenLayer). */
+  layer?: string;
+  visible?: boolean;
+  /** Only its `creatureType` line is read. */
+  statBlock?: unknown;
+  hiddenConditions?: string[];
+  elevation?: number;
+  /** Only its `current` is read. */
+  hp?: unknown;
+  down?: boolean;
+}
 
-/** The fields of a map the context reads. Grid fields absent mean a square grid with no offset. */
-export type ContextMap = Pick<CampaignMap, 'feetPerSquare'>
-  & Partial<Pick<CampaignMap, 'diagonalRule' | 'gridType' | 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>>
-  & { tokens: readonly ContextToken[]; wallSegments?: readonly MapWall[] };
+/** The fields of a map the context reads (CampaignMap). Grid fields absent mean a square grid with no offset. */
+export interface ContextMap {
+  feetPerSquare: number;
+  diagonalRule?: 'flat' | 'alternating';
+  gridType?: GridType;
+  width?: number;
+  height?: number;
+  gridSize?: number;
+  gridOffsetX?: number;
+  gridOffsetY?: number;
+  tokens: readonly ContextToken[];
+  wallSegments?: readonly MapWall[];
+}
 
-/** An effect of the table as the client holds it; only `condition` modifiers on the target are read. */
-export type ContextEffect = Pick<EffectView, 'effect'> & Partial<Pick<EffectView, 'targetTokenId' | 'targetCharacterId' | 'pending' | 'hidden'>>;
+/** An effect of the table as the client holds it (EffectView); only `condition` modifiers on the target are read. */
+export interface ContextEffect {
+  effect: Effect;
+  targetTokenId?: string;
+  targetCharacterId?: string;
+  pending?: boolean;
+  hidden?: true;
+}
 
 export interface TargetContext {
   /** The target token's disposition as sent; null where unknown (a masked token). */
