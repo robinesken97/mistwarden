@@ -203,7 +203,8 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
   const auto = live.slotsOnCast === 'auto';
   const asksToEnd = !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
   const asksOnly = cantrip || (!!innate && !innate.asksUse);
-  const [step, setStep] = useState<CastStep>(innate?.asksUse ? { kind: 'use' } : asksOnly ? { kind: 'concentration', level: null, spend: false } : { kind: 'level' });
+  // An innate spell asked only about concentration spends its use as the slot rule says (auto spends, manual leaves it).
+  const [step, setStep] = useState<CastStep>(innate?.asksUse ? { kind: 'use' } : asksOnly ? { kind: 'concentration', level: null, spend: !!innate && mode === 'spend' } : { kind: 'level' });
   const levels = castLevels({ spellcasting }, spell.level);
   const blocked = (left: number) => mode !== 'leave' && left === 0;
   const [chosen, setChosen] = useState<string>(() => {

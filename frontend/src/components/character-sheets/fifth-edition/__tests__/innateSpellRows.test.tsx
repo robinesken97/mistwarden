@@ -63,6 +63,14 @@ describe('an innate spell row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Just log it' }));
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hellish Rebuke', spend: false, slotLevel: null }));
   });
+  it('spends the use of a concentration spell when it first asks to end the concentration held', () => {
+    const cast = vi.fn();
+    show({ ...tiefling(5), concentration: { spell: 'Bless' } } as never, { cast, concentrationMode: 'suggest' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Darkness' }));
+    expect(cast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'End it' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Darkness', spend: true, slotLevel: null }));
+  });
   it('leaves the use alone where the campaign leaves slots to the player', () => {
     const cast = vi.fn();
     show(tiefling(5), { cast, slotsOnCast: 'manual' });
