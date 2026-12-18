@@ -22,7 +22,7 @@
  */
 
 import type { DamageRollPart } from './damageParts';
-import type { AbilityKey, EffectCondition } from './model';
+import type { AbilityKey, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
 /** The word the log names an entry by. A spell cast is `cast` whether it asks for a save or makes an attack; `against` says which. */
@@ -94,8 +94,13 @@ export interface CombatHealTaken {
 /**
  * What followed for a target: put on by the server (`applied`) or waiting for
  * the GM (`proposed`, the effects automation's suggest). `effectId` is the
- * ActiveEffect row it put on or holds pending. A client meeting a kind it does
- * not know shows nothing for it (later packages add kinds).
+ * ActiveEffect row it put on or holds pending. `hidden`: it comes from a
+ * GM-only effect row or a DM-only condition, so only GMs are sent it. A client
+ * meeting a kind it does not know shows nothing for it (later packages add
+ * kinds). This list is also the list of consequence symbols.
+ * - `down`: a character dropped to 0 hit points (unconscious, dying).
+ * - `killed`: a creature without a sheet dropped to 0 hit points (services/featureKill.ts counts it a kill).
+ * - `concentrationBroken`: the target lost concentration on `spell` (a failed concentration save, or incapacitated).
  */
 export type CombatConsequence = (
   | { kind: 'condition'; condition: EffectCondition }
@@ -103,9 +108,29 @@ export type CombatConsequence = (
   | { kind: 'moved'; feet: number }
   | { kind: 'transformed'; into: string }
   | { kind: 'banished' }
-) & { status: 'applied' | 'proposed'; effectId?: string };
+  | { kind: 'down' }
+  | { kind: 'killed' }
+  | { kind: 'concentrationBroken'; spell: string }
+) & { status: 'applied' | 'proposed'; effectId?: string; hidden?: true };
 
-export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transformed', 'banished'] as const;
+export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transformed', 'banished', 'down', 'killed', 'concentrationBroken'] as const;
+
+/**
+ * A reaction that changed the event after its roll, within the reaction
+ * window (services/reactions.ts). `ac`: the target's Armor Class after it
+ * (a +5 to AC spell turns a hit into a miss; withheld as `CombatTarget.ac` is).
+ * `damage`: what it does to this target's damage (a feature that halves an
+ * attack's damage). `cancels`: on the event, the reaction stops the whole
+ * event (a spell that counters a cast). The event is re-sent with the same id.
+ */
+export interface CombatReaction {
+  name: string;
+  by: CombatCreature;
+  ac?: number;
+  damage?: 'half' | 'none';
+  cancels?: true;
+  rollId?: string;
+}
 
 /** One target of the event and what happened to it. */
 export interface CombatTarget {
@@ -123,7 +148,21 @@ export interface CombatTarget {
   damage?: CombatDamageTaken;
   heal?: CombatHealTaken;
   consequences?: CombatConsequence[];
+  /** Reactions that changed this target's result (its AC, its damage). */
+  reactions?: CombatReaction[];
 }
+
+/**
+ * Where an event stands. Damage and consequences are applied only once the
+ * reaction window has closed:
+ * - `rolled`: the rolls are made; outcomes are provisional.
+ * - `awaitingReaction`: a reaction card is open (services/reactions.ts); a target may change the result.
+ * - `resolved`: the window is closed and every outcome and amount is final, not yet applied (the GM's to accept under suggest).
+ * - `applied`: hit points changed and consequences put on (or proposed), as the automation says.
+ * An event no reaction can answer goes from `rolled` to `resolved` at once.
+ */
+export const COMBAT_EVENT_STAGES = ['rolled', 'awaitingReaction', 'resolved', 'applied'] as const;
+export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
 
 /** What a passed save does to the damage, and where that was read: the spell's library row, the placed area, the GM, or neither (`default`: half, as areas always did). */
 export interface CombatOnSuccess {
@@ -135,6 +174,12 @@ export interface CombatOnSuccess {
 export interface CombatEvent {
   id: string;
   kind: CombatEventKind;
+  stage: CombatEventStage;
+  /**
+   * The events of one action or cast share it (a spell of three rays is three attack events, one target each): the slot
+   * is spent once per group, and the log may show a group as one entry or each event as its own. Null for an event alone.
+   */
+  groupId: string | null;
   /** Null for an area or trap that acts on its own. */
   actor: CombatCreature | null;
   targets: CombatTarget[];
@@ -145,6 +190,8 @@ export interface CombatEvent {
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
   onSuccess?: CombatOnSuccess;
+  /** Reactions to the event as a whole (one that `cancels` it). */
+  reactions?: CombatReaction[];
   /** The fight's round and whose turn it was; null outside a fight (websocket/initiativeState.ts; 0 before the first turn). */
   round: number | null;
   turn: CombatCreature | null;
@@ -161,7 +208,10 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal'> & {
   heal?: Omit<CombatHealTaken, 'amount'> & { amount?: number };
 };
 
-/** The event as one viewer is sent it. A DC is withheld from a player except on their own target's save (CombatAgainst `dc` then present). */
+/**
+ * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ */
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
   targets: CombatTargetSent[];
@@ -179,9 +229,16 @@ export interface CombatAttackRequest {
   damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
-  /** A melee attack (an automatic critical hit within 5 feet of a paralyzed or unconscious target). */
-  melee: boolean;
+  /**
+   * Cover and an automatic critical hit as the attacker's client worked them out (rules/targetContext.ts) from what it
+   * is sent: the walls, the tokens it sees and their conditions. Trusted as the to-hit modifiers are; the server adds the
+   * cover to the target's AC. Advantage and disadvantage are in `roll.expression` (2d20kh1).
+   */
+  cover?: 'half' | 'threeQuarters';
+  autoCrit?: boolean;
   spell?: { id?: string; name: string; slotLevel?: number };
+  /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
+  groupId?: string;
   breakdown?: unknown[];
   secret?: boolean;
 }
@@ -204,3 +261,10 @@ export interface CombatSaveRequest {
 }
 
 export type CombatRequest = CombatAttackRequest | CombatSaveRequest;
+
+/**
+ * A spell's effects keyed by the outcome they follow (Hold Person: `fail`; an effect on a hit: `hit`), beside the
+ * mapping's `effects`, which the GM applies by hand as today. For the spell mapping (validators/featureMappings.ts,
+ * srdSpells.ts) in phase 2; a new outcome needs no new field.
+ */
+export type OutcomeEffects = Partial<Record<CombatOutcome, Effect[]>>;

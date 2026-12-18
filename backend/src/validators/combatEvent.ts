@@ -18,6 +18,7 @@ import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
 import {
   COMBAT_CONSEQUENCE_KINDS,
   COMBAT_EVENT_KINDS,
+  COMBAT_EVENT_STAGES,
   COMBAT_OUTCOMES,
   type CombatConsequence,
   type CombatEvent,
@@ -54,8 +55,10 @@ const CombatAttackRequestSchema = z.object({
   roll: z.object({ expression }).strict(),
   damage: z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict().optional(),
   traits: z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict().optional(),
-  melee: z.boolean(),
+  cover: z.enum(['half', 'threeQuarters']).optional(),
+  autoCrit: z.boolean().optional(),
   spell: spell.optional(),
+  groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
 }).strict();
@@ -93,13 +96,16 @@ const partDefense = z.object({
   from: amount,
 }).strict();
 
-const consequenceTail = { status: z.enum(['applied', 'proposed']), effectId: id.optional() };
+const consequenceTail = { status: z.enum(['applied', 'proposed']), effectId: id.optional(), hidden: z.literal(true).optional() };
 const knownConsequence = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), ...consequenceTail }).strict(),
   z.object({ kind: z.literal('effect'), name, ...consequenceTail }).strict(),
   z.object({ kind: z.literal('moved'), feet: whole(0, 10_000), ...consequenceTail }).strict(),
   z.object({ kind: z.literal('transformed'), into: name, ...consequenceTail }).strict(),
   z.object({ kind: z.literal('banished'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('down'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('killed'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('concentrationBroken'), spell: name, ...consequenceTail }).strict(),
 ]);
 /** A known consequence as it is; anything else (a kind added later, a broken row) dropped. */
 const consequences = z
@@ -109,6 +115,15 @@ const consequences = z
     const parsed = knownConsequence.safeParse(row);
     return parsed.success ? [parsed.data as CombatConsequence] : [];
   }));
+
+const reactions = z.array(z.object({
+  name,
+  by: creature,
+  ac: whole(0, 100).optional(),
+  damage: z.enum(['half', 'none']).optional(),
+  cancels: z.literal(true).optional(),
+  rollId: id.optional(),
+}).strict()).max(8);
 
 const target = z.object({
   creature,
@@ -127,11 +142,14 @@ const target = z.object({
   }).strict().optional(),
   heal: z.object({ amount, applied: z.boolean() }).strict().optional(),
   consequences: consequences.optional(),
+  reactions: reactions.optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
   id,
   kind: z.enum(COMBAT_EVENT_KINDS),
+  stage: z.enum(COMBAT_EVENT_STAGES),
+  groupId: id.nullable(),
   actor: creature.nullable(),
   targets: z.array(target).max(EFFECT_TARGETS_MAX),
   against: z.discriminatedUnion('kind', [
@@ -146,12 +164,18 @@ export const CombatEventSchema = z.object({
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
+  reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),
   createdAt: z.iso.datetime(),
-}).strict();
+}).strict().superRefine((event, ctx) => {
+  // One attack roll is against one creature; a DC may be against many (validators: EFFECT_TARGETS_MAX).
+  if (event.kind === 'attack' && event.against?.kind !== 'ac') ctx.addIssue({ code: 'custom', path: ['against'], message: 'An attack is against an Armor Class' });
+  if (event.against?.kind === 'ac' && event.targets.length !== 1) ctx.addIssue({ code: 'custom', path: ['targets'], message: 'An attack has exactly one target' });
+  if (event.against?.kind === 'dc' && event.targets.length === 0) ctx.addIssue({ code: 'custom', path: ['targets'], message: 'A save has at least one target' });
+});
 
 // ---- Kept in step with rules/effects/combatEvent.ts at compile time ----
 

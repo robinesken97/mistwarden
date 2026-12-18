@@ -18,7 +18,6 @@ const attackRequest = {
   targetTokenId: 't-goblin',
   roll: { expression: '1d20+5' },
   damage: { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }], weapon: true },
-  melee: true,
 };
 
 describe('CombatRequestSchema', () => {
@@ -28,6 +27,12 @@ describe('CombatRequestSchema', () => {
       kind: 'save', mapId: 'm1', actorTokenId: 't-wizard', targetTokenIds: ['t-goblin', 't-fighter'], ability: 'dex',
       damage: { expression: '8d6', parts: [{ expression: '8d6', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 },
     }).success).toBe(true);
+  });
+
+  it('takes the client\'s cover, automatic critical and the group of an earlier ray', () => {
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, cover: 'half', autoCrit: true, groupId: 'g1' }).success).toBe(true);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, cover: 'total' }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, targetTokenIds: ['t-goblin', 't-orc'] }).success).toBe(false);
   });
 
   it('refuses a request that brings its own Armor Class, outcome or turn', () => {
@@ -48,7 +53,7 @@ describe('CombatRequestSchema', () => {
   });
 });
 
-const base = { id: 'e1', round: 2, turn: fighter, secret: false, createdAt: '2026-12-18T10:00:00.000Z' };
+const base = { id: 'e1', stage: 'resolved' as const, groupId: null, round: 2, turn: fighter, secret: false, createdAt: '2026-12-18T10:00:00.000Z' };
 
 describe('CombatEventSchema', () => {
   it('reads a critical hit with its damage after the defenses', () => {
@@ -93,6 +98,62 @@ describe('CombatEventSchema', () => {
     const parsed = CombatEventSchema.parse(event);
     expect(parsed.targets[0].consequences).toEqual([{ kind: 'banished', status: 'applied' }]);
     expect(parsed.targets[0].damage?.parts?.[0].type).toBeNull();
+  });
+
+  it('holds one target per attack and many per save', () => {
+    const attack = { ...base, kind: 'attack', actor: fighter, against: { kind: 'ac' }, roll: { rollId: 'r1', total: 12, face: 7 } };
+    expect(CombatEventSchema.safeParse({ ...attack, targets: [{ creature: goblin, ac: 15, outcome: 'miss' }] }).success).toBe(true);
+    expect(CombatEventSchema.safeParse({ ...attack, targets: [{ creature: goblin }, { creature: wizard }] }).success).toBe(false);
+    expect(CombatEventSchema.safeParse({ ...attack, targets: [] }).success).toBe(false);
+    expect(CombatEventSchema.safeParse({ ...attack, against: { kind: 'dc', dc: 13, ability: 'dex' }, targets: [{ creature: goblin }] }).success).toBe(false);
+    const save = { ...base, kind: 'save', actor: wizard, against: { kind: 'dc', dc: 13, ability: 'con' } };
+    expect(CombatEventSchema.safeParse({ ...save, targets: [{ creature: goblin }, { creature: fighter }] }).success).toBe(true);
+    expect(CombatEventSchema.safeParse({ ...save, targets: [] }).success).toBe(false);
+  });
+
+  it('reads three rays of one cast as three attack events of one group', () => {
+    const ray = (id: string, rollId: string) => ({
+      ...base, id, groupId: 'g1', kind: 'cast', actor: wizard, against: { kind: 'ac' }, spell: { id: null, name: 'Scorching Ray', slotLevel: 2 },
+      roll: { rollId, total: 14, face: 9 }, targets: [{ creature: goblin, ac: 15, outcome: 'miss' }],
+    });
+    const rays = ['e1', 'e2', 'e3'].map((id, i) => CombatEventSchema.parse(ray(id, `r${i}`)));
+    expect(new Set(rays.map((e) => e.groupId))).toEqual(new Set(['g1']));
+  });
+
+  it('reads a hit a reaction turned into a miss, and a halved hit, waiting and then resolved', () => {
+    const shield = {
+      ...base, stage: 'awaitingReaction', kind: 'attack', actor: goblin, against: { kind: 'ac' }, roll: { rollId: 'r1', total: 17, face: 13 },
+      targets: [{ creature: wizard, ac: 15, outcome: 'hit' }],
+    };
+    expect(CombatEventSchema.safeParse(shield).success).toBe(true);
+    const after = CombatEventSchema.parse({
+      ...shield, stage: 'resolved',
+      targets: [{ creature: wizard, ac: 20, outcome: 'miss', reactions: [{ name: 'Shield', by: wizard, ac: 20 }] }],
+    });
+    expect(after.targets[0].outcome).toBe('miss');
+    const halved = CombatEventSchema.parse({
+      ...shield, stage: 'applied', actor: goblin,
+      damage: { rollId: 'r2', parts: [{ amount: 9, type: 'piercing' }], total: 9 },
+      targets: [{ creature: fighter, ac: 16, outcome: 'hit', damage: { amount: 4, applied: true, defenses: [] }, reactions: [{ name: 'Uncanny Dodge', by: fighter, damage: 'half' }] }],
+    });
+    expect(halved.targets[0].reactions?.[0].damage).toBe('half');
+  });
+
+  it('reads the new consequence kinds and a GM-only one', () => {
+    const event = {
+      ...base, kind: 'damage', actor: fighter, against: null,
+      targets: [
+        { creature: goblin, damage: { amount: 9, applied: true, defenses: [] }, consequences: [{ kind: 'killed', status: 'applied' }] },
+        { creature: wizard, damage: { amount: 9, applied: true, defenses: [] }, consequences: [
+          { kind: 'down', status: 'applied' },
+          { kind: 'concentrationBroken', spell: 'Hold Person', status: 'applied' },
+          { kind: 'condition', condition: 'poisoned', status: 'applied', hidden: true },
+        ] },
+      ],
+    };
+    const parsed = CombatEventSchema.parse(event);
+    expect(parsed.targets[1].consequences?.map((c) => c.kind)).toEqual(['down', 'concentrationBroken', 'condition']);
+    expect(parsed.targets[1].consequences?.[2].hidden).toBe(true);
   });
 
   it('refuses hit points in an event', () => {
