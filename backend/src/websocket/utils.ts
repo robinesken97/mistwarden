@@ -7,6 +7,7 @@ import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
 import { hiddenLinkFilter } from '../services/itemLinks';
+import { sheetReadRule } from '../services/sheetHp';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -98,15 +99,25 @@ export async function notifyCharacterChanged(campaignId: string, characterId: st
   }
 }
 
-export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
+export async function emitCharacterUpdated<C extends { id: string; userId: string; gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   campaignId: string,
   character: C,
   fields: Record<string, unknown>
 ): Promise<void> {
   const io = getSocketInstance();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
-  for (const s of await campaignSockets(io, campaignId)) {
+  const sockets = await campaignSockets(io, campaignId);
+  // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
+  // else hears nothing of an NPC sheet (a change right after a hit would say
+  // it was hit), but that its tokens changed, where they are sent one.
+  const rule = await sheetReadRule(campaignId, [character], sockets.map((s) => s as unknown as AuthenticatedFields));
+  for (const s of sockets) {
     const { role, userId } = s as unknown as AuthenticatedFields;
+    const reader = { userId, role };
+    if (!rule.whole(reader, character)) {
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', { characterId: character.id, tokensChanged: true });
+      continue;
+    }
     const isGm = role === 'GM';
     const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
     s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });

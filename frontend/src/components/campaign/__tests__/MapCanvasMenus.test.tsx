@@ -547,6 +547,15 @@ describe("a player's token menu", () => {
     expect(openMenu()).toBeNull();
   });
 
+  it("on a token bound to the GM's NPC sheet, which the campaign does not list for them: no sheet, no menu", () => {
+    // The server lists an NPC sheet only to whom may read it whole (backend services/sheetHp.ts).
+    render(<MapCanvas />);
+    show(goblin({ characterId: 'char-npc' }));
+    rightClick(0, 19);
+
+    expect(openMenu()).toBeNull();
+  });
+
   it.each(['PAUSED', 'INACTIVE'])('while %s: no turns, and no menu on their own token with no character', (status) => {
     h.set({ status });
     render(<MapCanvas />);

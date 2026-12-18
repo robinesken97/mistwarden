@@ -54,12 +54,23 @@ export interface BookImportBody {
   edition: LibraryEdition;
   name?: string;
   dryRun?: boolean;
+  /** Overwrite entries already stored under the tag; without it they are reported kept and left as stored (Mistwarden, 2026-12-18). */
+  replaceExisting?: boolean;
 }
 
-/** The part of an import's report the Import book dialog reads; creatures and spells report no `unchanged`. */
+/** One row of an import's report, as the Import book dialog lists its warnings. Added for Mistwarden on 2026-12-18. */
+export interface BookImportRow {
+  line?: number;
+  name: string;
+  status: string;
+  warnings?: string[];
+}
+
+/** The part of an import's report the Import book dialog reads; creatures report no `unchanged`. */
 export interface BookImportReport {
   dryRun: boolean;
-  counts: { imported: number; updated: number; unchanged?: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number };
+  rows?: BookImportRow[];
 }
 
 export interface AdminLibrary {

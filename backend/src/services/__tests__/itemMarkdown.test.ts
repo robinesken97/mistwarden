@@ -3,7 +3,7 @@
  * test; none is any book's.
  */
 
-import { readItemMarkdown, readCost, SKIPPED_TABLE_NO_KIND, SKIPPED_SERVICE } from '../itemMarkdown';
+import { readItemMarkdown, readCost, SKIPPED_TABLE_NO_KIND, SKIPPED_SERVICE, SKIPPED_AFTER_ITEM } from '../itemMarkdown';
 
 const items = (md: string) => readItemMarkdown(md).flatMap((r) => (r.status === 'item' ? [r] : []));
 
@@ -220,10 +220,14 @@ describe('a book whose headings are all of one level', () => {
     expect(by['Reed Rod']).toMatchObject({ kind: 'rod', rarity: 'rare' });
   });
 
-  it('runs the last item over what follows, unless a stop heading ends it', () => {
-    expect(items(BOOK).find((r) => r.name === 'Reed Rod')?.item.description).toContain('section of rules');
+  it('ends the last item at a heading of its level with text of its own, which it reports as skipped, or at a stop heading', () => {
+    // Mistwarden, 2026-12-18: an item's text no longer runs on into the next heading of its level.
+    const rows = readItemMarkdown(BOOK);
+    expect(rows.find((r) => r.name === 'Reed Rod')).toMatchObject({ status: 'item', warnings: [], item: { description: 'Bends in the wind.' } });
+    expect(rows.at(-1)).toEqual({ status: 'skipped', line: 17, name: 'Marsh Lore', reason: SKIPPED_AFTER_ITEM });
     const rod = readItemMarkdown(BOOK, { stopAtHeadings: ['marsh lore'] }).find((r) => r.name === 'Reed Rod');
     expect(rod).toMatchObject({ status: 'item', warnings: [], item: { description: 'Bends in the wind.' } });
+    expect(readItemMarkdown(BOOK, { stopAtHeadings: ['marsh lore'] }).some((r) => r.name === 'Marsh Lore')).toBe(false);
   });
 });
 
@@ -295,5 +299,75 @@ describe('what a book\'s conversion leaves in an entry', () => {
       expect.objectContaining({ name: 'Reed Lamp', warnings: [], item: expect.objectContaining({ description: 'It glows.' }) }),
       expect.objectContaining({ name: 'Bog Bead', warnings: [], item: expect.objectContaining({ description: 'Tastes of peat.' }) }),
     ]);
+  });
+});
+
+// Added for Mistwarden on 2026-12-18.
+describe('fields read from an entry\'s text, and what the dry run says', () => {
+  const entry = (name: string, type: string, ...text: string[]) => [`### ${name}`, '', `*${type}*`, '', ...text, ''].join('\n');
+
+  it('reads a magic weapon\'s damage and versatile die from a stat line in its text, and says so', () => {
+    const [blade] = readItemMarkdown(entry('Reed Blade', 'Weapon (reed sword), uncommon', 'Reed sword: 1d8 slashing, versatile (1d10).', '', 'It bends but never breaks.'));
+    expect(blade).toMatchObject({
+      status: 'item',
+      item: { kind: 'weapon', damage: '1d8 slashing', properties: ['Versatile (1d10)'], damageDice: '1d8', damageType: 'slashing', hands: 'versatile' },
+      warnings: ['Damage read from its text: "1d8 slashing"', 'Property read from its text: "Versatile (1d10)"'],
+    });
+  });
+
+  it('takes no damage from an effect ("takes 1d6 slashing damage", "an extra 1d6"), nor one of several, and says so', () => {
+    const rows = readItemMarkdown([
+      entry('Thorn Whip', 'Weapon (any whip), rare', 'A creature it hits takes 1d6 slashing damage at the start of its turn.'),
+      entry('Twin Reed', 'Weapon (any sword), rare', 'As a reed spear it deals 1d6 piercing; as a reed sword, 1d8 slashing.'),
+    ].join('\n'));
+    expect(rows.map((r) => r.status === 'item' && [r.item.damage, r.warnings])).toEqual([
+      [undefined, ['No damage field: its text names none as a stat line ("1d8 slashing")']],
+      [undefined, ['No damage field: its text names several ("1d6 piercing", "1d8 slashing"), none taken']],
+    ]);
+  });
+
+  it('reads an armor\'s Armor Class from its text where it names one, and says one it cannot read', () => {
+    const rows = readItemMarkdown([
+      entry('Bark Coat', 'Armor (bark), uncommon', 'This coat of bark has AC 14 + Dex modifier (max 2) and weighs little.'),
+      entry('Shell Coat', 'Armor (shell), rare', 'Worn light it gives AC 12 + Dex modifier; worn heavy, AC 16.'),
+      entry('Moss Coat', 'Armor (any light), rare', 'You have a +1 bonus to AC while wearing it.'),
+    ].join('\n'));
+    expect(rows.map((r) => r.status === 'item' && [r.item.armorClass, r.warnings])).toEqual([
+      ['14 + Dex modifier (max 2)', ['Armor Class read from its text: "14 + Dex modifier (max 2)"']],
+      [undefined, ['No Armor Class field: its text names several ("12 + Dex modifier", "16"), none taken']],
+      [undefined, ['No Armor Class field: its text names none ("AC 14 + Dex modifier")']],
+    ]);
+  });
+
+  it('says a text that stops mid-sentence or is empty, and what only looks wrong, changing none of it', () => {
+    const rows = readItemMarkdown([
+      entry('Reed Lamp', 'Wondrous item, common', 'It gives you ad vantage on checks in the dark, an advantage few lamps', ''),
+      '### Bog Bead',
+      '',
+      '*Potion, common*',
+      '',
+      '### Moss Charm',
+      '',
+      '*Wondrous item, common*',
+      '',
+      'It hums ]* softly.',
+    ].join('\n'));
+    expect(rows.map((r) => r.status === 'item' && [r.name, r.item.description, r.warnings])).toEqual([
+      ['Reed Lamp', 'It gives you ad vantage on checks in the dark, an advantage few lamps', [
+        'Text ends mid-sentence ("…ecks in the dark, an advantage few lamps"): check the book, nothing was added',
+        'Possible words split by a space, not changed: "ad vantage"',
+      ]],
+      ['Bog Bead', '', ['No text']],
+      ['Moss Charm', 'It hums ]* softly.', ['Stray characters, not changed: "]*"']],
+    ]);
+  });
+
+  it('drops a paragraph printed twice and a page comment over two lines, and joins a word split at a line end', () => {
+    const twice = 'The lamp burns for an hour on a single wick.';
+    const [lamp] = readItemMarkdown(entry('Reed Lamp', 'Wondrous item, common', twice, '', 'Its light is glim-', 'mering. <!-- Book', 'p. 7 -->', '', twice));
+    expect(lamp).toMatchObject({
+      item: { description: `${twice}\n\nIts light is glimmering.` },
+      warnings: [expect.stringMatching(/^Dropped a paragraph printed twice: "The lamp burns/)],
+    });
   });
 });

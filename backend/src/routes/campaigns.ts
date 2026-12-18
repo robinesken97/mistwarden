@@ -46,6 +46,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
+import { membershipForReader, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -216,6 +217,8 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts).
+      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role })),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
@@ -462,11 +465,16 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     // A character is the campaign's while its owner is a member. One a
     // removal left naming the campaign (removals now take it out) is not.
     const memberIds = new Set(campaignRest.memberships.map((m) => m.userId));
-    const characters = campaignRest.characters.filter((c) => memberIds.has(c.userId));
+    // And an NPC sheet, or its id, only to whom may read it whole (services/sheetHp.ts).
+    const reader = { userId: req.session.userId!, role };
+    const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
+    const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
+    const characters = owned.filter((c) => readable(reader, c));
 
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader)),
         maps,
         characters,
         activeSession: (_sessions && _sessions.length > 0) ? _sessions[0] : null,
@@ -525,10 +533,13 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
       },
     });
 
-    // Build response — extract HP from character data, never expose raw data
+    // Build response — extract HP from character data, never expose raw data,
+    // and only where this reader may have it (services/sheetHp.ts).
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    const rule = await sheetReadRule(campaignId, characters, [reader]);
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
-        .filter((c) => membership.characterIds.includes(c.id))
+        .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
         .map(({ data, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
@@ -546,7 +557,13 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
       };
     });
 
-    return res.status(200).json({ roster });
+    // An NPC sheet this reader may not read whole, but whose hit points a
+    // token sent to them carries: its id and those alone, for the map's bar.
+    const tokenSheets = characters
+      .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
+      .map((c) => ({ id: c.id, hp: extractCharacterHp(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
+
+    return res.status(200).json({ roster, tokenSheets });
   } catch (error) {
     logger.error('Error fetching campaign characters', { err: error });
     return res.status(500).json({

@@ -253,6 +253,27 @@ export function nearestHexOnMap(cell: Point, frame: GridFrame): Point {
   return best ? fromLattice(a, best.p, best.l) : { x, y };
 }
 
+/**
+ * Calculate grid distance in feet between two positions.
+ * flat: Chebyshev — every diagonal costs the same as a straight move (5E)
+ * alternating: every second diagonal costs two squares instead of one (Fantasy d20:
+ * 5 ft, then 10 ft, on 5 ft squares)
+ */
+export function calcGridDistance(
+  dx: number,
+  dy: number,
+  feetPerSquare: number,
+  diagonalRule: 'flat' | 'alternating'
+): number {
+  if (diagonalRule === 'alternating') {
+    const diag = Math.min(dx, dy);
+    const straight = Math.max(dx, dy) - diag;
+    const diagCost = (diag + Math.floor(diag / 2)) * feetPerSquare;
+    return diagCost + straight * feetPerSquare;
+  }
+  return Math.max(dx, dy) * feetPerSquare;
+}
+
 /** Hexes between two cells on a hex map, each step to a neighbour one. */
 export function hexDistance(from: Point, to: Point, frame: GridFrame): number {
   const a = hexAxes(frame);

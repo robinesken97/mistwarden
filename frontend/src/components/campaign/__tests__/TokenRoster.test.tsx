@@ -188,3 +188,13 @@ describe('the roster row actions', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/identity/i), 'error'));
   });
 });
+
+describe('a token bound to a sheet whose hit points are not sent', () => {
+  it('shows no HP badge and no NaN', () => {
+    useGameStore.setState({ characterHp: {} });
+    useGameStore.getState().setTokens([{ ...goblin, id: 'warden', name: 'Warden', characterId: 'npc-sheet', hp: null }], 'map-1');
+    const { container } = render(<TokenRoster />);
+    expect(screen.getByText('Warden')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/NaN|\d+\/\d+/);
+  });
+});
