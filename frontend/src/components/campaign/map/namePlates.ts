@@ -358,8 +358,10 @@ export function drawHpBar(
   const cap = ctx.measureText('8').actualBoundingBoxAscent || font * 0.73;
   const baseline = (h + cap) / 2;
   if (numbers) {
-    // Plate ink on a dark edge, readable on every fill colour and on the track.
-    const label = `${hp.current}/${hp.max}`;
+    // Plate ink on a dark edge, readable on every fill colour and on the track. The bar keeps its width (it ties to the token),
+    // so figures that do not fit with the plate's 6 px at each end shrink to the current hit points alone; A, today's, keeps both.
+    let label = `${hp.current}/${hp.max}`;
+    if (size !== 'A' && ctx.measureText(label).width + PAD_X * 2 > w) label = String(hp.current);
     ctx.lineJoin = 'round';
     ctx.lineWidth = font * 0.15;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';

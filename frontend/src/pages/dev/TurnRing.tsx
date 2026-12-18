@@ -17,6 +17,8 @@ const CELL_PX = Number(query.get('cell')) || 64;
 // ?hp=a|b|c the HP bar's size (A today's 12 px, B 16, C 20); ?pair=1 adds two tokens in vertically adjacent cells (a plate meets a bar).
 const HP_SIZE = (['A', 'B', 'C'] as const).find((k) => k.toLowerCase() === query.get('hp')?.toLowerCase()) ?? 'A';
 const PAIR = query.get('pair') === '1';
+// ?long=1 adds three hostile tokens with the figures 135/135, 100/100 and 9/9 (do they fit the bar?).
+const LONG = query.get('long') === '1';
 // The scene fills the page at the cell's size, the tokens placed by their share of it.
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
@@ -56,6 +58,11 @@ const SCENE_DISPOSITION: Token[] = [
   token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.7), hp(5, 7)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.7), row(0.7), hp(14, 22)),
   token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.85), row(0.7), hp(8, 8)),
+  ...(LONG ? [
+    token('long1', 'Ogre', TokenDisposition.HOSTILE, TokenType.NPC, col(0.3), row(0.9), hp(135, 135)),
+    token('long2', 'Troll', TokenDisposition.HOSTILE, TokenType.NPC, col(0.5), row(0.9), hp(100, 100)),
+    token('long3', 'Imp', TokenDisposition.HOSTILE, TokenType.NPC, col(0.7), row(0.9), hp(9, 9)),
+  ] : []),
   ...(PAIR ? [
     token('pairup', 'Varn', TokenDisposition.HOSTILE, TokenType.NPC, col(0.45), row(0.45), hp(9, 12)),
     token('pairdown', 'Sera', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.45), row(0.45) + 1, hp(15, 20)),
@@ -92,6 +99,9 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   brindle: ['#d65a4a', '#8a2a22', '#e8c4a4', '#4a1a14'],
   mira: ['#f4d65a', '#c9a02a', '#e8c9a8', '#5a3a14'],
   hob: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  long1: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
+  long2: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  long3: ['#d8553a', '#7a2517', '#e8c4a4', '#2b1a10'],
   pairup: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
   pairdown: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
   envoy: ['#5a7fb8', '#2a3f66', '#e6c8a8', '#15203a'],
