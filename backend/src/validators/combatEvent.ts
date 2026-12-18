@@ -61,6 +61,7 @@ const CombatAttackRequestSchema = z.object({
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
   knockOut: z.boolean().optional(),
+  weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional() }).strict().optional(),
   spell: spell.optional(),
   groupId: id.optional(),
   breakdown: breakdown.optional(),
