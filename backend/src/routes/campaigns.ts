@@ -76,6 +76,7 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
+import { combatRollsKeptFrom } from '../services/combatEvents';
 const router = Router();
 
 /**
@@ -2218,9 +2219,13 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       }),
     ]);
 
+    // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
+    // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
+    const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.map((roll) => ({
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
       id: roll.id,
       userId: roll.userId,
       userName: roll.user?.displayName ?? null,
@@ -2235,6 +2240,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       timestamp: roll.rolledAt.toISOString(),
       // The token's own name behind a placeholder is the GM's alone.
       ...(isGM ? { realName: roll.realName } : {}),
+      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
     }));
 
     return res.status(200).json({

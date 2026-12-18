@@ -446,7 +446,7 @@ const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreat
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
@@ -459,7 +459,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers) : null;
     const change = hitBy ? 0 - hitBy.amount : delta;
     const maxBonus = await liveHpMaxBonus(tx, campaignId, characterId, character.gameSystem, read);
-    const applied = applyHpDelta(character.gameSystem, read, change, mode, false, buffers, maxBonus);
+    const applied = applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, maxBonus);
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });

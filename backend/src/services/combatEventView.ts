@@ -1,0 +1,121 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * projectCombatEvent: the one place a combat event (utils/rules/effects/combatEvent.ts) is shaped for one viewer.
+ * Pure: services/combatEvents.ts reads what the viewer is sent of the map (services/effects.ts seenBy) and whose hit
+ * points they may read (sentTokenHp and services/sheetHp.ts, the L2 rule), and passes them in.
+ *
+ * - A GM gets the event whole.
+ * - A secret event goes to the GMs and the actor's controller only.
+ * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
+ *   (a placeholder name, no token id) with its outcome and nothing else, unless the server added it from the area: then
+ *   it stays the GM's alone, since even a masked row would say something is there.
+ * - An event with targets none of which reach the viewer is not sent to them at all, except to the actor's controller.
+ * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
+ *   viewer's own save and on their own cast.
+ * - Defenses only where `playersSeeDefenses` is on and no GM-only effect is among their sources.
+ * - Damage and healing amounts only where the defenses are shown or the viewer may read that target's hit points; `down`
+ *   and `killed` only where they may read them (both tell the hit points). Hidden consequences never.
+ * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
+ *   to GMs; the breakdown also to the actor's controller.
+ */
+
+import type { Seen } from './effects';
+import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import type {
+  CombatConsequence,
+  CombatCreature,
+  CombatEvent,
+  CombatEventSent,
+  CombatMaskedCreature,
+  CombatReaction,
+  CombatTarget,
+  CombatTargetSent,
+} from '../utils/rules/effects/combatEvent';
+
+/** Who looks, and what the campaign lets them know. */
+export interface CombatViewer {
+  isGm: boolean;
+  /** What the map sends them (seenBy); null for a GM, or a member sent nothing. */
+  seen: Seen | null;
+  /** They control the actor's token: their own roll. */
+  controlsActor: boolean;
+  /** The L2 rule: whether they may read this target's hit points. */
+  readsHp: (tokenId: string) => boolean;
+  seeTargetNumbers: boolean;
+  seeDefenses: boolean;
+}
+
+const sees = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true;
+const masked = (): CombatMaskedCreature => ({ masked: true, name: UNKNOWN_CREATURE });
+
+function stripReal(creature: CombatCreature): CombatCreature {
+  const { realName: _realName, ...rest } = creature;
+  return rest;
+}
+
+const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCreature | CombatMaskedCreature =>
+  sees(viewer, creature.tokenId) ? stripReal(creature) : masked();
+
+function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
+  const { ac, ...rest } = reaction;
+  return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }) };
+}
+
+function consequencesFor(viewer: CombatViewer, tokenId: string, list: readonly CombatConsequence[]): CombatConsequence[] {
+  const hp = viewer.readsHp(tokenId);
+  return list
+    .filter((c) => !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
+    .map(({ effectId: _effectId, ...c }) => c as CombatConsequence);
+}
+
+function targetFor(viewer: CombatViewer, target: CombatTarget): CombatTargetSent | null {
+  const id = target.creature.tokenId;
+  if (!sees(viewer, id)) {
+    if (!viewer.controlsActor || target.added) return null;
+    return {
+      creature: masked(),
+      ...(target.outcome !== undefined && { outcome: target.outcome }),
+      ...(target.critical && { critical: true }),
+      ...(target.pending && { pending: true }),
+    };
+  }
+  const { creature, ac, damage, heal, consequences, reactions, added: _added, ...rest } = target;
+  const showDefenses = viewer.seeDefenses && damage?.secret !== true;
+  const hp = viewer.readsHp(id);
+  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature) };
+  if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
+  if (damage) {
+    sent.damage = {
+      applied: damage.applied,
+      ...(damage.half && { half: true }),
+      ...((showDefenses || hp) && { amount: damage.amount }),
+      ...(showDefenses && { defenses: damage.defenses }),
+    };
+  }
+  if (heal) sent.heal = { applied: heal.applied, ...(hp && { amount: heal.amount }) };
+  if (consequences) sent.consequences = consequencesFor(viewer, id, consequences);
+  if (reactions) sent.reactions = reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[];
+  return sent;
+}
+
+/** The event as `viewer` is sent it, or null where they are sent nothing of it. */
+export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  if (viewer.isGm) return event;
+  if (event.secret && !viewer.controlsActor) return null;
+  const targets = event.targets.flatMap((t) => targetFor(viewer, t) ?? []);
+  if (event.targets.length > 0 && targets.length === 0 && !viewer.controlsActor) return null;
+  const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
+  const { breakdown, reactions, ...rest } = event;
+  const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
+    ? { kind: 'dc', ability: event.against.ability }
+    : event.against;
+  return {
+    ...rest,
+    against,
+    targets,
+    actor: event.actor && (viewer.controlsActor ? stripReal(event.actor) : creatureFor(viewer, event.actor)),
+    turn: event.turn && creatureFor(viewer, event.turn),
+    ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
+    ...(breakdown && viewer.controlsActor && { breakdown }),
+  };
+}

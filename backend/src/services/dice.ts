@@ -82,6 +82,18 @@ export interface RollSent {
   secret: boolean;
   /** GMs' copies only: the token's own name, where `characterName` hides it. */
   realName?: string | null;
+  /** The combat event the roll belongs to (services/combatEvents.ts), where it has one. */
+  combatEventId?: string;
+}
+
+/**
+ * A combat event's roll (services/combatEvents.ts, Mistwarden 2026-12-18): stored with its event, and, unless secret,
+ * sent only to the GMs and the members `audience` lets through (those who are sent the event, or the target), never to
+ * the whole room.
+ */
+export interface CombatRoll {
+  combatEventId: string;
+  audience: (userId: string | undefined, role: string | undefined) => boolean;
 }
 
 /** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
@@ -126,6 +138,7 @@ export async function rollForMember(
   data: unknown,
   rollerSocket?: { emit(event: string, data: unknown): unknown },
   random?: () => number,
+  combat?: CombatRoll,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -242,6 +255,7 @@ export async function rollForMember(
       kind,
       label,
       secret, // Mark as secret for visibility filtering
+      combatEventId: combat?.combatEventId ?? null,
     },
   });
   // Each spend locks its row and reads it afresh, so two in one roll from one sheet see each other's change.
@@ -309,6 +323,7 @@ export async function rollForMember(
     label,
     timestamp: diceRoll.rolledAt.toISOString(),
     secret,
+    ...(combat && { combatEventId: combat.combatEventId }),
   };
   // Everyone else's copy goes without the key at all.
   const gmData: RollSent = realName ? { ...rollData, realName } : rollData;
@@ -333,6 +348,11 @@ export async function rollForMember(
           isAuditView: true, // Flag so DM UI can style differently
         });
       }
+    }
+  } else if (combat) {
+    for (const s of await campaignSockets(io, roller.campaignId)) {
+      const { userId, role } = s as unknown as AuthenticatedSocket;
+      if (role === 'GM' || combat.audience(userId, role)) s.emit('dice.rolled', copyFor(role));
     }
   } else if (!realName) {
     // Normal roll - broadcast to all campaign members

@@ -19,6 +19,7 @@ import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
+import { openSavePrompts } from '../../services/combatEvents';
 import { TeleportSchema } from '../../validators/movement';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
@@ -74,13 +75,14 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
-  socket.on('reactions.request_state', () => {
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests and save prompts (services/combatEvents.ts) of this member, sent again after a reload. */
+  socket.on('reactions.request_state', async () => {
     try {
       if (!socket.campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
       const open = openFor(socket.campaignId, socket.role, socket.userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
       for (const contest of open.contests) socket.emit('contest.state', contest);
+      for (const prompt of await openSavePrompts(socket.campaignId, socket.role, socket.userId)) socket.emit('combat.save.prompt', prompt);
     } catch (error) {
       logger.error('reactions.request_state failed', { err: error });
     }

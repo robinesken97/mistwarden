@@ -1,0 +1,91 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * The rules a combat event is resolved by on the server (services/combatEvents.ts), as pure functions:
+ * an attack roll against an Armor Class, a save against a DC, the damage a target takes after a save for
+ * half and its defenses, and what 0 hit points means for it. SRD 5.1 sections per rule in the PR's rules table
+ * ("Making an Attack", "Rolling 1 or 20", "Saving Throws", "Damage Resistance and Vulnerability",
+ * "Dropping to 0 Hit Points", "Knocking a Creature Out", "Monsters and Death").
+ */
+
+import type { CombatOutcome } from './effects/combatEvent';
+import type { DefenseLevel, HitPart, PartDefense } from './effects/res';
+import { applyHitPointChange, type HitPoints } from './hitPoints';
+
+/** An attack roll read off the dice: its total and its kept d20 (null where there was none). */
+export interface AttackRoll { total: number; face: number | null }
+
+/**
+ * Hit or miss against `ac`. A natural 1 misses; a natural 20, or a d20 within the attacker's lower crit range
+ * (`critMin`, rules/effects/attacks.ts critRangeOf), hits and is a critical hit, whatever the AC. Otherwise the total
+ * against the AC; a hit is critical where the client found the target's state makes it so (`autoCrit`: paralyzed or
+ * unconscious within 5 feet). Without an AC the outcome is null: the GM's call.
+ */
+export function attackResult(roll: AttackRoll, ac: number | null, critMin = 20, autoCrit = false): { outcome: CombatOutcome | null; critical: boolean } {
+  if (roll.face === 1) return { outcome: 'miss', critical: false };
+  if (roll.face !== null && roll.face >= Math.min(20, Math.max(2, critMin))) return { outcome: 'hit', critical: true };
+  if (ac === null || !Number.isFinite(ac)) return { outcome: null, critical: false };
+  return roll.total >= ac ? { outcome: 'hit', critical: autoCrit } : { outcome: 'miss', critical: false };
+}
+
+/** A save's outcome: a condition that makes it fail or succeed decides (`auto`), else the total against the DC; null without one of them (the GM's call). */
+export function saveResult(total: number | null, dc: number | null, auto: 'fail' | 'success' | null = null): CombatOutcome | null {
+  if (auto) return auto;
+  if (total === null || dc === null) return null;
+  return total >= dc ? 'success' : 'fail';
+}
+
+/**
+ * Half of a hit's damage, rounded down once over the whole (28 becomes 14), spread over its typed parts: each part
+ * halved, and the odd points the parts' own rounding lost given back one by one from the first part.
+ */
+export function halveParts(parts: readonly HitPart[]): HitPart[] {
+  const total = parts.reduce((sum, p) => sum + p.amount, 0);
+  const halved = parts.map((p) => ({ ...p, amount: Math.floor(p.amount / 2) }));
+  let left = Math.floor(total / 2) - halved.reduce((sum, p) => sum + p.amount, 0);
+  for (const p of halved) {
+    if (left <= 0) break;
+    const room = parts[halved.indexOf(p)].amount - p.amount;
+    const give = Math.min(room, left);
+    p.amount += give;
+    left -= give;
+  }
+  return halved;
+}
+
+/**
+ * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
+ * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
+ * alone). Half comes first; the defenses act on what is left (SRD: resistance after every other modifier).
+ */
+export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none'): { parts: HitPart[]; half: boolean } | null {
+  if (outcome === 'miss') return null;
+  if (outcome === 'success') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
+  return { parts: parts.map((p) => ({ ...p })), half: false };
+}
+
+/** Each defense that changed a hit, once, in the order met. */
+export function defenseLevels(parts: readonly PartDefense[]): Array<DefenseLevel | 'both'> {
+  return [...new Set(parts.flatMap((p) => (p.level ? [p.level] : [])))];
+}
+
+/** Whose rules hold at 0 hit points: a player's character makes death saves; a creature dies, unless the GM marked it to make them. */
+export type ZeroRule = 'character' | 'monster';
+
+/**
+ * What 0 hit points means for a target that was above it: `down` (unconscious, death saves) for a player's character, a
+ * creature the GM marked to make death saves, or one a melee hit knocked out; `killed` for any other creature. Null where
+ * it did not drop to 0. No instant death from massive damage (left to the GM).
+ */
+export function zeroConsequence(before: HitPoints | null, amount: number, rule: ZeroRule, knockOut = false): 'down' | 'killed' | null {
+  if (!before || before.current <= 0 || amount <= 0) return null;
+  const after = applyHitPointChange(before, -amount);
+  if (after.current > 0) return null;
+  return rule === 'character' || knockOut ? 'down' : 'killed';
+}
+
+/** The kept d20 of a roll's breakdown (utils/dice-parser.ts RollResult): the first d20 term's kept die, null where the roll had none. */
+export function keptD20(breakdown: { rolls?: ReadonlyArray<{ type?: string; sides?: number; kept?: number[]; results?: number[] }> } | null | undefined): number | null {
+  const d20 = breakdown?.rolls?.find((r) => r.type === 'dice' && r.sides === 20);
+  const face = d20?.kept?.[0] ?? d20?.results?.[0];
+  return typeof face === 'number' ? face : null;
+}
