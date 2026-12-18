@@ -5,6 +5,7 @@ import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
@@ -705,7 +706,8 @@ class ApiClient {
     return response.data;
   }
 
-  async getCampaignCharacters(campaignId: string): Promise<{ roster: RosterMember[] }> {
+  /** The members and the sheets this reader may read whole; `tokenSheets`, the hit points of NPC sheets a token sent to them carries (backend services/sheetHp.ts). */
+  async getCampaignCharacters(campaignId: string): Promise<{ roster: RosterMember[]; tokenSheets?: { id: string; hp: CharacterHpInfo | null }[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/characters`);
     return response.data;
   }
