@@ -333,7 +333,26 @@
       ],
       "bonus": 3,
       "hands": 2,
-      "hand": "off"
+      "hand": "off",
+      "ammoSpent": 4,
+      "itemSpells": {
+        "spells": [
+          {
+            "name": "name 3920",
+            "level": 3,
+            "charges": 2,
+            "perCharge": true,
+            "maxLevel": 5
+          }
+        ],
+        "from": "wielder",
+        "saveDc": 15,
+        "attackBonus": 7
+      },
+      "scroll": {
+        "spell": "spell 3921",
+        "level": 2
+      }
     }
   ],
   "proficiencies": {
