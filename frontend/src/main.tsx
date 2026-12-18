@@ -3,6 +3,10 @@ import App from './App.tsx';
 import AppRouter from './AppRouter.tsx';
 import './assets/fonts/fonts.css';
 import './index.css';
+import { installStaleChunkReload } from './services/staleChunkReload';
+
+// A tab open across a deploy asks for chunks the new image no longer has: reload once (services/staleChunkReload.ts).
+installStaleChunkReload();
 
 // Note: React.StrictMode is intentionally omitted here.
 // StrictMode's double-invocation of effects causes WebSocket connections to be

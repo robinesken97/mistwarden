@@ -7,6 +7,7 @@
 import React, { Component, ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw, ExternalLink } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { isStaleChunkError, reloadForStaleChunk } from '@/services/staleChunkReload';
 
 interface Props {
   children: ReactNode;
@@ -35,6 +36,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     // Logged whole for developers: a render error is thrown by the page's own
     // code and carries no request, and its stack says where.
     console.error('[ErrorBoundary] Uncaught error:', error, errorInfo);
+    // A page's chunk gone after a deploy: reload once, guarded against a loop (services/staleChunkReload.ts).
+    if (isStaleChunkError(error)) reloadForStaleChunk();
   }
 
   private handleReload = () => {
@@ -66,7 +69,9 @@ export default class ErrorBoundary extends Component<Props, State> {
               Something went wrong
             </h1>
             <p className="text-sm text-warm-gray">
-              Mistwarden encountered an unexpected error. Your data is safe — this is a display problem only.
+              {isStaleChunkError(this.state.error)
+                ? 'Mistwarden was updated while this page was open. Reload the page to get the new version.'
+                : 'Mistwarden encountered an unexpected error. Your data is safe — this is a display problem only.'}
             </p>
           </div>
 
