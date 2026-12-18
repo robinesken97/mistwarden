@@ -10,7 +10,7 @@
 import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { themeRgb } from './themeRgb';
-import { HP_HUES, TOKEN_HUES, hpTier, hueColour, type DispositionValue } from '@/utils/tokenColours';
+import { HP_HUES, TOKEN_HUES, hpTier, type DispositionValue } from '@/utils/tokenColours';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
 export type TokenNameMode = (typeof TOKEN_NAME_MODES)[number];
@@ -271,13 +271,17 @@ const HP_BAR_THIN = 6;
 const HP_BAR_MIN = 36;
 const HP_FONT = "600 10px 'Inter', system-ui, sans-serif";
 
-/** The bar's fill by tier, from the theme (the lime of 'good' has no palette colour yet). */
+/** The bar's fill by tier, from the theme: 'good' is the middle step between the full green and the low amber. */
 const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
 export function hpFillColour(share: number): string {
   const tier = hpTier(share);
-  const key = HP_PALETTE[tier];
-  return key ? themeRgb(key, HP_HUES[tier]) : hueColour(HP_HUES[tier]);
+  if (tier !== 'good') return themeRgb(HP_PALETTE[tier]!, HP_HUES[tier]);
+  const [r, g, b] = [themeRgb('success-ink', HP_HUES.full), themeRgb('warning-ink', HP_HUES.low)]
+    .map((c) => c.match(/\d+/g)!.map(Number))
+    .reduce((x, y) => x.map((v, i) => Math.round((v + y[i]) / 2)));
+  return `rgb(${r}, ${g}, ${b})`;
 }
+
 /** Temporary hit points: their own pill after the bar, "+x" in dark ink. */
 export const TEMP_HP_PILL = 'rgb(129, 170, 230)';
 const TEMP_HP_INK = 'rgb(27, 26, 29)';
