@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, higherLevelsText, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -107,6 +107,14 @@ describe('readTargetScaling', () => {
     expect(readTargetScaling('you can target one additional humanoid for each slot level above 2nd')).toEqual({ per: 1, kind: 'humanoid' });
     expect(readTargetScaling('you can target two additional creatures for each slot level above 1st')).toEqual({ per: 2, kind: 'creature' });
     expect(readTargetScaling('the damage increases by 1d6 for each slot level above 3rd')).toBeNull();
+  });
+});
+
+describe('readTargetBase', () => {
+  it('reads the count a spell starts with, and guesses none', () => {
+    expect(readTargetBase('You bless up to three creatures of your choice within range.', 'creature')).toBe(3);
+    expect(readTargetBase('Choose a humanoid that you can see within range.', 'humanoid')).toBe(1);
+    expect(readTargetBase('Creatures in a 20-foot cube must save.', 'humanoid')).toBeNull();
   });
 });
 

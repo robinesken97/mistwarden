@@ -255,11 +255,11 @@ export function higherLevelsText(description: string | null | undefined): string
   return rest || null;
 }
 
-const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3 };
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 /**
  * More creatures per slot level, read from a higher-level paragraph ("you can target one additional humanoid for each slot level above 2nd").
  * The server's spell parser (spellMechanics.ts) has no field for it; this reads the words the SRD uses.
- * shortcut: the base count is not read (the SRD spells that grow this way start at one); a parsed field replaces this once the server has one.
+ * shortcut: read from the text on the client; a parsed field replaces it once the server's parser has one.
  */
 export function readTargetScaling(text: string | null | undefined): { per: number; kind: string } | null {
   const match = /\b(one|two|three|\d+)\s+(?:additional|more)\s+([a-z]+?)s?\s+for\s+each\s+(?:spell\s+)?slot\s+levels?\s+above/i.exec(text ?? '');
@@ -271,3 +271,14 @@ export function readTargetScaling(text: string | null | undefined): { per: numbe
 /** Whether the spell is on this class's spell list ("Wizard", any case). A spell with no list recorded is on none: the lists come from the SRD seed and an import's Classes field. */
 export const spellOnClassList = (spell: Pick<SpellSummary, 'classes'>, className: string): boolean =>
   (spell.classes ?? []).some((c) => c.toLowerCase() === className.trim().toLowerCase());
+
+/**
+ * How many of `kind` a spell's own text (without its higher-level paragraph) starts with: "up to three creatures" (Bless) is 3, "a humanoid"
+ * (Hold Person) 1; null where the text says neither, so a count is never guessed.
+ */
+export function readTargetBase(text: string | null | undefined, kind: string): number | null {
+  if (!/^[a-z]+$/i.test(kind)) return null;
+  const upTo = new RegExp(String.raw`\bup\s+to\s+(one|two|three|four|five|six|\d+)\s+${kind}s?\b`, 'i').exec(text ?? '');
+  if (upTo) return COUNT_WORDS[upTo[1].toLowerCase()] ?? Number(upTo[1]);
+  return new RegExp(String.raw`\ban?\s+${kind}\b`, 'i').test(text ?? '') ? 1 : null;
+}

@@ -20,7 +20,7 @@ import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, 
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
-import { areaInWords, higherLevelsText, readTargetScaling } from '@/utils/spells';
+import { areaInWords, higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { usePending } from '@/hooks/usePending';
 import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concentrationOnCast, levelName, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
@@ -200,7 +200,7 @@ const levelWord = (level: number, many: boolean) => (many ? String(level) : leve
  */
 function CastPicker({ spell, spellcasting, live, held, build, preview, cantrip, innate, commit, healsOther, onHealsOther, onRollDamage, onClose, upcast, targets }: {
   /** What a higher slot adds (upcastWords), null where nothing is known. */ upcast: string | null;
-  /** More targets per slot level, read from the higher-level text (Hold Person). */ targets: { per: number; kind: string } | null;
+  /** The targets a cast at the spell's level has and how many more per slot level, read from its text (Hold Person 1 + 1); null where not known. */ targets: { base: number; per: number; kind: string } | null;
   spell: Spell; linked: SpellSummary | null; spellcasting: Spellcasting; live: SheetLive; held: FifthEditionConcentration | null;
   build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean) => CastRequest; preview: (slotLevel: number | null) => CastPreview;
   cantrip: boolean; innate?: { asksUse: boolean }; commit: React.MutableRefObject<(() => void) | null>; healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler; onClose: () => void;
@@ -228,7 +228,7 @@ function CastPicker({ spell, spellcasting, live, held, build, preview, cantrip, 
   const options = [...levels.map(({ level: l }) => [String(l), levelWord(l, many)] as const), ...(spell.ritual ? [['ritual', 'Ritual'] as const] : [])];
   // The slots left stand in the level heads above and on the segments (Robin 18.12.: no doubled facts); what a higher slot adds is the Upcast line.
   const note = chosen ? '' : 'No spell slot is left.';
-  const count = targets && level !== null ? 1 + targets.per * Math.max(0, level - spell.level) : null;
+  const count = targets && level !== null ? targets.base + targets.per * Math.max(0, level - spell.level) : null;
   const noteId = `cast-note-${spell.name.replace(/\W+/g, '-')}`;
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   return (
@@ -426,10 +426,10 @@ export function upcastWords(level: number, linked: Pick<SpellSummary, 'higherLev
   return linked.higherLevel?.trim() || 'no extra effect';
 }
 
-/** Reads a library spell's description for its higher-level paragraph (the Upcast line, where the parser found no scaling); draws nothing. */
-function HigherTextRead({ campaignId, spellId, onRead }: { campaignId: string | null; spellId: string; onRead: (text: string | null | undefined) => void }) {
+/** Reads a library spell's description (the Upcast line, where the parser found no scaling); undefined while not read or withheld. Draws nothing. */
+function HigherTextRead({ campaignId, spellId, onRead }: { campaignId: string | null; spellId: string; onRead: (description: string | undefined) => void }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spellId], queryFn: () => api.getCampaignSpell(campaignId, spellId) });
-  const text = full.data ? (full.data.description === null ? undefined : higherLevelsText(full.data.description)) : undefined;
+  const text = full.data?.description ?? undefined;
   useEffect(() => onRead(text), [text, onRead]);
   return null;
 }
@@ -505,11 +505,13 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
   const parsedUpcast = readHigherLevel(linked?.higherLevel)?.kind === 'slot' || !!linked?.projectilesPerSlot;
   // The higher-level paragraph, read from the description where the parser found no scaling; undefined while not known (or withheld),
   // so the line waits instead of saying "no extra effect".
-  const [readText, setReadText] = useState<string | null | undefined>(undefined);
+  const [readDescription, setReadDescription] = useState<string | undefined>(undefined);
   const reads = !!linked && !innate && spell.level > 0 && !parsedUpcast && (open || picking);
-  const higherText = parsedUpcast ? null : readText;
+  const higherText = parsedUpcast ? null : readDescription === undefined ? undefined : higherLevelsText(readDescription);
   const upcast = innate ? null : upcastWords(spell.level, linked, higherText);
-  const targets = upcast ? readTargetScaling(higherText) : null;
+  const scaling = upcast ? readTargetScaling(higherText) : null;
+  const base = scaling && readDescription ? readTargetBase(withoutHigherLevels(readDescription), scaling.kind) : null;
+  const targets = scaling && base !== null ? { ...scaling, base } : null;
 
   // The heal a cast at `slotLevel` rolls (utils/spellHeal.ts): the spell's dice at the slot, the ability modifier and the sheet's healing
   // modifiers, with its purpose for the log (the level, the ability's term, the features' terms) and what the Cast at block shows of it.
@@ -586,7 +588,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
   );
   return (
     <li className="group/spell">
-      {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadText} />}
+      {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-3 [--chev:2.75rem] group-first/spell:border-t-0',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem. Slots are set apart by space only (heal-chip mock: no dividers).
         live ? 'grid-cols-[2.5rem_minmax(0,1fr)_6rem_var(--chev)] pointer-coarse:gap-x-1.5 @min-[40rem]:grid-cols-[2.5rem_minmax(0,1fr)_3.25rem_7.375rem_var(--chev)]'

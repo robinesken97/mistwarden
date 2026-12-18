@@ -45,9 +45,9 @@ export function AutoLog({ event, spell, viewer = 'gm', flags }: { event: CombatE
 
 const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
-/** The dice boxes of DiceResult after its class string, at the log rule's size (R2): 20 px high, the digits 16 px like the formula. */
+/** The dice boxes of DiceResult after its class string (its 4 px inset too), at the log rule's size (R2): 20 px high, the digits 16 px like the formula. */
 function DieBox({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-ink/20 bg-fill px-1.5 font-mono text-base lining-nums text-ink">{children}</span>;
+  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-ink/20 bg-fill px-u4 font-mono text-base lining-nums text-ink">{children}</span>;
 }
 /** A line of boxes or symbols: 16 px of visible air to the line above and below, the boxes counted (rules R2, Robin 18.12.). */
 const NEXT_LINE = 'mt-(--row-l2)';
@@ -154,6 +154,12 @@ function DiceLines({ spell }: { spell: SpellKey }) {
   );
 }
 
+/** A cast that rolls no damage: what a fail does, as the spell says it (06c), in both forms. */
+function NoDamage({ spell }: { spell: SpellKey }) {
+  if (spell !== 'hold') return <span className="text-base text-ink-muted">No damage rolled</span>;
+  return <span className="inline-flex items-center gap-u8 text-base leading-5 text-ink-muted"><StateIcon name="paralyzed" size={16} className="text-warning-ink" /><span className={CAP}>Paralyzed on a fail</span></span>;
+}
+
 export function CastEntry({ spell, event, sent, form }: CastProps) {
   const s = SPELLS[spell];
   // The DC as the viewer is sent it (services/combatEventView.ts): their own save or cast, or every player with the table's switch.
@@ -182,10 +188,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it). */}
-        <div className={cn(SEP, 'col-span-3 flex items-center')}>{types.length ? <DiceLines spell={spell} /> : spell === 'hold' ? (
-          // No damage: what a fail does, as the spell says it (06c).
-          <span className="inline-flex items-center gap-u8 text-base leading-5 text-ink-muted"><StateIcon name="paralyzed" size={16} className="text-warning-ink" /><span className={CAP}>Paralyzed on a fail</span></span>
-        ) : <span className="text-base text-ink-muted">No damage rolled</span>}</div>
+        <div className={cn(SEP, 'col-span-3 flex items-center')}>{types.length ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
         {totalNode ? <div className={VALUE}><span className={RIGHT_COLUMN}>{totalNode}</span></div> : <div aria-hidden="true" />}
       </li>
     );
@@ -196,7 +199,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       <div className="row-text">{lines}</div>
       {totalNode && <span className="row-trail"><span className={RIGHT_COLUMN}>{totalNode}</span></span>}
       {/* The boxes and the formula on one line under the head, across the total's column (03): every cast breaks the same way. */}
-      {types.length > 0 && <div className={cn(NEXT_LINE, 'col-span-2 col-start-2')}><DiceLines spell={spell} /></div>}
+      <div className={cn(NEXT_LINE, 'col-span-2 col-start-2')}>{types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
     </li>
   );
 }
@@ -225,9 +228,11 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
         <span className={RESULT_COLUMN}>{word}</span>
         <span className={RIGHT_COLUMN}>{sum}</span>
       </span>
-      <span className={cn(RESULT_COLUMN, 'hidden @max-[24rem]:flex')}>
-        {sum && <span className="text-2xl">{sum}</span>}
-        {word}
+      <span className="hidden @max-[24rem]:block">
+        <span className={RESULT_COLUMN}>
+          {sum && <span className="text-2xl">{sum}</span>}
+          {word}
+        </span>
       </span>
     </>
   );

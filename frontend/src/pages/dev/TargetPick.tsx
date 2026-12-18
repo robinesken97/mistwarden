@@ -87,7 +87,7 @@ function noteFor(): ReactNode {
     case 3:
       if (AFTER && FLAGS.playersSeeDefenses) return 'Switch "Players see creature defenses" on (Rules tab, off by default): after Apply, Tamsin\'s player sees the amount on every target with its marks (half, resisted, immune). NPC saves stay outcomes only (no die, bonus or total).';
       return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount only on her own row, no defenses. The DC stands in the head: the cast asked her for a save.' : 'As Tamsin\'s player sees it during the saves: Maren\'s roll is public, the NPCs\' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands in the head because the save is hers.';
-    case 4: return 'The DM\'s view while the saves come in. The chevron opens what a total is made of (Tamsin\'s is open). The server sends a save\'s sum only: the parts are the sheet\'s, as the app works them out.';
+    case 4: return 'The DM\'s view while the saves come in. The chevron opens what a total is made of (Tamsin\'s is open). The server sends a save\'s sum only: these parts are the page\'s fixture (Bless\'s 1d4 came up 1).';
     case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: the amounts muted, bold once applied.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: Maren\'s dice and sum are public, NPC saves show the outcome only, an amount only on her own row, no hidden conditions, the DC because she was asked for a save.'}` : null;
     default: return null;
   }
