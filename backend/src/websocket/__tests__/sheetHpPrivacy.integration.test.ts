@@ -332,6 +332,23 @@ describe('what the table hears of an NPC sheet besides the sheet', () => {
     await strike();
     expect(heard.alice.some(([event]) => event === 'creature.reducedToZero')).toBe(true);
     for (const who of ['bob', 'spec'] as const) expect(heard[who].some(([event]) => event === 'creature.reducedToZero')).toBe(false);
+    // It names the creature as its token does (Warden), never by its sheet's name (Orvane Thistle); the GM knows the sheet.
+    const named = (who: 'gm' | 'alice') => heard[who].find(([event]) => event === 'creature.reducedToZero')?.[1] as { targetName: string };
+    expect(named('alice').targetName).toBe('Warden');
+    expect(heardText('alice')).not.toMatch(NPC_SHEET);
+    expect(named('gm').targetName).toBe(NPC_NAME);
+  });
+
+  it('names a creature whose token hides its name as unknown, never by its sheet', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens({ nameHidden: true, showHpBar: true })) } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(npcSheet(7331, 9887)) } });
+    await quiet();
+    clear();
+    const told = waitForEvent(sockets.alice, 'creature.reducedToZero');
+    sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -7331, attackerCharacterId: pcId });
+    expect(await told).toMatchObject({ targetName: 'Unknown creature' });
+    await quiet();
+    expect(heardText('alice')).not.toMatch(NPC_SHEET);
   });
 });
 
