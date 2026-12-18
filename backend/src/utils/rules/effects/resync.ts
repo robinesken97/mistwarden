@@ -37,8 +37,8 @@ import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, typ
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
 
-/** A feature's name as a mapping key holds it: "Sneak Attack (2d6)", "Fighting Style: Great Weapon Fighting" and "Hunter's Prey: Colossus Slayer" read "sneak attack", "great weapon fighting", "colossus slayer". */
-export const mappingName = (name: string): string => baseFeatureName(name.replace(/^(?:fighting style|hunter['\u2019]s prey):\s*/i, ''));
+/** A feature's name as a mapping key holds it: "Sneak Attack (2d6)", "Fighting Style: Great Weapon Fighting", "Hunter's Prey: Colossus Slayer" and "Defensive Tactics: Steel Will" read "sneak attack", "great weapon fighting", "colossus slayer", "steel will". */
+export const mappingName = (name: string): string => baseFeatureName(name.replace(/^(?:fighting style|hunter['\u2019]s prey|defensive tactics):\s*/i, ''));
 
 export interface ResolvedMapping { mapping: FeatureMapping; key: string; from: 'instance' | 'srd' }
 

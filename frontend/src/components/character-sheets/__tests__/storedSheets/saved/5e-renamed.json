@@ -608,6 +608,13 @@
       "4": 0,
       "5": 1
     },
+    "innate": [
+      {
+        "key": "infernal legacy|hellish rebuke",
+        "used": 1,
+        "spell": "Innate stored spell"
+      }
+    ],
     "spells": [
       {
         "level": 5,

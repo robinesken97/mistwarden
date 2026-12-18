@@ -243,9 +243,9 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
@@ -2111,7 +2111,8 @@ export interface CharacterTemporaryHpEvent {
 
 export interface CharacterHpUpdatedBroadcast {
   characterId: string;
-  hp: { current: number; max: number; temp: number };
+  /** Null: this member may no longer read them (the GM turned a token's bar off, backend services/sheetHp.ts); drop the numbers kept. */
+  hp: { current: number; max: number; temp: number } | null;
   /** A typed hit met resistance, immunity or vulnerability: `from` is the damage as sent, `to` as the defenses make it; `applied` is false where the campaign's effects are manual (said only). */
   defense?: {
     type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[];
