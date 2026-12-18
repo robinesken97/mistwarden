@@ -56,6 +56,14 @@ export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
 export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
 
+/**
+ * What sets a trigger off (Glyph of Warding: "a creature entering the glyph's area or another creature opening the
+ * warded object"): `enter`, a creature moving in; `door`, its door (`triggerDoorId`) opened; `manual`, the GM,
+ * for a chest or a book opened, which the map does not know of.
+ */
+export const TRIGGER_ON = ['enter', 'door', 'manual'] as const;
+export type TriggerOn = (typeof TRIGGER_ON)[number];
+
 export const AREA_LIMITS = {
   /**
    * Areas one share of a map holds: the GM's (those for the GM alone, and
@@ -81,4 +89,9 @@ export const AREA_LIMITS = {
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,
   maxMovementCost: 4,
+  /** The spell level a trigger may hold (Glyph of Warding's spell glyph). */
+  minStoredSpellLevel: 1,
+  maxStoredSpellLevel: 9,
+  /** Characters in the name of the spell a trigger holds. */
+  maxStoredSpellNameLength: 60,
 } as const;

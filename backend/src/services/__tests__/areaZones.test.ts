@@ -22,6 +22,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
   exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'none',
   damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
   triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null,
   movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 

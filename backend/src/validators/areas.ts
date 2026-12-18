@@ -4,14 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
+import { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
 import { DAMAGE_TYPES } from '../utils/rules/effects/model';
 import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
-export { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
+export { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
 export const AREA_ELEMENT_REFUSAL = `An area's element must be one of: ${AREA_ELEMENTS.join(', ')}`;
@@ -39,6 +39,10 @@ export const TRIGGER_FIRES_ON_REFUSAL = `A trigger fires on one of: ${TRIGGER_FI
 export const TRIGGER_CREATURE_TYPE_REFUSAL = `A trigger's creature type is one of: ${CREATURE_TYPES.join(', ')}`;
 export const TRIGGER_FIELDS_REFUSAL = 'Only a trigger has trigger fields';
 export const TRIGGER_KIND_NEEDS_TYPE_REFUSAL = 'A trigger for one kind of creature needs its creature type';
+export const TRIGGER_ON_REFUSAL = `A trigger is set off on one of: ${TRIGGER_ON.join(', ')}`;
+export const TRIGGER_DOOR_REFUSAL = 'A trigger set off by a door names that door';
+export const TRIGGER_BURST_REFUSAL = `A trigger's burst is a whole number of feet from ${AREA_LIMITS.minSizeFt} to ${AREA_LIMITS.maxSizeFt}`;
+export const TRIGGER_STORED_SPELL_REFUSAL = `The spell a trigger holds has a name of at most ${AREA_LIMITS.maxStoredSpellNameLength} characters and a level from ${AREA_LIMITS.minStoredSpellLevel} to ${AREA_LIMITS.maxStoredSpellLevel}`;
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
@@ -103,13 +107,29 @@ export const NewAreaSchema = z
       triggerCreatureType: z.enum(CREATURE_TYPES as [string, ...string[]], { error: TRIGGER_CREATURE_TYPE_REFUSAL }).nullable().default(null),
       onceOnly: z.boolean().default(true),
       hiddenFromPlayers: z.boolean().default(false),
+      // Glyph of Warding (services/areaTriggers.ts): what sets it off, its burst, the spell it holds.
+      triggerOn: z.enum(TRIGGER_ON, { error: TRIGGER_ON_REFUSAL }).default('enter'),
+      triggerDoorId: z.uuid({ error: TRIGGER_DOOR_REFUSAL }).nullable().default(null),
+      burstFt: z.number({ error: TRIGGER_BURST_REFUSAL }).int({ error: TRIGGER_BURST_REFUSAL })
+        .min(AREA_LIMITS.minSizeFt, { error: TRIGGER_BURST_REFUSAL }).max(AREA_LIMITS.maxSizeFt, { error: TRIGGER_BURST_REFUSAL }).nullable().default(null),
+      storedSpellId: z.string({ error: AREA_SPELL_REFUSAL }).min(1, { error: AREA_SPELL_REFUSAL })
+        .max(AREA_LIMITS.maxSpellIdLength, { error: AREA_SPELL_REFUSAL }).nullable().default(null),
+      storedSpellName: z.string({ error: TRIGGER_STORED_SPELL_REFUSAL }).transform(cleanLabel)
+        .pipe(z.string().max(AREA_LIMITS.maxStoredSpellNameLength, { error: TRIGGER_STORED_SPELL_REFUSAL }))
+        .transform((s) => (s === '' ? null : s)).nullable().default(null),
+      storedSpellLevel: z.number({ error: TRIGGER_STORED_SPELL_REFUSAL }).int({ error: TRIGGER_STORED_SPELL_REFUSAL })
+        .min(AREA_LIMITS.minStoredSpellLevel, { error: TRIGGER_STORED_SPELL_REFUSAL }).max(AREA_LIMITS.maxStoredSpellLevel, { error: TRIGGER_STORED_SPELL_REFUSAL })
+        .nullable().default(null),
     },
     { error: 'Invalid area' }
   )
   .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL })
   .refine((a) => a.saveDc === null || a.saveAbility !== null, { error: AREA_DC_WITHOUT_SAVE_REFUSAL })
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
-  .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers), { error: TRIGGER_FIELDS_REFUSAL })
+  .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers
+    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null), { error: TRIGGER_FIELDS_REFUSAL })
+  .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })
+  .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })
   .refine((a) => a.triggerFiresOn !== 'kind' || a.triggerCreatureType !== null, { error: TRIGGER_KIND_NEEDS_TYPE_REFUSAL })
   .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.movementCost === null && a.damageWhen === 'enter' && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
 

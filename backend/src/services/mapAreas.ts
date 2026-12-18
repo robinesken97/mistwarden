@@ -79,6 +79,15 @@ export interface AreaSent {
   onceOnly: boolean;
   /** A trigger's: no player is sent it until it fires. */
   hiddenFromPlayers: boolean;
+  /** A trigger's: what sets it off, `enter`, `door` (triggerDoorId opened) or `manual` (areaLimits.ts TRIGGER_ON). */
+  triggerOn: string;
+  triggerDoorId: string | null;
+  /** A trigger's burst: every creature within this many feet of its anchor is dealt its dice (Glyph of Warding: 20). */
+  burstFt: number | null;
+  /** The spell a trigger holds, cast when it fires in place of its dice (Glyph of Warding's spell glyph). */
+  storedSpellId: string | null;
+  storedSpellName: string | null;
+  storedSpellLevel: number | null;
   createdAt: string;
 }
 
@@ -129,6 +138,7 @@ export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
+export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
 /**
  * Whether a member of this role is sent this area: as a drawing is
@@ -224,6 +234,12 @@ export function areaSent(row: MapArea): AreaSent {
     triggerCreatureType: row.triggerCreatureType,
     onceOnly: row.onceOnly,
     hiddenFromPlayers: row.hiddenFromPlayers,
+    triggerOn: row.triggerOn,
+    triggerDoorId: row.triggerDoorId,
+    burstFt: row.burstFt,
+    storedSpellId: row.storedSpellId,
+    storedSpellName: row.storedSpellName,
+    storedSpellLevel: row.storedSpellLevel,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -251,7 +267,7 @@ export async function areasFor(mapId: string, role: string | undefined, userId?:
 }
 
 const LOCKED_MAP = {
-  campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
+  wallSegments: true, campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
   campaign: { select: { status: true, playersMayDraw: true, currentMapId: true, gameSystem: true } },
 } as const satisfies Prisma.MapSelect;
 
@@ -272,6 +288,24 @@ async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: Mar
 
 type Locked<T> = { refused: string } | { done: T };
 
+/**
+ * Whether a player's trigger is a Glyph of Warding as its caster places it (D3): hidden from the players and gone once
+ * it fires ("the glyph ... is nearly invisible"; "once a glyph is triggered, this spell ends"). Its audience is the
+ * players' share (addArea), so a player's glyphs never fill the DM's, and areaSentTo keeps it from every player, its
+ * caster too, until it fires.
+ */
+export function playersGlyph(area: Pick<NewArea, 'kind' | 'hiddenFromPlayers' | 'onceOnly'>): boolean {
+  return area.kind === 'trigger' && area.hiddenFromPlayers && area.onceOnly;
+}
+
+/** Whether a map's walls hold this door. */
+function isDoorOn(walls: Prisma.JsonValue, doorId: string): boolean {
+  return (Array.isArray(walls) ? walls : []).some((w) => {
+    const wall = w as { id?: unknown; type?: unknown };
+    return wall.id === doorId && typeof wall.type === 'string' && wall.type.startsWith('door-');
+  });
+}
+
 const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
 
 /**
@@ -287,7 +321,9 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
-    if (area.kind === 'trigger' && actor.role !== 'GM') return { refused: AREA_TRIGGER_GM_ONLY };
+    // A player places a trigger only as its caster places a Glyph of Warding: hidden, once only (playersGlyph).
+    if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
+    if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
     if (unheld) return { refused: unheld };

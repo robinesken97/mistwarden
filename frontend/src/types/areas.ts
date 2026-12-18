@@ -7,7 +7,7 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn } from '@/constants/areaLimits';
+import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import type { DamageType } from '@/utils/rules/effects/model';
 
@@ -61,6 +61,15 @@ export interface MapArea {
   onceOnly: boolean;
   /** A trigger's: no player is sent it until it fires. */
   hiddenFromPlayers: boolean;
+  /** A trigger's: what sets it off, `enter`, `door` (triggerDoorId opened) or `manual` (areaLimits.ts TRIGGER_ON). */
+  triggerOn: string;
+  triggerDoorId: string | null;
+  /** A trigger's burst: every creature within this many feet of its anchor is dealt its dice (Glyph of Warding: 20). */
+  burstFt: number | null;
+  /** The spell a trigger holds, cast when it fires in place of its dice (Glyph of Warding's spell glyph). */
+  storedSpellId: string | null;
+  storedSpellName: string | null;
+  storedSpellLevel: number | null;
   createdAt: string;
 }
 
@@ -108,6 +117,15 @@ export interface NewArea {
   onceOnly?: boolean;
   /** A trigger's; default false. Players are sent it once it fires (and it stays). */
   hiddenFromPlayers?: boolean;
+  /** A trigger's; default `enter`. `door` needs `triggerDoorId`. */
+  triggerOn?: TriggerOn;
+  triggerDoorId?: string | null;
+  /** A trigger's burst in feet (Glyph of Warding's explosive runes: 20); default none. */
+  burstFt?: number | null;
+  /** The spell a trigger holds (Glyph of Warding's spell glyph); default none. */
+  storedSpellId?: string | null;
+  storedSpellName?: string | null;
+  storedSpellLevel?: number | null;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
