@@ -131,6 +131,72 @@ const MACROS: DiceMacro[] = [
   ['The Sword of Unreasonably Long Names', '1d20+4'],
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
 
+// ?s=tl: a fight as the timeline shows it (?tl=rounds|turns). Four creatures: Brann, Ilse, Odo (a long name) and a hidden one that the table knows
+// as "Unknown creature" (the GM's copy carries Veiled Assassin). Rolls before and after the fight have no round. Oldest first.
+const SHADOW = 'Veiled Assassin';
+const UNKNOWN = 'Unknown creature';
+const TK = { brann: 'tk-brann', ilse: 'tk-ilse', odo: 'tk-odo', shadow: 'tk-shadow' };
+/** A sample roll made in a fight: `round`, whose turn it is, and the token the roll is for. */
+const inTurn = (roll: DiceRolledEvent, round: number, turn: keyof typeof TK | null, own: keyof typeof TK | null): DiceRolledEvent => {
+  const turnName = turn === 'brann' ? 'Brann' : turn === 'ilse' ? 'Ilse' : turn === 'odo' ? LONG_NAME : turn === 'shadow' ? UNKNOWN : null;
+  return { ...roll, round, tokenId: own ? TK[own] : null, turnId: turn ? TK[turn] : null, turnName, turnRealName: turn === 'shadow' ? SHADOW : null };
+};
+/** A roll of the hidden creature: under the placeholder for the table, its own name behind it for the GM. */
+const hidden = (roll: DiceRolledEvent): DiceRolledEvent => ({ ...roll, characterName: UNKNOWN, realName: SHADOW });
+const TIMELINE: DiceRolledEvent[] = [
+  sample('f0', ODO, 62, '1d20+3', [{ sides: 20, results: [17] }], 3, 20, { characterName: LONG_NAME, kind: 'check', label: 'Perception', purpose: 'Perception Check' }),
+  // Round 1
+  inTurn(sample('f1', ME, 41, '1d20+7', [{ sides: 20, results: [20] }], 7, 27, { characterName: 'Brann', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
+  inTurn(typed('f2', ME, 41, [['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]], { characterName: 'Brann', kind: 'damage', label: "Longbow (piercing, radiant, Divine Favor +1d4)", purpose: "Longbow Damage (piercing, radiant, Divine Favor +1d4)" }), 1, 'brann', 'brann'),
+  inTurn(hidden(sample('f3', DM, 38, '1d20+6', [{ sides: 20, results: [11] }], 6, 17, { kind: 'attack', label: 'Shortsword', purpose: 'Shortsword Attack' })), 1, 'shadow', 'shadow'),
+  inTurn(sample('f4', ME, 38, '2d20kh1+5', [{ sides: 20, results: [14, 9], kept: [14], notation: '2d20kh1' }], 5, 19, { characterName: 'Brann', kind: 'attack', label: 'Longsword (Opportunity attack)', purpose: 'Longsword Attack (Opportunity attack)' }), 1, 'shadow', 'brann'),
+  inTurn(sample('f5', ILSE, 36, '2d20kh1+5', [{ sides: 20, results: [15, 8], kept: [15], notation: '2d20kh1' }], 5, 20, { characterName: 'Ilse', kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack (Advantage)' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('f6', ILSE, 36, '1d8+3', [{ sides: 8, results: [5] }], 3, 8, { characterName: 'Ilse', kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('f7', ODO, 33, '1d20+4', [{ sides: 20, results: [6] }], 4, 10, { characterName: LONG_NAME, kind: 'attack', label: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms', purpose: 'Sword of Unreasonably Long Names and Other Dubious Heirlooms Attack' }), 1, 'odo', 'odo'),
+  // Round 2: a save against an area, three creatures in one turn
+  inTurn(typed('f8', ODO, 24, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: LONG_NAME, kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }), 2, 'odo', 'odo'),
+  inTurn(sample('f9', ME, 24, '1d20+2', [{ sides: 20, results: [1] }], 2, 3, { characterName: 'Brann', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'brann'),
+  inTurn(sample('f10', ILSE, 24, '1d20+1', [{ sides: 20, results: [13] }], 1, 14, { characterName: 'Ilse', kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'ilse'),
+  inTurn(hidden(sample('f11', DM, 23, '1d20+5', [{ sides: 20, results: [18] }], 5, 23, { kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' })), 2, 'odo', 'shadow'),
+  // The hidden creature's turn holds one secret roll: a player's log has no head for it
+  inTurn(hidden(sample('f12', DM, 20, '1d20+8', [{ sides: 20, results: [9] }], 8, 17, { kind: 'check', label: 'Stealth', purpose: 'Stealth Check', secret: true })), 2, 'shadow', 'shadow'),
+  // Round 3: one entry
+  inTurn(sample('f13', ILSE, 12, '2d8+3+4', [{ sides: 8, results: [5, 6] }], 7, 18, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)' }), 3, 'ilse', 'ilse'),
+  // After the fight
+  sample('f14', ME, 5, '2d20kl1+5', [{ sides: 20, results: [15, 8], kept: [8], notation: '2d20kl1' }], 5, 13, { characterName: 'Brann', kind: 'check', label: 'Stealth', purpose: 'Stealth Check (Disadvantage: Armor)' }),
+  sample('f15', DM, 3, '1d100', [{ sides: 100, results: [64] }], null, 64, { secret: true }),
+  sample('f16', ILSE, 1, '1d8+2', [{ sides: 8, results: [6] }], 2, 8, { characterName: 'Ilse', kind: 'heal', label: 'Hit Die', purpose: 'Hit Die Healing' }),
+];
+/** ?s=tlshort: three creatures, two rounds, no long names: the owner's picture of the three looks. */
+const TIMELINE_SHORT: DiceRolledEvent[] = ([
+  inTurn(sample('s1', ME, 41, '1d20+7', [{ sides: 20, results: [14] }], 7, 21, { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
+  inTurn(typed('s2', ME, 41, [['2d8+4', 'piercing']], [[6, 7]], { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' } }, kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }), 1, 'brann', 'brann'),
+  inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', aim: { what: { word: 'on', name: SHADOW }, versus: 'AC 15', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),
+  inTurn(typed('s4', ILSE, 36, [['1d8+3', 'slashing']], [[5]], { characterName: 'Ilse', aim: { what: { word: 'on', name: SHADOW } }, kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing)' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('s5', ODO, 33, '1d20+4', [{ sides: 20, results: [1] }], 4, 5, { characterName: 'Odo', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Miss', good: false } }, kind: 'attack', label: 'Dagger', purpose: 'Dagger Attack' }), 1, 'odo', 'odo'),
+  inTurn(typed('s6', ODO, 24, [['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]], { characterName: 'Odo', aim: { what: { word: 'on', name: '2 targets' } }, kind: 'damage', label: 'Fireball (fire)', purpose: 'Fireball Damage (fire)' }), 2, 'odo', 'odo'),
+  inTurn(sample('s7', ME, 24, '1d20+2', [{ sides: 20, results: [2] }], 2, 4, { characterName: 'Brann', aim: { what: { word: 'vs', name: 'Fireball' }, versus: 'DC 14', outcome: { text: 'Fail', good: false } }, kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'brann'),
+  inTurn(sample('s8', ILSE, 24, '1d20+1', [{ sides: 20, results: [13] }], 1, 14, { characterName: 'Ilse', aim: { what: { word: 'vs', name: 'Fireball' }, versus: 'DC 14', outcome: { text: 'Success', good: true } }, kind: 'save', label: 'Dexterity', purpose: 'Dexterity Save' }), 2, 'odo', 'ilse'),
+  inTurn(sample('s9', ME, 20, '1d20+7', [{ sides: 20, results: [20] }], 7, 27, { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 2, 'brann', 'brann'),
+]).map((r) => (r.turnId === TK.odo ? { ...r, turnName: 'Odo' } : r));
+/** ?s=tlkinds: the other rolls that are made against something: a contest, concentration, a check the DM asked for, Dispel Magic, a death save, a check without a number; ends with a token the viewer is not sent. */
+const TIMELINE_KINDS: DiceRolledEvent[] = [
+  inTurn(sample('k1', ME, 30, '1d20+5', [{ sides: 20, results: [12] }], 5, 17, { characterName: 'Brann', aim: { what: { word: 'vs', name: 'Skeleton' }, versus: 'Athletics 14', outcome: { text: 'Success', good: true } }, kind: 'check', label: 'Athletics', purpose: 'Athletics (Grapple)' }), 1, 'brann', 'brann'),
+  inTurn(sample('k2', ILSE, 29, '1d20+3', [{ sides: 20, results: [9] }], 3, 12, { characterName: 'Ilse', aim: { what: { word: 'for', name: 'Concentration' }, versus: 'DC 10', outcome: { text: 'Success', good: true } }, kind: 'save', label: 'Constitution', purpose: 'Constitution Save' }), 1, 'brann', 'ilse'),
+  inTurn(sample('k3', ILSE, 25, '1d20+4', [{ sides: 20, results: [11] }], 4, 15, { characterName: 'Ilse', aim: { what: { word: 'on', name: 'Haste' }, versus: 'DC 14', outcome: { text: 'Success', good: true } }, kind: 'check', label: 'Dispel Magic', purpose: 'Dispel Magic' }), 1, 'ilse', 'ilse'),
+  inTurn(sample('k4', ILSE, 24, '1d20+2', [{ sides: 20, results: [8] }], 2, 10, { characterName: 'Ilse', aim: { versus: 'DC 12', outcome: { text: 'Fail', good: false } }, kind: 'check', label: 'Perception', purpose: 'Perception Check' }), 1, 'ilse', 'ilse'),
+  { ...inTurn(sample('k5', ODO, 22, '1d20', [{ sides: 20, results: [13] }], 0, 13, { characterName: 'Odo', aim: { versus: 'DC 10', outcome: { text: 'Success', good: true } }, kind: 'save', label: 'Death Save', purpose: 'Death Saving Throw' }), 1, null, 'odo') },
+  inTurn(sample('k6', ME, 20, '1d20+1', [{ sides: 20, results: [10] }], 1, 11, { characterName: 'Brann', kind: 'check', label: 'History', purpose: 'History Check' }), 2, 'brann', 'brann'),
+];
+/** A player's copy: the outcome without the number it was compared with, and the placeholder for a name the table may not know. */
+const forPlayer = (rolls: DiceRolledEvent[]) => rolls.map((r) => {
+  if (!r.aim) return r;
+  const what = r.aim.what?.name === SHADOW ? { ...r.aim.what, name: UNKNOWN } : r.aim.what;
+  return { ...r, aim: { ...r.aim, what, versus: null } };
+});
+/** The history of a table that loaded only the newest rolls: it starts in the middle of Odo's turn in round 2. */
+const TIMELINE_MID = TIMELINE.slice(TIMELINE.findIndex((r) => r.id === 'f9'));
+
 interface State {
   role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean;
   /** What the server answers a roll made here. */
@@ -158,7 +224,15 @@ const STATES: Record<string, State> = {
   footer: { role: 'PLAYER', rolls: [], macros: [] },
   types: { role: 'PLAYER', rolls: TYPES, macros: [] },
   dice: { role: 'PLAYER', rolls: DICE, macros: [] },
+  tl: { role: 'PLAYER', rolls: TIMELINE, macros: [] },
+  tlgm: { role: 'GM', rolls: TIMELINE, macros: [] },
+  tlshort: { role: 'GM', rolls: TIMELINE_SHORT, macros: [] },
+  tlshortp: { role: 'PLAYER', rolls: forPlayer(TIMELINE_SHORT), macros: [] },
+  tlkinds: { role: 'GM', rolls: TIMELINE_KINDS, macros: [] },
+  tlmid: { role: 'PLAYER', rolls: TIMELINE_MID, macros: [] },
+  tlsingle: { role: 'PLAYER', rolls: TIMELINE.filter((r) => r.id === 'f13'), macros: [] },
 };
+
 
 const noop = () => undefined;
 
@@ -170,7 +244,12 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
   return {
     play() {
       // The GM's audit copy of someone else's secret roll comes by the secret event; a player never gets it.
-      for (const roll of rolls) {
+      for (const sent of rolls) {
+        // Only a GM's copy carries the name behind a placeholder.
+        // The table sees the creature under the placeholder, in the tracker too, so its turn has its header.
+        const roll = role === 'GM' ? sent : {
+          ...sent, realName: undefined, turnRealName: undefined,
+        };
         // My own secret rolls are history, not live ones: a live one opens the Secret Roll popup.
         if (roll.secret && roll.userId === ME.id) continue;
         if (roll.secret && role === 'GM' && roll.userId !== ME.id) onSecret?.({ ...roll, originalRoller: roll.userName ?? '', isAuditView: true } as never);
@@ -203,6 +282,9 @@ export default function RailDice() {
   const name = params.get('s') ?? 'busy';
   const state = STATES[name] ?? STATES.busy;
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
+  // ?tl=rounds | turns: the timeline's two looks (N2); without it the plain list.
+  const tl = params.get('tl');
+  const timeline = tl === 'rounds' || tl === 'turns' || tl === 'turns2' ? tl : undefined;
 
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const socket = useMemo(() => fakeSocket(state.rolls, state.role, state.refuse), [state]);
@@ -267,7 +349,7 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller />}
+        ) : <DiceRoller timeline={timeline} />}
       </div>
     </div>
   );
