@@ -136,3 +136,27 @@ export function badgeLayout(box: number, radius: number, scale: number): { size:
   const out = Math.min(radius * 0.9 + 4 * scale, box / 2 - lift);
   return { size, at: { harmful: { x: -out, y: lift }, beneficial: { x: out, y: lift }, neutral: { x: out, y: -lift } } };
 }
+
+/**
+ * How far a token's badges reach past its edge, in screen pixels (0 when they stay inside): the rings round the token start
+ * beyond it so none is drawn over by a badge. Reads the layout above and drawCompact's dot, and changes neither.
+ * `square` measures a full-art token's box edge instead of its disc's.
+ */
+export function badgeOverhang(box: number, radius: number, scale: number, badges: readonly StateBadge[], compact: boolean, square = false): number {
+  if (badges.length === 0) return 0;
+  const reach = (x: number, y: number, r: number) => (square ? Math.max(Math.abs(x), Math.abs(y)) : Math.hypot(x, y)) + r - radius;
+  if (compact) {
+    // drawCompact: a dot of 7 (plus its 2 px edge) at (radius - 2, radius - 2), all times scale.
+    const at = radius - 2 * scale;
+    return Math.max(0, reach(at, at, 9 * scale));
+  }
+  const { size, at } = badgeLayout(box, radius, scale);
+  let over = 0;
+  for (const badge of badges) {
+    const { x, y } = at[badge.kind];
+    over = Math.max(over, reach(x, y, size / 2 + OUTSET));
+    // A count rides at the badge's lower right (drawStateBadge): its figure and halo.
+    if (badge.count > 1) over = Math.max(over, reach(x + size * 0.36, y + size * 0.4, 5 * scale + 2));
+  }
+  return over;
+}
