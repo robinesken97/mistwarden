@@ -320,8 +320,8 @@ const rim = (ctx: CanvasRenderingContext2D, x: number, w: number, h: number) => 
  * figures, so bars compare across tokens of one size: the part left in
  * `fill`, with `numbers` the current and maximum written in it, and temporary hit points as "+x" in a pill of their
  * own after it (damage takes them first). With `playersSee` (the GM's
- * screen, a creature's bar), an eye left of the bar says whether the players
- * are sent these hit points: green, or grey and struck through.
+ * screen, a creature's bar the players are sent), an open green eye hangs
+ * left of the bar; a bar the players do not get has no mark.
  */
 export function drawHpBar(
   ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, discPx: number,
@@ -368,9 +368,8 @@ export function drawHpBar(
     ctx.fillStyle = PLATE_INK;
     ctx.fillText(label, middle, baseline);
   }
-  if (playersSee !== undefined) {
-    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - eyeRoom + HP_EYE / 2, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
-  }
+  // Only the exception is marked (owner, 18.12.): a creature's bar the players are sent. Hidden is the usual case and has no mark.
+  if (playersSee) drawStateGlyph(ctx, 'eye', left - eyeRoom + HP_EYE / 2, h / 2, HP_EYE, 'rgb(50, 203, 100)');
   if (hp.temp > 0) {
     const label = `+${hp.temp}`;
     const tw = numbers ? ctx.measureText(label).width + TEMP_PAD * 2 : h;

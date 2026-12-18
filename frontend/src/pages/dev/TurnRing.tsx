@@ -37,8 +37,11 @@ const HOVER_ID = query.get('hover');
 const token = (id: string, name: string, disposition: TokenDisposition, type: TokenType, col: number, row: number, extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: `dev:${id}`, position: { x: col, y: ROWS - 1 - row }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
   type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null, metadata: {}, hp: null, showHpBar: false, ...extra,
+  ...(extra.showHpBar && KEPT_FROM_PLAYERS.has(id) ? { showHpBar: false } : {}),
 }) as unknown as Token;
 
+// The bars the players are sent carry the GM's open eye; the usual hostile creature's does not (the ids below are kept from the players).
+const KEPT_FROM_PLAYERS = new Set(['goblin', 'cultist', 'hob', 'ambusher', 'wraith']);
 const hp = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, showHpBar: true });
 
 const col = (f: number) => Math.round(f * (COLS - 1));
