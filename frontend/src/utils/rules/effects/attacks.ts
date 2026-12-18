@@ -389,7 +389,8 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
   return mods.flatMap(({ source, effectName, modifier: m, markTargetId }) => {
     if (m.kind !== 'rider') return [];
     const r = m.rider;
-    const spell = source.kind === 'spell' && !r.slot && !r.oncePer;
+    // A spell's rider, and an aura's (a generic aura's `weaponDie`, aura.ts), is on by default.
+    const spell = (source.kind === 'spell' || source.kind === 'area') && !r.slot && !r.oncePer;
     const reasonOff = !spell || !r.onlyMarked ? undefined
       : !targetIds.length ? RIDER_OFF_NO_TARGET
       : !markTargetId || !targetIds.includes(markTargetId) ? RIDER_OFF_NOT_MARKED

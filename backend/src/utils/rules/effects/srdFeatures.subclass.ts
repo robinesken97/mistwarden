@@ -31,6 +31,14 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       { level: 17, spells: ['Commune', 'Flame Strike'] },
     ],
   },
+  // Aura of Devotion (Oath of Devotion, 7th level): the paladin and friendly creatures within 10 feet (30 from 18th) can't be charmed,
+  // while the paladin is conscious. A generic aura (effects/aura.ts): the map's zones work it out (services/areaZones.ts).
+  'subclass:oath of devotion:aura of devotion': {
+    effects: [{
+      name: 'Aura of Devotion', source: { kind: 'feature', name: 'Aura of Devotion' },
+      modifiers: [{ kind: 'aura', feet: { class: 'paladin', steps: [{ level: 7, value: 10 }, { level: 18, value: 30 }] }, reach: 'allies', grants: { conditionImmunity: ['charmed'] } }],
+    }],
+  },
   // Channel Divinity: Preserve Life (Life Domain, 2nd level): 5 x cleric level hit points to divide among creatures, per Channel Divinity use.
   // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
   'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
