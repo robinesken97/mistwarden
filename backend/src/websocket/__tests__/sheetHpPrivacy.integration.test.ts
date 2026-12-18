@@ -137,6 +137,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   clearState(campaignId);
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.character.update({ where: { id: npcId }, data: { data: toJson(npcSheet(7331, 9887)) } });
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await setBar(false);
@@ -349,6 +350,59 @@ describe('what the table hears of an NPC sheet besides the sheet', () => {
     expect(await told).toMatchObject({ targetName: 'Unknown creature' });
     await quiet();
     expect(heardText('alice')).not.toMatch(NPC_SHEET);
+  });
+});
+
+describe('a public roll from an NPC sheet', () => {
+  type Rolled = { id: string; characterName: string | null; breakdown?: Record<string, unknown> };
+  const rollFrom = async (payload: Record<string, unknown> = { tokenId: 'npc', mapId }) => {
+    const toGm = waitForEvent<Rolled>(sockets.gm, 'dice.rolled');
+    sockets.gm.emit('dice.roll', { expression: '1d20', characterName: NPC_NAME, characterId: npcId, purpose: 'Constitution Save', kind: 'save', secret: false, ...payload });
+    const gmCopy = await toGm;
+    await quiet();
+    return gmCopy;
+  };
+  const rolledTo = (who: keyof typeof heard) => heard[who].filter(([event]) => event === 'dice.rolled').map(([, roll]) => roll as Rolled);
+  const history = async (agent: ReturnType<typeof request.agent>) => (await agent.get(`/api/campaigns/${campaignId}/dice-rolls`)).body.rolls as Rolled[];
+
+  it('names the creature by its token to a player, live and in the history; the GM keeps the sheet\'s name', async () => {
+    const gmCopy = await rollFrom();
+    expect(gmCopy.characterName).toBe(NPC_NAME);
+    for (const who of PLAYERS) {
+      expect(rolledTo(who).map((r) => r.characterName)).toEqual(['Warden']);
+      expect(heardText(who)).not.toMatch(NPC_SHEET);
+    }
+    for (const agent of [bobAgent, specAgent]) {
+      const log = await history(agent);
+      expect(log.map((r) => r.characterName)).toEqual(['Warden']);
+      expect(JSON.stringify(log)).not.toMatch(NPC_SHEET);
+      expect(JSON.stringify(log)).not.toContain('"sheet"');
+    }
+    const gmLog = await history(gmAgent);
+    expect(gmLog.map((r) => r.characterName)).toEqual([NPC_NAME]);
+    expect(JSON.stringify(gmLog)).not.toContain('"sheet"');
+    // The same without a token on the roll: the token bound to the sheet that the player is sent names it.
+    clear();
+    await rollFrom({});
+    for (const who of PLAYERS) expect(rolledTo(who).map((r) => r.characterName)).toEqual(['Warden']);
+  });
+
+  it('keeps the sheet\'s name for the player controlling the token, and for no other', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens({ controlledBy: aliceId })) } });
+    await quiet();
+    clear();
+    await rollFrom();
+    expect(rolledTo('alice').map((r) => r.characterName)).toEqual([NPC_NAME]);
+    for (const who of ['bob', 'spec'] as const) expect(rolledTo(who).map((r) => r.characterName)).toEqual(['Warden']);
+    const aliceAgent = await signIn('alice');
+    expect((await history(aliceAgent)).map((r) => r.characterName)).toEqual([NPC_NAME]);
+    expect((await history(bobAgent)).map((r) => r.characterName)).toEqual(['Warden']);
+  });
+
+  it('leaves a player\'s own sheet\'s name as it was', async () => {
+    const toBob = waitForEvent<Rolled>(sockets.bob, 'dice.rolled');
+    sockets.gm.emit('dice.roll', { expression: '1d20', characterName: 'Aldra', characterId: pcId, secret: false });
+    expect((await toBob).characterName).toBe('Aldra');
   });
 });
 
