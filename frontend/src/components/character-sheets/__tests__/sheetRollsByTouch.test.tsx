@@ -103,8 +103,8 @@ describe('press and hold a stat', () => {
   it('opens the menu of a skill, an ability and an attack too', () => {
     fifthEdition(vi.fn(), { attacks: [spear] });
 
-    // The attack's roll is its die button (ride mock: the die left of the bonus), found by its name.
-    const target = (text: string | RegExp) => (text instanceof RegExp ? screen.getByRole('button', { name: text }) : screen.getByText(text));
+    // The attack's roll is its die button (ride mock: the die left of the bonus), found by its name. The stored spear comes first; the sheet's own unarmed strike row has a To hit button too.
+    const target = (text: string | RegExp) => (text instanceof RegExp ? screen.getAllByRole('button', { name: text })[0] : screen.getAllByText(text)[0]);
     const hold = (text: string | RegExp, pointerId: number) => {
       const finger = contact('touch', pointerId);
       finger.down(target(text), at(40, 20));

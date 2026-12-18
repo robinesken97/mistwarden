@@ -71,7 +71,7 @@ describe('armor without proficiency', () => {
 });
 
 describe('a weapon gives an attack only while it is held', () => {
-  const rows = (sheet: FifthEditionCharacterData) => sheetDerivedAttacks(sheet).map((attack) => attack.name);
+  const rows = (sheet: FifthEditionCharacterData) => sheetDerivedAttacks(sheet).map((attack) => attack.name).filter((name) => name !== 'Unarmed Strike'); // the weapon rows only; every sheet also lists an Unarmed Strike
   it('an archer has the bow\'s attack alone until the sword is picked, and then the sword\'s alone', () => {
     const archer = { ...wizard, inventory: [{ name: 'Longbow', equipped: true }, { name: 'Shortsword' }] } as unknown as FifthEditionCharacterData;
     expect(rows(archer)).toEqual(['Longbow']);
