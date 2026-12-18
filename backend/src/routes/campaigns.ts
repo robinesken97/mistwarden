@@ -9,7 +9,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
@@ -2066,7 +2066,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((msg) => ({
+    const isGm = req.campaignMembership?.role === 'GM';
+    const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
         userName: msg.user?.displayName || null,

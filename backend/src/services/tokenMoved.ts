@@ -15,9 +15,10 @@ export type TokenMovedEvent = {
    * How it moved. `move` is a drop on the map, or a player's token update over REST; `put` the GM's over REST; `drop`
    * the GM's "Place anyway" past a creature's speed, which provokes no opportunity attack. `teleport` (token.teleport, services/teleport.ts) is no walk:
    * it provokes no opportunity attack and costs no movement, but every other
-   * listener (a grapple ended, an area entered) takes it as a move.
+   * listener (a grapple ended, an area entered) takes it as a move. `push` (token.push, services/forcedMove.ts) is
+   * forced movement: it provokes no opportunity attack and costs no movement, and its `path` is the squares it crossed.
    */
-  kind: 'move' | 'drop' | 'put' | 'teleport';
+  kind: 'move' | 'drop' | 'put' | 'teleport' | 'push';
 };
 
 type Listener = (event: TokenMovedEvent) => void | Promise<void>;

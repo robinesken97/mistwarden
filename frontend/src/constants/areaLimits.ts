@@ -42,6 +42,16 @@ export type AreaEffect = (typeof AREA_EFFECTS)[number];
 export const AREA_KINDS = ['area', 'trigger'] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 
+/**
+ * When an area's dice are dealt (services/areaZones.ts):
+ * - `enter`: on entering it and at the start of a turn inside (Cloudkill, Spirit Guardians);
+ * - `moved`: for every 5 feet a creature travels inside it, counted along its path (Spike Growth);
+ * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square, and to one it is rammed
+ *   into as it is moved (Flaming Sphere).
+ */
+export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd'] as const;
+export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
+
 /** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
 export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
@@ -68,4 +78,7 @@ export const AREA_LIMITS = {
   /** A save DC. */
   minSaveDc: 1,
   maxSaveDc: 30,
+  /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
+  minMovementCost: 2,
+  maxMovementCost: 4,
 } as const;
