@@ -14,8 +14,7 @@ const query = new URLSearchParams(window.location.search);
 const BG = query.get('bg') === 'light' ? 'light' : 'dark';
 const WEIGHT: RingWeight = query.get('v')?.toLowerCase() === 'b' ? 'B' : 'A';
 const CELL_PX = Number(query.get('cell')) || 64;
-// ?hp=a|b|c the HP bar's size (A today's 12 px, B 16, C 20); ?pair=1 adds two tokens in vertically adjacent cells (a plate meets a bar).
-const HP_SIZE = (['A', 'B', 'C'] as const).find((k) => k.toLowerCase() === query.get('hp')?.toLowerCase()) ?? 'A';
+// ?pair=1 adds two tokens in vertically adjacent cells (a plate meets a bar).
 const PAIR = query.get('pair') === '1';
 // ?long=1 adds three hostile tokens with the figures 135/135, 100/100 and 9/9 (do they fit the bar?).
 const LONG = query.get('long') === '1';
@@ -168,7 +167,7 @@ export default function TurnRing() {
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
         peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
-        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, hpBarSize: HP_SIZE, dispositionCue: DISPOSITION_SCENE && CUE,
+        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
     };

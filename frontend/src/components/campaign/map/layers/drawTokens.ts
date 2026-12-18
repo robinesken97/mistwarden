@@ -22,7 +22,7 @@ import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
 import { themeRgb } from '../themeRgb';
-import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, type HpBarSize, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -74,8 +74,6 @@ export interface TokenDrawState {
   pulsePhase: number;
   /** Ring thickness (Robin 18.12., round 2): A the first version's, B the thicker one. Only the dev page sets it; A until Robin picks. */
   ringWeight?: RingWeight;
-  /** The HP bar's size (namePlates.ts); A, today's, unless the dev page picks another until the owner chooses. */
-  hpBarSize?: HpBarSize;
   /** A creature's disposition as a glyph disc on its name plate, beside the rim's colour (colour alone fails colour blindness). Only the dev page sets it until Robin picks. */
   dispositionCue?: boolean;
   /**
@@ -775,7 +773,7 @@ export function drawTokens(
         Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2) / zoom,
         active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
       );
-      const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers, state.hpBarSize) * scale) / zoom;
+      const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
       // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
       const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? visibleTokenHp(token, state.characterHpCache, false) !== null : undefined;
@@ -831,7 +829,7 @@ export function drawTokens(
     ctx.save();
     // A hidden, downed or held token's bar stays as faded as the token.
     ctx.globalAlpha = bar.alpha;
-    drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee, state.hpBarSize);
+    drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee);
     ctx.restore();
   }
   for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);

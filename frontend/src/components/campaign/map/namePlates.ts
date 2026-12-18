@@ -266,15 +266,15 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
 }
 
 /**
- * The HP bar's size at full size (the owner picks; A is today's): height with its figures, height without, the
- * figures' px, the GM's eye, and the least width. It wears the name plate's look: the same pill, body and inset rim.
+ * The HP bar at full size (the owner's pick, 18.12.): 16 px tall with its figures in 12 px, 8 px without; the GM's
+ * eye 16 px; at least 44 px wide. It wears the name plate's look: the same pill, body and inset rim.
  */
-export type HpBarSize = 'A' | 'B' | 'C';
-const HP_BAR_SIZES: Readonly<Record<HpBarSize, { height: number; thin: number; font: number; eye: number; min: number }>> = {
-  A: { height: 12, thin: 6, font: 10, eye: 12, min: 36 },
-  B: { height: 16, thin: 8, font: 12, eye: 16, min: 44 },
-  C: { height: 20, thin: 10, font: 14, eye: 20, min: 52 },
-};
+const HP_BAR_HEIGHT = 16;
+const HP_BAR_THIN = 8;
+const HP_BAR_FONT = 12;
+const HP_EYE = 16;
+const HP_BAR_MIN = 44;
+
 /** The bar's fill by tier, from the theme: 'good' is the middle step between the full green and the low amber. */
 const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
 export function hpFillColour(share: number): string {
@@ -295,7 +295,7 @@ const HP_EYE_GAP = 2;
 const TEMP_PAD = 4;
 
 /** The HP bar's height on screen at full size, with its numbers or without. */
-export const hpBarHeight = (numbers: boolean, size: HpBarSize = 'A'): number => (numbers ? HP_BAR_SIZES[size].height : HP_BAR_SIZES[size].thin);
+export const hpBarHeight = (numbers: boolean): number => (numbers ? HP_BAR_HEIGHT : HP_BAR_THIN);
 
 const pill = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => {
   ctx.beginPath();
@@ -325,18 +325,17 @@ const rim = (ctx: CanvasRenderingContext2D, x: number, w: number, h: number) => 
  */
 export function drawHpBar(
   ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, discPx: number,
-  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1, playersSee?: boolean, size: HpBarSize = 'A',
+  hp: { current: number; max: number; temp: number }, fill: string, numbers: boolean, scale = 1, playersSee?: boolean,
 ): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
-  const h = hpBarHeight(numbers, size);
-  const { font, eye, min } = HP_BAR_SIZES[size];
-  const eyeRoom = eye + HP_EYE_GAP;
+  const h = hpBarHeight(numbers);
+  const eyeRoom = HP_EYE + HP_EYE_GAP;
   // The bar stands on the token's axis, as the plate does, the same width with or without the GM's eye
   // (so every bar of a size compares); the eye hangs left of it and may reach past the token's square.
   // Tied to the token's width, never to the figures'; never under the least width its figures need.
-  const w = Math.max(min, discPx / scale - eyeRoom);
+  const w = Math.max(HP_BAR_MIN, discPx / scale - eyeRoom);
   const left = -w / 2;
   const middle = left + w / 2;
   // The plate's body; the part left is clipped to the pill, then the plate's 1 px inset rim over both.
@@ -352,25 +351,25 @@ export function drawHpBar(
     ctx.restore();
   }
   rim(ctx, left, w, h);
-  ctx.font = `600 ${font}px 'Inter', system-ui, sans-serif`;
+  ctx.font = `600 ${HP_BAR_FONT}px 'Inter', system-ui, sans-serif`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
-  const cap = ctx.measureText('8').actualBoundingBoxAscent || font * 0.73;
+  const cap = ctx.measureText('8').actualBoundingBoxAscent || HP_BAR_FONT * 0.73;
   const baseline = (h + cap) / 2;
   if (numbers) {
     // Plate ink on a dark edge, readable on every fill colour and on the track. The bar keeps its width (it ties to the token),
-    // so figures that do not fit with the plate's 6 px at each end shrink to the current hit points alone; A, today's, keeps both.
+    // so figures that do not fit with the plate's 6 px at each end shrink to the current hit points alone.
     let label = `${hp.current}/${hp.max}`;
-    if (size !== 'A' && ctx.measureText(label).width + PAD_X * 2 > w) label = String(hp.current);
+    if (ctx.measureText(label).width + PAD_X * 2 > w) label = String(hp.current);
     ctx.lineJoin = 'round';
-    ctx.lineWidth = font * 0.15;
+    ctx.lineWidth = HP_BAR_FONT * 0.15;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.strokeText(label, middle, baseline);
     ctx.fillStyle = PLATE_INK;
     ctx.fillText(label, middle, baseline);
   }
   if (playersSee !== undefined) {
-    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - eyeRoom + eye / 2, h / 2, eye, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
+    drawStateGlyph(ctx, playersSee ? 'eye' : 'eyeoff', left - eyeRoom + HP_EYE / 2, h / 2, HP_EYE, playersSee ? 'rgb(50, 203, 100)' : 'rgb(175, 171, 163)');
   }
   if (hp.temp > 0) {
     const label = `+${hp.temp}`;
