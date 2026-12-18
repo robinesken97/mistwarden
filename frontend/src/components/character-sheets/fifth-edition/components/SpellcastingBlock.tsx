@@ -220,10 +220,11 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
   const heal = shown.heal;
   const many = levels.length + (spell.ritual ? 1 : 0) > 6;
   const options = [...levels.map(({ level: l }) => [String(l), levelWord(l, many)] as const), ...(spell.ritual ? [['ritual', 'Ritual'] as const] : [])];
-  const left = mode === 'leave' ? null : `Left: ${levels.map(({ level: l, left: n }) => `${n === 0 ? 'none' : n} at ${levelWord(l, false)}`).join(', ')}.`;
   const step1 = readHigherLevel(linked?.higherLevel);
   const per = step1?.kind === 'slot' ? `${step1.dice} per ${step1.every === 2 ? 'two levels' : 'level'}` : null;
   const grows = per && heal ? `A higher slot heals more: ${spell.name} adds ${per}.` : per && shown.damage.length ? `A higher slot does more damage: ${spell.name} adds ${per}.` : higherLevelLine(spell, linked?.higherLevel);
+  // The slots left stand in the level heads above and on the segments (Robin 18.12.: no doubled facts): the note says only what they do not.
+  const note = [chosen ? null : 'No spell slot is left.', grows].filter(Boolean).join(' ');
   const noteId = `cast-note-${spell.name.replace(/\W+/g, '-')}`;
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   return (
@@ -235,9 +236,9 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
               <BlockHeader as="div" icon={WandSparkles}>Cast at</BlockHeader>
               <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={onClose}>Cancel</Button>
             </div>
-            <ChoiceSegments label={`Spell slot for ${spell.name}`} hideLabel value={chosen} options={options} onChange={setChosen} describedBy={noteId}
+            <ChoiceSegments label={`Spell slot for ${spell.name}`} hideLabel value={chosen} options={options} onChange={setChosen} describedBy={note ? noteId : undefined}
               disabledValues={levels.filter(({ left: n }) => blocked(n)).map(({ level: l }) => String(l))} />
-            <Hint id={noteId}>{[chosen ? 'Pick the spell slot.' : 'No spell slot is left.', left, grows].filter(Boolean).join(' ')}</Hint>
+            {note && <Hint id={noteId}>{note}</Hint>}
           </Block>
           {heal && (
             <RollEntry expression={heal.plain} headline={rollHeadline(heal.plain)} at={level !== null ? `at ${levelName(level)}` : undefined}
@@ -475,6 +476,20 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
   const castsAtOnce = (spell.level === 0 || !!innate) && !cantripAsks && !innateAsks;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && spendMode === 'spend';
   const castNow = () => (castsAtOnce ? void casting.run('cast', () => live?.cast(build(null, !!innate && spendMode === 'spend', false))) : picking ? commit.current?.() : setPicking(true));
+  // The roll, the Concentrate chip, the higher levels and a sheet's own text: between a library spell's facts and its description.
+  const middle = (
+    <>
+      <SpellChips spell={spell} linked={linked} castLevel={innate?.level} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+      {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
+      {live && spell.concentration && (
+        held?.spell === spell.name
+          ? <p className="text-ink-secondary">Concentrating on this spell.</p>
+          : <button type="button" className={SHEET_CHIP} aria-label={`Concentrate on ${spell.name}`} onClick={() => live.concentrate({ spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) })}><span className={CAP}>Concentrate</span></button>
+      )}
+      {higher && <p className="text-ink-secondary">{higher}</p>}
+      {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
+    </>
+  );
   return (
     <li className="group/spell">
       <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-3 [--chev:2.75rem] group-first/spell:border-t-0',
@@ -535,17 +550,9 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
               <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />
             </div>
           )}
-          <SpellChips spell={spell} linked={linked} castLevel={innate?.level} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
-          {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
-          {live && spell.concentration && (
-            held?.spell === spell.name
-              ? <p className="text-ink-secondary">Concentrating on this spell.</p>
-              : <button type="button" className={SHEET_CHIP} aria-label={`Concentrate on ${spell.name}`} onClick={() => live.concentrate({ spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) })}><span className={CAP}>Concentrate</span></button>
-          )}
-          {higher && <p className="text-ink-secondary">{higher}</p>}
-          {spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
           {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-          {linked && <div><SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher} /></div>}
+          {/* A library spell: its head facts first, then the roll and the higher levels, then its description (Robin 18.12.: the description laid out). */}
+          {linked ? <SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher} bare aside={middle} /> : middle}
           <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
       )}

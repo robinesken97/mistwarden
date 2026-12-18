@@ -65,7 +65,7 @@ const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_C
 
 const MAX_COOLDOWN = 300;
 /** A number box at a row's end: 44 px high, as wide as three figures (300 seconds, 100 drafts), never stretched. */
-const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-canvas! px-2! text-center text-base [font-variant-numeric:lining-nums_tabular-nums] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+export const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-canvas! px-2! text-center text-base [font-variant-numeric:lining-nums_tabular-nums] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 /** A member's and an invitation's trailing slots, in px: the role (a ghost picker or a pill), then one 44 px action. */
 const ROLE_SLOT = 64;
 const PILL_SLOT = 44;

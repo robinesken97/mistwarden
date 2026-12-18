@@ -189,7 +189,7 @@ describe('Cast', () => {
     const picker = screen.getByText('Cast at').closest('[data-cast-picker]') as HTMLElement;
     expect(within(picker).getByRole('radio', { name: '3rd' })).toBeDisabled();
     expect(within(picker).getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
-    expect(picker).toHaveTextContent('Left: none at 3rd, 1 at 4th.');
+    expect(picker).not.toHaveTextContent('Left:');
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
     expect(document.querySelector('[data-cast-picker]')).toBeNull();

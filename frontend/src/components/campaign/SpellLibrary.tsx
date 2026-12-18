@@ -14,7 +14,8 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Pencil, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -25,7 +26,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
+import { levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
 import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
@@ -297,27 +298,44 @@ function SpellLibraryContent() {
   );
 }
 
+/**
+ * The head facts of a spell, as the official entry gives them (rules §5, Robin 16.12. "A"): the calm list, each fact with its symbol,
+ * its label and its value in columns. The area is no fact of its own: it stands in the description.
+ * shortcut: the symbols are lucide icons the app already uses (Clock, Ruler, Hand, Hourglass), until Robin has picked them.
+ */
+const SPELL_FACTS: ReadonlyArray<readonly [string, LucideIcon, (s: SpellSummary) => string | null | undefined]> = [
+  ['Casting time', Clock, (s) => s.castingTime], ['Range', Ruler, (s) => s.range], ['Components', Hand, (s) => s.components], ['Duration', Hourglass, (s) => s.duration],
+];
+
 /** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
-export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false }: { campaignId: string | null; spell: SpellSummary; children?: ReactNode; /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean }) {
+export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false, bare = false, aside }: {
+  campaignId: string | null; spell: SpellSummary; children?: ReactNode;
+  /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean;
+  /** In a caller's own text column (the sheet's opened spell row): no inset of its own, its parts 12 px apart. */ bare?: boolean;
+  /** What a caller shows between the facts and the description (the sheet's roll, its higher-levels line). */ aside?: ReactNode;
+}) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
-  const facts: Array<[string, string | null]> = [
-    ['Casting time', spell.castingTime], ['Range', spell.range], ['Components', spell.components], ['Duration', spell.duration],
-    ['Area', spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'],
-  ];
+  const also = [spell.concentration && !/concentration/i.test(spell.duration ?? '') && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ');
   return (
     // Under a Library row (the one caller with children: its actions and source) in the row's text column; elsewhere the caller's box.
-    <div className={cn('text-sm', children ? 'library-row-details flex flex-col gap-3' : 'space-y-2 px-4 pb-3')}>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-        {facts.filter(([, v]) => v).map(([k, v]) => (
-          <Fragment key={k}><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></Fragment>
-        ))}
-        {(spell.concentration || spell.ritual) && (
-          <><dt className="text-ink-muted">Also</dt><dd className="text-ink">{[spell.concentration && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ')}</dd></>
-        )}
+    // 14/20 throughout (rules §1: 12 px is for tooltips), the facts 12 px apart, the paragraphs 12 px apart.
+    <div className={cn('text-sm leading-5', children ? 'library-row-details flex flex-col gap-4' : bare ? 'space-y-3' : 'space-y-4 px-4 pb-3')}>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3" data-spell-facts="">
+        {SPELL_FACTS.map(([label, Icon, read]) => {
+          const value = read(spell);
+          return value ? (
+            <Fragment key={label}>
+              <dt className="whitespace-nowrap text-ink-muted"><Icon aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />{label}</dt>
+              <dd className="text-ink">{value}</dd>
+            </Fragment>
+          ) : null;
+        })}
+        {also && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
       </dl>
-      {full.isLoading && <p className="text-xs text-stone-gray">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
-      {full.data && full.data.description === null && <p className="text-xs text-stone-gray italic">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
+      {aside && <div className="space-y-3">{aside}</div>}
+      {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
+      {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
   );

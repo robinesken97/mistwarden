@@ -21,6 +21,7 @@ import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { tokenIcon } from '../tokenSymbols';
+import { themeRgb } from '../themeRgb';
 import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
@@ -198,14 +199,18 @@ const PEEK_RING_CORE_WIDTH = 2;
 const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 // ── Selection ring ──────────────────────────────────────────────────────────
-// The token the keyboard acts on. The same dark casing, a cyan core and a
-// dash, so it reads apart from the solid gold turn ring and the solid white
-// tracker ring, and outside both of them, so a token that is acting, pointed
-// at and selected shows three distinct rings. Static: it marks a choice, not
-// something happening.
-const SELECT_RING_CASING = 'rgba(0, 0, 0, 0.85)';
-export const SELECT_RING_CORE = '#4dd8ff';
-export const SELECT_RING_GAP = 23;
+// The token the keyboard acts on (Robin 18.12., Z6 variant A): a solid ring in
+// the palette's accent (lilac), 2 px of the map's background between it and
+// the token's outer ink (its disposition ring included), close to the token so
+// it never reaches the name plate, which is drawn later and covers only its
+// lowest arc. The turn and tracker rings move out by its width while a token is
+// selected, so a token that is acting, pointed at and selected shows three
+// distinct rings. Static: it marks a choice, not something happening.
+/** Screen px of background between the token's outer ink and the ring, and the ring's width. */
+const SELECT_RING_GAP_PX = 2;
+const SELECT_RING_WIDTH_PX = 2.5;
+/** Screen px round a token that every ring stays inside (turn, tracker, selection): the action bar and effect links start past it. */
+export const TOKEN_RINGS_CLEARANCE = 23;
 /** How opaque a token hidden from the players is drawn for the GM. */
 export const HIDDEN_TOKEN_ALPHA = 0.75;
 /** The hidden token's dashed ring, this many screen pixels out from the token. */
@@ -215,9 +220,6 @@ const HIDDEN_RING_GAP = 4;
  * screen pixels, so it reads on any picture and stays calm beside the rings.
  */
 export const DOWN_MARKER_STROKES = [['rgba(20, 16, 28, 0.8)', 4], ['rgba(244, 240, 232, 0.9)', 2]] as const;
-const SELECT_RING_CASING_WIDTH = 4;
-const SELECT_RING_CORE_WIDTH = 2;
-const SELECT_RING_DASH = [7, 4];
 
 /**
  * Trace a token's outline, optionally inflated by `gap`: a circle for
@@ -267,18 +269,26 @@ function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: Token
   ctx.lineCap = 'butt';
 }
 
-/** The selection ring around a token's outline, dashed, in screen pixels at any zoom. */
-function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry): void {
-  const gap = SELECT_RING_GAP / zoom;
+/** Map units the disposition ring adds round a token's outline (drawn further down): pog 3, top-down 1.5, full-art none (a stripe inside). */
+function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: string, zoom: number): number {
+  if (hasSprite || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
+  return displayMode === 'pog' ? Math.max(3, 3 / zoom) : Math.max(1.5, 1.5 / zoom);
+}
+
+/** How far out the selection ring reaches past the token's outline, in map units: the turn and tracker rings start beyond it. */
+const selectionReach = (outer: number, zoom: number) => outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX) / zoom;
+
+/** The selection ring: the background band, then the accent ring, outside `outer` (the disposition ring's width), in screen pixels at any zoom. */
+function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0): void {
   ctx.save();
-  ctx.setLineDash(SELECT_RING_DASH.map((d) => d / zoom));
-  ctx.strokeStyle = SELECT_RING_CASING;
-  ctx.lineWidth = SELECT_RING_CASING_WIDTH / zoom;
-  traceTokenOutline(ctx, displayMode, gap, zoom, geom);
+  ctx.setLineDash([]);
+  ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
+  ctx.lineWidth = SELECT_RING_GAP_PX / zoom;
+  traceTokenOutline(ctx, displayMode, outer + SELECT_RING_GAP_PX / 2 / zoom, zoom, geom);
   ctx.stroke();
-  ctx.strokeStyle = SELECT_RING_CORE;
-  ctx.lineWidth = SELECT_RING_CORE_WIDTH / zoom;
-  traceTokenOutline(ctx, displayMode, gap, zoom, geom);
+  ctx.strokeStyle = themeRgb('brand', '186 175 230');
+  ctx.lineWidth = SELECT_RING_WIDTH_PX / zoom;
+  traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX / 2) / zoom, zoom, geom);
   ctx.stroke();
   ctx.restore();
 }
@@ -407,7 +417,7 @@ function drawLinks(ctx: CanvasRenderingContext2D, selectedId: string | null, pla
     const target = placed.get(id)!;
     const others = [...placed].filter(([other]) => other !== id && other !== selectedId).map(([, o]) => ({ x: o.x, y: o.y, r: o.r + 4 / zoom }));
     // Out past the selection ring round the caster, and a little off the target's rim.
-    const [ax, ay, cx, cy, bx, by] = linkPath(source, target, source.r + (SELECT_RING_GAP + 4) / zoom, target.r + 6 / zoom, others);
+    const [ax, ay, cx, cy, bx, by] = linkPath(source, target, source.r + (TOKEN_RINGS_CLEARANCE + 4) / zoom, target.r + 6 / zoom, others);
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.quadraticCurveTo(cx, cy, bx, by);
@@ -654,8 +664,12 @@ export function drawTokens(
     // inherits the visibility guards above: a token hidden or fogged from
     // this viewer is skipped before reaching here, so the ring can never
     // betray the position of an NPC the players cannot see.
+    // A selected token's selection ring sits next to it; the turn and tracker rings move out past it.
+    const selected = isSelected(token.id);
+    const dispositionWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
+    const ringShift = selected ? selectionReach(dispositionWidth, zoom) : 0;
     if (state.currentTurnTokenId === token.id) {
-      const gap = (TURN_RING_GAP_MIN + TURN_RING_GAP_RANGE * state.pulsePhase) / zoom;
+      const gap = ringShift + (TURN_RING_GAP_MIN + TURN_RING_GAP_RANGE * state.pulsePhase) / zoom;
 
       ctx.strokeStyle = TURN_RING_CASING;
       ctx.lineWidth = TURN_RING_CASING_WIDTH / zoom;
@@ -670,7 +684,7 @@ export function drawTokens(
 
     // Tracker-hover ring — outside the turn ring, so both can coexist.
     if (isPeeked) {
-      const gap = PEEK_RING_GAP / zoom;
+      const gap = ringShift + PEEK_RING_GAP / zoom;
 
       ctx.strokeStyle = PEEK_RING_CASING;
       ctx.lineWidth = PEEK_RING_CASING_WIDTH / zoom;
@@ -683,10 +697,10 @@ export function drawTokens(
       ctx.stroke();
     }
 
-    // Selection ring, outside the other two, inside the loop for the same
+    // Selection ring, inside the other two, inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
-    if (isSelected(token.id)) {
-      drawSelectionRing(ctx, displayMode, zoom, geom);
+    if (selected) {
+      drawSelectionRing(ctx, displayMode, zoom, geom, dispositionWidth);
     }
 
     // Spirit-layer ring for GM (dashed accent-colored outline)

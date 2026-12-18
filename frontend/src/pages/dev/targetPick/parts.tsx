@@ -11,7 +11,7 @@
 import type { ReactNode } from 'react';
 import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
-import AbilityIcon from '@/components/ui/AbilityIcon';
+import SharedAbilityWord from '@/components/ui/AbilityWord';
 import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { tokenIcon, tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
@@ -58,16 +58,10 @@ export function RingNumber({ children }: { children: ReactNode }) {
 }
 
 const ABILITY_NAME = { dex: 'dexterity', wis: 'wisdom' } as const;
-const ABILITY_SHORT = { dex: 'DEX', wis: 'WIS' } as const;
 
-/** "[symbol] DEX": the ability's short name after its symbol (rules 5), 14 px bold capitals. */
+/** "[symbol] DEX": the app's inline ability part (components/ui/AbilityWord), by the fixture's short keys. */
 export function AbilityWord({ ability }: { ability: 'dex' | 'wis' }) {
-  return (
-    <span className="inline-flex items-center gap-u4 whitespace-nowrap align-middle">
-      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="shrink-0 text-ink-secondary" />
-      <span className={cn('text-sm leading-5 font-bold uppercase tracking-[.05em] text-ink-secondary', CAP)}>{ABILITY_SHORT[ability]}</span>
-    </span>
-  );
+  return <SharedAbilityWord ability={ABILITY_NAME[ability]} />;
 }
 
 /** A distance with its symbol (rules 5: every distance gets one): the ruler of the map toolbar, then the number. The icon sits on the capitals as the live inline symbols do. */

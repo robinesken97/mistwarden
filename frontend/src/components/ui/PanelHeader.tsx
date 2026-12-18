@@ -13,7 +13,7 @@
 //
 // With an icon and a subtitle it is the tall header (2026-12-06): a 40 px
 // tile with the icon, the title in 21 px over a line about the panel, the
-// count 10 px beside the title, then the actions. The Library and Scenes
+// count 10 px beside the title, then the actions; a line under it (18.12.). The Library and Scenes
 // panels (SlideOverHeader) and every tab panel (DesktopTable) draw it.
 // ============================================
 
@@ -47,12 +47,15 @@ export interface PanelHeaderProps {
   icon?: LucideIcon;
   /** The line under the title in the tall header. */
   subtitle?: string;
+  /** The tall header's line under it; false where a tab strip under it carries the line. */
+  rule?: boolean;
 }
 
-export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle }: PanelHeaderProps) {
+export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle, rule = true }: PanelHeaderProps) {
   if (Icon) {
     return (
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', className)}>
+      // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', rule && 'border-b border-ink/10', className)}>
         <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill text-brand-ink">
           <Icon className="w-5 h-5" />
         </span>

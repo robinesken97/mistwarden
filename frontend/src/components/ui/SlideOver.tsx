@@ -300,6 +300,8 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
     return (
       <CollapsibleHeader>
         <PanelHeader
+          // The tab strip under it carries the head's line.
+          rule={false}
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}

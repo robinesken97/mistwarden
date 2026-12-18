@@ -4,7 +4,8 @@
 // never in a production build; nothing here is wired, the state is a fixture).
 // ?step=1..6, ?spell=fireball (default) | hold (Hold Person: a count and a range,
 // a humanoid check, a condition on a fail, no damage), ?auto (steps 5: the
-// result already applied), ?marks (numbered markers in card corners, for the
+// result already applied), ?before (step 6: the log before the DM applies the
+// result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
@@ -21,7 +22,7 @@ import { Dices, ScrollText, UserRound } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, type Viewer } from './targetPick/data';
 import TargetMap, { type Mark } from './targetPick/TargetMap';
-import { PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
+import { ArcanaRuleCard, PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
 import { AutoLog, CastEntry, LogList, PendingSaveEntry } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
@@ -35,7 +36,8 @@ const AUTO = query.has('auto');
 const AFTER = query.has('after');
 const MARKS = query.has('marks');
 const PLACE = query.get('place');
-const SEL = (['a', 'b', 'c'] as const).find((x) => x === query.get('sel'));
+const BEFORE = query.has('before');
+const OPENED = query.has('open');
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 
@@ -72,13 +74,13 @@ function Header({ title, sub, note }: { title: string; sub: string; note?: React
 function noteFor(): ReactNode {
   const hold = SPELL === 'hold';
   switch (STEP) {
-    case 1: return 'The outlined Cast button starts the target pick (step 2), after the slot level is chosen, as today.';
+    case 1: return OPENED ? 'The spell\'s details opened (the chevron): the head facts as a calm list, the description in paragraphs. The text is written for this page.' : 'The outlined Cast button starts the target pick (step 2), after the slot level is chosen, as today.';
     case 2:
       if (hold) return 'No area: the caster taps creatures on the map or switches them here, up to the count. A locked switch says why.';
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
-      if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge. Shown here once.';
+      if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge, against the DC the DM sets in the Rules tab (card 3).';
       return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked (SRD). One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
-    case 3: return AFTER ? 'Tamsin\'s player after the result: amounts only for her own, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it. The DC stands only on her own save, never on Maren\'s cast.';
+    case 3: return AFTER ? 'Tamsin\'s player after the DM applied the result: amounts only for her own, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it. The DC stands only on her own save, never on Maren\'s cast.';
     case 4: return 'The DM\'s view while the saves come in.';
     default: return null;
   }
@@ -92,7 +94,9 @@ export default function TargetPick() {
   useEffect(() => { document.title = `Target pick, step ${STEP}`; }, []);
   const waiting = WAITING[spell];
 
-  const stage = STEP === 3 && AFTER ? 'resolved' : STEP <= 4 ? 'rolled' : STEP === 5 ? (AUTO ? 'applied' : 'resolved') : 'applied';
+  // Z3: the log shows amounts only once the result is applied, so the player's log after the result (03b) is after Apply.
+  const stage = STEP === 3 && AFTER ? 'applied' : STEP <= 4 ? 'rolled' : STEP === 5 ? (AUTO ? 'applied' : 'resolved') : BEFORE ? 'resolved' : 'applied';
+  const [arcanaDc, setArcanaDc] = useState(12);
   const open = STEP === 4 ? waiting : NONE;
   const event = useMemo(() => buildEvent(spell, stage, open), [spell, stage, open]);
   const marks: Record<string, Mark> = useMemo(() => {
@@ -120,7 +124,7 @@ export default function TargetPick() {
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
         origin={origin} dragging={PLACE === 'drag' && STEP === 2} edge={STEP === 2 ? edgeOpen : []}
-        sel={STEP === 2 ? SEL : undefined} marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
+        marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
     </div>
   );
 
@@ -131,23 +135,23 @@ export default function TargetPick() {
         <Header title="Maren" sub={`Round 2, ${VIEWER === 'gm' ? 'all rolls' : 'Tamsin\'s player'}`} />
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
-          <div className="mb-3"><PanelHeader icon={ScrollText} title="Roll log" subtitle="Fireball and its saves" className="px-0" /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface px-4 py-2"><AutoLog event={event} spell={spell} viewer={VIEWER} /></div>
-          <MockNote className="mt-4">The sheet's protocol in its wide form, as the DM sees it (amounts after resistances and marks). A player sees the same rows without those amounts.</MockNote>
+          <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} /></div>
+          <MockNote className="mt-4">{BEFORE ? 'Before the DM applies the result: what each target takes, without amounts. The amounts appear once applied.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows without those amounts.'}</MockNote>
         </div>
       </main>
     );
   }
 
   const rail = (() => {
-    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div><div className="shrink-0 px-4 pb-4"><MockNote>Dice tab, version 3. {VIEWER === 'gm' ? 'The DM\'s view.' : 'Tamsin\'s player: no amounts but her own, no DC but her own.'}</MockNote></div></div>;
-    if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcana={PLACE === 'arcana'} /></div>;
+    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div><div className="shrink-0 px-4 pb-4"><MockNote>Dice tab, version 3. {VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: no amounts but her own, no DC but her own.'}</MockNote></div></div>;
+    if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     if (STEP === 3) {
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
-          <div className="min-h-0 overflow-y-auto px-4 pb-4">
+          <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
             {AFTER
               ? <LogList event={event} spell={spell} form="narrow" viewer="tamsin" />
               : <ul className="row-list"><CastEntry spell={spell} event={event} form="narrow" viewer="tamsin" /><PendingSaveEntry spell={spell} tokenId="tamsin" /></ul>}
@@ -163,6 +167,11 @@ export default function TargetPick() {
       <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}
+        {STEP === 2 && PLACE === 'arcana' && (
+          <div className="pointer-events-auto flex justify-start p-4 min-[820px]:absolute min-[820px]:bottom-4 min-[820px]:left-4 min-[820px]:p-0">
+            <div className="relative w-full max-w-[26rem]"><Marker n={3} className="-left-3 -top-3" /><ArcanaRuleCard dc={arcanaDc} onDc={setArcanaDc} /></div>
+          </div>
+        )}
         {STEP === 3 && !AFTER && tamsin && sentDc !== undefined && (
           <div className="pointer-events-auto flex justify-end p-4 min-[820px]:absolute min-[820px]:inset-x-4 min-[820px]:bottom-4 min-[820px]:p-0">
             <div className="relative w-full max-w-[28rem]"><Marker n={2} className="-right-3 -top-3" /><SavePrompt spell={spell} target={tamsin} dc={sentDc} left={42} /></div>
@@ -176,7 +185,7 @@ export default function TargetPick() {
       {/* The result is a dialog over the whole table (rail too), so at no width does it lie across the rail. */}
       {STEP === 5 && (
         <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/[.99] p-4 min-[820px]:items-center">
-          <div className="relative flex w-full max-w-[40rem] flex-col gap-3">
+          <div className="relative flex w-full max-w-[36rem] flex-col gap-3">
             <Marker n={2} className="-left-3 -top-3" />
             <ResultCard spell={spell} event={event} auto={AUTO} />
             {s.damage && <MockNote>H, R and I are placeholder symbols for half damage, resisted and immune. A tap or a hover names them. The designed symbols follow.</MockNote>}

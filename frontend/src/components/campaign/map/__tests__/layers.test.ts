@@ -781,18 +781,35 @@ describe('the selection ring', () => {
     return ctx.calls.filter((c) => c.method === 'arc').map((c) => c.args[2] as number);
   }
 
-  it('rings only the selected token, dashed so it reads apart from the other rings', () => {
+  it('rings only the selected token: solid, in the accent, 2 px of background between it and the token', () => {
     const ctx = makeMockCtx();
+    const strokes: string[] = [];
+    const stroke = ctx.stroke.bind(ctx);
+    ctx.stroke = () => { strokes.push(String(ctx.strokeStyle)); stroke(); };
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a'), makeToken('b', { position: { x: 2, y: 0 } })],
       selectedTokenId: 'b',
     }), viewport3x3);
 
-    expect(count(ctx, 'stroke')).toBe(2); // casing + core
-    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(true);
-    // Around b, whose centre is (125, 125) on a 3-square map.
+    expect(count(ctx, 'stroke')).toBe(2); // background band + accent ring
+    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
+    // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan.
+    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)']);
+    // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..29.5.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1]])).toEqual([[125, 125], [125, 125]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 28.25]]);
+  });
+
+  it("starts past an NPC's disposition ring, so the ring never paints over it", () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({
+      tokens: [makeToken('a', { disposition: TokenDisposition.HOSTILE })],
+      selectedTokenId: 'a',
+    }), viewport3x3);
+
+    // The disposition ring is 3 wide (25..28); the band 28..30, the ring 30..32.5.
+    const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 27);
+    expect(ring.map((c) => c.args[2])).toEqual([29, 31.25]);
   });
 
   it('draws nothing with no token selected', () => {
@@ -802,7 +819,7 @@ describe('the selection ring', () => {
     expect(count(ctx, 'stroke')).toBe(0);
   });
 
-  it('sits outside the turn ring and the tracker ring, so all three show at once', () => {
+  it('sits inside the turn ring and the tracker ring, which move out past it, so all three show at once', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a')],
@@ -813,8 +830,8 @@ describe('the selection ring', () => {
     }), viewport3x3);
 
     expect(count(ctx, 'stroke')).toBe(6);
-    // The tracker ring's casing reaches 25+17+2 = 44; the selection's starts at 25+23-2 = 46.
-    expect(arcRadii(ctx).filter((r) => r > 25)).toEqual([36, 36, 42, 42, 48, 48]);
+    // The selection reaches 25+4.5 = 29.5; the turn ring (casing 37.5..43.5) and the tracker ring (44.5..48.5) move out by 4.5.
+    expect(arcRadii(ctx).filter((r) => r > 25)).toEqual([40.5, 40.5, 46.5, 46.5, 26, 28.25]);
   });
 
   it('never shows where a token the player cannot see stands', () => {
@@ -848,7 +865,7 @@ describe('the selection ring', () => {
     expect(rotations[0]).toBeCloseTo(Math.PI / 2);
     // The ghost stands on the middle square, centre (75, 75), and carries the ring.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 48], [75, 75, 48]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 26], [75, 75, 28.25]]);
   });
 });
 
@@ -924,7 +941,7 @@ describe('a held token', () => {
     const arcs = recordArcs(ctx);
     drawTokens(ctx, baseTokenState({ tokens: [held], draggedToken: held, heldDrawnAt: { x: 2, y: 0 }, selectedTokenId: 'a' }), viewport3x3);
 
-    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 48], [125, 125, 48]]);
+    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 26], [125, 125, 28.25]]);
     expect(count(ctx, 'stroke')).toBe(2);
   });
 

@@ -74,7 +74,9 @@ describe('casting a healing spell', () => {
     fireEvent.click(screen.getByRole('radio', { name: '2nd' }));
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker).toHaveTextContent('2d8 +7at 2nd level');
-    expect(picker).toHaveTextContent('Left: 4 at 1st, 3 at 2nd. A higher slot heals more: Cure Wounds adds 1d8 per level.');
+    // The slots left stand in the level heads, never doubled in the note.
+    expect(picker).toHaveTextContent('A higher slot heals more: Cure Wounds adds 1d8 per level.');
+    expect(picker).not.toHaveTextContent('Left:');
     for (const chip of ['WIS +3', 'Disciple of Life +4', 'Supreme Healing, maximised']) expect(screen.getByText(chip)).toBeInTheDocument();
     expect(picker).toHaveTextContent('Disciple of Life adds 2 plus the slot level to each healing spell, here 2 + 2. Supreme Healing counts every die at its highest.');
   });
@@ -93,7 +95,9 @@ describe('casting a healing spell', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker.querySelectorAll('[role=radio]')).toHaveLength(1);
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
-    expect(picker).toHaveTextContent('Pick the spell slot. Left: 3 at 2nd.');
+    // Nothing to add to the slot heads and the segments: no note.
+    expect(picker).not.toHaveTextContent('Pick the spell slot');
+    expect(picker).not.toHaveTextContent('Left:');
   });
   it('a flat heal (Heal, 70) shows its number with no die to tap', () => {
     open([], { spells: [{ name: 'Heal', level: 6, prepared: true, librarySpellId: 'h' }], slots: { 6: { total: 1, expended: 0 } }, name: 'Heal' });

@@ -303,6 +303,6 @@ describe('cast picker with a spent level', () => {
     expect(screen.getByRole('radio', { name: '3rd' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '4th' })).toBeEnabled();
     expect(screen.getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText(/Left: none at 3rd, 2 at 4th\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Left: /)).toBeNull();
   });
 });

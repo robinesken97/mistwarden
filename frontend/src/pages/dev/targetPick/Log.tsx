@@ -9,6 +9,10 @@
 // Neither form is built in the app yet (DiceResult has no consequence column): this is an ARRANGEMENT of the app's
 // own parts (the row classes, RIGHT_COLUMN, TotalLine, TOTAL, the damage and state symbols, the dice boxes of
 // DiceResult) after the spec, fed by a CombatEvent. The consequence symbols are placeholders (parts.tsx).
+// Round 3 (Robin 18.12.): the saves of a cast are one group, indented under it on a line from the cast's ring (Z1);
+// an amount shows only once the result is applied (Z3); the consequence marks stand before the number (Z4); value
+// columns are centred on their own line; "Save WIS DC 15" is one line, no "vs."; the narrow form breaks every entry
+// the same way (name | kind, ability, DC | dice | consequence); lines 16 px of ink apart (rules R2).
 // ============================================
 
 import type { ReactNode } from 'react';
@@ -38,25 +42,35 @@ export function AutoLog({ event, spell, viewer = 'gm' }: { event: CombatEvent; s
 
 const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th'];
 
-/** The dice boxes of DiceResult (a rolled number in a 24 px box), after its class string. */
+/** The dice boxes of DiceResult after its class string, at the log rule's size (R2): 20 px high, the digits 16 px like the formula. */
 function DieBox({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-ink/20 bg-fill px-1.5 font-mono text-sm lining-nums text-ink">{children}</span>;
+  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-ink/20 bg-fill px-1.5 font-mono text-base lining-nums text-ink">{children}</span>;
 }
+/**
+ * A line whose boxes or symbols are taller than its capitals: they hang over the 16 px of ink (rules R2: the boxes count for
+ * nothing), by half of what they add to the 16 px words' capitals (11.2 px): 20 px boxes 4.4 px, 16 px symbols 2.4 px.
+ */
+const HANG_BOX = 'mt-[calc(var(--row-l2)-.275rem)] -mb-[.275rem]';
+const HANG_ICON = 'mt-[calc(var(--row-l2)-.15rem)] -mb-[.15rem]';
 
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
 
-/** What followed for a target (for a player: no amount unless it is theirs, only the "half" mark of the defenses): the damage it took (symbol, number, the marks of half and its defense), or a condition. */
+/**
+ * What followed for a target (for a player: no amount unless it is theirs, only the "half" mark of the defenses): the marks of half
+ * and its defense FIRST (Z4), then the damage symbol and the amount, or a condition. The amount shows only once the result is applied
+ * (Z3): before that the log says what will happen, not how much.
+ */
 function Consequences({ target }: { target: CombatTargetSent }) {
   const items: ReactNode[] = [];
   const hit = target.damage;
   if (hit) {
     items.push(
       <span key="damage" className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="damage">
-        <DamageTypeIcon type={'fire' as DamageType} size={16} />
-        {hit.amount !== undefined && <span className={cn('text-base leading-5 font-bold lining-nums tabular-nums text-ink', CAP)}>{hit.amount}</span>}
         {hit.half && <ConsequenceMark kind="half" />}
         {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
+        <DamageTypeIcon type={'fire' as DamageType} size={16} />
+        {hit.amount !== undefined && hit.applied && <span className={cn('text-base leading-5 font-bold lining-nums tabular-nums text-ink', CAP)}>{hit.amount}</span>}
       </span>,
     );
   }
@@ -84,21 +98,33 @@ function Outcome({ outcome }: { outcome: 'success' | 'fail' | 'hit' | 'miss' | n
 }
 
 /**
- * The ring of an entry. A thin line joins the rings of one roll's entries (dice log rule, 16.12.): each ring reaches up to the
- * entry above and down to the next, clipped by its own entry. The first entry has none above, the last none below.
+ * The ring of an entry. A thin line joins the rings of one roll (dice log rule, 16.12.): the cast's ring reaches down to its group,
+ * clipped by its own entry; its saves hang off the same line (GroupSpine).
  */
-const RING = (children: ReactNode) => (
-  <span aria-hidden="true" className="row-ring relative before:absolute before:bottom-full before:left-1/2 before:h-40 before:w-px before:-translate-x-1/2 before:bg-ink/20 after:absolute after:left-1/2 after:top-full after:h-40 after:w-px after:-translate-x-1/2 after:bg-ink/20 group-first/entry:before:hidden group-last/entry:after:hidden">
+const RING = (children: ReactNode, down = false) => (
+  <span aria-hidden="true" className={cn('row-ring relative', down && 'after:absolute after:left-1/2 after:top-full after:h-40 after:w-px after:-translate-x-1/2 after:bg-ink/20')}>
     <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">{children}</span>
   </span>
 );
 const ENTRY = 'group/entry overflow-clip';
+/** How far a save is indented under its cast (Z1): to the cast's text column, as opened row details (rules 2), from the row tokens. */
+const INDENT = 'pl-[calc(var(--row-ring)+var(--row-lead-gap))]';
+/** The cast's line through its group: down the whole entry (to the ring's middle in the last one), an arm to the save's ring. */
+const GroupSpine = () => (
+  <>
+    <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-0 h-full w-px bg-ink/20 group-last/entry:h-1/2" />
+    <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-1/2 h-px w-[calc(var(--row-ring)/2+var(--row-lead-gap))] bg-ink/20" />
+  </>
+);
 
 const COLUMNS = '[--roll-total:2ch] [--roll-slot:1]';
-/** One width for each column of the wide form, the same x in every entry: ring + text, dice (the rest), consequence, outcome, symbol + sum. */
-const WIDE_GRID = 'minmax(0,16.5rem) minmax(9rem,1fr) 11rem 6rem 5.5rem';
-/** A column's short hairline at its left, 28 px high and centred on the entry (rules 2: column separators are 28 px), 16 px of air to its content. */
-const SEP = 'relative pl-4 before:absolute before:left-0 before:top-1/2 before:h-7 before:w-px before:-translate-y-1/2 before:bg-ink/12';
+/** One width for each column of the wide form, the same x in every entry: ring + text, dice (the rest), consequence, outcome, symbol + sum. A save's text column is 2 rem narrower: its indent. */
+const WIDE_REST = 'minmax(9rem,1fr) 9rem 6.5rem 5.5rem';
+const wideGrid = (indented: boolean) => `var(--row-ring) minmax(0,${indented ? 'calc(16.5rem - var(--row-ring) - var(--row-lead-gap))' : '16.5rem'}) ${WIDE_REST}`;
+/** A column's hairline at its left, as tall as the entry's text block (rules 2, R19), 16 px of air to its content. */
+const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-ink/12';
+/** A value column: its content centred on the column's own line (rules 2, Robin 18.12.). */
+const VALUE = cn(SEP, 'flex items-center justify-center');
 
 /** What a viewer may see of an entry: the GM all of it; a player the DC only on their own save or own cast. */
 const owns = (viewer: Viewer, tokenId: string) => viewer === 'gm' || tokenById(tokenId).controlledBy === `u-${viewer}`;
@@ -112,6 +138,8 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
   // The DC of a cast is its caster's own (the sheet); everyone else is not sent it.
   const dc = owns(viewer, event.actor!.tokenId) ? s.dc : null;
   const total = event.damage?.total;
+  // Z3: until the DM applies the result, the log says so once, on the cast.
+  const pending = event.stage === 'resolved' || event.stage === 'rolled';
   const dice = s.damage?.dice ?? [];
   const wide = form === 'wide';
   const lines = (
@@ -121,7 +149,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
         casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mr-1 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />
         <What>{s.name}</What>
       </div>
-      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== null && `DC ${dc}`, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />]} /></div>
+      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== null && `DC ${dc}`, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />, pending && 'Not applied yet']} /></div>
     </>
   );
   const dicebox = (
@@ -131,29 +159,31 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
     </div>
   );
   const formula = s.damage && (
-    <span className={cn('inline-flex items-center gap-u4 text-sm leading-5 text-ink-muted lining-nums', CAP)}>
+    <span className={cn('inline-flex items-center gap-u4 text-base leading-5 text-ink-muted lining-nums', CAP)}>
       {D6}{s.damage.expression}<DamageTypeIcon type={s.damage.type} size={14} />
     </span>
   );
   const totalNode = total !== undefined ? <TotalLine type={s.damage?.type}><span className={TOTAL}>{total}</span></TotalLine> : null;
   if (wide) {
     return (
-      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, COLUMNS)} style={{ gridTemplateColumns: `var(--row-ring) ${WIDE_GRID}`, columnGap: '1rem' }}>
-        {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />)}
+      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, COLUMNS)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
+        {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, true)}
         <div className="row-text">{lines}</div>
         <div className={cn(SEP, 'flex flex-col justify-center gap-(--row-l2)')}>{dicebox}{formula}</div>
         <div aria-hidden="true" />
         <div aria-hidden="true" />
-        {totalNode ? <div className={cn(SEP, 'flex items-center justify-center')}><span className={RIGHT_COLUMN}>{totalNode}</span></div> : <div aria-hidden="true" />}
+        {totalNode ? <div className={VALUE}><span className={RIGHT_COLUMN}>{totalNode}</span></div> : <div aria-hidden="true" />}
       </li>
     );
   }
   return (
     <li data-log-entry="cast" className={cn('row row-lead', ENTRY, COLUMNS)}>
-      {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />)}
+      {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, true)}
       <div className="row-text">
         {lines}
-        <div className="mt-(--row-l2) flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">{dicebox}{formula}</div>
+        {/* The boxes on a line of their own, the formula under them, so every cast breaks the same way. */}
+        <div className={HANG_BOX}>{dicebox}</div>
+        {formula && <div className="mt-(--row-l2)">{formula}</div>}
       </div>
       {totalNode && <span className="row-trail"><span className={RIGHT_COLUMN}>{totalNode}</span></span>}
     </li>
@@ -162,10 +192,19 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
 
 /** "1d20 +3" after the rolled face: the d20 symbol, the die's face, the modifier. */
 function D20Term({ bonus }: { bonus: number }) {
-  return <span className={cn('inline-flex items-center gap-u4 text-sm leading-5 text-ink-muted lining-nums', CAP)}><DieIcon face={20} size={14} className="shrink-0" />1d20 {bonus < 0 ? `-${-bonus}` : `+${bonus}`}</span>;
+  return <span className={cn('inline-flex items-center gap-u4 text-base leading-5 text-ink-muted lining-nums', CAP)}><DieIcon face={20} size={14} className="shrink-0" />1d20 {bonus < 0 ? `-${-bonus}` : `+${bonus}`}</span>;
 }
 
-/** One target's save, from the stored event as `viewer` is sent it. */
+/** "SAVE [symbol] DEX DC 15": the kind word, the ability, and the DC where the viewer may see it, inline on one baseline. */
+function SaveKind({ ability, dc }: { ability: 'dex' | 'wis'; dc: number | null }) {
+  return (
+    <div className="row-line text-base text-ink-secondary">
+      <span className={cn(KIND_WORD, KIND_INK.save?.text)}>Save</span>{' '}<AbilityWord ability={ability} />{dc !== null && <>{' '}<span className="whitespace-nowrap text-ink">DC {dc}</span></>}
+    </div>
+  );
+}
+
+/** One target's save, from the stored event as `viewer` is sent it: indented under its cast, on the cast's line (Z1). */
 export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; viewer?: Viewer }) {
   const s = SPELLS[spell];
   const id = (target.creature as CombatCreature).tokenId;
@@ -173,8 +212,8 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
   const roll = target.roll!;
   const wide = form === 'wide';
   const ability = s.ability as 'dex' | 'wis';
-  const name = <span className={CAP}><span className="font-semibold text-brand-ink">{target.creature.name}</span></span>;
-  const showDc = owns(viewer, id);
+  const name = <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{target.creature.name}</span></span></div>;
+  const kind = <SaveKind ability={ability} dc={owns(viewer, id) ? s.dc : null} />;
   const dice = (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
       <span className="inline-flex items-center gap-u4"><DieBox>{roll.face}</DieBox></span>
@@ -183,39 +222,30 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
   );
   const sum = <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></span>;
   const ring = RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />);
+  const entry = cn('row row-lead relative', ENTRY, COLUMNS, INDENT);
   if (wide) {
     return (
-      <li data-log-entry="save" data-target={id} className={cn('row row-lead', ENTRY, COLUMNS)} style={{ gridTemplateColumns: `var(--row-ring) ${WIDE_GRID}`, columnGap: '1rem' }}>
+      <li data-log-entry="save" data-target={id} className={entry} style={{ gridTemplateColumns: wideGrid(true), columnGap: '1rem' }}>
+        <GroupSpine />
         {ring}
-        <div className="row-text">
-          <div className="row-title flex items-start gap-2 text-base">{name}</div>
-          <div className="row-line flex items-center gap-u8 text-base">
-            <span className={cn(KIND_WORD, KIND_INK.save?.text)}>Save</span><AbilityWord ability={ability} />
-          </div>
-          {showDc && <div className="row-line text-base">vs. DC {s.dc}</div>}
-        </div>
+        <div className="row-text">{name}{kind}</div>
         <div className={cn(SEP, 'flex items-center')}>{dice}</div>
-        {hasConsequence(target) ? <div className={cn(SEP, 'flex flex-col justify-center gap-(--row-l2)')}><Consequences target={target} /></div> : <div aria-hidden="true" />}
-        <div className={cn(SEP, 'flex items-center')}><Outcome outcome={target.outcome} /></div>
-        <div className={cn(SEP, 'flex items-center justify-center')}>{sum}</div>
+        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} /></div> : <div aria-hidden="true" />}
+        <div className={VALUE}><Outcome outcome={target.outcome} /></div>
+        <div className={VALUE}>{sum}</div>
       </li>
     );
   }
   return (
-    <li data-log-entry="save" data-target={id} className={cn('row row-lead', ENTRY, COLUMNS)}>
+    <li data-log-entry="save" data-target={id} className={entry}>
+      <GroupSpine />
       {ring}
       <div className="row-text">
-        <div className="row-title flex flex-wrap items-center gap-x-u8 text-base">
-          {name}
-          <span className={cn(KIND_WORD, KIND_INK.save?.text)}>Save</span><AbilityWord ability={ability} />
-        </div>
-        {/* The dice and the consequence beside them where they fit, else the consequence on a line of its own. */}
-        {/* The dice boxes hang over the words' 12 px (6 px each side of the capitals), as the log's rule says. */}
-        <div className="mt-[calc(var(--row-l2)-.375rem)] -mb-1.5 flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
-          {dice}
-          {hasConsequence(target) && <span className="flex items-center gap-u12"><Consequences target={target} /></span>}
-        </div>
-        {showDc && <div className="row-line text-sm">vs. DC {s.dc}</div>}
+        {name}
+        {kind}
+        <div className={HANG_BOX}>{dice}</div>
+        {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). */}
+        {hasConsequence(target) && <div className={cn(HANG_ICON, 'flex items-center gap-u12')}><Consequences target={target} /></div>}
       </div>
       <span className="row-trail">
         {/* Beside the total from 384 px of list; under it on a narrower list (the iPad's Dice tab is 351), in the total's own column so its word and the sum stand on one centre line. */}
@@ -238,14 +268,12 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
 export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId: string }) {
   const s = SPELLS[spell];
   return (
-    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead', ENTRY, COLUMNS)}>
+    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY, COLUMNS, INDENT)}>
+      <GroupSpine />
       {RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />)}
       <div className="row-text">
-        <div className="row-title flex flex-wrap items-center gap-x-u8 text-base">
-          <span className={CAP}><span className="font-semibold text-brand-ink">{tokenById(tokenId).name}</span></span>
-          <span className={cn(KIND_WORD, KIND_INK.save?.text)}>Save</span><AbilityWord ability={s.ability as 'dex' | 'wis'} />
-        </div>
-        <div className="row-line text-sm"><Parts parts={[`DC ${s.dc}`, 'Your save']} /></div>
+        <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{tokenById(tokenId).name}</span></span></div>
+        <SaveKind ability={s.ability as 'dex' | 'wis'} dc={s.dc} />
       </div>
       <span className="row-trail"><StatusPill size="md" tone="muted" icon={Hourglass}>Waiting</StatusPill></span>
     </li>
@@ -256,7 +284,8 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
 export function LogList({ event, spell, form, viewer = 'gm' }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer }) {
   const sent = sentTo(event, viewer);
   return (
-    <ul className={cn('row-list', form === 'narrow' && '@container')} aria-label={`Rolls of ${event.spell?.name}`}>
+    // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
+    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} form={form} viewer={viewer} />
       {sent.targets.map((t) => <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} viewer={viewer} />)}
     </ul>

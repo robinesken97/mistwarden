@@ -79,8 +79,9 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
         <h2 className={cn('m-0 min-w-0 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
       </div>
-      {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. */}
-      <div className="-mt-2.5 text-ink-muted"><RowText title={lead} line={note} /></div>
+      {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. 24 px of
+          ink under the title (the card head rule; it was 19.5) and the lead's words a step brighter than the note, so title, lead and note stand apart (Robin 18.12.). */}
+      <div className="-mt-0.75 text-ink-secondary"><RowText title={lead} line={note} /></div>
       {row && <ul className="-my-2.5">{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
