@@ -15,6 +15,8 @@ export interface CharacterHpInfo {
   current: number;
   max: number;
   temp: number;
+  /** In a form (Wild Shape, Polymorph): the form's hit points, the ones in play; `current` and `max` are then the character's own, kept. */
+  form?: { current: number; max: number };
 }
 
 export function extractCharacterHp(

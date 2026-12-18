@@ -555,8 +555,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </div>
             {form && (
               // The second layer: the character's own hit points, kept; a grey bar under its line, the same width as the form's.
-              <div data-own-hit-points className="mt-3 flex w-4/5 flex-col items-center gap-3 text-xs leading-4 text-ink-secondary">
-                <span className="[text-box:trim-both_cap_alphabetic] tabular-nums">Own, kept {data.hp.current} / {max}</span>
+              <div data-own-hit-points className="mt-3 supports-[text-box:trim-both_cap_alphabetic]:mt-[12.5px] flex w-4/5 flex-col items-center gap-3 text-xs leading-4 text-ink-secondary">
+                {/* The cap line is 8.5 px (as VITAL_LABEL's) and the air above it 12.5, so the tile stays a whole number of pixels and the sheet under it lands on whole pixels. */}
+                <span className="[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] tabular-nums">Own, kept {data.hp.current} / {max}</span>
                 <div className="h-1 w-full rounded-full bg-ink/10" role="presentation">
                   <div className="h-1 rounded-full bg-ink/35" style={{ width: `${share}%` }} />
                 </div>

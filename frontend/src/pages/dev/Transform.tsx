@@ -142,7 +142,7 @@ const MARKERS: Array<[number, () => Element | null]> = [
   [3, () => up(document.querySelector('[data-ability-from]'), '.rounded-xl.border')],
   [4, () => up(Array.from(document.querySelectorAll('[data-tile-label]')).find((e) => /armor class/i.test(e.textContent ?? '')), '.rounded-xl')],
   [5, () => Array.from(document.querySelectorAll('h3')).find((e) => e.textContent?.trim() === 'Actions')?.parentElement ?? null],
-  [6, () => up(document.querySelector('[data-combatant-name="tamsin"]'), '.library-row')],
+  [6, () => Array.from(document.querySelectorAll('[data-side] [data-row-item], [data-side] .row, [data-side] li')).find((e) => /Tamsin/.test(e.textContent ?? '') && /HP/.test(e.textContent ?? '') && !/Ilse/.test(e.textContent ?? '')) ?? null],
   [7, () => document.querySelector('[data-form-token]')],
 ];
 function Marks() {
@@ -169,11 +169,11 @@ export default function Transform() {
     <Table status={CampaignStatus.ACTIVE} tokens={TOKENS}>
       <main className="relative min-h-page bg-canvas p-4 text-ink">
         <h1 className="mb-4 text-xl font-semibold">Transformation (dev): {STATE}</h1>
-        <div className="grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_calc(24rem+2px)] min-[1280px]:grid-cols-[minmax(0,1fr)_calc(28rem+2px)]">
+        <div className="grid items-start gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_calc(28rem+2px)]">
           <section aria-label="Character sheet" className="min-w-0">
             <FifthEditionCharacterView character={CHARACTER} form={VIEW} onRoll={noop} />
           </section>
-          <div className="flex min-w-0 flex-col gap-6">
+          <div data-side className="flex min-w-0 flex-col gap-6">
             <Rail label="Combat tab" height="h-[44rem]">
               <PanelBody scrolls><InitiativeTracker phoneActions="menu" /></PanelBody>
             </Rail>

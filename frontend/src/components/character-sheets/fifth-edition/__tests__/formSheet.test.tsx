@@ -66,4 +66,15 @@ describe('a character in a form', () => {
     expect(shown.stats.strength.score).toBe(19);
     expect(own.stats.strength.score).toBe(10);
   });
+
+  it('lists the form\'s attacks and no Unarmed Strike; the character\'s own sheet has one', () => {
+    const { unmount } = render(<FifthEditionCharacterView character={inForm()} form={view()} />);
+    expect(screen.getByText(/Bite\./)).toBeTruthy();
+    expect(screen.queryByText(/Unarmed Strike/)).toBeNull();
+    unmount();
+    const own = inForm();
+    delete (own.data as { hp: { form?: unknown } }).hp.form;
+    render(<FifthEditionCharacterView character={own} />);
+    expect(screen.getAllByText(/Unarmed Strike/).length).toBeGreaterThan(0);
+  });
 });
