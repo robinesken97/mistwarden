@@ -224,6 +224,22 @@ describe('Cast', () => {
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ metamagic: ['Quickened Spell'], cost: 'bonus' }));
   });
 
+  it('Extended Spell doubles the duration the concentration holds', async () => {
+    const l = live();
+    const sorcerer = caster({
+      class: 'Sorcerer',
+      choices: [{ feature: 'class:sorcerer:metamagic', option: 'extended spell' }],
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+      spellcasting: { ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots, spells: [{ name: 'Detect Magic', level: 1, prepared: true, ritual: false, concentration: true, duration: 'Concentration, up to 10 minutes' }] },
+    });
+    render(<FifthEditionCharacterView character={sorcerer} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Extended Spell' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Extended Spell'], concentration: { spell: 'Detect Magic', duration: 'Concentration, up to 20 minutes' } }));
+  });
+
   it('Cancel closes the block without a cast', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
