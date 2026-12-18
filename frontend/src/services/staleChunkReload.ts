@@ -16,6 +16,11 @@
 // deploy, a proxy serving old files) shows the error instead of reloading
 // for ever. Without sessionStorage there is no guard, so no reload.
 //
+// Offline (navigator.onLine false), a reload would only trade the page for
+// the browser's offline page, so none is made: the ErrorBoundary shows its
+// Reload Page button, to press once the connection is back. Nothing is
+// recorded, so the next failure online still reloads.
+//
 // Unsaved work: the reload goes through leavePageWith (services/pageLeave.ts),
 // so whatever registered work that leaving would lose asks first, and the
 // browser asks too where a page listens for beforeunload (hooks/useLeaveGuard.ts).
@@ -36,6 +41,8 @@ export function isStaleChunkError(error: unknown): boolean {
 
 export interface StaleChunkDeps {
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** False when the browser knows it is offline (navigator.onLine). */
+  online: () => boolean;
   now: () => number;
   /** Leaves the page with `go` once unsaved work lets it. */
   leave: (go: () => void) => void;
@@ -47,8 +54,15 @@ export interface StaleChunkDeps {
  * - `pending`: one was already asked for on this page.
  * - `loop`: the page reloaded for this within RELOAD_WINDOW_MS, or there is
  *   no sessionStorage to guard with: the error is shown instead.
+ * - `offline`: the browser is offline: the error is shown, with its manual
+ *   Reload Page button.
  */
-export type StaleChunkOutcome = 'reloading' | 'pending' | 'loop';
+export type StaleChunkOutcome = 'reloading' | 'pending' | 'loop' | 'offline';
+
+/** Whether the browser says it is online; true where it cannot tell. */
+export function browserOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
 
 function sessionStorageOrNull(): Storage | null {
   try {
@@ -60,6 +74,7 @@ function sessionStorageOrNull(): Storage | null {
 
 const browserDeps = (): StaleChunkDeps => ({
   storage: sessionStorageOrNull(),
+  online: browserOnline,
   now: () => Date.now(),
   leave: leavePageWith,
   reload: () => window.location.reload(),
@@ -70,6 +85,7 @@ let asked = false;
 /** Reload the page once for a stale chunk, unless it already did so moments ago (see the header). */
 export function reloadForStaleChunk(deps: StaleChunkDeps = browserDeps()): StaleChunkOutcome {
   if (asked) return 'pending';
+  if (!deps.online()) return 'offline';
   const { storage } = deps;
   if (!storage) return 'loop';
   const now = deps.now();

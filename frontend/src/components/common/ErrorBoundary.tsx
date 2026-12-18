@@ -7,7 +7,7 @@
 import React, { Component, ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw, ExternalLink } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import { isStaleChunkError, reloadForStaleChunk } from '@/services/staleChunkReload';
+import { browserOnline, isStaleChunkError, reloadForStaleChunk } from '@/services/staleChunkReload';
 
 interface Props {
   children: ReactNode;
@@ -70,7 +70,9 @@ export default class ErrorBoundary extends Component<Props, State> {
             </h1>
             <p className="text-sm text-warm-gray">
               {isStaleChunkError(this.state.error)
-                ? 'Mistwarden was updated while this page was open. Reload the page to get the new version.'
+                ? browserOnline()
+                  ? 'Mistwarden was updated while this page was open. Reload the page to get the new version.'
+                  : 'Mistwarden was updated while this page was open, and you are offline. Reload the page once you are connected again.'
                 : 'Mistwarden encountered an unexpected error. Your data is safe — this is a display problem only.'}
             </p>
           </div>

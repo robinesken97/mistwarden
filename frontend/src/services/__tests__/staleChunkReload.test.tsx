@@ -17,7 +17,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 function deps(over: Partial<StaleChunkDeps> = {}): StaleChunkDeps & { reload: ReturnType<typeof vi.fn> } {
   const reload = vi.fn();
-  return { storage: memoryStorage(), now: () => 1_000_000, leave: (go) => go(), reload, ...over } as StaleChunkDeps & { reload: ReturnType<typeof vi.fn> };
+  return { storage: memoryStorage(), online: () => true, now: () => 1_000_000, leave: (go) => go(), reload, ...over } as StaleChunkDeps & { reload: ReturnType<typeof vi.fn> };
 }
 
 beforeEach(() => resetStaleChunkReloadForTests());
@@ -88,6 +88,18 @@ describe('reloadForStaleChunk', () => {
     expect(refusing.reload).not.toHaveBeenCalled();
   });
 
+  it('does not reload while offline, and records nothing, so the next failure online still reloads', () => {
+    const storage = memoryStorage();
+    const offline = deps({ storage, online: () => false });
+    expect(reloadForStaleChunk(offline)).toBe('offline');
+    expect(offline.reload).not.toHaveBeenCalled();
+    expect(storage.items.has(STALE_CHUNK_RELOAD_KEY)).toBe(false);
+
+    const online = deps({ storage });
+    expect(reloadForStaleChunk(online)).toBe('reloading');
+    expect(online.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('lets unsaved work ask first: no reload while a leave guard says no', async () => {
     const unregister = registerLeaveGuard(async () => false);
     try {
@@ -151,6 +163,33 @@ describe('ErrorBoundary', () => {
       expect(screen.getByText(/was updated while this page was open/)).toBeTruthy();
     } finally {
       quiet.mockRestore();
+      Object.defineProperty(window, 'location', { configurable: true, value: location });
+      window.sessionStorage.removeItem(STALE_CHUNK_RELOAD_KEY);
+    }
+  });
+});
+
+describe('ErrorBoundary offline', () => {
+  it('does not reload while offline and offers the manual Reload Page button', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { default: ErrorBoundary } = await import('@/components/common/ErrorBoundary');
+    const reload = vi.fn();
+    const location = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, reload } });
+    const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    window.sessionStorage.removeItem(STALE_CHUNK_RELOAD_KEY);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Gone = () => { throw new TypeError('Failed to fetch dynamically imported module: /assets/CampaignPage-old.js'); };
+    try {
+      render(<ErrorBoundary><Gone /></ErrorBoundary>);
+      expect(reload).not.toHaveBeenCalled();
+      expect(window.sessionStorage.getItem(STALE_CHUNK_RELOAD_KEY)).toBeNull();
+      expect(screen.getByText(/you are offline/)).toBeTruthy();
+      screen.getByRole('button', { name: /Reload Page/ }).click();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      quiet.mockRestore();
+      onLine.mockRestore();
       Object.defineProperty(window, 'location', { configurable: true, value: location });
       window.sessionStorage.removeItem(STALE_CHUNK_RELOAD_KEY);
     }
