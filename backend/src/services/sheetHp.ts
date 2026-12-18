@@ -182,7 +182,8 @@ export async function emitSheetRosterChange(io: Server, campaignId: string, shee
  */
 export async function sheetControlChanged(io: Server, campaignId: string, characterId: string, previousController: string | null | undefined): Promise<void> {
   const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
-  if (!sheet) return;
+  // A PC's sheet every member reads already: nothing changes for anyone.
+  if (!sheet || (await sheetReadByAll(campaignId, sheet))) return;
   const sockets = await campaignSockets(io, campaignId);
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   const payload = { action: 'character.controlled', characterId, userId: sheet.userId, campaignId };

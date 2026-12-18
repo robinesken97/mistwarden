@@ -441,6 +441,31 @@ describe('an NPC sheet the GM hands a player to play', () => {
   });
 });
 
+describe('an NPC token a player controls on a map the table is not shown', () => {
+  it('opens the sheet to them once the table switches to that map, and not before', async () => {
+    const prepared = (await prisma.map.create({
+      data: {
+        campaignId, name: 'Barrow', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+        tokens: toJson([{ ...tokens()[0], id: 'companion', controlledBy: bobId }]),
+      },
+    })).id;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tokens()[1]]) } });
+    expect((await bobAgent.get(`/api/characters/${npcId}`)).status).toBe(404);
+    clear();
+    expect((await gmAgent.put(`/api/campaigns/${campaignId}/maps/${prepared}/set-current`)).status).toBe(200);
+    await quiet();
+    expect(heard.bob.some(([event]) => event === 'roster.updated')).toBe(true);
+    expect((await bobAgent.get(`/api/characters/${npcId}`)).status).toBe(200);
+    expect((await specAgent.get(`/api/characters/${npcId}`)).status).toBe(404);
+    clear();
+    expect((await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/set-current`)).status).toBe(200);
+    await quiet();
+    expect(heard.bob.some(([event]) => event === 'roster.updated')).toBe(true);
+    expect((await bobAgent.get(`/api/characters/${npcId}`)).status).toBe(404);
+    await prisma.map.delete({ where: { id: prepared } });
+  });
+});
+
 describe('a player\'s character', () => {
   it('reaches another player and a spectator, as before', async () => {
     const told = waitForEvent<{ characterId: string; hp: { max: number } }>(sockets.bob, 'character.hp.updated');
