@@ -175,6 +175,33 @@ describe('an area hidden from the players', () => {
       .toEqual({ ok: false, error: 'Secret Sun dispels it where their areas overlap' });
   });
 
+  it('an area that follows a token the player is not sent is neither dispelled by them nor named to them', async () => {
+    const token = { id: `shade-${runId}`, name: 'Shade', imageUrl: '', position: { x: 9, y: 9 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+      conditions: [], metadata: {}, visible: false, controlledBy: null, characterId: null, type: 'npc' };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token]) } });
+    try {
+      const dark = await hiddenDark({ followTokenId: token.id });
+      expect((await place(player, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+      expect(await areaRow(dark.id)).not.toBeNull();
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.mapArea.create({ data: {
+        mapId, authorId: gmId, shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 60, exact: true, element: 'none',
+        spellId: spells.daylight, label: 'Secret Sun', effect: 'light', followTokenId: token.id,
+      } });
+      const fromPlayer = await place(player, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 });
+      expect(fromPlayer.ok).toBe(true);
+      expect(JSON.stringify(fromPlayer)).not.toMatch(/Secret Sun/);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([]) } });
+    }
+  });
+
+  it('a visible area still refuses a player\'s area it dispels, by its label', async () => {
+    expect((await place(gm, { spellId: spells.daylight, label: 'Open Sun', effect: 'light', sizeFt: 60 })).ok).toBe(true);
+    expect(await place(player, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 }))
+      .toEqual({ ok: false, error: 'Open Sun dispels it where their areas overlap' });
+  });
+
   it("a GM's Daylight still ends a hidden Darkness", async () => {
     const dark = await hiddenDark({ audience: 'GM' });
     expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
