@@ -8,7 +8,7 @@
 // ============================================
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import { X, type LucideIcon } from 'lucide-react';
@@ -145,12 +145,23 @@ export default function Modal({
       const tile = h2.previousElementSibling as HTMLElement | null;
       const box = h2.getBoundingClientRect();
       const scale = h2.offsetHeight > 0 ? box.height / h2.offsetHeight : 1;
-      setTitleDrop(tile && h2.offsetHeight > tile.offsetHeight + 1 ? Math.max(0, (box.bottom - probe.getBoundingClientRect().bottom) / scale) : 0);
+      const drop = tile && h2.offsetHeight > tile.offsetHeight + 1 ? (box.bottom - probe.getBoundingClientRect().bottom) / scale : 0;
+      // The head's 24 px must stay >= 0: a drop outside 0..24 means the probe is not on the last line, so no trim.
+      setTitleDrop(drop > 0 && drop <= 24 ? drop : 0);
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    // flushSync: a resize shows the new margin in the same frame. The web font arrives later and moves the baseline without resizing the h2.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(h2);
-    return () => observer.disconnect();
+    let live = true;
+    const remeasure = () => { if (live) measure(); };
+    void document.fonts?.ready.then(remeasure);
+    document.fonts?.addEventListener?.('loadingdone', remeasure);
+    return () => {
+      live = false;
+      observer.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', remeasure);
+    };
   }, [open, title, Icon]);
 
   const handle = phoneSheet && phoneSheetHandle;

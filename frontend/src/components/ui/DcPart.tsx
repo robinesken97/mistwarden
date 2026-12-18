@@ -14,7 +14,7 @@ export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[verti
 export default function DcPart({ dc, className }: { dc: number; className?: string }) {
   return (
     <span data-dc="" className={cn('whitespace-nowrap', className)}>
-      <Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />DC {dc}
+      <Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the caller's margin. */}<span className="sr-only">{' '}</span>
     </span>
   );
 }
