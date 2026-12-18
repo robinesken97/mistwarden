@@ -180,6 +180,12 @@ export async function memberSees(campaignId: string, member: { userId: string; r
   return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) ?? false;
 }
 
+/** Whether this member is sent the token at all, as a shape if it is obscured (seenBy `sent`, the rule combatEvents.ts finds tokens by): the GM always. */
+export async function memberSent(campaignId: string, member: { userId: string; role?: string }, tokenId: string): Promise<boolean> {
+  if (member.role === 'GM') return true;
+  return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.sent.has(tokenId) ?? false;
+}
+
 /** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
 export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
@@ -204,7 +210,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
   const tokens = readTokens(map.tokens);
   const token = tokens.find((t) => t.id === data.tokenId);
-  if (!token || (!gm && token.visible === false)) return refuse('Token not found');
+  // A token the player is not sent (hidden, or out of their sight on a lit map) is one that is not there: no preview, no push.
+  if (!token || (!gm && (token.visible === false || !(await memberSent(actor.campaignId, actor, token.id))))) return refuse('Token not found');
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');
