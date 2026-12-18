@@ -1,6 +1,16 @@
 // Added for Mistwarden on 2026-12-18.
 /**
  * rules/transform.ts
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — these two copies must stay byte-for-byte identical:
+ *   frontend/src/utils/rules/transform.ts
+ *   backend/src/utils/rules/transform.ts
+ * ---------------------------------------------------------------------------
+ * The server keeps and checks the form; the sheet will show the same values.
+ * A parity test in the backend suite (__tests__/transform.test.ts) compares
+ * the two files. Edit one, copy it to the other.
+ *
  * A creature that takes another creature's shape: a feature use (Wild Shape)
  * or a spell (Polymorph, True Polymorph). The generic building block; the
  * server keeps a form on the sheet (services/transform.ts).

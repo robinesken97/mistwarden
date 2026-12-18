@@ -4,6 +4,8 @@
  * and the limits a feature puts on it, read as parameters by class level.
  */
 
+import { readFileSync } from 'fs';
+import path from 'path';
 import {
   SRD_TRANSFORM_SPELLS, featureRule, formDamage, formHealing, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
   type FormCreature,
@@ -158,5 +160,13 @@ describe('durations', () => {
   it('the spells last an hour of concentration; True Polymorph can outlast it', () => {
     expect(spellRule(SRD_TRANSFORM_SPELLS.polymorph, 3)).toMatchObject({ rounds: 600, concentration: true, permanentAfterFull: false, mind: 'form' });
     expect(spellRule(SRD_TRANSFORM_SPELLS['true polymorph'], 3)).toMatchObject({ permanentAfterFull: true });
+  });
+});
+
+describe('parity with the frontend copy', () => {
+  it('is byte-for-byte identical to frontend/src/utils/rules/transform.ts', () => {
+    const backendCopy = readFileSync(path.resolve(__dirname, '../transform.ts'), 'utf8');
+    const frontendCopy = readFileSync(path.resolve(__dirname, '../../../../../frontend/src/utils/rules/transform.ts'), 'utf8');
+    expect(backendCopy).toBe(frontendCopy);
   });
 });
