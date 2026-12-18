@@ -9,7 +9,8 @@
  * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
  *   (a placeholder name, no token id) with its outcome and nothing else, unless the server added it from the area: then
  *   it stays the GM's alone, since even a masked row would say something is there.
- * - An event with targets none of which reach the viewer is not sent to them at all, except to the actor's controller.
+ * - An event with targets none of which reach the viewer (masked rows count) is not sent to them at all, the actor's
+ *   controller included: an area that holds only creatures they are not sent must look like an empty one.
  * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
  *   viewer's own save and on their own cast.
  * - Defenses only where `playersSeeDefenses` is on and no GM-only effect is among their sources.
@@ -103,7 +104,9 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (viewer.isGm) return event;
   if (event.secret && !viewer.controlsActor) return null;
   const targets = event.targets.flatMap((t) => targetFor(viewer, t) ?? []);
-  if (event.targets.length > 0 && targets.length === 0 && !viewer.controlsActor) return null;
+  // Nothing of it reaches them: the actor's player included, or an area holding only creatures they are not sent would
+  // answer differently from an empty one. A masked row counts as reaching them.
+  if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { breakdown, reactions, ...rest } = event;
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)

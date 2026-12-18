@@ -41,6 +41,7 @@ const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 /** At most rules/effects/damageParts.ts MAX_PARTS; the dice service drops parts that do not fit the expression. */
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
+const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
 const BREAKDOWN_MAX_PARTS = 16;
 const BREAKDOWN_MAX_CHARS = 8000;
 /** Display only: a list of parts, bounded in count and size; its shape is #328's and is not read to decide anything. */
@@ -56,7 +57,7 @@ const CombatAttackRequestSchema = z.object({
   targetTokenId: id,
   roll: z.object({ expression }).strict(),
   damage: z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict().optional(),
-  traits: z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict().optional(),
+  traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
   knockOut: z.boolean().optional(),
@@ -190,6 +191,7 @@ export const CombatEventSchema = z.object({
     rollId: id.nullable(),
     parts: z.array(z.object({ amount, type: storedType }).strict()).min(1).max(8),
     total: amount,
+    traits: traits.optional(),
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),

@@ -61,6 +61,7 @@ const tokens = () => [
   { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: pcId, controlledBy: ids.alice, type: 'player', hp: null },
   { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: bobPcId, controlledBy: ids.bob, type: 'player', hp: null },
   { ...base, id: 'orc', name: 'Orc', position: { x: 4, y: 4 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
+  { ...base, id: 'golem', name: 'Golem', position: { x: 8, y: 8 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 500, max: 500, temp: 0 }, statBlock: { ac: 87, damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } },
   { ...base, id: 'lurker', name: 'Lurker', visible: false, position: { x: 5, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
 ];
 
@@ -165,11 +166,26 @@ describe('a player\'s attack', () => {
     expect(last('carl', eventId!)?.targets[0].ac).toBe(87);
   });
 
-  it('is applied at once under auto', async () => {
-    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { attackDamage: 'auto' } } });
+  it('is applied at once where the effects automation is auto', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
     const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
     expect((await tokenOnMap('orc')).hp?.current).toBe(9877);
+  });
+});
+
+describe('a magical weapon', () => {
+  it('meets a resistance to nonmagical attacks the same when it is resolved and when the GM applies it', async () => {
+    const { eventId } = await ask('alice', 'combat.request', {
+      ...attack, mapId, targetTokenId: 'golem', traits: { magical: true },
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] },
+    });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: 20, defenses: [] });
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: 20, applied: true });
+    expect((await tokenOnMap('golem')).hp?.current).toBe(480);
   });
 });
 
@@ -183,6 +199,33 @@ describe('refusals', () => {
       .toMatchObject({ ok: false, error: 'Only the DM sets a DC or what a passed save does' });
     expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'bob' })).toMatchObject({ ok: false });
     expect(await ask('spec', 'combat.request', { ...attack, mapId })).toMatchObject({ ok: false });
+  });
+
+  it('refuses a save with no DC and an attack that cannot be rolled, and stores nothing for them', async () => {
+    const before = await prisma.combatEvent.count({ where: { campaignId } });
+    expect(await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex' })).toMatchObject({ ok: false });
+    expect(await ask('alice', 'combat.request', { ...attack, mapId, roll: { expression: '1d20+' } })).toMatchObject({ ok: false });
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(before);
+  });
+
+  it('answers a caster whose area holds only a creature they are not sent as one whose area is empty: nothing but the id', async () => {
+    const cast = (anchorX: number, anchorY: number) => ask('alice', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 },
+      area: { shape: 'sphere', anchorX, anchorY, sizeFt: 5, exact: true }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] },
+    });
+    // The lurker's centre: (5 + 0.5) * 50 across, (10 - 5 - 0.5) * 50 down.
+    const hidden = await cast(275, 225);
+    await quiet();
+    const heardHidden = heard.alice.map(([e]) => e);
+    heard.alice = [];
+    const empty = await cast(475, 25);
+    await quiet();
+    expect(Object.keys(hidden).sort()).toEqual(Object.keys(empty).sort());
+    expect(hidden).toMatchObject({ ok: true, groupId: null });
+    expect(heardHidden).toEqual([]);
+    expect(heard.alice.map(([e]) => e)).toEqual([]);
+    // The GM got the hidden one.
+    expect(last('gm', hidden.eventId!)?.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : '?'))).toEqual(['lurker']);
   });
 });
 
@@ -217,7 +260,7 @@ describe('a save with an area', () => {
 
     const carl = last('carl', id)!;
     expect(carl.against).toEqual({ kind: 'dc', ability: 'dex' });
-    expect(carl.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : 'masked')).sort()).toEqual(['bob', 'orc', 'pc']);
+    expect(carl.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : 'masked')).sort()).toEqual(['bob', 'golem', 'orc', 'pc']);
     expect(last('alice', id)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'dex' });
 
     // Only the creature's player answers it.

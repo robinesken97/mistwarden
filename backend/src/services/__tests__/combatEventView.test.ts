@@ -117,6 +117,12 @@ describe('projectCombatEvent', () => {
     expect(JSON.stringify(cast)).not.toMatch(/lurker|Lurker/);
   });
 
+  it('sends an event whose only targets the server added out of the caster\'s sight to the GM alone, the caster included', () => {
+    const area = { ...save(), targets: [save().targets[2]] };
+    expect(projectCombatEvent(area, player({ seen: seen(['mage']), controlsActor: true }))).toBeNull();
+    expect(projectCombatEvent(area, { ...player(), isGm: true })).not.toBeNull();
+  });
+
   it('names an actor or turn the viewer is not sent by a placeholder, without its token id', () => {
     const sent = projectCombatEvent(save(), player({ seen: seen(['bob']) }))!;
     expect(sent.actor).toEqual({ masked: true, name: 'Unknown creature' });

@@ -69,6 +69,8 @@ export interface CombatDamageRolled {
   rollId: string | null;
   parts: HitPart[];
   total: number;
+  /** What it was made with, for the defenses (a magical, silvered or adamantine weapon; a spell is magical). */
+  traits?: HitTraits;
 }
 
 /**
@@ -236,8 +238,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
 
 /**
  * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
- * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all;
- * the GM and the actor's controller always get their event and its rolls (an unseen target then masked).
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
+ * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;

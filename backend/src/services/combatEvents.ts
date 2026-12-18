@@ -11,8 +11,9 @@
  * - A save asked of a player's creature waits (`pending`): its controller gets `combat.save.prompt` and answers with
  *   `combat.save` (roll it in the app, a d20 rolled at the table, or let it fail); a creature with no player is rolled
  *   by the server at once. The GM may resolve the event at once (`combat.resolve`), rolling what still waits.
- * - Once every outcome is in, the event is `resolved`; the campaign's `automation.attackDamage` then says: `auto` applies
- *   the damage at once (`applied`), `suggest` waits for the GM's `combat.apply`, `manual` rolls no damage at all.
+ * - Once every outcome is in, the event is `resolved`. `automation.attackDamage` `manual` rolls no damage; the
+ *   campaign's `automation.effects` decides applying it (#392): `auto` at once (`applied`), otherwise the GM's
+ *   `combat.apply`. A target whose outcome the server could not decide (null) is never applied: the GM's call.
  *   Damage goes through the existing hit point paths (handlers/damage.ts damageToken, handlers/characters.ts
  *   changeCharacterHitPoints), so defenses, temporary hit points, death saves and concentration saves act as always.
  * - Every event is stored (the CombatEvent table, its rolls by DiceRoll.combatEventId) and sent as `combat.event`,
@@ -30,6 +31,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
+import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
 import { areaPath, tokensInArea } from '../utils/areaGeometry';
 import { tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { extractCharacterHp } from '../utils/characterHp';
@@ -311,7 +313,7 @@ async function rollFor(io: Server, asked: Asked, eventId: string, audience: Comb
 }
 
 /** The damage the request names, rolled once for every target (doubled dice on a critical hit), by type. */
-async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean) {
+async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean, traits: HitTraits) {
   const twice = (e: string) => (critical ? critExpression(e) : e);
   const roll = await rollFor(io, asked, eventId, audience, {
     expression: twice(damage.expression), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}`, label: name,
@@ -321,7 +323,8 @@ async function rollDamage(io: Server, asked: Asked, eventId: string, audience: C
   });
   if (!roll) return null;
   const parts = damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) ?? [{ amount: roll.result, type: null }];
-  return { rollId: roll.id, parts: parts.map((p) => ({ amount: p.amount, type: p.type ?? null })), total: roll.result };
+  // Damage is never below 0 ("1d4-5"), as a stored event reads it back.
+  return { rollId: roll.id, parts: parts.map((p) => ({ amount: Math.max(0, p.amount), type: p.type ?? null })), total: Math.max(0, roll.result), traits };
 }
 
 /** Fill a target's damage and what 0 hit points does to it, from its outcome. */
@@ -395,60 +398,83 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   if (request.kind === 'save') {
     // A player's DC is their sheet's; the GM's is theirs to set, else the actor's sheet.
     const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(actorSheet.data) : null);
-    if (dc === null && member.role !== 'GM') return refuse('Your creature has no spell save DC');
-    event.against = dc === null ? null : { kind: 'dc', dc, ability: request.ability };
+    // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
+    if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
+    event.against = { kind: 'dc', dc, ability: request.ability };
     event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(request.spell);
   }
+  const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.damage ? [request.damage.expression, ...(request.damage.parts ?? []).map((p) => p.expression)] : [])]);
+  if (bad) return refuse(bad);
   await storeEvent(campaignId, event);
   const asked: Asked = { member, table, actor };
-  const audience = await audiences(campaignId, event);
+  // A save answered at once must not be overwritten by this request's later, older copy.
+  return oneAtATime(event.id, async () => {
+    const audience = await audiences(campaignId, event);
+    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience))) {
+      await prisma.combatEvent.delete({ where: { id: event.id } });
+      return refuse('The attack could not be rolled');
+    }
+    if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience);
+    return { ok: true as const, eventId: event.id, groupId: event.groupId };
+  });
+}
 
-  if (request.kind === 'attack') await resolveAttack(io, asked, event, request, actorSheet, mode, audience);
-  else await askSaves(io, asked, event, request, mode, audience);
-  return { ok: true, eventId: event.id, groupId: event.groupId };
+/** The first dice expression the parser refuses, as the refusal; null where all are sound. */
+function badDice(expressions: readonly string[]): string | null {
+  for (const expression of expressions) {
+    try {
+      parseDiceExpression(expression);
+    } catch (error) {
+      if (error instanceof DiceParserError) return `Invalid dice expression: ${error.message}`;
+      throw error;
+    }
+  }
+  return null;
 }
 
 async function resolveAttack(
   io: Server, asked: Asked, event: CombatEvent, request: CombatAttackRequest, actorSheet: { data: unknown } | null,
   mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>,
-): Promise<void> {
+): Promise<boolean> {
   const campaignId = asked.member.campaignId;
   const name = request.spell?.name ?? 'Attack';
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: request.roll.expression, kind: 'attack', purpose: request.spell ? `${name} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
+  if (!roll) return false;
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
   const target = event.targets[0];
-  if (!roll) {
-    target.outcome = null;
-  } else {
-    event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown) };
-    const base = await armorClassOf(campaignId, token);
-    const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
-    const ac = base === null ? null : base + (cover?.amount ?? 0);
-    target.ac = ac;
-    if (cover) target.cover = cover;
-    const critMin = actorSheet ? critRangeOf(collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }))?.min ?? 20 : 20;
-    const result = attackResult(event.roll, ac, critMin, request.autoCrit === true);
-    target.outcome = result.outcome;
-    if (result.critical) target.critical = true;
-  }
+  event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown) };
+  const base = await armorClassOf(campaignId, token);
+  const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
+  const ac = base === null ? null : base + (cover?.amount ?? 0);
+  target.ac = ac;
+  if (cover) target.cover = cover;
+  const critMin = actorSheet ? critRangeOf(collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }))?.min ?? 20 : 20;
+  const result = attackResult(event.roll, ac, critMin, request.autoCrit === true);
+  target.outcome = result.outcome;
+  if (result.critical) target.critical = true;
   if (request.damage && mode !== 'manual' && target.outcome !== 'miss') {
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret);
+    const traits: HitTraits = {
+      magical: !!request.spell || request.traits?.magical === true,
+      ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
+    };
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits);
     if (rolled) {
       event.damage = rolled;
       const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
-      await damageTarget(campaignId, token, target, rolled.parts, 'half', { magical: !!request.spell || request.traits?.magical === true, silvered: request.traits?.silvered, adamantine: request.traits?.adamantine }, acts, request.knockOut === true);
+      await damageTarget(campaignId, token, target, rolled.parts, 'half', traits, acts, request.knockOut === true);
     }
   }
-  await finish(io, campaignId, event, mode);
+  await finish(io, campaignId, event);
+  return true;
 }
 
 /** The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. */
 async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>): Promise<void> {
   const campaignId = asked.member.campaignId;
   if (request.damage && mode !== 'manual') {
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, request.spell?.name ?? 'Save', false, event.secret);
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, request.spell?.name ?? 'Save', false, event.secret, { magical: !!request.spell });
     if (rolled) event.damage = rolled;
   }
   const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
@@ -460,7 +486,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   await storeEvent(campaignId, event);
   for (const target of event.targets.filter((t) => t.pending)) await promptSave(io, campaignId, event, target, asked.table.tokens);
   if (event.targets.some((t) => t.pending)) return sendCombatEvent(io, campaignId, event);
-  await finish(io, campaignId, event, mode);
+  await finish(io, campaignId, event);
 }
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
@@ -486,7 +512,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
 async function saveDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<void> {
   if (!event.damage) return;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
-  await damageTarget(campaignId, token, target, event.damage.parts, event.onSuccess?.damage ?? 'half', { magical: !!event.spell }, acts, false);
+  await damageTarget(campaignId, token, target, event.damage.parts, event.onSuccess?.damage ?? 'half', event.damage.traits ?? { magical: !!event.spell }, acts, false);
 }
 
 /** The prompt card of a pending save, to the creature's player and the GMs. */
@@ -507,10 +533,10 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   };
 }
 
-/** Close an event whose outcomes are all in: `resolved`, then applied at once in `auto`. */
-async function finish(io: Server, campaignId: string, event: CombatEvent, mode: ReturnType<typeof attackDamageMode>): Promise<void> {
+/** Close an event whose outcomes are all in: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392). */
+async function finish(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   event.stage = 'resolved';
-  if (mode === 'auto') await applyEvent(io, campaignId, event);
+  if ((await campaignEffectsMode(campaignId)) === 'auto') await applyEvent(io, campaignId, event);
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }
@@ -526,7 +552,8 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
   const seen = actorController ? (await seenBy(campaignId, [{ userId: actorController, role: 'PLAYER' }])).get(actorController) : undefined;
   for (const target of event.targets) {
     const damage = target.damage;
-    if (!damage || damage.applied) continue;
+    // An outcome the server could not decide is the GM's to apply by hand.
+    if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
     const credited = actorCharacterId && (!actorController || seen?.tokenIds.has(target.creature.tokenId)) ? actorCharacterId : undefined;
     try {
       if (damage.amount > 0 && target.creature.characterId) {
@@ -535,7 +562,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
       } else if (damage.amount > 0) {
         // The parts before the defenses: damageToken acts them itself.
         const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
-        const hit = await damageToken(io, campaignId, { mapId: target.creature.mapId, tokenId: target.creature.tokenId, parts, traits: { magical: !!event.spell }, attackerCharacterId: credited });
+        const hit = await damageToken(io, campaignId, { mapId: target.creature.mapId, tokenId: target.creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attackerCharacterId: credited });
         if (!('error' in hit)) {
           damage.applied = true;
           damage.amount = hit.amount;
@@ -585,8 +612,7 @@ async function afterAnswer(io: Server, campaignId: string, event: CombatEvent): 
     await storeEvent(campaignId, event);
     return sendCombatEvent(io, campaignId, event);
   }
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
-  await finish(io, campaignId, event, attackDamageMode(campaign?.automation));
+  await finish(io, campaignId, event);
 }
 
 /** The GM resolves an event at once: every save still waiting is rolled on the server, as a creature's is. */
