@@ -118,17 +118,21 @@ export function isTokenVisibleTo(token: Token, view: TokenVisibility): boolean {
 /**
  * The hit points a viewer is allowed to see on a token.
  *
- * A player token follows its character sheet, which every campaign member may
- * already read. An NPC's own hit points are the GM's to reveal, so they show
- * only when the GM has turned the bar on — or to the GM themselves.
+ * A bound token follows its character sheet, as far as this viewer is sent
+ * its hit points: the server decides that (backend services/sheetHp.ts), so a
+ * sheet whose numbers they may not read is simply not in the cache. An NPC's
+ * own hit points are the GM's to reveal, so they show only when the GM has
+ * turned the bar on — or to the GM themselves.
  */
 export function visibleTokenHp(
   token: Token,
   characterHpCache: Record<string, CharacterHpInfo>,
   isGM: boolean
 ): CharacterHpInfo | null {
-  // The sheet, when it is loaded. A character's hit points are readable by
-  // every campaign member already, so this needs no gate.
+  // The sheet, when it is loaded. The cache holds only what the server sends
+  // this viewer: every member a player character's, the GM and owner any, and
+  // anyone else an NPC sheet's only where a token bound to it has its bar on or
+  // is theirs (a bar turned off sends null, which drops the entry).
   const fromSheet = token.characterId ? characterHpCache[token.characterId] : undefined;
   if (fromSheet) return fromSheet;
 
