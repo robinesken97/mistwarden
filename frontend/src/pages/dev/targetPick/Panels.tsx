@@ -27,6 +27,8 @@ import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import type { CombatEvent, CombatTarget } from '@/utils/rules/effects/combatEvent';
 import { cn } from '@/utils/cn';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { AbilityWord, CAP, ConsequenceMark, Dist, Parts, RingNumber, TokenRing } from './parts';
 import { candidates, FACTS, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
@@ -61,7 +63,7 @@ function CandidateRow({ c, spell, full, count, arcanaDc, onToggle }: { c: Candid
   const parts: ReactNode[] = [];
   if (blocked && hold) parts.push(c.blocked);
   parts.push(<Dist key="d" ft={c.feet} />);
-  if (decided) parts.push(`Arcana ${ARCANA_ROLL} against DC ${arcanaDc}`);
+  if (decided) parts.push(<span key="ar" className="whitespace-nowrap"><AbilityIcon ability="intelligence" size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />Arcana {ARCANA_ROLL} against DC {arcanaDc}</span>);
   else if (!blocked && !hold && !c.edge) parts.push('Always hit');
   else if (hold && locked && !blocked) parts.push(`${count} of ${count} chosen`);
   return (

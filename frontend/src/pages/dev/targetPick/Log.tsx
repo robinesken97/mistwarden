@@ -57,16 +57,18 @@ const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whi
  * and its defense FIRST (Z4), then the damage symbol and the amount, or a condition. The amount shows only once the result is applied
  * (Z3): before that the log says what will happen, not how much.
  */
-function Consequences({ target, slots = false }: { target: CombatTargetSent; /** The wide form's column: one fixed slot each for the marks, the symbol and the amount, each centred, so every row stands on the same x. */ slots?: boolean }) {
+function Consequences({ target, rolled, slots = false }: { target: CombatTargetSent; /** The cast's rolled sum, struck where the save or a defense changed the amount (Z4: marks, struck sum, symbol, amount). */ rolled?: number; /** The wide form's column: one fixed slot each for the marks, the symbol and the amount, each centred, so every row stands on the same x. */ slots?: boolean }) {
   const items: ReactNode[] = [];
   const hit = target.damage;
+  const struck = hit && hit.applied && hit.amount !== undefined && rolled !== undefined && rolled !== hit.amount ? rolled : '';
   if (hit && slots) {
     items.push(
-      <span key="damage" className="grid grid-cols-[2.5rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap" data-consequence="damage">
+      <span key="damage" className="grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap" data-consequence="damage">
         <span className="flex items-center gap-u4">
           {hit.half && <ConsequenceMark kind="half" />}
           {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
         </span>
+        <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{struck}</span>
         <DamageTypeIcon type={'fire' as DamageType} size={16} />
         <span className={cn('text-base leading-5 font-bold lining-nums tabular-nums text-ink', CAP)}>{hit.amount !== undefined && hit.applied ? hit.amount : ''}</span>
       </span>,
@@ -76,6 +78,7 @@ function Consequences({ target, slots = false }: { target: CombatTargetSent; /**
       <span key="damage" className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="damage">
         {hit.half && <ConsequenceMark kind="half" />}
         {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
+        {struck !== '' && <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{struck}</span>}
         <DamageTypeIcon type={'fire' as DamageType} size={16} />
         {hit.amount !== undefined && hit.applied && <span className={cn('text-base leading-5 font-bold lining-nums tabular-nums text-ink', CAP)}>{hit.amount}</span>}
       </span>,
@@ -126,7 +129,7 @@ const GroupSpine = () => (
 
 const COLUMNS = '[--roll-total:2ch] [--roll-slot:1]';
 /** One width for each column of the wide form, the same x in every entry: ring + text, dice (the rest), consequence, outcome, symbol + sum. A save's text column is 2 rem narrower: its indent. */
-const WIDE_REST = 'minmax(9rem,1fr) 9rem 6.5rem 5.5rem';
+const WIDE_REST = 'minmax(9rem,1fr) 9rem 8.5rem 5.5rem';
 const wideGrid = (indented: boolean) => `var(--row-ring) minmax(0,${indented ? 'calc(16.5rem - var(--row-ring) - var(--row-lead-gap))' : '16.5rem'}) ${WIDE_REST}`;
 /** A column's hairline at its left, as tall as the entry's text block (rules 2, R19), 16 px of air to its content. */
 const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-ink/12';
@@ -144,10 +147,12 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
   const s = SPELLS[spell];
   // The DC of a cast is its caster's own (the sheet); everyone else is not sent it.
   const dc = owns(viewer, event.actor!.tokenId) ? s.dc : null;
-  const total = event.damage?.total;
+  // Z3: a player sees no rolled dice or sum of a cast that is not theirs, before or after Apply; amounts stay on their own target.
+  const mine = owns(viewer, event.actor!.tokenId);
+  const total = mine ? event.damage?.total : undefined;
   // Z3: until the DM applies the result, the log says so once, on the cast.
   const pending = event.stage === 'resolved';
-  const dice = s.damage?.dice ?? [];
+  const dice = mine ? (s.damage?.dice ?? []) : [];
   const wide = form === 'wide';
   const lines = (
     <>
@@ -165,7 +170,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
       {dice.length === 0 && <span className="text-sm text-ink-muted">No damage rolled</span>}
     </div>
   );
-  const formula = s.damage && (
+  const formula = s.damage && mine && (
     <span className={cn('inline-flex items-center gap-u4 text-base leading-5 text-ink-muted lining-nums', CAP)}>
       {D6}{s.damage.expression}<DamageTypeIcon type={s.damage.type} size={14} />
     </span>
@@ -176,7 +181,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY, COLUMNS)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, true)}
         <div className="row-text">{lines}</div>
-        <div className={cn(SEP, 'flex flex-col justify-center gap-(--row-l2)')}>{dicebox}{formula}</div>
+        <div className={cn(SEP, 'flex flex-col justify-center gap-(--row-l2)')}>{mine && dicebox}{formula}</div>
         <div aria-hidden="true" />
         <div aria-hidden="true" />
         {totalNode ? <div className={VALUE}><span className={RIGHT_COLUMN}>{totalNode}</span></div> : <div aria-hidden="true" />}
@@ -189,7 +194,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
       <div className="row-text">
         {lines}
         {/* The boxes on a line of their own, the formula under them, so every cast breaks the same way. */}
-        <div className={NEXT_LINE}>{dicebox}</div>
+        {mine && <div className={NEXT_LINE}>{dicebox}</div>}
         {formula && <div className="mt-(--row-l2)">{formula}</div>}
       </div>
       {totalNode && <span className="row-trail"><span className={RIGHT_COLUMN}>{totalNode}</span></span>}
@@ -212,7 +217,7 @@ function SaveKind({ ability, dc }: { ability: 'dex' | 'wis'; dc: number | null }
 }
 
 /** One target's save, from the stored event as `viewer` is sent it: indented under its cast, on the cast's line (Z1). */
-export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; viewer?: Viewer }) {
+export function SaveEntry({ spell, target, form, viewer = 'gm', rolled }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; viewer?: Viewer; rolled?: number }) {
   const s = SPELLS[spell];
   const id = (target.creature as CombatCreature).tokenId;
   const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
@@ -237,7 +242,7 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
         {ring}
         <div className="row-text">{name}{kind}</div>
         <div className={cn(SEP, 'flex items-center')}>{dice}</div>
-        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} slots /></div> : <div aria-hidden="true" />}
+        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} rolled={rolled} slots /></div> : <div aria-hidden="true" />}
         <div className={VALUE}><Outcome outcome={target.outcome} /></div>
         <div className={VALUE}>{sum}</div>
       </li>
@@ -252,7 +257,7 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
         {kind}
         <div className={NEXT_LINE}>{dice}</div>
         {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). */}
-        {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} /></div>}
+        {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} rolled={rolled} /></div>}
       </div>
       <span className="row-trail">
         {/* Beside the total from 384 px of list; under it on a narrower list (the iPad's Dice tab is 351), in the total's own column so its word and the sum stand on one centre line. */}
@@ -294,7 +299,7 @@ export function LogList({ event, spell, form, viewer = 'gm' }: { event: CombatEv
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
     <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} form={form} viewer={viewer} />
-      {sent.targets.map((t) => <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} viewer={viewer} />)}
+      {sent.targets.map((t) => <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} viewer={viewer} rolled={event.damage?.total} />)}
     </ul>
   );
 }

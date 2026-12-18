@@ -79,9 +79,10 @@ function noteFor(): ReactNode {
       if (hold) return 'No area: the caster taps creatures on the map or switches them here, up to the count. A locked switch says why.';
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
       if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge, against the DC the DM sets in the Rules tab (card 3).';
-      return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked (SRD). One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
+      return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked, as the app counts it today. One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
     case 3: return AFTER ? 'Tamsin\'s player after the DM applied the result: amounts only for her own, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it. The DC stands only on her own save, never on Maren\'s cast.';
     case 4: return 'The DM\'s view while the saves come in.';
+    case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: no rolled dice or sum of Maren\'s cast, no amounts but her own, no DC but her own.'}` : null;
     default: return null;
   }
 }
@@ -145,7 +146,7 @@ export default function TargetPick() {
 
   const rail = (() => {
     if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div><div className="shrink-0 px-4 pb-4"><MockNote>Dice tab, version 3. {VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: no amounts but her own, no DC but her own.'}</MockNote></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     if (STEP === 3) {
       return (
@@ -168,7 +169,7 @@ export default function TargetPick() {
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}
         {STEP === 2 && PLACE === 'arcana' && (
-          <div className="pointer-events-auto flex justify-start p-4 min-[820px]:absolute min-[820px]:bottom-4 min-[820px]:left-4 min-[820px]:p-0">
+          <div className="flex shrink-0 justify-start px-4 pb-4">
             <div className="relative w-full max-w-[26rem]"><Marker n={3} className="-left-3 -top-3" /><ArcanaRuleCard dc={arcanaDc} onDc={setArcanaDc} /></div>
           </div>
         )}

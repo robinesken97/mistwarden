@@ -71,7 +71,7 @@ export default function SheetPanel({ spell, opened = false }: { spell: SpellKey;
       const box = button?.closest<HTMLElement>('[data-scroll=sheet]');
       // The level head above the spell's own on top (a whole section, never a head cut by the rail's top); where the rail cannot
       // scroll that far, a spacer under the list makes the room (mock only).
-      const above = spell === 'fireball' ? '2nd level' : '1st level';
+      const above = spell === 'fireball' ? (opened ? '3rd level' : '2nd level') : '1st level'; // opened: the whole description must fit under the frame
       const head = box && [...box.querySelectorAll<HTMLElement>('*')].find((e) => e.childElementCount === 0 && e.textContent?.trim() === above);
       const spacer = document.querySelector<HTMLElement>('[data-mock-spacer]');
       if (box && head && spacer) {
