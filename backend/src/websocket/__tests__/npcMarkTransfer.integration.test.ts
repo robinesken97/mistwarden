@@ -246,6 +246,37 @@ describe('the mark through the API', () => {
     expect(JSON.stringify((await agents.alice.get('/api/campaigns')).body)).not.toContain(hero.body.character.id);
   });
 
+  it('true to false: the players who can now read the sheet are told it is theirs to read, the GM too', async () => {
+    const made = await agents.bob.post('/api/characters').send({ name: 'Turncoat', gameSystem: 'FIFTH_EDITION', campaignId, data: sheet('Turncoat'), npc: true });
+    expect(made.status).toBe(201);
+    const id = made.body.character.id as string;
+    expect((await agents.alice.get(`/api/characters/${id}`)).status).toBe(404);
+    clear();
+    expect((await agents.bob.put(`/api/characters/${id}`).send({ npc: false })).status).toBe(200);
+    await quiet();
+    const rosterTo = (who: Who) => heard[who].filter(([event]) => event === 'roster.updated').map(([, p]) => p);
+    for (const who of Object.keys(heard) as Who[]) expect(rosterTo(who)).toEqual([expect.objectContaining({ action: 'character.assigned', characterId: id })]);
+    for (const who of ['alice', 'gm'] as const) expect((await agents[who].get(`/api/characters/${id}`)).status).toBe(200);
+  });
+
+  it('a player\'s sheet marked NPC goes from every other player, who are told it is gone; its owner and the GM keep it', async () => {
+    const made = await agents.alice.post('/api/characters').send({ name: 'Defector', gameSystem: 'FIFTH_EDITION', campaignId, data: sheet('Defector') });
+    expect(made.status).toBe(201);
+    const id = made.body.character.id as string;
+    // `gm` is a player since the hand-over: they read Alice's character.
+    expect((await agents.gm.get(`/api/characters/${id}`)).status).toBe(200);
+    clear();
+    expect((await agents.bob.put(`/api/characters/${id}`).send({ npc: true })).status).toBe(200);
+    await quiet();
+    const rosterTo = (who: Who) => heard[who].filter(([event]) => event === 'roster.updated').map(([, p]) => p);
+    expect(rosterTo('gm')).toEqual([expect.objectContaining({ action: 'character.unassigned', characterId: id })]);
+    for (const who of ['alice', 'bob'] as const) expect(rosterTo(who)).toEqual([expect.objectContaining({ action: 'character.assigned', characterId: id })]);
+    expect((await agents.gm.get(`/api/characters/${id}`)).status).toBe(404);
+    expect(JSON.stringify((await agents.gm.get(`/api/campaigns/${campaignId}`)).body)).not.toContain(id);
+    expect(JSON.stringify((await agents.gm.get(`/api/campaigns/${campaignId}/characters`)).body)).not.toContain(id);
+    for (const who of ['alice', 'bob'] as const) expect((await agents[who].get(`/api/characters/${id}`)).status).toBe(200);
+  });
+
   it('leaves a spectator\'s sheet unmarked, theirs and the GM\'s alone, made in the campaign or brought to it', async () => {
     const specId = (await createTestUser({ email: email('spec'), displayName: 'Mark spec' })).id;
     ids.spec = specId;
