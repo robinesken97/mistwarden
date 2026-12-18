@@ -7,6 +7,8 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
+import { ChoiceChangeSchema, ChoicesQuerySchema } from '../validators/characterChoices';
+import { changeChoice, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
@@ -1372,6 +1374,60 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
   } catch (error) {
     logger.error('Error re-syncing features', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features' });
+  }
+});
+
+/**
+ * GET /api/characters/:id/choices[?class=&level=]
+ * The character's choices (rules/effects/choices.ts): each feature that lets it choose from a list, with its picks, how
+ * many are still open and the options with their prerequisites. With `class` and `level`, also `levelUp`: what taking
+ * that class to that level opens, for the level-up's choice step.
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const query = ChoicesQuerySchema.safeParse(req.query);
+    if (!query.success) return res.status(400).json({ error: 'Validation Error', message: query.error.issues[0]?.message ?? 'class (text) and level (1 to 20) go together' });
+    const access = await syncAccess(req.params.id, req.session.userId!, 'Choices');
+    if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
+    const { class: className, level } = query.data;
+    const listed = await listChoices(req.params.id, className && level ? { className, level } : undefined);
+    if (!listed.ok) return res.status(listed.status).json({ error: 'Not Found', message: listed.error });
+    const { ok: _ok, ...body } = listed;
+    return res.status(200).json(body);
+  } catch (error) {
+    logger.error('Error listing choices', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the choices' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
+ *   | { action: 'swap', feature, out, option, detail? }
+ * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
+ * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
+ * is written as a feature entry the effect engine reads. Answers the character, the choice as it now stands, and for a
+ * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it).
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const parsed = ChoiceChangeSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick' or 'swap'), feature and option are required; a swap names out too" });
+    const access = await syncAccess(req.params.id, userId, 'Choices');
+    if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
+    const outcome = await changeChoice(req.params.id, parsed.data);
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
+    const updated = outcome.character;
+    if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      const campaignId = updated.campaignId;
+      await bestEffort('character.updated after a choice', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
+    }
+    return res.status(200).json({ character: characterForReader(updated, access.isGm, userId), choice: outcome.view, ...(outcome.learn !== undefined && { learn: outcome.learn }) });
+  } catch (error) {
+    logger.error('Error changing a choice', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the choice' });
   }
 });
 

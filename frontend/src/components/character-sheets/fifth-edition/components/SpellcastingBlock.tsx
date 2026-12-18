@@ -326,7 +326,7 @@ const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): DamageRollPar
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
-  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes });
+  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, name: spell.name });
 }
 
 /** What the library says of a spell above its level or, for a cantrip, as the character grows: the dice, or its text when it is not dice. */

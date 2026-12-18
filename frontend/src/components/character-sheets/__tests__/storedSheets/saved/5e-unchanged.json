@@ -731,5 +731,14 @@
         "check"
       ]
     }
+  ],
+  "choices": [
+    {
+      "feature": "feature 9101",
+      "option": "option 9102",
+      "level": 3,
+      "detail": "detail 9103",
+      "replaced": "replaced 9104"
+    }
   ]
 }

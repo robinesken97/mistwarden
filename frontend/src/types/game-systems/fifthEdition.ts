@@ -12,6 +12,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { ChoicePick } from '@/utils/rules/effects/choices';
 import type { ITEM_KINDS } from '@/types/items';
 
 /**
@@ -448,6 +449,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
+  /** The options picked for a feature's choice (rules/effects/choices.ts), each also written as a feature entry; the server checks a pick. */
+  choices?: ChoicePick[];
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;
