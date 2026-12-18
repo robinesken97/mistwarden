@@ -9,7 +9,9 @@
  *
  * One NPC sheet is made by the GM through the API (marked on creation), one
  * is written straight to the database with no mark (a sheet from before the
- * mark): the hand-over marks and moves both.
+ * mark): the hand-over marks and moves both. Bob, who takes the seat, has an
+ * unmarked character of his own: it stays his and the table's, also when he
+ * hands the seat back.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -38,7 +40,8 @@ const ids = {} as Record<Who, string>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 const sockets = {} as Record<Who, ClientSocket>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
-let campaignId: string, npcId: string, oldNpcId: string, pcId: string;
+let campaignId: string, npcId: string, oldNpcId: string, pcId: string, bobPcId: string;
+const pcs = () => [pcId, bobPcId].sort();
 
 const sheet = (name: string) => ({
   characterName: name, class: 'Fighter', level: 3, race: 'Human', proficiencyBonus: 2,
@@ -71,6 +74,7 @@ async function reads(who: Who) {
     npc: await one(npcId),
     oldNpc: await one(oldNpcId),
     pc: await one(pcId),
+    bobPc: await one(bobPcId),
     campaignCharacters: campaign.characters.map((c) => c.id).sort(),
     membershipIds: campaign.memberships.flatMap((m) => m.characterIds).sort(),
     roster: roster.roster.flatMap((m) => m.characters.map((c) => c.id)).sort(),
@@ -83,19 +87,19 @@ async function expectNoNpc(who: Who) {
   const r = await reads(who);
   expect(r.npc).toBe(404);
   expect(r.oldNpc).toBe(404);
-  expect(r.pc).toBe(200);
-  expect(r.campaignCharacters).toEqual([pcId]);
-  expect(r.membershipIds).toEqual([pcId]);
-  expect(r.roster).toEqual([pcId]);
+  expect([r.pc, r.bobPc]).toEqual([200, 200]);
+  expect(r.campaignCharacters).toEqual(pcs());
+  expect(r.membershipIds).toEqual(pcs());
+  expect(r.roster).toEqual(pcs());
   expect(r.text).not.toMatch(NPC_TEXT);
 }
 
 /** `who` reads every sheet by REST. */
 async function expectAll(who: Who) {
   const r = await reads(who);
-  expect([r.npc, r.oldNpc, r.pc]).toEqual([200, 200, 200]);
-  expect(r.campaignCharacters).toEqual([npcId, oldNpcId, pcId].sort());
-  expect(r.roster).toEqual([npcId, oldNpcId, pcId].sort());
+  expect([r.npc, r.oldNpc, r.pc, r.bobPc]).toEqual([200, 200, 200, 200]);
+  expect(r.campaignCharacters).toEqual([npcId, oldNpcId, ...pcs()].sort());
+  expect(r.roster).toEqual([npcId, oldNpcId, ...pcs()].sort());
 }
 
 /** The GM `gm` saves an NPC sheet and rolls from it in public: `players` hear neither its sheet nor its name. */
@@ -120,11 +124,12 @@ beforeAll(async () => {
   // A sheet from before the mark: written with none.
   oldNpcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: OLD_NPC_NAME, gameSystem: 'FIFTH_EDITION', data: toJson(npcSheet(OLD_NPC_NAME)) } })).id;
   pcId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;
+  bobPcId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brin', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Brin')) } })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { userId: ids.gm, campaignId, role: 'GM', characterIds: [oldNpcId] },
       { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [pcId] },
-      { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] },
+      { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobPcId] },
     ],
   });
   server = await createWsTestServer();
@@ -159,6 +164,9 @@ describe('a GM hand-over', () => {
 
     const handed = await agents.gm.put(`/api/campaigns/${campaignId}/gm`).send({ userId: ids.bob });
     expect(handed.status).toBe(200);
+    // The old GM, the caller, is told the seat moved, not the ids of the sheets that went with it.
+    expect(JSON.stringify(handed.body)).not.toContain(npcId);
+    expect(JSON.stringify(handed.body)).not.toContain(oldNpcId);
     await quiet();
 
     // After: Bob is the GM and reads every NPC sheet; the old GM, a player now, reads none, nor does Alice.
@@ -172,10 +180,26 @@ describe('a GM hand-over', () => {
     expect(rows.find((r) => r.id === npcId)).toMatchObject({ userId: ids.bob, npc: true });
     expect(rows.find((r) => r.id === oldNpcId)).toMatchObject({ userId: ids.bob, npc: true });
     expect(rows.find((r) => r.id === pcId)).toMatchObject({ userId: ids.alice });
+    expect(rows.find((r) => r.id === bobPcId)).toMatchObject({ userId: ids.bob, npc: false });
     const lists = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, characterIds: true } });
-    expect(lists.find((m) => m.userId === ids.bob)?.characterIds.sort()).toEqual([npcId, oldNpcId].sort());
+    expect(lists.find((m) => m.userId === ids.bob)?.characterIds.sort()).toEqual([npcId, oldNpcId, bobPcId].sort());
     expect(lists.find((m) => m.userId === ids.gm)?.characterIds).toEqual([]);
     expect(lists.find((m) => m.userId === ids.alice)?.characterIds).toEqual([pcId]);
+  });
+
+  it('handed back, the NPC sheets go with the seat again and Bob keeps his character', async () => {
+    expect((await agents.bob.put(`/api/campaigns/${campaignId}/gm`).send({ userId: ids.gm })).status).toBe(200);
+    await quiet();
+    await expectAll('gm');
+    await expectNoNpc('bob');
+    await expectNoNpc('alice');
+    const rows = await prisma.character.findMany({ where: { campaignId }, select: { id: true, userId: true } });
+    expect(rows.find((r) => r.id === npcId)?.userId).toBe(ids.gm);
+    expect(rows.find((r) => r.id === oldNpcId)?.userId).toBe(ids.gm);
+    expect(rows.find((r) => r.id === bobPcId)?.userId).toBe(ids.bob);
+    // Seat to Bob once more, for the mark tests below.
+    expect((await agents.gm.put(`/api/campaigns/${campaignId}/gm`).send({ userId: ids.bob })).status).toBe(200);
+    await quiet();
   });
 });
 

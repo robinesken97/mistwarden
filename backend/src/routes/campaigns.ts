@@ -1866,6 +1866,11 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { campaignId, role: 'GM' },
         select: { userId: true },
       });
+      // A player taking the seat keeps their characters the table's (Character.npc): marked before their role, by
+      // which an unmarked sheet is read, turns GM.
+      if (incoming.role === 'PLAYER') {
+        await tx.character.updateMany({ where: { campaignId, userId: incomingId, npc: null }, data: { npc: false } });
+      }
       if (sitting.length > 0) {
         await tx.campaignMembership.updateMany({ where: { campaignId, role: 'GM' }, data: { role: 'PLAYER' } });
       }
@@ -1941,9 +1946,11 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
       by: callerId,
     });
 
+    // The caller may be the old GM, a player now: another member's NPC sheet ids go to the GM alone.
+    const callerRole = memberships.find((m) => m.userId === callerId)?.role;
     return res.status(200).json({
       message: 'DM role transferred successfully',
-      memberships,
+      memberships: memberships.map((m) => membershipForReader(m, { userId: callerId, role: callerRole })),
     });
   } catch (error) {
     logger.error('Error transferring DM role', { err: error });

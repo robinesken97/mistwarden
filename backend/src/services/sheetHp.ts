@@ -60,10 +60,11 @@ export interface SheetReadRule {
  * an NPC sheet but its hit points, and those only where `hp` holds.
  */
 export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[]): Promise<SheetReadRule> {
-  // The mark, read once for the sheets the caller did not give it for; one gone from the database is judged unmarked.
+  // The mark, read once for the sheets the caller did not give it for. It is the mark of the sheet's own campaign: one
+  // gone from the database, or now in another campaign (its tokens left here), is judged unmarked.
   const unread = sheets.filter((s) => s.npc === undefined).map((s) => s.id);
   const stored = new Map(
-    unread.length === 0 ? [] : (await prisma.character.findMany({ where: { id: { in: unread } }, select: { id: true, npc: true } })).map((c) => [c.id, c.npc] as const),
+    unread.length === 0 ? [] : (await prisma.character.findMany({ where: { id: { in: unread }, campaignId }, select: { id: true, npc: true } })).map((c) => [c.id, c.npc] as const),
   );
   const markOf = (s: HpSheet) => (s.npc === undefined ? stored.get(s.id) ?? null : s.npc);
   const owners = [...new Set(sheets.filter((s) => markOf(s) === null).map((s) => s.userId))];
