@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
+import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
   COMBAT_CONSEQUENCE_KINDS,
   COMBAT_EVENT_KINDS,
@@ -42,6 +43,15 @@ const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
 const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
+const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
+/** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */
+const casting = z.object({
+  metamagic: z.array(z.enum(METAMAGIC)).max(METAMAGIC.length).optional(),
+  careful: tokenIds.optional(),
+  sculpt: tokenIds.optional(),
+  heightened: id.optional(),
+  overchannel: z.boolean().optional(),
+}).strict();
 const BREAKDOWN_MAX_PARTS = 16;
 const BREAKDOWN_MAX_CHARS = 8000;
 /** Display only: a list of parts, bounded in count and size; its shape is #328's and is not read to decide anything. */
@@ -63,6 +73,7 @@ const CombatAttackRequestSchema = z.object({
   knockOut: z.boolean().optional(),
   weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional() }).strict().optional(),
   spell: spell.optional(),
+  casting: casting.optional(),
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
@@ -84,13 +95,14 @@ const CombatSaveRequestSchema = z.object({
   kind: z.literal('save'),
   mapId: id,
   actorTokenId: id.nullable(),
-  targetTokenIds: z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
+  targetTokenIds: tokenIds,
   area: area.optional(),
   ability,
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
   spell: spell.optional(),
+  casting: casting.optional(),
   secret: z.boolean().optional(),
 }).strict().refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' });
 
@@ -174,6 +186,8 @@ const target = z.object({
   reactions: reactions.optional(),
   pending: z.literal(true).optional(),
   added: z.literal(true).optional(),
+  passedBy: name.optional(),
+  disadvantage: name.optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -196,6 +210,7 @@ export const CombatEventSchema = z.object({
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
+  options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),

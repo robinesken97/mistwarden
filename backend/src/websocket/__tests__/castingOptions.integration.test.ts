@@ -1,0 +1,167 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * A cast's options on a combat event (services/combatEvents.ts, rules/effects/castingOptions.ts), over real sockets:
+ * a player's caster with Metamagic picked, Sculpt Spells and Overchannel on the sheet, against creatures the server
+ * rolls for (Dexterity 1, so they fail the caster's DC 16 unless something lets them pass).
+ * - Careful Spell: the creature named passes with no roll and takes half; Empowered Spell joins it.
+ * - Heightened Spell: the creature named rolls its save with disadvantage.
+ * - Sculpt Spells: on an evocation, the creatures named pass and take nothing; refused on another school.
+ * - Overchannel: the damage at its most; refused above 5th level.
+ * - Refusals: an option the sheet does not know, two options at once, more creatures than allowed, Twinned on three.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestUser } from '../../__tests__/helpers/db';
+import { toJson } from '../../utils/prisma-json';
+import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+
+jest.setTimeout(40000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, aliceId: string, campaignId: string, mapId: string, casterId: string;
+let gm: ClientSocket, alice: ClientSocket;
+const heard: CombatEventSent[] = [];
+const BLAST = `Blast ${runId}`;
+const CHARM = `Charm ${runId}`;
+
+// Charisma 20 (+5): a spell save DC of 16 or more, Careful Spell protects up to 5.
+const caster = {
+  characterName: 'Ysolde', classes: [{ name: 'Sorcerer', level: 10 }, { name: 'Wizard', level: 4 }], level: 14, proficiencyBonus: 3, spellcasting: { ability: 'charisma' }, armorClass: 12,
+  stats: {
+    strength: { score: 10 }, dexterity: { score: 12 }, constitution: { score: 14 }, intelligence: { score: 16 }, wisdom: { score: 12 }, charisma: { score: 20 },
+  },
+  hp: { maximum: 80, current: 80, temporary: 0 },
+  choices: ['careful spell', 'empowered spell', 'heightened spell', 'twinned spell'].map((option) => ({ feature: 'class:sorcerer:metamagic', option, level: 3 })),
+  featuresAndTraits: [
+    { name: 'Font of Magic', description: '', pool: { max: 10, used: 0, recharge: 'long' } },
+    { name: 'Sculpt Spells', description: '' },
+    { name: 'Overchannel', description: '' },
+  ],
+};
+const creature = (id: string, x: number) => ({
+  id, name: id, imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[],
+  position: { x, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 500, max: 500, temp: 0 }, statBlock: { ac: 10, abilities: { dex: 1 } },
+});
+const tokens = () => [
+  { ...creature('pc', 1), name: 'Ysolde', characterId: casterId, controlledBy: aliceId, type: 'player', disposition: 'friendly', hp: null, statBlock: undefined },
+  creature('a', 3), creature('b', 4), creature('c', 5),
+];
+
+type Ack = { ok: boolean; error?: string; eventId?: string };
+// Spaced out: a socket may send 10 requests a second (websocket/shared.ts).
+const ask = async (payload: Record<string, unknown>) => {
+  await new Promise((r) => setTimeout(r, 120));
+  return alice.timeout(10000).emitWithAck('combat.request', { kind: 'save', mapId, actorTokenId: 'pc', ability: 'dex', ...payload }) as Promise<Ack>;
+};
+const fire = { expression: '4d6', parts: [{ expression: '4d6', type: 'fire' }] };
+async function resolved(id: string): Promise<CombatEventSent> {
+  for (let i = 0; i < 100; i++) {
+    const event = heard.filter((e) => e.id === id).at(-1);
+    if (event && event.stage !== 'rolled') return event;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`event ${id} never resolved`);
+}
+const targetOf = (event: CombatEventSent, id: string) => event.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === id)!;
+
+beforeAll(async () => {
+  gmId = (await createTestUser({ email: `cast-gm-${runId}@test.mistwarden.local`, displayName: 'Cast GM' })).id;
+  aliceId = (await createTestUser({ email: `cast-alice-${runId}@test.mistwarden.local`, displayName: 'Cast Alice' })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Cast ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  casterId = (await prisma.character.create({ data: { userId: aliceId, campaignId, name: 'Ysolde', gameSystem: 'FIFTH_EDITION', data: toJson(caster) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: aliceId, campaignId, role: 'PLAYER', characterIds: [casterId] },
+  ] });
+  await prisma.spellTemplate.createMany({ data: [
+    { name: BLAST, campaignId, level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'half' },
+    { name: CHARM, campaignId, level: 2, school: 'Enchantment', classes: ['Sorcerer', 'Wizard'], range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'none' },
+  ] });
+  mapId = (await prisma.map.create({
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+  })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  alice = await server.connectAndAuth(await server.loginAs(aliceId), campaignId);
+  gm.on('combat.event', (e: CombatEventSent) => { heard.push(e); });
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  alice?.disconnect();
+  await server?.close();
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, aliceId] } } });
+});
+
+describe('Metamagic on a save', () => {
+  it('Careful Spell: the creature named passes with no roll and takes half; Empowered Spell joins it', async () => {
+    const ack = await ask({ targetTokenIds: ['a', 'b'], damage: fire, spell: { name: BLAST, slotLevel: 3 }, casting: { metamagic: ['Careful Spell', 'Empowered Spell'], careful: ['a'] } });
+    expect(ack).toMatchObject({ ok: true });
+    const event = await resolved(ack.eventId!);
+    expect(event.options).toEqual(['Careful Spell', 'Empowered Spell']);
+    const careful = targetOf(event, 'a');
+    expect(careful).toMatchObject({ outcome: 'success', passedBy: 'Careful Spell', damage: { half: true } });
+    expect(careful.roll).toBeUndefined();
+    expect(careful.damage!.amount).toBe(Math.floor(event.damage!.total / 2));
+    expect(targetOf(event, 'b')).toMatchObject({ outcome: 'fail', damage: { amount: event.damage!.total } });
+  });
+
+  it('Heightened Spell: the creature named rolls its save with disadvantage', async () => {
+    const ack = await ask({ targetTokenIds: ['a', 'b'], spell: { name: CHARM, slotLevel: 2 }, casting: { metamagic: ['Heightened Spell'], heightened: 'b' } });
+    expect(ack).toMatchObject({ ok: true });
+    const event = await resolved(ack.eventId!);
+    const heightened = targetOf(event, 'b');
+    expect(heightened.disadvantage).toBe('Heightened Spell');
+    const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: heightened.roll!.rollId! } });
+    expect(roll.expression).toMatch(/^2d20kl1/);
+    const plain = await prisma.diceRoll.findUniqueOrThrow({ where: { id: targetOf(event, 'a').roll!.rollId! } });
+    expect(plain.expression).toMatch(/^1d20/);
+  });
+
+  it('refuses an option the sheet does not know, two at once, too many creatures, and Twinned on three', async () => {
+    const spell = { name: CHARM, slotLevel: 2 };
+    expect(await ask({ targetTokenIds: ['a'], spell, casting: { metamagic: ['Subtle Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/not one of the sheet/) });
+    expect(await ask({ targetTokenIds: ['a'], spell, casting: { metamagic: ['Careful Spell', 'Heightened Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/One Metamagic option/) });
+    await prisma.character.update({ where: { id: casterId }, data: { data: toJson({ ...caster, stats: { ...caster.stats, charisma: { score: 10 } } }) } });
+    expect(await ask({ targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Careful Spell'], careful: ['a', 'b'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/at most 1/) });
+    await prisma.character.update({ where: { id: casterId }, data: { data: toJson(caster) } });
+    expect(await ask({ targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
+    expect(await ask({ targetTokenIds: ['a'], casting: { metamagic: ['Careful Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/with a spell/) });
+  });
+});
+
+describe('Sculpt Spells and Overchannel', () => {
+  it('Sculpt Spells: on an evocation the creatures named pass and take nothing; refused on another school', async () => {
+    const ack = await ask({ targetTokenIds: ['a', 'b', 'c'], damage: fire, spell: { name: BLAST, slotLevel: 3 }, casting: { sculpt: ['a', 'b'] } });
+    expect(ack).toMatchObject({ ok: true });
+    const event = await resolved(ack.eventId!);
+    expect(event.options).toEqual(['Sculpt Spells']);
+    for (const id of ['a', 'b']) {
+      expect(targetOf(event, id)).toMatchObject({ outcome: 'success', passedBy: 'Sculpt Spells' });
+      expect(targetOf(event, id).damage).toBeUndefined();
+    }
+    expect(targetOf(event, 'c')).toMatchObject({ outcome: 'fail', damage: { amount: event.damage!.total } });
+    expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: CHARM, slotLevel: 2 }, casting: { sculpt: ['a'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/evocation/) });
+  });
+
+  it('Overchannel: the damage at its most; refused above 5th level', async () => {
+    const ack = await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: BLAST, slotLevel: 3 }, casting: { overchannel: true } });
+    expect(ack).toMatchObject({ ok: true });
+    const event = await resolved(ack.eventId!);
+    expect(event.options).toEqual(['Overchannel']);
+    expect(event.damage).toMatchObject({ total: 24, parts: [{ amount: 24, type: 'fire' }] });
+    expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: { name: BLAST, slotLevel: 6 }, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/1st to 5th/) });
+  });
+});
