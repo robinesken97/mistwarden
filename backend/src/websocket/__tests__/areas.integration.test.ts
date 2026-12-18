@@ -114,6 +114,7 @@ describe('area:add', () => {
           id, authorId: ids.p1, audience: 'ALL', shape: 'cone', anchorX: 125, anchorY: 75, angle: 0.5, sizeFt: 15, widthFt: null,
           exact: false, element: 'fire', animated: true, label: 'Burning hands', spellId: null, createdAt: expect.any(String),
           followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+          movementCost: null, damageWhen: 'enter', concentrationOf: null,
           kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
         },
       });

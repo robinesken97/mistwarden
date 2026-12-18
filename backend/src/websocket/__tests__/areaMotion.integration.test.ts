@@ -1,0 +1,401 @@
+// Added for Mistwarden on 2026-12-18 (D2).
+/**
+ * Forced movement and areas that move or hurt along a path, over the socket:
+ *
+ * - `token.push` (services/forcedMove.ts): pushed and pulled square by square,
+ *   stopped by a wall, a wall area that blocks movement, a creature and the
+ *   map's edge; no movement spent and no opportunity attack; logged in chat.
+ * - Spike Growth (`damageWhen: moved`): its dice for every 5 feet travelled
+ *   inside, along a walk or a push; nothing on entering or at a turn's start.
+ * - Plant Growth (`movementCost: 4`): each foot inside costs 4 on the turn.
+ * - Flaming Sphere (`damageWhen: turnEnd`, services/areaMove.ts): moved 30 ft
+ *   by its caster as a bonus action, rammed into a creature, and its dice at
+ *   the end of a turn within 5 ft.
+ * - Concentration (services/areaConcentration.ts): every SRD 5.1 wall spell
+ *   ends with its concentration or its duration; Wall of Stone held to the
+ *   end stays.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { tokenCentre } from '../../utils/tokenCentre';
+import { onAreaTurn, passAreaTime, type AreaDamageEvent } from '../../services/areaZones';
+import { clearRammed } from '../../services/areaMove';
+import { clearOffers } from '../../services/reactions';
+import { notifyCharacterChanged } from '../utils';
+import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let playerId: string;
+let campaignId: string;
+let mapId: string;
+let charId: string;
+let gm: ClientSocket;
+let player: ClientSocket;
+
+type Answer = { ok: boolean; error?: string; id?: string; moved?: boolean; result?: Record<string, unknown> };
+const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 100; i += 1) {
+    const value = await read();
+    if (ok(value)) return value;
+    await sleep(50);
+  }
+  throw new Error(`never held: ${JSON.stringify(await read())}`);
+}
+const centre = (x: number, y: number) => tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
+const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
+});
+const brann = (x = 5, y = 5) => tok('brann', x, y, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId });
+const setTokens = (tokens: unknown[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+const at = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.position;
+const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({
+  tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: type === 'player' ? charId : null,
+});
+const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+/** The order: Brann (the player's), then the cultist; started, so it is Brann's turn. */
+async function fight(): Promise<void> {
+  const order: CombatState = { active: false, round: 0, currentTokenId: null, combatants: [combatant('brann', 'player'), combatant('cultist', 'npc')] };
+  setState(campaignId, order);
+  gm.emit('initiative.start');
+  await sleep(250);
+}
+const next = async () => { gm.emit('initiative.next'); await sleep(250); };
+/** Drop a token as the DM drags it, and wait until it is told. */
+async function drop(tokenId: string, x: number, y: number): Promise<void> {
+  const moved = waitForEvent(gm, 'token.moved');
+  gm.emit('token.move.start', { tokenId, mapId });
+  gm.emit('token.move.end', { tokenId, mapId, x, y });
+  await moved;
+}
+const push = (socket: ClientSocket, payload: Record<string, unknown>) => call(socket, 'token.push', { mapId, ...payload });
+/** The next `area.damage` the DM is told of that is `when`. */
+const damageTold = (when: AreaDamageEvent['when']) => new Promise<AreaDamageEvent>((resolve, reject) => {
+  const timer = setTimeout(() => { gm.off('area.damage', heard); reject(new Error(`no area.damage ${when}`)); }, 10000);
+  const heard = (e: AreaDamageEvent) => { if (e.when === when) { clearTimeout(timer); gm.off('area.damage', heard); resolve(e); } };
+  gm.on('area.damage', heard);
+});
+const lastLine = async () => (await prisma.message.findFirst({ where: { campaignId, type: 'SYSTEM' }, orderBy: { createdAt: 'desc' } }))?.content;
+const concentrateOn = (spell: string | null) => prisma.character.update({
+  where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 30, maximum: 30, temporary: 0 }, ...(spell && { concentration: { spell } }) }) },
+});
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p'].map((name) =>
+    prisma.user.create({ data: { email: `motion-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Motion ${name}` } })));
+  [gmId, playerId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Motion ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Brann' }) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [charId] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson([]),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+});
+
+beforeEach(async () => {
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+  await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]), difficultCells: toJson([]) } });
+  await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 15, 15)]);
+  await concentrateOn(null);
+  clearOffers();
+  clearRammed();
+  clearState(campaignId);
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  player?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.message.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+  await prisma.$disconnect();
+});
+
+describe('token.push', () => {
+  it('pushes a creature 10 ft away from the caster (Thunderwave) and says so in the chat', async () => {
+    const done = await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 10, direction: 'away', source: 'Thunderwave' });
+    expect(done).toMatchObject({ ok: true, moved: true, result: { to: { x: 8, y: 5 }, movedFt: 10, stoppedBy: null } });
+    expect(await at('cultist')).toEqual({ x: 8, y: 5 });
+    expect(await lastLine()).toBe('cultist is pushed 10 ft away from brann (Thunderwave).');
+  });
+
+  it('only walks it on a preview', async () => {
+    const seen = await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away', preview: true });
+    expect(seen).toMatchObject({ ok: true, moved: false, result: { to: { x: 9, y: 5 }, movedFt: 15 } });
+    expect(await at('cultist')).toEqual({ x: 6, y: 5 });
+  });
+
+  it('stops at a wall', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'wall' }]) } });
+    const done = await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away' });
+    expect(done).toMatchObject({ ok: true, result: { to: { x: 7, y: 5 }, movedFt: 5, stoppedBy: 'wall' } });
+    expect(await lastLine()).toBe('cultist is pushed 5 ft away from brann, stopped by a wall.');
+  });
+
+  it('passes an open door', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'd', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'door-open' }]) } });
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away' })).toMatchObject({ result: { to: { x: 9, y: 5 } } });
+  });
+
+  it('stops at a wall area that blocks movement (Wall of Force)', async () => {
+    await prisma.mapArea.create({ data: { mapId, shape: 'line', anchorX: 400, anchorY: 0, angle: Math.PI / 2, sizeFt: 100, widthFt: 5, exact: true, label: 'Wall of Force', blocksMovement: true } });
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 15, direction: 'away' })).toMatchObject({ result: { to: { x: 7, y: 5 }, stoppedBy: 'wall' } });
+  });
+
+  it('stops before another creature, and at the map\'s edge', async () => {
+    await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 8, 5)]);
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 10, direction: 'away' })).toMatchObject({ result: { to: { x: 7, y: 5 }, stoppedBy: 'creature' } });
+    await setTokens([brann(17, 5), tok('cultist', 18, 5)]);
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 20, direction: 'away' })).toMatchObject({ result: { to: { x: 19, y: 5 }, movedFt: 5, stoppedBy: 'edge' } });
+  });
+
+  it('pulls toward the caster and stops beside it', async () => {
+    await setTokens([brann(), tok('cultist', 9, 5)]);
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 10, direction: 'toward' })).toMatchObject({ result: { to: { x: 7, y: 5 }, movedFt: 10 } });
+    expect(await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 30, direction: 'toward' })).toMatchObject({ result: { to: { x: 6, y: 5 }, movedFt: 5, stoppedBy: 'creature' } });
+    expect(await lastLine()).toBe('cultist is pulled 5 ft toward brann, stopped by another creature.');
+  });
+
+  it('pushes away from a point, along a diagonal', async () => {
+    const from = centre(5, 4);
+    expect(await push(gm, { tokenId: 'cultist', from, feet: 10, direction: 'away' })).toMatchObject({ result: { to: { x: 8, y: 7 }, movedFt: 10 } });
+  });
+
+  it('spends none of the creature\'s movement and provokes no opportunity attack', async () => {
+    await fight();
+    const noCard = expectNoEvent(gm, 'reaction.offer', 600);
+    // Shove: the cultist pushes Brann out of its reach on Brann's own turn.
+    expect(await push(gm, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away', source: 'Shove' })).toMatchObject({ ok: true, moved: true });
+    expect(await at('brann')).toEqual({ x: 4, y: 5 });
+    await noCard;
+    expect(economy('brann')?.movementFt ?? 0).toBe(0);
+  });
+
+  it('lets a player push from their own creature only', async () => {
+    expect(await push(player, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
+    expect(await push(player, { tokenId: 'cultist', from: centre(5, 5), feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
+    expect(await push(player, { tokenId: 'cultist', fromTokenId: 'brann', feet: 5, direction: 'away', source: 'Shove' })).toMatchObject({ ok: true, moved: true });
+    expect(await push(player, { tokenId: 'cultist', fromTokenId: 'brann', from: centre(1, 1), feet: 5, direction: 'away' })).toMatchObject({ ok: false });
+  });
+});
+
+describe('Spike Growth', () => {
+  const spikes = () => prisma.mapArea.create({ data: {
+    mapId, shape: 'sphere', anchorX: centre(10, 10).x, anchorY: centre(10, 10).y, sizeFt: 10, exact: true, label: 'Spike Growth',
+    effect: 'damage', damage: '2d4', damageType: 'piercing', damageWhen: 'moved', difficultTerrain: true,
+  } });
+
+  it('deals 2d4 for every 5 feet a walk travels inside, and nothing on entering', async () => {
+    await spikes();
+    await setTokens([brann(), tok('cultist', 5, 10)]);
+    const whens: string[] = [];
+    const heard = (e: AreaDamageEvent) => whens.push(e.when);
+    gm.on('area.damage', heard);
+    const told = damageTold('moved');
+    // Squares 8 to 12 of the row have their centres inside: 25 feet.
+    await drop('cultist', 15, 10);
+    expect(await told).toMatchObject({ tokenId: 'cultist', dice: '10d4', damageType: 'piercing', mode: 'suggest', when: 'moved' });
+    await sleep(800);
+    gm.off('area.damage', heard);
+    expect(whens).toEqual(['moved']);
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('counts a step within the area', async () => {
+    await spikes();
+    await setTokens([brann(), tok('cultist', 10, 10)]);
+    const told = damageTold('moved');
+    await drop('cultist', 11, 10);
+    expect(await told).toMatchObject({ dice: '2d4' });
+  });
+
+  it('meets a creature pushed through it', async () => {
+    await spikes();
+    await setTokens([brann(), tok('cultist', 7, 10)]);
+    const told = damageTold('moved');
+    expect(await push(gm, { tokenId: 'cultist', from: centre(6, 10), feet: 15, direction: 'away' })).toMatchObject({ result: { to: { x: 10, y: 10 } } });
+    expect(await told).toMatchObject({ tokenId: 'cultist', dice: '6d4' });
+  });
+
+  it('deals nothing at the start of a turn inside', async () => {
+    await spikes();
+    await setTokens([brann(), tok('cultist', 10, 10)]);
+    const quiet = expectNoEvent(gm, 'area.damage', 800);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: 'cultist', roundWrapped: false });
+    await quiet;
+  });
+});
+
+describe('Plant Growth', () => {
+  it('costs 4 feet for every foot moved inside', async () => {
+    await prisma.mapArea.create({ data: {
+      mapId, shape: 'sphere', anchorX: centre(7, 5).x, anchorY: centre(7, 5).y, sizeFt: 5, exact: true, label: 'Plant Growth', difficultTerrain: true, movementCost: 4,
+    } });
+    await setTokens([brann(), tok('cultist', 12, 12)]);
+    await fight();
+    await drop('brann', 6, 5);
+    expect(economy('brann')?.movementFt).toBe(20);
+    await drop('brann', 8, 5);
+    expect(economy('brann')?.movementFt).toBe(60);
+  });
+});
+
+describe('Flaming Sphere', () => {
+  const sphere = (x: number, y: number) => ({
+    shape: 'sphere', anchorX: centre(x, y).x, anchorY: centre(x, y).y, sizeFt: 5, exact: true, element: 'fire', label: 'Flaming Sphere',
+    effect: 'damage', damage: '2d6', damageType: 'fire', saveAbility: 'dex', damageWhen: 'turnEnd', concentrationOf: charId,
+  });
+  const place = (x: number, y: number) => call(player, 'area:add', { mapId, area: sphere(x, y) });
+  const moveTo = (id: string, x: number, y: number, preview?: boolean) => call(player, 'area.move', { mapId, areaId: id, to: centre(x, y), ...(preview && { preview }) });
+
+  it('is placed held by the caster\'s concentration only while the sheet holds it', async () => {
+    expect(await place(2, 2)).toEqual({ ok: false, error: 'Brann is not concentrating on Flaming Sphere: cast it from the sheet first, or place it without a caster' });
+    await concentrateOn('Flaming Sphere');
+    expect(await place(2, 2)).toMatchObject({ ok: true });
+  });
+
+  it('moves up to 30 feet', async () => {
+    await concentrateOn('Flaming Sphere');
+    const { id } = await place(2, 2);
+    expect(await moveTo(id!, 12, 2, true)).toMatchObject({ ok: true, moved: false, result: { to: { x: 8, y: 2 }, movedFt: 30 } });
+    expect(await moveTo(id!, 12, 2)).toMatchObject({ ok: true, moved: true });
+    expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(8, 2).x, anchorY: centre(8, 2).y });
+  });
+
+  it('rams a creature: the creature saves against its damage, and it stops moving this turn', async () => {
+    await concentrateOn('Flaming Sphere');
+    await setTokens([brann(), tok('cultist', 5, 2)]);
+    const { id } = await place(2, 2);
+    await fight();
+    const told = damageTold('ram');
+    expect(await moveTo(id!, 8, 2)).toMatchObject({ ok: true, result: { to: { x: 4, y: 2 }, rammed: 'cultist', stoppedBy: 'creature' } });
+    expect(await told).toMatchObject({ tokenId: 'cultist', dice: '2d6', damageType: 'fire', save: { ability: 'dex' } });
+    expect(await moveTo(id!, 4, 8)).toEqual({ ok: false, error: 'It rammed a creature: it stops moving this turn' });
+  });
+
+  it('is its caster\'s bonus action on its own turn', async () => {
+    await concentrateOn('Flaming Sphere');
+    await setTokens([brann(), tok('cultist', 15, 15)]);
+    const { id } = await place(2, 2);
+    await fight();
+    expect(await moveTo(id!, 2, 4)).toMatchObject({ ok: true });
+    expect(economy('brann')?.bonus).toBe(true);
+    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'The bonus action is already used this turn' });
+    await next();
+    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'Moving it is a bonus action on its caster\'s turn' });
+  });
+
+  it('burns a creature that ends its turn within 5 feet, and none further off', async () => {
+    await concentrateOn('Flaming Sphere');
+    await setTokens([brann(), tok('cultist', 11, 11), tok('ogre', 12, 10)]);
+    expect(await place(10, 10)).toMatchObject({ ok: true });
+    const told = damageTold('turnEnd');
+    await onAreaTurn(server.io, campaignId, { prev: 'cultist', next: 'ogre', roundWrapped: false });
+    expect(await told).toMatchObject({ tokenId: 'cultist', when: 'turnEnd', dice: '2d6' });
+    const quiet = expectNoEvent(gm, 'area.damage', 800);
+    await onAreaTurn(server.io, campaignId, { prev: 'ogre', next: 'brann', roundWrapped: false });
+    await quiet;
+  });
+
+  it('is refused to another player and for an area of another spell', async () => {
+    const web = await prisma.mapArea.create({ data: { mapId, shape: 'sphere', anchorX: centre(3, 3).x, anchorY: centre(3, 3).y, sizeFt: 20, exact: true, label: 'Web', authorId: playerId } });
+    expect(await moveTo(web.id, 6, 3)).toEqual({ ok: false, error: 'Only Flaming Sphere can be moved by its caster' });
+    const other = await prisma.mapArea.create({ data: { mapId, ...sphere(3, 3), concentrationOf: null, authorId: gmId } });
+    expect(await moveTo(other.id, 6, 3)).toEqual({ ok: false, error: 'Only its caster or the DM can move this area' });
+  });
+});
+
+/**
+ * The SRD 5.1 wall spells, their duration and whether they need concentration, as Open5e's v1 API serves the
+ * wotc-srd document (https://api.open5e.com/v1/spells/<slug>/, read 2026-12-18).
+ */
+const WALLS: Array<[name: string, rounds: number, concentration: boolean]> = [
+  ['Wall of Fire', 10, true],
+  ['Wall of Stone', 100, true],
+  ['Wall of Force', 100, true],
+  ['Wind Wall', 10, true],
+  ['Wall of Ice', 100, true],
+  ['Wall of Thorns', 100, true],
+  ['Blade Barrier', 100, true],
+  ['Prismatic Wall', 100, false],
+];
+
+describe.each(WALLS)('%s', (name, rounds, concentration) => {
+  const wall = () => call(gm, 'area:add', { mapId, area: {
+    shape: 'line', anchorX: 100, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: name, blocksSight: true,
+    remainingRounds: rounds, ...(concentration && { concentrationOf: charId }),
+  } });
+  const areas = () => prisma.mapArea.findMany({ where: { mapId } });
+
+  it('ends when its duration runs out', async () => {
+    await concentrateOn(concentration ? name : null);
+    const placed = await wall();
+    expect(placed).toMatchObject({ ok: true });
+    await passAreaTime(server.io, campaignId, rounds / 10 - 1);
+    expect(await areas()).toHaveLength(1);
+    await passAreaTime(server.io, campaignId, 1);
+    if (name === 'Wall of Stone') {
+      // "If you maintain your concentration on this spell for its whole duration, the wall becomes permanent".
+      expect(await areas()).toMatchObject([{ id: placed.id, remainingRounds: null, concentrationOf: null }]);
+    } else {
+      expect(await areas()).toHaveLength(0);
+    }
+  });
+
+  if (concentration) {
+    it('ends when its caster\'s concentration ends', async () => {
+      await concentrateOn(name);
+      expect(await wall()).toMatchObject({ ok: true });
+      const removed = waitForEvent(player, 'area:removed');
+      await concentrateOn('Bless');
+      await notifyCharacterChanged(campaignId, charId);
+      await removed;
+      expect(await eventually(areas, (rows) => rows.length === 0)).toHaveLength(0);
+    });
+
+    it('stays while its caster keeps concentrating, and is not placed for one who is not', async () => {
+      await concentrateOn(name);
+      expect(await wall()).toMatchObject({ ok: true });
+      await notifyCharacterChanged(campaignId, charId);
+      await sleep(300);
+      expect(await areas()).toHaveLength(1);
+      await concentrateOn(null);
+      expect(await wall()).toMatchObject({ ok: false, error: `Brann is not concentrating on ${name}: cast it from the sheet first, or place it without a caster` });
+    });
+  } else {
+    it('needs no concentration: a sheet change leaves it', async () => {
+      expect(await wall()).toMatchObject({ ok: true });
+      await notifyCharacterChanged(campaignId, charId);
+      await sleep(300);
+      expect(await areas()).toHaveLength(1);
+    });
+  }
+});

@@ -1,0 +1,195 @@
+// Added for Mistwarden on 2026-12-18 (D2).
+/**
+ * An area its caster moves (`area.move`): Flaming Sphere (SRD 5.1): "As a
+ * bonus action, you can move the sphere up to 30 feet. If you ram the sphere
+ * into a creature, that creature must make the saving throw against the
+ * sphere's damage, and the sphere stops moving this turn."
+ *
+ * - **Which:** an area of a spell in MOVING_AREAS (by its library spell's
+ *   name, else its label), that follows no token.
+ * - **Who:** the DM; a player for an area they placed or whose concentration
+ *   their character holds, while the session is live.
+ * - **Line:** square by square (straightPath) from the square its anchor is
+ *   in toward the square under `to`, at most the spell's feet (gridFeet, the
+ *   map's diagonal rule). It stops before a wall or closed door (a barrier
+ *   it would have to pass through; the sphere's hop over a low one is the
+ *   DM's, by hand) and at the map's edge.
+ * - **Ram:** a square in a creature's space (a token on the token plane that
+ *   is no object) stops it in the square before, and the creature meets its
+ *   dice and save (areaZones.ts ramDamage, through zoneDamage: the `effects`
+ *   automation decides who rolls and whether it applies). It moves no more
+ *   this turn: refused until the turn passes.
+ * - **Bonus action:** in a fight, a player moves it only on the turn of the
+ *   caster's token (its concentration's character, else a token the player
+ *   controls), whose bonus action it spends where the `standardActions`
+ *   automation marks one; refused once it is spent. The DM moves it at any
+ *   time and spends nothing.
+ *
+ * Square grids only. Its anchor is put in the middle of the square it stops in.
+ */
+
+import type { Server } from 'socket.io';
+import type { MapArea } from '@prisma/client';
+import { prisma } from '../config/database';
+import { readTokens } from '../utils/prisma-json';
+import { withMapsLocked } from '../utils/mapTokens';
+import { cellAt, cellCentre, cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { gridFeet, straightPath } from '../utils/movementCost';
+import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
+import { frameOf, ramDamage, syncZones } from './areaZones';
+import { resendAreas } from './mapAreas';
+import { bodyWalls, segmentCrosses } from './forcedMove';
+import { campaignSettings, changeEconomy, modeOf, spendsSlot, type EconomyActor } from './turnEconomy';
+import { resendInitiativeState } from './initiative';
+import { getState } from '../websocket/initiativeState';
+import type { Token } from '../websocket/shared';
+import type { AreaMoveRequest } from '../validators/movement';
+
+/** The spells whose area its caster moves, by lower-case name: how far one move reaches, and whether it rams. SRD 5.1. */
+export const MOVING_AREAS: Readonly<Record<string, { feet: number; rams: boolean }>> = {
+  'flaming sphere': { feet: 30, rams: true },
+};
+
+type Pt = { x: number; y: number };
+
+export interface AreaMoveResult {
+  /** The square it stops in, as token positions count them. */
+  to: Pt;
+  /** Its new anchor, in map pixels. */
+  anchor: Pt;
+  movedFt: number;
+  /** The creature it rammed, by token id. */
+  rammed: string | null;
+  stoppedBy: 'wall' | 'edge' | 'creature' | null;
+}
+
+export type AreaMoveOutcome = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };
+
+const refuse = (error: string): AreaMoveOutcome => ({ ok: false, error });
+
+/** Areas that rammed a creature in a fight, by id: the turn they stopped in (`round/token`). Outside a fight a ram stops that move only. */
+const stoppedThisTurn = new Map<string, string>();
+
+const turnNow = (campaignId: string): string => {
+  const state = getState(campaignId);
+  return state.active ? `${state.round}/${state.currentTokenId}` : 'rest';
+};
+
+/** The spell an area moves as, or null: its library spell's name, else its label. */
+async function movingSpell(area: Pick<MapArea, 'spellId' | 'label'>): Promise<{ feet: number; rams: boolean } | null> {
+  const named = area.spellId ? (await prisma.spellTemplate.findUnique({ where: { id: area.spellId }, select: { name: true } }))?.name : null;
+  return MOVING_AREAS[(named ?? area.label ?? '').trim().toLowerCase()] ?? null;
+}
+
+/**
+ * Walk an area from `from` toward `to` (cells), at most `feet`, stopping
+ * where the head of this file says. `creatures` are the tokens it may ram.
+ */
+export function walkArea(
+  from: Pt,
+  to: Pt,
+  feet: number,
+  frame: Parameters<typeof cellCentre>[1] & { feetPerSquare: number; diagonalRule?: 'flat' | 'alternating' },
+  walls: Parameters<typeof segmentCrosses>[2][],
+  creatures: ReadonlyArray<Pick<Token, 'id' | 'position' | 'size'>>,
+  rams: boolean,
+): { to: Pt; movedFt: number; rammed: string | null; stoppedBy: AreaMoveResult['stoppedBy'] } {
+  let at = from;
+  let rammed: string | null = null;
+  let stoppedBy: AreaMoveResult['stoppedBy'] = null;
+  for (const cell of straightPath(from, to)) {
+    if (gridFeet(from, cell, frame.feetPerSquare, frame.diagonalRule) > feet) break;
+    if (!cellOnMap(cell, frame)) { stoppedBy = 'edge'; break; }
+    if (walls.some((w) => segmentCrosses(cellCentre(at, frame), cellCentre(cell, frame), w))) { stoppedBy = 'wall'; break; }
+    const hit = creatures.find((t) => cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1));
+    if (hit) {
+      stoppedBy = 'creature';
+      if (rams) rammed = hit.id;
+      break;
+    }
+    at = cell;
+  }
+  return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy };
+}
+
+/** The token whose turn moving it spends: its concentration's character's, else one the actor controls in the fight. */
+function casterToken(area: MapArea, tokens: readonly Token[], actor: EconomyActor): Token | undefined {
+  if (area.concentrationOf) return tokens.find((t) => t.characterId === area.concentrationOf);
+  const fighting = new Set(getState(actor.campaignId).combatants.map((c) => c.tokenId));
+  return tokens.find((t) => fighting.has(t.id) && t.type !== 'object' && canControlToken(actor.role, t.controlledBy, actor.userId));
+}
+
+/** Move an area (the head of this file says the rules). */
+export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRequest): Promise<AreaMoveOutcome> {
+  const gm = actor.role === 'GM';
+  const map = await prisma.map.findUnique({
+    where: { id: data.mapId },
+    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
+  });
+  if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
+  const area = await prisma.mapArea.findUnique({ where: { id: data.areaId } });
+  if (!area || area.mapId !== map.id || area.kind !== 'area' || (!gm && (area.audience !== 'ALL' || area.hiddenFromPlayers))) return refuse('Area not found');
+  if (isHexGrid(map)) return refuse('An area is moved square by square: on a hex map, place it again');
+  if (area.followTokenId) return refuse('This area follows its token');
+  const spell = await movingSpell(area);
+  if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by its caster`);
+  const tokens = readTokens(map.tokens);
+  if (!gm) {
+    const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { userId: true } }) : null;
+    if (area.authorId !== actor.userId && caster?.userId !== actor.userId) return refuse('Only its caster or the DM can move this area');
+  }
+  if (stoppedThisTurn.get(area.id) === turnNow(actor.campaignId)) return refuse('It rammed a creature: it stops moving this turn');
+
+  const frame = { ...frameOf(map, map.campaign.gameSystem), diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' as const : 'flat' as const };
+  const walls = await bodyWalls(map.id, { ...frame, wallSegments: map.wallSegments }, map.campaign.gameSystem);
+  const target = cellAt(data.to, frame);
+  const creaturesOf = (all: readonly Token[]) => all.filter((t) => t.type !== 'object' && (t.layer ?? 'token') === 'token');
+  const walk = (all: readonly Token[], from: MapArea) => {
+    const start = cellAt({ x: from.anchorX, y: from.anchorY }, frame);
+    const walked = walkArea(start, target, spell.feet, frame, walls, creaturesOf(all), spell.rams);
+    return { ...walked, anchor: cellCentre(walked.to, frame) };
+  };
+
+  if (data.preview) return { ok: true, result: walk(tokens, area), moved: false };
+  if (!canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
+
+  // In a fight, a player's move is its caster's bonus action on its own turn.
+  const fight = getState(actor.campaignId);
+  const caster = casterToken(area, tokens, actor);
+  if (!gm && fight.active && caster && fight.combatants.some((c) => c.tokenId === caster.id)) {
+    if (fight.currentTokenId !== caster.id) return refuse('Moving it is a bonus action on its caster\'s turn');
+    const { automation } = await campaignSettings(actor.campaignId);
+    if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
+      const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e.bonus ? 'The bonus action is already used this turn' : { ...e, bonus: true }));
+      if (!spent.ok) return refuse(spent.error);
+      await resendInitiativeState(io, actor.campaignId);
+    }
+  }
+
+  const written = await withMapsLocked([map.id], async (tx) => {
+    const fresh = await tx.mapArea.findUnique({ where: { id: area.id } });
+    const row = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true } });
+    if (!fresh) return null;
+    const result = walk(readTokens(row.tokens), fresh);
+    if (result.movedFt > 0) await tx.mapArea.update({ where: { id: area.id }, data: { anchorX: result.anchor.x, anchorY: result.anchor.y } });
+    return result;
+  });
+  if (!written) return refuse('Area not found');
+  if (written.movedFt > 0) {
+    await resendAreas(actor.campaignId, map.id);
+    await syncZones(io, actor.campaignId, map.id);
+  }
+  if (written.rammed) {
+    if (getState(actor.campaignId).active) stoppedThisTurn.set(area.id, turnNow(actor.campaignId));
+    const latest = readTokens((await prisma.map.findUnique({ where: { id: map.id }, select: { tokens: true } }))?.tokens);
+    const hit = latest.find((t) => t.id === written.rammed);
+    const moved = { ...area, anchorX: written.anchor.x, anchorY: written.anchor.y };
+    if (hit) await ramDamage(io, actor.campaignId, moved, hit, undefined);
+  }
+  return { ok: true, result: written, moved: written.movedFt > 0 };
+}
+
+/** Forget which areas rammed this turn (tests). */
+export function clearRammed(): void {
+  stoppedThisTurn.clear();
+}

@@ -4,14 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
+import { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
 import { DAMAGE_TYPES } from '../utils/rules/effects/model';
 import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
-export { AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
+export { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
 export const AREA_ELEMENT_REFUSAL = `An area's element must be one of: ${AREA_ELEMENTS.join(', ')}`;
@@ -32,6 +32,9 @@ export const AREA_DC_REFUSAL = `An area's save DC is a whole number from ${AREA_
 export const AREA_DC_WITHOUT_SAVE_REFUSAL = 'A save DC needs the saving throw it is for';
 export const AREA_WALL_SHAPE_REFUSAL = 'Only a line blocks sight or movement';
 export const AREA_KIND_REFUSAL = `An area's kind must be one of: ${AREA_KINDS.join(', ')}`;
+export const AREA_DAMAGE_WHEN_REFUSAL = `An area deals its dice on one of: ${AREA_DAMAGE_WHEN.join(', ')}`;
+export const AREA_MOVEMENT_COST_REFUSAL = `A foot inside an area costs a whole number of feet from ${AREA_LIMITS.minMovementCost} to ${AREA_LIMITS.maxMovementCost}`;
+export const AREA_CONCENTRATION_REFUSAL = 'An area is held by a character\'s concentration, named by its id';
 export const TRIGGER_FIRES_ON_REFUSAL = `A trigger fires on one of: ${TRIGGER_FIRES_ON.join(', ')}`;
 export const TRIGGER_CREATURE_TYPE_REFUSAL = `A trigger's creature type is one of: ${CREATURE_TYPES.join(', ')}`;
 export const TRIGGER_FIELDS_REFUSAL = 'Only a trigger has trigger fields';
@@ -86,6 +89,14 @@ export const NewAreaSchema = z
       blocksMovement: z.boolean().default(false),
       // Its squares are difficult terrain (services/movement.ts), whatever `effect` says.
       difficultTerrain: z.boolean().default(false),
+      // A foot inside costs this many (Plant Growth, Wall of Thorns: 4); null: difficultTerrain decides (services/movement.ts).
+      movementCost: z.number({ error: AREA_MOVEMENT_COST_REFUSAL }).int({ error: AREA_MOVEMENT_COST_REFUSAL })
+        .min(AREA_LIMITS.minMovementCost, { error: AREA_MOVEMENT_COST_REFUSAL }).max(AREA_LIMITS.maxMovementCost, { error: AREA_MOVEMENT_COST_REFUSAL })
+        .nullable().default(null),
+      // When the dice are dealt (services/areaZones.ts).
+      damageWhen: z.enum(AREA_DAMAGE_WHEN, { error: AREA_DAMAGE_WHEN_REFUSAL }).default('enter'),
+      // The character whose concentration holds it (services/areaConcentration.ts): checked against the campaign by addArea.
+      concentrationOf: z.string({ error: AREA_CONCENTRATION_REFUSAL }).min(1, { error: AREA_CONCENTRATION_REFUSAL }).max(100, { error: AREA_CONCENTRATION_REFUSAL }).nullable().default(null),
       // Triggers (p10, services/areaTriggers.ts): the GM's alone.
       kind: z.enum(AREA_KINDS, { error: AREA_KIND_REFUSAL }).default('area'),
       triggerFiresOn: z.enum(TRIGGER_FIRES_ON, { error: TRIGGER_FIRES_ON_REFUSAL }).nullable().default(null),
@@ -100,7 +111,7 @@ export const NewAreaSchema = z
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers), { error: TRIGGER_FIELDS_REFUSAL })
   .refine((a) => a.triggerFiresOn !== 'kind' || a.triggerCreatureType !== null, { error: TRIGGER_KIND_NEEDS_TYPE_REFUSAL })
-  .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
+  .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.movementCost === null && a.damageWhen === 'enter' && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
 
 export type NewArea = z.infer<typeof NewAreaSchema>;
 

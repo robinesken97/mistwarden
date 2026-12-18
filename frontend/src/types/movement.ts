@@ -52,3 +52,48 @@ export interface TeleportCheck {
 export type TeleportAck =
   | { ok: true; check: TeleportCheck; moved: boolean }
   | { ok: false; error: string; reason?: 'range' | 'lineOfSight'; check?: TeleportCheck };
+
+/** `token.push` (backend services/forcedMove.ts): push a token away from, or pull it toward, a creature or a point. */
+export interface ForcedMoveRequest {
+  tokenId: string;
+  mapId: string;
+  /** The creature it is pushed from or pulled toward (the caster, the shover); or `from`, never both. */
+  fromTokenId?: string;
+  /** A point in map pixels, in place of `fromTokenId`. */
+  from?: { x: number; y: number };
+  feet: number;
+  direction: 'away' | 'toward';
+  /** What moves it, for the chat's line ("Thunderwave", "Shove"). */
+  source?: string;
+  /** Only walk it: nothing moves. */
+  preview?: boolean;
+}
+
+/** Where a push stopped and why. */
+export interface PushResult {
+  to: GridCell;
+  path: GridCell[];
+  movedFt: number;
+  stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | null;
+}
+
+export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
+
+/** `area.move` (backend services/areaMove.ts): its caster moves an area that moves (Flaming Sphere) toward a point in map pixels. */
+export interface AreaMoveRequest {
+  mapId: string;
+  areaId: string;
+  to: { x: number; y: number };
+  preview?: boolean;
+}
+
+export interface AreaMoveResult {
+  to: GridCell;
+  anchor: { x: number; y: number };
+  movedFt: number;
+  /** The creature it rammed, by token id. */
+  rammed: string | null;
+  stoppedBy: 'wall' | 'edge' | 'creature' | null;
+}
+
+export type AreaMoveAck = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };

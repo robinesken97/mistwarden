@@ -21,6 +21,7 @@ import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap,
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
+import { concentrationRefusal } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
@@ -60,6 +61,12 @@ export interface AreaSent {
   blocksMovement: boolean;
   /** Its squares are difficult terrain: a move into one costs double. */
   difficultTerrain: boolean;
+  /** Feet of movement a foot inside costs (Plant Growth: 4); null: difficultTerrain decides. */
+  movementCost: number | null;
+  /** When its dice are dealt: `enter`, `moved` (per 5 feet travelled inside) or `turnEnd` (areaLimits.ts AREA_DAMAGE_WHEN). */
+  damageWhen: string;
+  /** The character whose concentration holds it; it ends with that concentration. */
+  concentrationOf: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -158,6 +165,9 @@ export function areaSent(row: MapArea): AreaSent {
     blocksSight: row.blocksSight,
     blocksMovement: row.blocksMovement,
     difficultTerrain: row.difficultTerrain,
+    movementCost: row.movementCost,
+    damageWhen: row.damageWhen,
+    concentrationOf: row.concentrationOf,
     kind: row.kind,
     triggerFiresOn: row.triggerFiresOn,
     triggerCreatureType: row.triggerCreatureType,
@@ -224,6 +234,9 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
     if (area.kind === 'trigger' && actor.role !== 'GM') return { refused: AREA_TRIGGER_GM_ONLY };
+    // The caster's concentration that holds it (services/areaConcentration.ts).
+    const unheld = await concentrationRefusal(tx, actor, area);
+    if (unheld) return { refused: unheld };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
     if (area.followTokenId) {
