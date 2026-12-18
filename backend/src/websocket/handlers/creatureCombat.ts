@@ -1,0 +1,73 @@
+// Added for Mistwarden on 2026-12-18.
+// ============================================
+// A stat block creature in combat, the GM's alone (services/creatureCombat.ts):
+// token.creature.get and token.creature.update.
+//
+// Its recharges, legendary actions, Legendary Resistance and the damage types
+// it took since its turn began are kept on its token as `creatureState`, which
+// no player is ever sent. A change goes to the GM alone, as
+// `token.creature.state { mapId, tokenId, creature }`.
+// ============================================
+
+import { Server } from 'socket.io';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { ackFrom, refuseRequest } from '../ack';
+import { withinCeiling } from '../shared';
+import { readCreature, updateCreature } from '../../services/creatureCombat';
+import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../../validators/creatureCombat';
+
+export function registerCreatureCombatHandlers(io: Server, socket: AuthenticatedSocket): void {
+  /**
+   * TOKEN.CREATURE.GET — the GM asks what a creature's stat block gives in
+   * combat and what of it is left. Takes `{ mapId, tokenId }`; answered
+   * `{ ok: true, creature }` (utils/creatureState.ts CreatureView: its
+   * recharges, legendary actions and their costs, Legendary Resistance,
+   * turn-start heals, Multiattack as an ordered list, lair) or `{ ok: false, error }`.
+   */
+  socket.on('token.creature.get', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'token.creature.get', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can see a creature\'s legendary actions and recharges'); return; }
+      const parsed = TokenCreatureGetSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a creature to show');
+      const found = await readCreature(socket.campaignId, parsed.data.mapId, parsed.data.tokenId);
+      if ('error' in found) return refuse(found.error);
+      ack?.({ ok: true, creature: found.creature });
+    } catch (error) {
+      logger.error('token.creature.get failed', { err: error });
+      refuse('Failed to read the creature');
+    }
+  });
+
+  /**
+   * TOKEN.CREATURE.UPDATE — the GM changes a creature's state by hand. Takes
+   * `{ mapId, tokenId }` and one or more of: `recharge: { key, ready }` (an
+   * entry used, or ready again), `legendary: { spend: key }` (a legendary
+   * action at its cost) or `{ used }`, `legendaryMax` (a number, or null for
+   * the stat block's), `resistance: { spend: true }` or `{ used }`,
+   * `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
+   * the GM's pages are sent `token.creature.state`.
+   */
+  socket.on('token.creature.update', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'token.creature.update', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can change a creature\'s legendary actions and recharges'); return; }
+      const parsed = TokenCreatureUpdateSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a change to make');
+      const { mapId, tokenId, ...update } = parsed.data;
+      const done = await updateCreature(io, socket.campaignId, mapId, tokenId, update);
+      if ('error' in done) return refuse(done.error);
+      ack?.({ ok: true, creature: done.creature });
+    } catch (error) {
+      logger.error('token.creature.update failed', { err: error });
+      refuse('Failed to change the creature');
+    }
+  });
+}

@@ -78,6 +78,13 @@ describe('transformMonster', () => {
     expect(statBlock.speed).toBe('30 ft.');
     expect(statBlock.abilities.dex).toBe(14);
   });
+
+  it('keeps the words before the legendary actions, which say how many it can take, and none where Open5e gives none', () => {
+    // SRD 5.1, Adult Red Dragon (CC BY 4.0, GAME_CONTENT_NOTICES.md).
+    const legendary_desc = "The dragon can take 3 legendary actions, choosing from the options below. Only one legendary action option can be used at a time and only at the end of another creature's turn. The dragon regains spent legendary actions at the start of its turn.";
+    expect(transformMonster({ ...goblin, legendary_desc }).statBlock.legendaryDescription).toBe(legendary_desc);
+    expect(transformMonster(goblin).statBlock).not.toHaveProperty('legendaryDescription');
+  });
 });
 
 // ============================================
