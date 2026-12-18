@@ -5,8 +5,9 @@
  * `custom:<tag>`, with the book's edition and a dry run, as the creature,
  * spell and item imports take them. What is read is checked and stored as
  * the JSON class import stores it (services/classImport.ts): each entry on
- * its own, the same name under the same tag updated in place, the source
- * recorded (services/librarySources.ts).
+ * its own, the same name under the same tag updated in place when asked
+ * (replaceExisting, else kept as stored), the source recorded
+ * (services/librarySources.ts).
  */
 
 import { prisma } from '../config/database';
@@ -53,7 +54,8 @@ export async function importOptionMarkdown(kind: OptionKind, input: unknown): Pr
       sourceTag: source.sourceTag,
       edition: source.edition,
       dryRun: source.dryRun ?? false,
-      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting: source.replaceExisting ?? false,
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };

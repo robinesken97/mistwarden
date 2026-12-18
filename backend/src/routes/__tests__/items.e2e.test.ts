@@ -104,7 +104,7 @@ describe('the Markdown import', () => {
     expect((await importFile(gm.agent, { dryRun: true })).status).toBe(403);
     const dry = await importFile(admin.agent, { dryRun: true });
     expect(dry.status).toBe(200);
-    expect(dry.body.counts).toEqual({ imported: 2, updated: 0, unchanged: 0, skipped: 0, errors: 0 });
+    expect(dry.body.counts).toEqual({ imported: 2, updated: 0, unchanged: 0, kept: 0, skipped: 0, errors: 0 });
     expect(await prisma.itemTemplate.count({ where: { source: `custom:${tag}` } })).toBe(0);
   });
 
@@ -115,8 +115,12 @@ describe('the Markdown import', () => {
     expect(before.map((i) => [i.kind, i.campaignId, i.costCp])).toEqual([['wondrous', null, null], ['gear', null, 20]]);
     [lanternId, ropeId] = before.map((i) => i.id);
 
-    const again = await importFile(admin.agent, { markdown: FILE.replace('2 sp', '3 sp') });
-    expect(again.body.counts).toEqual({ imported: 0, updated: 1, unchanged: 1, skipped: 0, errors: 0 });
+    const kept = await importFile(admin.agent, { markdown: FILE.replace('2 sp', '3 sp') });
+    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, unchanged: 1, kept: 1, skipped: 0, errors: 0 });
+    expect((await prisma.itemTemplate.findUniqueOrThrow({ where: { id: ropeId } })).costCp).toBe(20);
+
+    const again = await importFile(admin.agent, { markdown: FILE.replace('2 sp', '3 sp'), replaceExisting: true });
+    expect(again.body.counts).toEqual({ imported: 0, updated: 1, unchanged: 1, kept: 0, skipped: 0, errors: 0 });
     const after = await prisma.itemTemplate.findMany({ where: { source: `custom:${tag}` }, orderBy: { name: 'asc' } });
     expect(after.map((i) => i.id)).toEqual(before.map((i) => i.id));
     expect(after[0].updatedAt).toEqual(before[0].updatedAt);
