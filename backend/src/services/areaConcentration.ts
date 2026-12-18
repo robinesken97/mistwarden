@@ -14,8 +14,7 @@
  *   out ends one (areaZones.ts endAreas).
  * - The other way round: an area that ends otherwise (dispelled by another
  *   spell, erased by hand, its clock ran out) ends the caster's concentration
- *   on that spell as a failed save ends it (endConcentrationOfAreas). A cast
- *   again ends the caster's old areas of that spell (areasOfEarlierCast).
+ *   on that spell as a failed save ends it (endConcentrationOfAreas).
  * - The spell: the sheet's `concentration.librarySpellId` against the area's
  *   `spellId` where both are known, else its `concentration.spell` against the
  *   spell's name (the library's, else the area's label, which a burning side
@@ -54,8 +53,10 @@ export function holdsArea(sheet: unknown, area: Pick<MapArea, 'spellId' | 'label
   if (typeof held.librarySpellId === 'string' && held.librarySpellId && area.spellId) return held.librarySpellId === area.spellId;
   const spell = lower(held.spell);
   const name = lower(spellName ?? area.label);
-  // Nothing names the area's spell: any concentration holds it.
-  if (!spell || !name) return true;
+  // An area that names no spell is held by no concentration (erasing it must not end an unrelated one).
+  if (!name) return false;
+  // The sheet names no spell: it holds what the area names.
+  if (!spell) return true;
   return name === spell || name.startsWith(`${spell} (`);
 }
 
@@ -116,8 +117,8 @@ export async function areasLetGo(campaignId: string, characterId: string, sheet:
 
 /**
  * The parts a cast adds beside its main area (Faerie Fire's outlines, Wall of Fire's burning side, frontend map/spellLights.ts and
- * spellWalls.ts): same spell and caster, labelled with these suffixes. They end with the main area but neither end the
- * concentration themselves nor count as a new cast.
+ * spellWalls.ts): same spell and caster, labelled with these suffixes. They end with the main area but do not end the
+ * concentration themselves when erased.
  * shortcut: told by the label suffix, since an area has no link to the cast it came with; upgrade with a cast id on MapArea.
  */
 const COMPANION_SUFFIXES = [' (outline)', ' (burning side)'];
@@ -143,21 +144,6 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
       logger.warn('A caster\'s concentration was not ended with its area; the change stands', { err: error, campaignId, characterId: area.concentrationOf });
     }
   }
-}
-
-/**
- * A new cast of a concentration spell ends the caster's old one (SRD 5.1: "you lose concentration on another spell").
- * The sheet does not change on a re-cast, so nothing else ends the old areas: these are the caster's other areas of
- * that spell, with their parts, placed before this one. Empty for a part of a cast, or an area with no caster or spell.
- */
-export async function areasOfEarlierCast(campaignId: string, placed: Pick<MapArea, 'id' | 'concentrationOf' | 'spellId' | 'label' | 'createdAt'>): Promise<MapArea[]> {
-  if (!placed.concentrationOf || isCompanionArea(placed) || (!placed.spellId && !placed.label)) return [];
-  // The same spell: by its library id, else by its label and the parts that carry it ("Wall of Fire (burning side)").
-  const spell: Prisma.MapAreaWhereInput = placed.spellId
-    ? { spellId: placed.spellId }
-    : { spellId: null, OR: [{ label: { equals: placed.label, mode: 'insensitive' } }, { label: { startsWith: `${placed.label} (`, mode: 'insensitive' } }] };
-  // Only what was there before: the parts the same cast places next must not be taken for an earlier cast.
-  return prisma.mapArea.findMany({ where: { ...spell, concentrationOf: placed.concentrationOf, id: { not: placed.id }, createdAt: { lt: placed.createdAt }, map: { campaignId } } });
 }
 
 type EndAreas = (io: Server, campaignId: string, rows: MapArea[]) => Promise<void>;

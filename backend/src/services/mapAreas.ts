@@ -23,7 +23,7 @@ import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { areasOfEarlierCast, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
+import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -330,14 +330,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
-  // After the area is out: a cast again ends the caster's old areas of that spell, and what ended ends its caster's concentration.
-  await bestEffort('areas.earlierCast', async () => {
-    const earlier = await areasOfEarlierCast(actor.campaignId, row);
-    for (const earlierMap of new Set(earlier.map((o) => o.mapId))) {
-      await dropAreas(actor.campaignId, earlierMap, earlier.filter((o) => o.mapId === earlierMap));
-      await afterAreasChanged(actor.campaignId, earlierMap, false);
-    }
-  });
+  // After the area is out: what it dispelled ends its caster's concentration.
   await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, dispelled));
   return { ok: true, id: row.id };
 }
