@@ -23,6 +23,8 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
+// A cycle (mapAreas.ts imports this file), used at call time only.
+import { resendFollowingAreas } from '../services/mapAreas';
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -743,6 +745,8 @@ export async function broadcastMapData(
     const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
+  // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
+  await resendFollowingAreas(campaignId, map.id);
 }
 
 /**

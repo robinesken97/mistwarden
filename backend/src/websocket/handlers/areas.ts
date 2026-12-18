@@ -18,7 +18,7 @@ import { emitNewestState } from '../outgoingQueue';
 import { canReadMap } from '../../services/permissions';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AreasRequestEventSchema, TriggerResolveSchema } from '../../validators/areas';
 import {
-  addArea, removeArea, clearAreas, areasFor, areaSentTo, areaForReader, casterPlayers, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
+  addArea, removeArea, clearAreas, areasFor, areaSentTo, areaForReader, casterPlayers, followSentTo, followSight, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
   type AreaActor, type AreaOutcome, type AreasStateBroadcast,
 } from '../../services/mapAreas';
 import { openTriggers, resolveTrigger, TRIGGER_NOT_WAITING } from '../../services/areaTriggers';
@@ -99,7 +99,9 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
       const areas = await areasFor(mapId, 'GM', undefined);
       const casters = await casterPlayers(prisma, areas);
-      const sent = areas.filter((a) => areaSentTo(socket.role, a)).map((a) => areaForReader(a, socket.role, socket.userId, casters));
+      // An area that follows a token only with that token (followSentTo).
+      const sight = socket.role === 'GM' || !socket.userId ? null : await followSight(socket.campaignId, areas, { userId: socket.userId, role: socket.role ?? 'PLAYER' });
+      const sent = areas.filter((a) => areaSentTo(socket.role, a) && followSentTo(socket.role, socket.userId, a, sight)).map((a) => areaForReader(a, socket.role, socket.userId, casters));
       emitNewestState(socket, 'areas:state', { mapId, areas: sent } satisfies AreasStateBroadcast, mapId);
       if (socket.role === 'GM') for (const card of openTriggers(socket.campaignId, mapId)) socket.emit('trigger.fired', card);
     } catch (error) {

@@ -41,7 +41,8 @@ import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
-import { withMagicalDarkness } from './areaZones';
+import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
+import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -223,7 +224,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     out.push({
       ...base, canEnd, canAccept: false,
-      effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
+      // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
+      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
       ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
       ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
       ...(controlView && { control: controlView }),
@@ -555,6 +557,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   await resendEffects(member.campaignId, io);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
+  // An effect that gives an aura (a generic aura from a spell) starts it at once: the map's zones are worked out again (services/areaZones.ts).
+  if (outcome.ok && created.length > 0 && effectGivesAura(effect)) {
+    await bestEffort('areas.auras', async () => aurasAfterEffects(io, member.campaignId, await prisma.activeEffect.findMany({ where: { id: { in: created } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } })));
+  }
   return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
 
