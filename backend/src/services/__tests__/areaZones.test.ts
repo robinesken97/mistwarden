@@ -21,7 +21,8 @@ const area = (over: Partial<MapArea>): MapArea => ({
   id: 'a', mapId: 'm', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 10, widthFt: null,
   exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'none',
   damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
-  triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0), ...over,
+  triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
+  movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 
 const at = (t: Token) => { const c = tokenCentre(t, frame); return { anchorX: c.x, anchorY: c.y }; };

@@ -239,8 +239,8 @@ export function reachesLeft(mover: Token, from: { x: number; y: number }, reacto
 /** Offer the opportunity attacks a move sets off. */
 export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
   const state = getState(event.campaignId);
-  // A teleport leaves no reach by moving through it (SRD 5.1, Opportunity Attacks: teleportation provokes none).
-  if (!state.active || event.kind === 'drop' || event.kind === 'teleport') return 0;
+  // SRD 5.1, Opportunity Attacks: none "when you teleport or when someone or something moves you without using your movement, action, or reaction" (a push).
+  if (!state.active || event.kind === 'drop' || event.kind === 'teleport' || event.kind === 'push') return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
   if (moverEntry && economyOf(moverEntry).disengaged) return 0;
   const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);

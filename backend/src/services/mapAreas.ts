@@ -21,6 +21,7 @@ import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap,
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
+import { concentrationRefusal } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
@@ -60,6 +61,12 @@ export interface AreaSent {
   blocksMovement: boolean;
   /** Its squares are difficult terrain: a move into one costs double. */
   difficultTerrain: boolean;
+  /** Feet of movement a foot inside costs (Plant Growth: 4); null: difficultTerrain decides. */
+  movementCost: number | null;
+  /** When its dice are dealt: `enter`, `moved` (per 5 feet travelled inside) or `turnEnd` (areaLimits.ts AREA_DAMAGE_WHEN). */
+  damageWhen: string;
+  /** The character whose concentration holds it; it ends with that concentration. */
+  concentrationOf: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -131,6 +138,28 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
 
 const AREA_ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const satisfies Prisma.MapAreaOrderByWithRelationInput[];
 
+/** Whose character holds each of these areas' concentration: character id to its player's user id (null for none). */
+export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prisma.TransactionClient, areas: ReadonlyArray<{ concentrationOf: string | null }>): Promise<Map<string, string | null>> {
+  const ids = [...new Set(areas.flatMap((a) => (a.concentrationOf ? [a.concentrationOf] : [])))];
+  if (ids.length === 0) return new Map();
+  const rows = await db.character.findMany({ where: { id: { in: ids } }, select: { id: true, userId: true } });
+  return new Map(rows.map((r) => [r.id, r.userId]));
+}
+
+/**
+ * An area as this member is sent it: `concentrationOf` (whose character holds
+ * it) goes to the GM, and to a player only for their own character's. Anyone
+ * else could learn from it that a caster is there whose token they are not
+ * sent (hidden, in the dark, on another plane). Tied to the caster's player,
+ * not to sight: sight changes as tokens move, and an area is not sent again
+ * when it does.
+ */
+export function areaForReader<A extends Pick<AreaSent, 'concentrationOf'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>): A {
+  if (role === 'GM' || !area.concentrationOf) return area;
+  const player = casters.get(area.concentrationOf);
+  return player && player === userId ? area : { ...area, concentrationOf: null };
+}
+
 /** A stored area as it is sent. */
 export function areaSent(row: MapArea): AreaSent {
   return {
@@ -158,6 +187,9 @@ export function areaSent(row: MapArea): AreaSent {
     blocksSight: row.blocksSight,
     blocksMovement: row.blocksMovement,
     difficultTerrain: row.difficultTerrain,
+    movementCost: row.movementCost,
+    damageWhen: row.damageWhen,
+    concentrationOf: row.concentrationOf,
     kind: row.kind,
     triggerFiresOn: row.triggerFiresOn,
     triggerCreatureType: row.triggerCreatureType,
@@ -179,13 +211,14 @@ export function areaForArchive(row: MapArea, gmId: string | null) {
 
 type Reader = Pick<typeof prisma, 'mapArea'> | Prisma.TransactionClient;
 
-/** A map's areas as a member of this role is sent them, oldest first. */
-export async function areasFor(mapId: string, role: string | undefined, db: Reader = prisma): Promise<AreaSent[]> {
+/** A map's areas as a member of this role is sent them, oldest first; `userId` the member's (areaForReader). */
+export async function areasFor(mapId: string, role: string | undefined, userId?: string, db: Reader = prisma): Promise<AreaSent[]> {
   const rows = await db.mapArea.findMany({
     where: { mapId, ...(role === 'GM' ? {} : { audience: 'ALL' as const, hiddenFromPlayers: false }) },
     orderBy: [...AREA_ORDER],
   });
-  return rows.map(areaSent);
+  const casters = role === 'GM' ? new Map<string, string | null>() : await casterPlayers(db as Prisma.TransactionClient, rows);
+  return rows.map((row) => areaForReader(areaSent(row), role, userId, casters));
 }
 
 const LOCKED_MAP = {
@@ -224,6 +257,9 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
     if (area.kind === 'trigger' && actor.role !== 'GM') return { refused: AREA_TRIGGER_GM_ONLY };
+    // The caster's concentration that holds it (services/areaConcentration.ts).
+    const unheld = await concentrationRefusal(tx, actor, area);
+    if (unheld) return { refused: unheld };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
     if (area.followTokenId) {
@@ -244,9 +280,10 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
   const row = outcome.done;
   const sent = areaSent(row);
+  const casters = await casterPlayers(prisma, [row]);
   const io = getSocketInstance();
-  await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader) =>
-    areaSentTo(reader, row) ? { event: 'area:added', data: { mapId, area: sent, ...labels(actor) } satisfies AreaAddedBroadcast } : null
+  await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader, userId) =>
+    areaSentTo(reader, row) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row));
   return { ok: true, id: row.id };
@@ -364,10 +401,11 @@ export async function scaleAreas(
 export async function resendAreas(campaignId: string, mapId: string): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
-      const all = await areasFor(mapId, 'GM', tx);
+      const all = await areasFor(mapId, 'GM', undefined, tx);
+      const casters = await casterPlayers(tx, all);
       const io = getSocketInstance();
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role) => ({
-        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a)) } satisfies AreasStateBroadcast,
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ({
+        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a)).map((a) => areaForReader(a, role, userId, casters)) } satisfies AreasStateBroadcast,
       }));
     });
   } catch (error) {

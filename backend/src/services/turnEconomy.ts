@@ -29,7 +29,8 @@
  *   the target choosing; a tie keeps the target free. The winner's result is
  *   put on the target as a table effect from the attacker: "Grappled" (the
  *   grappled condition; Release is `effect.end`) or "Prone". A push of 5 feet
- *   is said, and the token is moved by hand. The effect goes through
+ *   moves the target as forced movement (services/forcedMove.ts); where
+ *   something is in the way it is said, for the DM to move by hand. The effect goes through
  *   applyEffect as the one who started the contest, so the campaign's
  *   `automation.effects` decides for a player's creature as it does for any
  *   effect on another creature.
@@ -56,6 +57,7 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
+import { forceMove } from './forcedMove';
 import { applyEffect, sendEffectsState, type EffectMember } from './effects';
 import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
@@ -461,7 +463,7 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
   const { contest } = held;
   const { attacker, target } = contest;
   if (winner === 'target') return { winner, effect: null, text: `${target.name} resists the ${contest.kind}.` };
-  if (contest.shove === 'push') return { winner, effect: 'byHand', text: `${attacker.name} pushes ${target.name} 5 feet away. Move the token.` };
+  if (contest.shove === 'push') return shovePush(io, held);
   const condition = contest.kind === 'grapple' ? 'grappled' : 'prone';
   const name = contest.kind === 'grapple' ? 'Grappled' : 'Prone';
   const gm = held.startedBy.role === 'GM';
@@ -475,6 +477,22 @@ async function decide(io: Server, held: HeldContest, winner: 'attacker' | 'targe
   if (!applied.ok) return { winner, effect: 'byHand', text: `${did}. Set ${name} by hand: ${applied.error}` };
   if (applied.pending.length) return { winner, effect: 'pending', text: `${did}. ${name} waits for the DM.` };
   return { winner, effect: 'applied', text: `${did}.` };
+}
+
+/**
+ * A won Shove's push: the target moved 5 feet away from the attacker as forced movement (services/forcedMove.ts,
+ * as the DM: the contest already checked who may shove whom). Said for the DM to move by hand where it could not move.
+ */
+async function shovePush(io: Server, held: HeldContest): Promise<NonNullable<Contest['result']>> {
+  const { contest } = held;
+  const { attacker, target } = contest;
+  const byHand = (why: string) => ({ winner: 'attacker' as const, effect: 'byHand' as const, text: `${attacker.name} pushes ${target.name} 5 feet away. ${why}` });
+  const pushed = await forceMove(io, { ...held.startedBy, role: 'GM' }, {
+    mapId: contest.mapId, tokenId: target.tokenId, fromTokenId: attacker.tokenId, feet: 5, direction: 'away', source: 'Shove',
+  });
+  if (!pushed.ok) return byHand(`Move the token: ${pushed.error}`);
+  if (pushed.result.movedFt === 0) return byHand('Something is in the way: move the token by hand, or not at all.');
+  return { winner: 'attacker', effect: 'applied', text: `${attacker.name} pushes ${target.name} 5 feet away.` };
 }
 
 /** The open contests a member is part of: every one for the GM, those with a token they control for a player. */
