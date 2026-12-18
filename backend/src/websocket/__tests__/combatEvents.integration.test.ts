@@ -33,7 +33,8 @@ const runId = randomUUID().slice(0, 8);
 const email = (name: string) => `combat-${name}-${runId}@test.mistwarden.local`;
 const AC_LEAK = /"ac":87\b|AC 87\b/;
 const DC_LEAK = /"dc":39\b|DC 39\b/;
-const HIDDEN_LEAK = /Lurker|"lurker"|9887/;
+// The numbers bounded as sheetHpPrivacy's are: a bare 9887 or 7713 can sit inside a random UUID.
+const HIDDEN_LEAK = /Lurker|"lurker"|[^\w-]9887[^\w-]/;
 
 type Who = 'gm' | 'alice' | 'bob' | 'carl' | 'spec';
 const WHO: Who[] = ['gm', 'alice', 'bob', 'carl', 'spec'];
@@ -445,7 +446,7 @@ describe('a save with an area', () => {
 });
 
 describe('a form, a spell\'s save effect and extra critical dice', () => {
-  const FORM_LEAK = /7713/;
+  const FORM_LEAK = /[^\w-]7713[^\w-]/;
   // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
   const inForm = (own: number, form: number, temporary = 0) => ({
     ...sheet(NPC_NAME),
