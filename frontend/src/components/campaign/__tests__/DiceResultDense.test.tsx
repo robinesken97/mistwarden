@@ -145,7 +145,7 @@ it('puts a critical\'s word in a chip under the dice, by kind', () => {
 it('marks a secret roll with the Secret pill, yours or one the DM is shown', () => {
   const mine = renderDense(roll({ secret: true, characterName: null, purpose: 'Stealth' }));
   const badge = within(parts(mine).name).getByText('Secret').closest('[title]') as HTMLElement;
-  expect(badge).toHaveAttribute('title', 'Hidden from the other players — your DM can still see it');
+  expect(badge).toHaveAttribute('title', 'Hidden from the other players — your DM can still see it.');
   const theirs = renderDense(roll({ secret: true }), false, false);
   expect(within(parts(theirs).name).getByText('Secret').closest('[title]')).toHaveTextContent('Secret (DM view)');
 });

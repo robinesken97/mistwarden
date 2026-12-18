@@ -509,7 +509,7 @@ export default function DesktopTable({
       role="button"
       tabIndex={0}
       aria-label="Panel height"
-      title="Drag to resize; tap to switch heights"
+      title="Drag to resize, tap to switch heights."
       onPointerDown={onGripDown}
       onPointerMove={onGripMove}
       onPointerUp={onGripUp}

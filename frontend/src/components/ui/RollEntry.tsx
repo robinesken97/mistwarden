@@ -9,7 +9,10 @@
 
 import type { ReactNode } from 'react';
 import { dieForExpression } from '@/utils/rollFormula';
+import { cn } from '@/utils/cn';
 import { DieButton } from './DieButton';
+
+const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 export interface RollEntryProps {
   /** What picks the die: the roll's formula with its dice ("2d8+7"). */
@@ -34,8 +37,9 @@ export interface RollEntryProps {
 export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol }: RollEntryProps) {
   const text = (
     <div className="min-w-0">
-      <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-        {headline}{at && <span className="ml-1.5 text-[13px] font-normal text-ink-muted">{at}</span>}
+      {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps; the line keeps its 24 px. */}
+      <div className="flex h-6 items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
+        <span className={CAP}>{headline}</span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
       </div>
       {children && <div className="text-sm leading-5 text-ink-secondary">{children}</div>}
     </div>

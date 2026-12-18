@@ -24,7 +24,7 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
-import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord } from '@/components/campaign/DiceResult';
+import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord, SYMBOL_GAP } from '@/components/campaign/DiceResult';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
@@ -54,6 +54,11 @@ const NEXT_LINE = 'mt-(--row-l2)';
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
 
+/** A damage symbol and its amount: one ink gap to the digits, the result column's (SYMBOL_GAP, Robin 18.12., 06b: "same gap as on the right"). */
+function SymbolAmount({ type, children }: { type: DamageType; children: ReactNode }) {
+  return <span className={cn('inline-flex items-center', SYMBOL_GAP.typed.gap)}><DamageTypeIcon type={type} size={16} />{children}</span>;
+}
+
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 /** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
 const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
@@ -77,11 +82,10 @@ function Consequences({ target, rolled, type, centred = false }: { target: Comba
         {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
       </span>
     );
-    const symbol = <DamageTypeIcon type={type} size={16} />;
-    const number = <span className={cn('text-base leading-5 lining-nums tabular-nums', amountInk, CAP)} data-applied={hit.applied ? '' : undefined}>{amount}</span>;
+    const symbolAmount = <SymbolAmount type={type}><span className={cn('text-base leading-5 lining-nums tabular-nums', amountInk, CAP)} data-applied={hit.applied ? '' : undefined}>{amount}</span></SymbolAmount>;
     items.push(
       <span key="damage" className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="damage">
-        {centred ? <>{marks}{struck}{symbol}{number}</> : <>{symbol}{number}{struck}{marks}</>}
+        {centred ? <>{marks}{struck}{symbolAmount}</> : <>{symbolAmount}{struck}{marks}</>}
       </span>,
     );
   }
@@ -101,8 +105,9 @@ function ConsequenceItem({ c }: { c: CombatConsequence }) {
 
 /**
  * The narrow list's damage column (Robin 18.12., "looks great, centre the column fully again"): one fixed width per list (--dmg-col),
- * every line centred on the column's own vertical line, in every row alike (rules 2): the amount with its symbol on the row's middle
- * line; what changed it (the struck rolled sum, the marks of half and a defense) hangs under it, 8 px of air, as one centred group.
+ * every line centred on the column's own vertical line, in every row alike (rules 2): the amount with its symbol, and under it, 8 px of air,
+ * what changed it (the struck rolled sum, the marks of half and a defense); the whole content is centred vertically on the row (Robin 18.12., 06b,
+ * "centre all of it vertically"), so a row with the second line has no amount above the middle of its neighbours.
  * A target the viewer is sent no amount for leaves the cell empty (no lone symbol).
  */
 function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled?: number; type: DamageType }) {
@@ -110,13 +115,12 @@ function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled
   if (!hit || hit.amount === undefined) return <div aria-hidden="true" />;
   const marks = [...(hit.half ? ['half' as const] : []), ...(hit.defenses ?? []).filter((level) => level !== 'both')];
   return (
-    <div className="grid w-(--dmg-col) grid-rows-[1fr_auto_1fr] self-stretch" data-damage-column="">
-      <span className="col-start-1 row-start-2 inline-flex items-center justify-self-center gap-u8 whitespace-nowrap">
-        <DamageTypeIcon type={type} size={16} />
+    <div className="flex w-(--dmg-col) flex-col items-center justify-center gap-2 self-stretch whitespace-nowrap" data-damage-column="">
+      <SymbolAmount type={type}>
         <span className={cn('text-base leading-5 lining-nums tabular-nums', hit.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={hit.applied ? '' : undefined}>{hit.amount}</span>
-      </span>
+      </SymbolAmount>
       {(isStruck(target, rolled) || marks.length > 0) && (
-        <span className="col-start-1 row-start-3 mt-2 inline-flex items-center gap-u4 self-start justify-self-center whitespace-nowrap">
+        <span className="inline-flex items-center gap-u4">
           {isStruck(target, rolled) && <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{rolled}</span>}
           {marks.length > 0 && <span className="inline-flex items-center gap-u4">{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>}
         </span>
@@ -160,7 +164,10 @@ const VALUE = cn(SEP, 'flex items-center justify-center');
 
 interface CastProps { spell: SpellKey; event: CombatEvent; sent: CombatEventSent; form: LogForm }
 
-/** The head's dice: a line per damage type, its boxes then its formula and the type's symbol (Robin 18.12., 06 / 06-gross). */
+/**
+ * The head's rolled dice: a line per damage type, its boxes (06 / 06-gross). The formula and the type's symbol are a part of the cast's second
+ * line (CastTerms, Robin 18.12., 06b), so the boxes carry the type's symbol only where several types need telling apart (a giant spell).
+ */
 function DiceLines({ spell }: { spell: SpellKey }) {
   const lines = damageLines(SPELLS[spell]);
   if (!lines.length) return null;
@@ -169,13 +176,20 @@ function DiceLines({ spell }: { spell: SpellKey }) {
       {lines.map((line) => (
         <div key={line.type} className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
           <span className="flex flex-wrap items-center gap-u4">{line.dice.map((d, i) => <DieBox key={i}>{d}</DieBox>)}</span>
-          <span className={cn('inline-flex items-center gap-u4 whitespace-nowrap text-base leading-5 text-ink-muted lining-nums', CAP)}>
-            <DieIcon face={6} size={14} className="shrink-0" />{line.expression}<DamageTypeIcon type={line.type} size={14} />
-          </span>
+          {lines.length > 1 && <DamageTypeIcon type={line.type} size={14} />}
         </div>
       ))}
     </div>
   );
+}
+
+/** The damage terms of the cast's second line, a part each: "[die] 8d6 [fire]" (the d6 symbol, the formula, the type's symbol), 14 px like the line. */
+function damageTerms(spell: SpellKey): ReactNode[] {
+  return damageLines(SPELLS[spell]).map((line) => (
+    <span key={line.type} className="inline-flex items-center gap-u4 whitespace-nowrap" data-cast-term="">
+      <DieIcon face={6} size={14} className="shrink-0" />{line.expression}<DamageTypeIcon type={line.type} size={14} />
+    </span>
+  ));
 }
 
 /** A cast that rolls no damage: what a fail does, as the spell says it (06c), in both forms. */
@@ -199,9 +213,9 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       <div className={cn('row-line [overflow-wrap:anywhere]', 'text-base')}>
         casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />
         <What>{s.name}</What>
-        {dc !== undefined && <DcPart dc={dc} className="ml-3 text-ink-secondary" />}
       </div>
-      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />]} /></div>
+      {/* One order wherever the DC stands (Robin 18.12., 06c): level, DC, ability, then the formula of the roll. */}
+      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== undefined && <DcPart key="dc" dc={dc} />, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />, ...damageTerms(spell)]} /></div>
       {pending && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
     </>
   );
