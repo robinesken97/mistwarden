@@ -79,10 +79,12 @@ beforeAll(async () => {
     data: [
       { userId: them.id, campaignId: readable.campaign, role: 'GM', characterIds: [] },
       { userId: me.id, campaignId: readable.campaign, role: 'PLAYER', characterIds: [] },
+      // A fellow player: a sheet the GM keeps (an NPC) is the GM's to read (services/sheetHp.ts).
+      { userId: invited.id, campaignId: readable.campaign, role: 'PLAYER', characterIds: [] },
     ],
   });
   readable.character = (await prisma.character.create({
-    data: { userId: them.id, name: 'Their hero at my table', gameSystem: null, data: {}, campaignId: readable.campaign },
+    data: { userId: invited.id, name: 'Their hero at my table', gameSystem: null, data: {}, campaignId: readable.campaign },
   })).id;
   readable.asset = await asset('TOKEN', 'CAMPAIGN', them.id, readable.campaign);
   readable.srdCreature = (await prisma.creatureTemplate.create({ data: { name: 'Goblin', source: 'srd', statBlock: {}, campaignId: null } })).id;

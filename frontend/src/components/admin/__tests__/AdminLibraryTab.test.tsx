@@ -174,4 +174,40 @@ describe('Administration › Library', () => {
     expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
   });
+
+  it('lists the check\'s warnings, counts entries kept as stored, and replaces them only when asked', async () => {
+    const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
+    api.importCreatureMarkdown.mockResolvedValue({
+      dryRun: true,
+      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0 },
+      rows: [
+        { line: 3, name: 'Reed Toad', status: 'imported', warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
+        { line: 20, name: 'Bog Heron', status: 'kept', warnings: [] },
+      ],
+    });
+    api.importSpellMarkdown.mockResolvedValue(none);
+    api.importItemMarkdown.mockResolvedValue(none);
+    api.importOptionMarkdown.mockResolvedValue(none);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, [new File(['# x'], 'marsh.md', { type: 'text/markdown' })]);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    const replace = within(dialog).getByRole('switch', { name: 'Replace entries this tag already holds' });
+    expect(replace).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+
+    expect(await within(dialog).findByText('2 creatures')).toBeInTheDocument();
+    expect(within(dialog).getByText(', 1 kept as stored')).toBeInTheDocument();
+    expect(within(dialog).getByText('1 warning to check')).toBeInTheDocument();
+    expect(within(dialog).getByText('marsh.md, line 3, Reed Toad: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added')).toBeInTheDocument();
+    expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.not.objectContaining({ replaceExisting: true }));
+
+    // Switching it on asks for a new check, which sends it.
+    await userEvent.click(replace);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    await within(dialog).findByText('2 creatures');
+    expect(api.importCreatureMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, replaceExisting: true }));
+  });
 });

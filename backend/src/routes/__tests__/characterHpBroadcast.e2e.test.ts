@@ -40,6 +40,14 @@ jest.mock('../../websocket/utils', () => ({
   emitCharacterUpdated: jest.fn(async (campaignId: string, character: unknown, fields: Record<string, unknown>) => {
     mockBroadcasts.push({ campaignId, event: 'character.updated', data: { ...fields, character } });
   }),
+  getSocketInstance: jest.fn(() => ({})),
+}));
+// The hit points go to whoever may read them (services/sheetHp.ts, its own tests); here, what the route sends.
+jest.mock('../../services/sheetHp', () => ({
+  ...jest.requireActual('../../services/sheetHp'),
+  emitToSheetHpReaders: jest.fn(async (_io: unknown, campaignId: string, _characterId: string, event: string, payloadFor: (reader: object) => unknown) => {
+    mockBroadcasts.push({ campaignId, event, data: payloadFor({}) });
+  }),
 }));
 
 import { createTestApp } from '../../__tests__/helpers/test-app';

@@ -70,3 +70,18 @@ it('keeps the list on screen while it refetches, and keeps the newest answer', a
   expect(screen.getByText('Bryn')).toBeTruthy();
   expect(screen.getByText('Ash')).toBeTruthy();
 });
+
+it('seeds an NPC sheet\'s hit points from tokenSheets without listing it, and a refetch without it drops them', async () => {
+  // A player's roster (backend services/sheetHp.ts): the GM's NPC sheet is not listed, its numbers ride along while its token's bar is on.
+  getCampaignCharacters.mockResolvedValueOnce({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)], tokenSheets: [{ id: 'npc-sheet', hp: { current: 3, max: 9, temp: 0 } }] });
+  render(<CampaignRoster />);
+  await screen.findByText('Ash');
+  expect(useGameStore.getState().characterHp['npc-sheet']).toMatchObject({ current: 3, max: 9 });
+  expect(screen.queryByText(/npc/i)).toBeNull();
+
+  // The bar went off: the next answer carries no entry for it at all.
+  getCampaignCharacters.mockResolvedValueOnce({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)], tokenSheets: [] });
+  act(() => { handlers['roster.updated']?.(); });
+  await waitFor(() => expect(useGameStore.getState().characterHp['npc-sheet']).toBeUndefined());
+  expect(useGameStore.getState().characterHp['p1-char']).toMatchObject({ current: 7 });
+});
