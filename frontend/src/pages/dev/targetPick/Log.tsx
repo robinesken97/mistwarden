@@ -103,7 +103,7 @@ const SEP = 'relative pl-4 before:absolute before:left-0 before:top-1/2 before:h
 /** What a viewer may see of an entry: the GM all of it; a player the DC only on their own save or own cast. */
 const owns = (viewer: Viewer, tokenId: string) => viewer === 'gm' || tokenById(tokenId).controlledBy === `u-${viewer}`;
 
-const D6 = <DieIcon face={6} size={14} label="d6" className="shrink-0" />;
+const D6 = <DieIcon face={6} size={14} className="shrink-0" />;
 
 interface CastProps { spell: SpellKey; event: CombatEvent; form: LogForm; viewer?: Viewer }
 
@@ -162,7 +162,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
 
 /** "1d20 +3" after the rolled face: the d20 symbol, the die's face, the modifier. */
 function D20Term({ bonus }: { bonus: number }) {
-  return <span className={cn('inline-flex items-center gap-u4 text-sm leading-5 text-ink-muted lining-nums', CAP)}><DieIcon face={20} size={14} label="d20" className="shrink-0" />1d20 {bonus < 0 ? `-${-bonus}` : `+${bonus}`}</span>;
+  return <span className={cn('inline-flex items-center gap-u4 text-sm leading-5 text-ink-muted lining-nums', CAP)}><DieIcon face={20} size={14} className="shrink-0" />1d20 {bonus < 0 ? `-${-bonus}` : `+${bonus}`}</span>;
 }
 
 /** One target's save, from the stored event as `viewer` is sent it. */
@@ -218,10 +218,16 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
         {showDc && <div className="row-line text-sm">vs. DC {s.dc}</div>}
       </div>
       <span className="row-trail">
-        {/* Beside the total from 384 px of list; under it, centred on its line, on a narrower list (the iPad's Dice tab is 351). */}
-        <span className="flex items-center gap-u12 @max-[24rem]:flex-col-reverse @max-[24rem]:items-center @max-[24rem]:gap-(--row-l2)">
+        {/* Beside the total from 384 px of list; under it on a narrower list (the iPad's Dice tab is 351), in the total's own column so its word and the sum stand on one centre line. */}
+        <span className="flex items-center gap-u12 @max-[24rem]:hidden">
           <Outcome outcome={target.outcome} />
           {sum}
+        </span>
+        <span className="hidden @max-[24rem]:block">
+          <span className={RIGHT_COLUMN} style={{ minWidth: '5.5rem' }}>
+            <TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine>
+            <span className="text-center"><Outcome outcome={target.outcome} /></span>
+          </span>
         </span>
       </span>
     </li>

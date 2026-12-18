@@ -36,7 +36,7 @@ type Ab = 'dex' | 'wis';
 function SaveLine({ face, bonus, ability }: { face: number; bonus: number; ability: Ab }) {
   return (
     <span className="whitespace-nowrap">
-      <DieIcon face={20} size={14} label="d20" className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+      <DieIcon face={20} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
       <span className="mr-1">{face} {formatModifier(bonus)}</span><AbilityWord ability={ability} />
     </span>
   );
@@ -125,7 +125,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
     >
       <div className="flex items-center gap-3" data-by-hand>
         <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" placeholder="d20" maxLength={2} value={byHand} onChange={(e) => setByHand(e.target.value)} className="min-h-11 text-center" /></div>
-        <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} label="d20" className="shrink-0" />Real dice? Type the d20.</span></Hint>
+        <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />Real dice? Type the d20.</span></Hint>
       </div>
       <AutomationHint ruleKey="dice">If the time runs out, the app rolls for you.</AutomationHint>
     </PromptCard>
@@ -194,7 +194,7 @@ export function SavesCard({ spell, event, waiting, left, opened = false }: { spe
 // ---- step 5: resolved, what each target takes ----
 
 /** The consequence column's slots: symbol | rolled amount struck | amount | marks. One width each, so every row stands on the same x (like the log's columns). */
-const FOLGE = 'grid grid-cols-[1rem_2.25rem_2.5rem_2.75rem] items-center gap-x-u8 whitespace-nowrap';
+const FOLGE = 'grid grid-cols-[2.25rem_1rem_1.75rem_2.75rem] items-center gap-x-u8 whitespace-nowrap';
 
 /** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. */
 function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
@@ -204,8 +204,8 @@ function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
     const changed = rolled !== null && rolled !== hit.amount;
     return (
       <span className={FOLGE} data-folge="damage">
-        <DamageTypeIcon type="fire" size={16} />
         <span className={cn('text-right text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>
+        <DamageTypeIcon type="fire" size={16} />
         <span className={cn('text-right text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
         <span className="flex items-center justify-start gap-u4">
           {hit.half && <ConsequenceMark kind="half" />}
@@ -264,7 +264,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
       title={auto ? `${s.name}, applied` : s.name}
       lead={lead}
       note={auto
-        ? <span className="inline-flex flex-wrap items-center gap-x-u4"><Check aria-hidden="true" strokeWidth={1.8} className="size-3.5 text-success-ink" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
+        ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
         : (damageNote || <><AbilityWord ability={ability} /> save, DC {s.dc}</>)}
       row={rows}
       primary={auto ? { label: 'Undo', onClick: () => {} } : { label: verb, onClick: () => {} }}

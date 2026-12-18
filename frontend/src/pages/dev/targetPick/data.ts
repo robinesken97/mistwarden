@@ -87,7 +87,7 @@ export const ORIGIN_FT = (origin = SPELLS.fireball.origin!) => distFt(origin, CA
 export const centreOf = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL });
 
 /** Where the sphere is dragged to in the mid-move picture: a square's centre (the area tool snaps to centres by default). */
-export const DRAG_ORIGIN = { x: 6 * CELL, y: 5 * CELL };
+export const DRAG_ORIGIN = { x: 6.5 * CELL, y: 5.5 * CELL };
 /** The sphere's radius in map pixels. */
 const radiusPx = () => (SPELLS.fireball.area!.sizeFt / 5) * CELL;
 

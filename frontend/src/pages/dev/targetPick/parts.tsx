@@ -63,9 +63,9 @@ const ABILITY_SHORT = { dex: 'DEX', wis: 'WIS' } as const;
 /** "[symbol] DEX": the ability's short name after its symbol (rules 5), 14 px bold capitals. */
 export function AbilityWord({ ability }: { ability: 'dex' | 'wis' }) {
   return (
-    <span className={cn('whitespace-nowrap', CAP)}>
-      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="mr-1 inline-block shrink-0 text-ink-secondary [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
-      <span className="text-sm leading-5 font-bold uppercase tracking-[.05em] text-ink-secondary">{ABILITY_SHORT[ability]}</span>
+    <span className="inline-flex items-center gap-u4 whitespace-nowrap align-middle">
+      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="shrink-0 text-ink-secondary" />
+      <span className={cn('text-sm leading-5 font-bold uppercase tracking-[.05em] text-ink-secondary', CAP)}>{ABILITY_SHORT[ability]}</span>
     </span>
   );
 }
