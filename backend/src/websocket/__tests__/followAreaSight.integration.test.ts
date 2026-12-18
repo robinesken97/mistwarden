@@ -172,6 +172,27 @@ describe('the area sends #406 added (area.move)', () => {
     expect((await state).areas.map((a) => a.id)).toEqual([sphere]);
     expect((await asked(gm)).sort()).toEqual([hidden, sphere].sort());
   });
+
+  it('token.push of a hidden token sends the player nothing of the area that follows it; the GM still has it', async () => {
+    const hidden = (await place({ followTokenId: lurker })).id!;
+    const states: State[] = [];
+    const onState = (e: State) => states.push(e);
+    const gmStates: State[] = [];
+    const onGmState = (e: State) => gmStates.push(e);
+    player.on('areas:state', onState);
+    gm.on('areas:state', onGmState);
+    let answer: Answer = { ok: false };
+    const added = await addedDuring(player, async () => { answer = await call(gm, 'token.push', { mapId, tokenId: lurker, fromTokenId: hero, feet: 10, direction: 'away' }); });
+    player.off('areas:state', onState);
+    gm.off('areas:state', onGmState);
+    expect(answer).toMatchObject({ ok: true });
+    // The push sent the areas again (the follow hook ran), so the player's empty list is the filter's doing.
+    expect(gmStates.some((st) => st.areas.some((a) => a.id === hidden))).toBe(true);
+    expect(added).toEqual([]);
+    expect(states.flatMap((st) => st.areas.map((a) => a.id))).toEqual([]);
+    expect(await asked(player)).toEqual([]);
+    expect(await asked(gm)).toEqual([hidden]);
+  });
 });
 
 describe('followSentTo', () => {
