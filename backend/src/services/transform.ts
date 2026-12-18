@@ -58,6 +58,7 @@ import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
+import { campaignLibrary } from './librarySources';
 
 /** A form as the sheet keeps it in `hp.form`. */
 export interface StoredForm {
@@ -164,10 +165,11 @@ export interface FormStart {
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
 
-/** The creature `creatureId` as the campaign may use it: the instance's own or the campaign's. */
+/** The creature `creatureId` as the campaign may use it: the instance's own or the campaign's, from a source its library lists (campaignLibrary). */
 async function libraryCreature(campaignId: string, creatureId: string) {
+  const { hidden } = await campaignLibrary(campaignId);
   return prisma.creatureTemplate.findFirst({
-    where: { id: creatureId, AND: [{ OR: [{ campaignId: null }, { campaignId }] }, { OR: [{ gameSystem: 'FIFTH_EDITION' }, { gameSystem: null }] }] },
+    where: { id: creatureId, AND: [{ OR: [{ campaignId: null }, { campaignId }] }, { OR: [{ gameSystem: 'FIFTH_EDITION' }, { gameSystem: null }] }, hidden] },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
   });
 }

@@ -139,6 +139,21 @@ describe('Wild Shape', () => {
     expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
   });
 
+  it('refuses a creature of a library source the campaign does not list, as one that is not there', async () => {
+    const tag = `custom:hidden-${runId}`;
+    await prisma.librarySource.create({ data: { tag, edition: '2014' } });
+    await prisma.campaignSource.create({ data: { campaignId, tag, allowed: false } });
+    const hidden = await prisma.creatureTemplate.create({ data: { ...(await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })), id: undefined, statBlock: { ac: 13, hpMax: 11, speed: '40 ft.' }, size: { width: 1, height: 1 }, name: `Hidden Wolf ${runId}`, source: tag } });
+    try {
+      // The GM's call: the owner's are capped at ten a second, and the next tests spend them.
+      expect(await call(gm, 'character.form.start', { characterId: druid, creatureId: hidden.id, source: { kind: 'feature' } })).toEqual({ ok: false, error: 'Creature not found' });
+      expect(await rows()).toHaveLength(0);
+    } finally {
+      await prisma.creatureTemplate.delete({ where: { id: hidden.id } });
+      await prisma.librarySource.delete({ where: { tag } });
+    }
+  });
+
   it('is another player\'s to start on their own character only', async () => {
     expect(await call(other, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/your own character/) });
   });

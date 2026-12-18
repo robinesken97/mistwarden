@@ -65,7 +65,7 @@ import { sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
 import { rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
-import { emitToTokenPeople } from './turnEconomy';
+import { campaignSettings, emitToTokenPeople } from './turnEconomy';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
 import { formOf } from './transform';
 import { visibleFrom } from './spellLibrary';
@@ -647,6 +647,8 @@ async function eventTokens(campaignId: string, event: CombatEvent): Promise<Toke
   return mapId ? (await tableMap(campaignId, mapId))?.tokens ?? [] : [];
 }
 
+export const FACE_REFUSAL = 'This campaign rolls its dice in the app: roll the save here';
+
 /** A pending save answered by its creature's player or the GM. */
 export async function answerSave(io: Server, member: CombatMember, answer: CombatSaveAnswer): Promise<CombatOutcomeOf> {
   return oneAtATime(answer.eventId, async () => {
@@ -656,6 +658,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     const token = tokens.find((t) => t.id === answer.tokenId);
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId)) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
+    // A d20 face typed in only where the campaign rolls its dice at the table (automation.dice); in the app, the app rolls it.
+    if (answer.choice === 'face' && (await campaignSettings(member.campaignId)).automation.dice !== 'table') return refuse(FACE_REFUSAL);
     if (answer.choice === 'fail') {
       delete target.pending;
       target.outcome = 'fail';
