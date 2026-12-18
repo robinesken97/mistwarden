@@ -15,3 +15,4 @@ export * from './revival';
 export * from './kill';
 export * from './chargedItems';
 export * from './damageParts';
+export * from './innate';

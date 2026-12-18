@@ -40,6 +40,18 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
   },
   // Hellish Resistance (Tiefling): resistance to fire damage.
   'species:tiefling:hellish resistance': resistance('Hellish Resistance', 'fire'),
+  // Infernal Legacy (Tiefling): Thaumaturgy at will, Hellish Rebuke as a 2nd-level spell from level 3 and Darkness from level 5, each once until a long rest, Charisma.
+  'species:tiefling:infernal legacy': {
+    effects: [{
+      name: 'Infernal Legacy',
+      source: { kind: 'feature', name: 'Infernal Legacy' },
+      modifiers: [
+        { kind: 'spell', spell: 'Thaumaturgy', noSlot: true, level: 0, ability: 'cha' },
+        { kind: 'spell', spell: 'Hellish Rebuke', noSlot: true, level: 2, minLevel: 3, uses: { max: 1, recharge: 'long' }, ability: 'cha' },
+        { kind: 'spell', spell: 'Darkness', noSlot: true, level: 2, minLevel: 5, concentration: true, uses: { max: 1, recharge: 'long' }, ability: 'cha' },
+      ],
+    }],
+  },
   // Brave (Halfling): advantage on saves against being frightened.
   'species:halfling:brave': advantageOnSaves('Brave', 'vsFrightened'),
   // Savage Attacks (Half-Orc): one of the weapon's damage dice more on a critical hit with a melee weapon attack (attacks.ts critDiceOf).
