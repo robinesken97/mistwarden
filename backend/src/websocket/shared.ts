@@ -383,6 +383,14 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // Combat events (Mistwarden, 2026-12-18): one request per attack or save, one answer per pending save; each rolls dice.
+  'combat.request': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'combat.save': gmEvent('saves'),
+  'combat.resolve': gmEvent('events resolved'),
+  'combat.apply': gmEvent('events applied'),
   // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
   'character.form.start': {
     windows: [{ limit: 10, windowMs: SECOND }],

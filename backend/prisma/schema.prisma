@@ -272,6 +272,12 @@ model Campaign {
   // (websocket/handlers/characters.ts, sendHpUpdated).
   playersSeeDefenses Boolean @default(false)
 
+  // Mistwarden, 2026-12-18: whether players are told the Armor Class and save
+  // DC of a combat event's targets. Off, they see only the outcome, and the
+  // DC of their own saves and their own casts (services/combatEvents.ts
+  // projectCombatEvent).
+  playersSeeTargetNumbers Boolean @default(false)
+
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
   requireLevelUpApproval Boolean @default(false)
@@ -391,6 +397,7 @@ model Campaign {
   characters          Character[]
   messages            Message[]
   diceRolls           DiceRoll[]
+  combatEvents        CombatEvent[]
   assets              Asset[]
   sessions            Session[]
   creatureTemplates   CreatureTemplate[]
@@ -1164,10 +1171,38 @@ model DiceRoll {
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
 
+  // Mistwarden, 2026-12-18: the combat event the roll belongs to (an attack's
+  // d20, its damage, a target's save), so the log can fold them into one
+  // entry and the history sends them only to who is sent the event. Null for
+  // every other roll; kept (null) if the event is deleted.
+  combatEventId String?
+  combatEvent   CombatEvent? @relation(fields: [combatEventId], references: [id], onDelete: SetNull)
+
   // Metadata
   rolledAt DateTime @default(now())
 
   @@index([campaignId, rolledAt])
+  @@index([combatEventId])
+}
+
+// Mistwarden, 2026-12-18: one attack or one save of a fight, resolved on the
+// server (services/combatEvents.ts). `data` is the whole event
+// (utils/rules/effects/combatEvent.ts CombatEvent, read back through
+// validators/combatEvent.ts CombatEventSchema); it is never sent as stored,
+// only through projectCombatEvent. `groupId` joins the rays of one cast.
+model CombatEvent {
+  id         String     @id @default(uuid())
+  campaignId String
+  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  groupId    String?
+  data       Json
+  secret     Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  rolls      DiceRoll[]
+
+  @@index([campaignId, createdAt])
+  @@index([groupId])
 }
 
 // ============================================
