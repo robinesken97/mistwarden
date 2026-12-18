@@ -55,7 +55,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { resendSheetHp } from '../services/sheetHp';
+import { resendSheetHp, sentBoundToken, sheetControlChanged } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
@@ -2213,6 +2213,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (addedToken.characterId) {
       const boundTo = addedToken.characterId;
       await bestEffort('sheet hit points after a token was added', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
+      if (addedToken.controlledBy) await bestEffort('sheet readers after a token was added', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, null));
     }
 
     return res.status(201).json({
@@ -2481,6 +2482,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
     // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
     let reserved: ReservedMove | null = null;
+    // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
+    const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
+    const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
+      ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
+      : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
@@ -2604,7 +2610,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const reach = (t: Token) => JSON.stringify([t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
     if (updatedToken.characterId && reach(existingToken) !== reach(updatedToken)) {
       const boundTo = updatedToken.characterId;
-      await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
+      await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, boundTo === existingToken.characterId ? sentBefore : undefined));
+    }
+    // Its controller reads the sheet whole: a new one, and the one it was taken from, refetch the campaign's sheets.
+    if (updatedToken.characterId && (updatedToken.controlledBy ?? null) !== (existingToken.controlledBy ?? null)) {
+      const boundTo = updatedToken.characterId;
+      await bestEffort('sheet readers after a controller change', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, existingToken.controlledBy));
     }
 
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
@@ -2781,6 +2792,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       });
     }
 
+    // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
+    const boundTo = tokensArray[tokenIndex]?.characterId;
+    const sentBefore = boundTo ? await sentBoundToken(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
+
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.
     await withMapsLocked([mapId], async (tx) => {
@@ -2805,8 +2820,9 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     }
 
     // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
-    const boundTo = tokensArray[tokenIndex]?.characterId;
-    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));
+    const playedBy = tokensArray[tokenIndex]?.controlledBy;
+    if (boundTo && playedBy) await bestEffort('sheet readers after a token was removed', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, playedBy));
 
     return res.status(200).json({
       message: 'Token removed successfully',

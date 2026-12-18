@@ -2,8 +2,9 @@
 // ============================================
 // Who may read a character sheet, and its hit points, and the sends that follow.
 //
-// Whole: the GM, the sheet's owner, and every member for a sheet a player owns
-// (a PC). Anyone else gets nothing of an NPC sheet (no `character.updated`, a
+// Whole: the GM, the sheet's owner, every member for a sheet a player owns
+// (a PC), and a player controlling a token bound to it on the map the table
+// is shown (the GM handed them that creature to play). Anyone else gets nothing of an NPC sheet (no `character.updated`, a
 // 404 for its GET, not in the roster or the campaign's list) but its hit
 // points, as below (Mistwarden, 2026-12-18, L3).
 //
@@ -41,7 +42,7 @@ export type SheetHpRule = (reader: HpReader, sheet: HpSheet) => boolean;
 
 /** What `reader` may know of `sheet`, read once by sheetReadRule. */
 export interface SheetReadRule {
-  /** The whole sheet: the GM, its owner, and every member for a PC. */
+  /** The whole sheet: the GM, its owner, every member for a PC, and a player controlling a token bound to it on the map shown. */
   whole: SheetHpRule;
   /** Its hit points, death saves and hit dice: `whole`, or a token bound to it is sent to them with its hit points. */
   hp: SheetHpRule;
@@ -70,20 +71,27 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
     if (sheets.some((s) => npcSheets.has(s.id) && s.userId !== r.userId)) asking.set(r.userId, r.role ?? 'SPECTATOR');
   }
   const seen = asking.size === 0 ? new Map<string, Seen>() : await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
-  // Per reader, the NPC sheets a token sent to them with its hit points is bound to.
+  // Per reader, the NPC sheets a token sent to them with its hit points is bound to, and those a token they control is
+  // bound to: the GM handed them that creature to play, so they read its sheet as its owner does.
   const viaToken = new Map<string, Set<string>>();
+  const viaControl = new Map<string, Set<string>>();
   for (const [userId, s] of seen) {
     const ids = new Set<string>();
+    const played = new Set<string>();
     for (const tokenId of s.tokenIds) {
       const characterId = s.raw.get(tokenId)?.characterId;
-      if (characterId && npcSheets.has(characterId) && sentTokenHp(s, tokenId)) ids.add(characterId);
+      if (!characterId || !npcSheets.has(characterId)) continue;
+      if (sentTokenHp(s, tokenId)) ids.add(characterId);
+      if (s.controlled.has(tokenId)) played.add(characterId);
     }
     viaToken.set(userId, ids);
+    viaControl.set(userId, played);
   }
   const whole: SheetHpRule = (reader, sheet) =>
     reader.role === 'GM'
     || (!!reader.userId && reader.userId === sheet.userId)
-    || pcOwners.has(sheet.userId);
+    || pcOwners.has(sheet.userId)
+    || (!!reader.userId && viaControl.get(reader.userId)?.has(sheet.id) === true);
   return {
     whole,
     hp: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && viaToken.get(reader.userId)?.has(sheet.id) === true),
@@ -140,25 +148,80 @@ export async function emitToSheetHpReaders(
 }
 
 /**
+ * The tokens bound to this sheet changed (picture, sight, conditions): the
+ * pages that may know refetch the map. Sent without the sheet, and only to
+ * whom the rule lets read it or sends a token bound to it; a player who sees
+ * none is not told an NPC sheet changed.
+ */
+export async function emitTokensChanged(io: Server, campaignId: string, sheet: HpSheet): Promise<void> {
+  const sockets = await campaignSockets(io, campaignId);
+  const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
+  for (const s of stillInCampaign(sockets, campaignId)) {
+    if (rule.seen(readerOf(s), sheet)) s.emit('character.updated', { characterId: sheet.id, tokensChanged: true });
+  }
+}
+
+/**
+ * `roster.updated` for a sheet that came, went or was deleted: to whom may
+ * read it whole, as the roster lists it. A player is not told the GM made or
+ * removed an NPC sheet.
+ */
+export async function emitSheetRosterChange(io: Server, campaignId: string, sheet: HpSheet, payload: Record<string, unknown>): Promise<void> {
+  const sockets = await campaignSockets(io, campaignId);
+  const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
+  for (const s of stillInCampaign(sockets, campaignId)) {
+    if (rule.whole(readerOf(s), sheet)) s.emit('roster.updated', payload);
+  }
+}
+
+/**
+ * A token bound to this sheet changed hands (its controller): whoever may now
+ * read the sheet whole, the new controller among them, and the controller it
+ * was taken from refetch the roster and the campaign's sheets, so "View
+ * Character Sheet" comes and goes with the creature they play.
+ */
+export async function sheetControlChanged(io: Server, campaignId: string, characterId: string, previousController: string | null | undefined): Promise<void> {
+  const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
+  if (!sheet) return;
+  const sockets = await campaignSockets(io, campaignId);
+  const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
+  const payload = { action: 'character.controlled', characterId, userId: sheet.userId, campaignId };
+  for (const s of stillInCampaign(sockets, campaignId)) {
+    const reader = readerOf(s);
+    if (rule.whole(reader, sheet) || (!!previousController && reader.userId === previousController)) s.emit('roster.updated', payload);
+  }
+}
+
+/** The players at the table now sent a token bound to this character (seenBy): taken before a token change, for resendSheetHp. */
+export async function sentBoundToken(io: Server, campaignId: string, characterId: string): Promise<Set<string>> {
+  const players = new Map((await campaignSockets(io, campaignId)).map(readerOf).flatMap((r) => (r.userId && r.role !== 'GM' ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
+  const seen = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
+  return new Set([...seen].filter(([, s]) => s.characterIds.has(characterId)).map(([userId]) => userId));
+}
+
+/**
  * A token bound to this character now reaches players differently (placed,
  * removed, or its bar, controller, visibility, plane or mask changed). Each
  * player who may now read the sheet's hit points is sent them, so a bar the GM
- * turns on shows the sheet's numbers at once. Every other player is sent
- * `hp: null`, so a browser that kept numbers from before drops them (a bar
- * turned off, also while that token was hidden from them, or a token removed
- * and placed again with its bar off); the event names only the sheet's id.
- * The GM is sent nothing (nothing changed for them).
+ * turns on shows the sheet's numbers at once. A player sent a token bound to
+ * it, before the change (`sentBefore`, from sentBoundToken) or after it, who
+ * may not read them is sent `hp: null`, so their browser drops numbers it kept
+ * (a bar turned off, also together with hiding the token, or a token removed).
+ * Nobody else is sent anything: not a player who never saw a token of it (the
+ * id alone would say the GM touched a hidden creature), nor the GM.
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
-export async function resendSheetHp(io: Server, campaignId: string, characterId: string): Promise<void> {
+export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set()): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   const hp = character && extractCharacterHp(character.gameSystem, readJsonObject(sheetAsRead(character.gameSystem, character.data)));
   if (!character || !hp) return;
   const sockets = await campaignSockets(io, campaignId);
   const may = await sheetHpRule(campaignId, [character], sockets.map(readerOf));
+  const sentNow = await sentBoundToken(io, campaignId, characterId);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
     if (reader.role === 'GM' || !reader.userId) continue;
-    s.emit('character.hp.updated', { characterId, hp: may(reader, character) ? hp : null });
+    if (may(reader, character)) s.emit('character.hp.updated', { characterId, hp });
+    else if (sentBefore.has(reader.userId) || sentNow.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });
   }
 }
