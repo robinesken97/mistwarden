@@ -36,8 +36,8 @@ import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 
 /** Who reads: a socket's or a request's user and campaign role. */
 export interface HpReader { userId?: string; role?: string }
-/** A sheet as the rule reads it: its id and its owner. */
-export interface HpSheet { id: string; userId: string }
+/** A sheet as the rule reads it: its id, its owner, and its mark (Character.npc), read from the database where left out. */
+export interface HpSheet { id: string; userId: string; npc?: boolean | null }
 
 /** Whether `reader` may read `sheet`'s hit points; built by sheetHpRule for the sheets and readers given to it. */
 export type SheetHpRule = (reader: HpReader, sheet: HpSheet) => boolean;
@@ -53,20 +53,28 @@ export interface SheetReadRule {
 }
 
 /**
- * The rule for these sheets and readers in the campaign, read once: whose
- * sheets are PCs (the owner a PLAYER member, as sendHpUpdated always judged
- * it), and, only where a non-GM asks about an NPC sheet they do not own, what
+ * The rule for these sheets and readers in the campaign, read once: which
+ * sheets are PCs (Character.npc false; a sheet not marked yet, null, by its
+ * owner being a PLAYER member, as sendHpUpdated always judged it), and, only where a non-GM asks about an NPC sheet they do not own, what
  * the map sends them (seenBy). A non-GM who is not the owner gets nothing of
  * an NPC sheet but its hit points, and those only where `hp` holds.
  */
 export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[]): Promise<SheetReadRule> {
-  const owners = [...new Set(sheets.map((s) => s.userId))];
+  // The mark, read once for the sheets the caller did not give it for. It is the mark of the sheet's own campaign: one
+  // gone from the database, or now in another campaign (its tokens left here), is judged unmarked.
+  const unread = sheets.filter((s) => s.npc === undefined).map((s) => s.id);
+  const stored = new Map(
+    unread.length === 0 ? [] : (await prisma.character.findMany({ where: { id: { in: unread }, campaignId }, select: { id: true, npc: true } })).map((c) => [c.id, c.npc] as const),
+  );
+  const markOf = (s: HpSheet) => (s.npc === undefined ? stored.get(s.id) ?? null : s.npc);
+  const owners = [...new Set(sheets.filter((s) => markOf(s) === null).map((s) => s.userId))];
   const pcOwners = new Set(
     owners.length === 0
       ? []
       : (await prisma.campaignMembership.findMany({ where: { campaignId, userId: { in: owners }, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId),
   );
-  const npcSheets = new Set(sheets.filter((s) => !pcOwners.has(s.userId)).map((s) => s.id));
+  const pcSheets = new Set(sheets.filter((s) => { const npc = markOf(s); return npc === null ? pcOwners.has(s.userId) : !npc; }).map((s) => s.id));
+  const npcSheets = new Set(sheets.filter((s) => !pcSheets.has(s.id)).map((s) => s.id));
   const asking = new Map<string, string>();
   for (const r of readers) {
     if (!r.userId || r.role === 'GM') continue;
@@ -92,13 +100,20 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   const whole: SheetHpRule = (reader, sheet) =>
     reader.role === 'GM'
     || (!!reader.userId && reader.userId === sheet.userId)
-    || pcOwners.has(sheet.userId)
+    || pcSheets.has(sheet.id)
     || (!!reader.userId && viaControl.get(reader.userId)?.has(sheet.id) === true);
   return {
     whole,
     hp: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && viaToken.get(reader.userId)?.has(sheet.id) === true),
     seen: (reader, sheet) => whole(reader, sheet) || (!!reader.userId && seen.get(reader.userId)?.characterIds.has(sheet.id) === true),
   };
+}
+
+/** The ids of the campaign's sheets `reader` may read whole, for membershipForReader where no sheets are loaded. */
+export async function readableSheetIds(campaignId: string, reader: HpReader): Promise<Set<string>> {
+  const sheets = await prisma.character.findMany({ where: { campaignId }, select: { id: true, userId: true, npc: true } });
+  const rule = await sheetReadRule(campaignId, sheets, [reader]);
+  return new Set(sheets.filter((s) => rule.whole(reader, s)).map((s) => s.id));
 }
 
 /** sheetReadRule's answer for the hit points alone. */
@@ -139,11 +154,15 @@ export async function tokenNamesSentTo(
 
 /**
  * A membership row as `reader` is sent it: the sheets it lists only where the
- * rule above lets them read them whole (a PLAYER member's are PCs, their own
- * are theirs). Another member's NPC sheet ids go to the GM alone.
+ * rule above lets them read them whole. Given `readable` (the ids the rule
+ * lets them read), exactly those; without, by the member's role (a PLAYER
+ * member's are PCs, their own are theirs). Another member's NPC sheet ids go
+ * to the GM alone.
  */
-export function membershipForReader<M extends { userId: string; role: string; characterIds: string[] }>(membership: M, reader: HpReader): M {
-  if (reader.role === 'GM' || membership.userId === reader.userId || membership.role === 'PLAYER') return membership;
+export function membershipForReader<M extends { userId: string; role: string; characterIds: string[] }>(membership: M, reader: HpReader, readable?: ReadonlySet<string>): M {
+  if (reader.role === 'GM' || membership.userId === reader.userId) return membership;
+  if (readable) return { ...membership, characterIds: membership.characterIds.filter((id) => readable.has(id)) };
+  if (membership.role === 'PLAYER') return membership;
   return { ...membership, characterIds: [] };
 }
 
@@ -187,6 +206,23 @@ export async function emitTokensChanged(io: Server, campaignId: string, sheet: H
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
     if (rule.seen(readerOf(s), sheet)) s.emit('character.updated', { characterId: sheet.id, tokensChanged: true });
+  }
+}
+
+/**
+ * `roster.updated` for a sheet whose mark (Character.npc) changed from `before` to `after`: `character.assigned` to
+ * whom reads it whole now, `character.unassigned` to whom did before and does not now, nothing to anyone else, so a
+ * player never learns the id of a sheet they could not read.
+ */
+export async function emitSheetMarkChange(io: Server, campaignId: string, sheet: HpSheet, before: boolean | null, after: boolean | null): Promise<void> {
+  const sockets = await campaignSockets(io, campaignId);
+  const readers = sockets.map(readerOf);
+  const [was, is] = await Promise.all([sheetReadRule(campaignId, [{ ...sheet, npc: before }], readers), sheetReadRule(campaignId, [{ ...sheet, npc: after }], readers)]);
+  const payload = (action: string) => ({ action, characterId: sheet.id, userId: sheet.userId, campaignId });
+  for (const s of stillInCampaign(sockets, campaignId)) {
+    const reader = readerOf(s);
+    if (is.whole(reader, sheet)) s.emit('roster.updated', payload('character.assigned'));
+    else if (was.whole(reader, sheet)) s.emit('roster.updated', payload('character.unassigned'));
   }
 }
 

@@ -17,6 +17,8 @@ export const CreateCharacterSchema = z.object({
   tokenImageUrl: z.string().nullish(),
   gameSystem: GameSystemSchema.nullish(),
   campaignId: z.string().nullish(),
+  // An NPC sheet (true) or a player's character (false) in `campaignId`: its GM's to give alone (routes/characters.ts).
+  npc: z.boolean().optional(),
 });
 
 /** PUT /api/characters/:id */
@@ -25,6 +27,8 @@ export const UpdateCharacterSchema = z.object({
   data: z.any().optional(),
   tokenImageUrl: z.string().nullish(),
   gameSystem: GameSystemSchema.nullish(),
+  // NPC sheet or player's character in its campaign: its GM's to change alone (routes/characters.ts).
+  npc: z.boolean().optional(),
   // The character's `updatedAt` as the caller loaded it. When sent, the save
   // is refused with 409 if the character has changed since; left out, the
   // save goes ahead whatever happened in between.
