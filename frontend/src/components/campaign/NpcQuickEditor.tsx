@@ -871,8 +871,19 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
           </section>
         )}
 
-        {/* ── HP Section (NPC only) ── */}
-        {isNpc && (
+        {/* A token bound to a sheet keeps no hit points of its own: the sheet's are shown as its bar, which the GM turns on here. */}
+        {current.characterId && (
+          <section>
+            <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm text-ink-secondary">HP bar for players</span>
+              <OnOff label="Show HP bar to players" checked={showHpBar} onChange={() => void toggleShowHpBar()} />
+            </div>
+          </section>
+        )}
+
+        {/* ── HP Section (NPC only, a token's own hit points) ── */}
+        {isNpc && !current.characterId && (
           <section>
             <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
             {hp && hp.max > 0 ? (
