@@ -136,7 +136,7 @@ export default function TargetPick() {
       {/* The result is a dialog over the whole table (rail too), so at no width does it lie across the rail. */}
       {STEP === 5 && (
         <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/70 p-4 min-[820px]:items-center">
-          <div className="relative w-full max-w-[40rem]"><Marker n={2} className="-right-2 -top-2" /><ResultCard spell={spell} event={event} auto={AUTO} /></div>
+          <div className="relative w-full max-w-[40rem]"><Marker n={2} className="-left-2 -top-2" /><ResultCard spell={spell} event={event} auto={AUTO} /></div>
         </div>
       )}
     </main>
