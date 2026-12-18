@@ -142,7 +142,8 @@ export default function PreparingBanner() {
       open={tableSwitch.pending !== null}
       onClose={tableSwitch.cancel}
       title="Bring everyone here"
-      size="sm"
+      // md, not sm: beside the title's tile "Bring everyone here" would wrap in 24 rem (ui-design-rules §7, nothing wraps needlessly).
+      size="md"
       closeDisabled={tableSwitch.switching}
     >
       {tableSwitch.pending && (
