@@ -207,7 +207,8 @@ describe('Cast', () => {
 
   it('a ritual says so, and offers as ritual or with a slot', async () => {
     const l = live();
-    render(<FifthEditionCharacterView character={caster()} live={l} />);
+    // A wizard: its class casts rituals (castingOptions.ts ritualCastable).
+    render(<FifthEditionCharacterView character={caster({ class: 'Wizard' })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Ritual' }));

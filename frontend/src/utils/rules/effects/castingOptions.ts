@@ -186,6 +186,9 @@ export function overchannelSelfDamage(spellLevel: number, usedBefore: number): s
   return usedBefore < 1 ? null : `${(usedBefore + 1) * spellLevel}d12`;
 }
 
+/** A damage expression at its most (Overchannel on the sheet's own roll): each NdS term as N × S, the rest as it is. "8d6+3" is "48+3". */
+export const maximizedDice = (expression: string): string => expression.replace(/(\d*)d(\d+)/gi, (_, n: string, sides: string) => String((n ? Number(n) : 1) * Number(sides)));
+
 /**
  * Empowered Spell's reroll, as the dice parser takes one (utils/dice-parser.ts RerollRule): a die at or below its
  * middle is rolled again, until `count` are.

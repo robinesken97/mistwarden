@@ -6,7 +6,7 @@
  */
 import {
   charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCast, metamagicCost, metamagicProblem,
-  metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sculptCount, sculptProblem,
+  maximizedDice, metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sculptCount, sculptProblem,
   SORCERY_POINTS, subtleComponents, type CastFacts,
 } from '../effects';
 import { collectSheetFeatures } from '../../featureEntries';
@@ -108,6 +108,12 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(overchannelProblem(wizard('Overchannel'), { level: 6, damage: true })).toMatch(/1st to 5th/);
     expect(overchannelProblem(wizard('Overchannel'), { level: 3, damage: true, classes: ['Cleric'] })).toMatch(/wizard spell/);
     expect(overchannelProblem(wizard('Overchannel'), { level: 3 })).toMatch(/damage/);
+  });
+
+  it('maximizes each die of an expression', () => {
+    expect(maximizedDice('8d6+3')).toBe('48+3');
+    expect(maximizedDice('d10+2d4')).toBe('10+8');
+    expect(rollDice(maximizedDice('8d6+3')).total).toBe(51);
   });
 
   it('hurts the caster from the second use: 2d12 per level, then one d12 per level more', () => {

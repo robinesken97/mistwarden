@@ -65,14 +65,12 @@ describe('ritual casting (SRD 5.1: a class feature or a feat gives it, from prep
     expect(await offered()).not.toContain('1st');
   });
 
-  // Skipped: the ritual and prepared rules change the cast menu, which needs a mock first (audit F5, out of the logic-fixes PR).
-  it.skip('a cleric casts a ritual only once it is prepared', async () => {
+  it('a cleric casts a ritual only once it is prepared', async () => {
     render(<FifthEditionCharacterView character={caster('Cleric', false)} live={live()} />);
     expect(await offered()).not.toContain('Ritual');
   });
 
-  // Skipped: the ritual and prepared rules change the cast menu, which needs a mock first (audit F5, out of the logic-fixes PR).
-  it.skip('a sorcerer has no ritual casting: a ritual spell is cast with a slot only', async () => {
+  it('a sorcerer has no ritual casting: a ritual spell is cast with a slot only', async () => {
     render(<FifthEditionCharacterView character={caster('Sorcerer', true)} live={live()} />);
     expect(await offered()).toEqual(['1st']);
   });
