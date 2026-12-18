@@ -75,7 +75,6 @@ export interface CastFacts {
   range?: string | null;
   duration?: string | null;
   castingTime?: string | null;
-  components?: string | null;
   /** It asks for a save. */
   save?: boolean;
   /** It deals damage. */
@@ -108,12 +107,6 @@ export function extendedDuration(duration: string | null | undefined): string | 
   const doubled = Math.min(24 * 60, minutes * 2);
   const words = doubled % 60 === 0 ? `${doubled / 60} hour${doubled === 60 ? '' : 's'}` : `${doubled} minute${doubled === 1 ? '' : 's'}`;
   return text.slice(0, span.index) + words + text.slice(span.index + span[0].length);
-}
-
-/** Subtle Spell's components: the material one alone, or none. */
-export function subtleComponents(components: string | null | undefined): string {
-  const material = /\bM\b.*$/.exec(components ?? '');
-  return material ? material[0].trim() : 'none';
 }
 
 /** Why `option` cannot go on this spell, or null. */
@@ -151,16 +144,6 @@ export function metamagicSetProblem(options: readonly Metamagic[], known: readon
     if (problem) return problem;
   }
   return null;
-}
-
-/** What the options change of the cast: the range, duration, casting time and components as said, `bonus` where Quickened. */
-export function metamagicCast(options: readonly Metamagic[], spell: CastFacts): { range?: string; duration?: string; components?: string; bonusAction?: true } {
-  return {
-    ...(options.includes('Distant Spell') && { range: distantRange(spell.range) ?? undefined }),
-    ...(options.includes('Extended Spell') && { duration: extendedDuration(spell.duration) ?? undefined }),
-    ...(options.includes('Subtle Spell') && { components: subtleComponents(spell.components) }),
-    ...(options.includes('Quickened Spell') && { bonusAction: true as const }),
-  };
 }
 
 /** Why Sculpt Spells cannot go on this spell, or null: the sheet has the feature, and the spell is an evocation. */

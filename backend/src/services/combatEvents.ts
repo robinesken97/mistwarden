@@ -122,7 +122,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true,
-      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true, saveAbility: true,
+      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
@@ -159,7 +159,7 @@ async function castingOf(campaignId: string, request: CombatRequest, sheet: unkn
   const metamagic = c.metamagic ?? [];
   const area = save ? request.area !== undefined || !!row?.area : !!row?.area;
   const problem = metamagicSetProblem(metamagic, knownMetamagic(sheet), {
-    level, range: row?.range, duration: row?.duration, castingTime: row?.castingTime, components: row?.components, save, damage: !!request.damage, area,
+    level, range: row?.range, duration: row?.duration, castingTime: row?.castingTime, save, damage: !!request.damage, area,
   });
   if (problem) return problem;
   if (metamagic.includes('Twinned Spell') && save && request.targetTokenIds.length > 2) return 'Twinned Spell names at most two creatures';

@@ -237,7 +237,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   const castLevel = level ?? spell.level;
   const facts: CastFacts = {
     level: castLevel, range: linked?.range ?? spell.range, duration: linked?.duration ?? spell.duration, castingTime: castingTimeOf({ spell, linked }),
-    components: linked?.components, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area,
+    save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area,
   };
   const fitting = sheet ? knownMetamagic(sheet).filter((o) => !metamagicProblem(o, facts)) : [];
   const overchannels = !!sheet && !overchannelProblem(sheet, { level: castLevel, damage: !!linked?.damage, classes: linked?.classes });

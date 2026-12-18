@@ -5,18 +5,18 @@
  * and the sorcery points paid through the feature cost path (effects/dice.ts namedCostAfter).
  */
 import {
-  charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCast, metamagicCost, metamagicProblem,
+  charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCost, metamagicProblem,
   maximizedDice, metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sculptCount, sculptProblem,
-  SORCERY_POINTS, subtleComponents, type CastFacts,
+  SORCERY_POINTS, type CastFacts,
 } from '../effects';
 import { collectSheetFeatures } from '../../featureEntries';
 import { rollDice } from '../../dice-parser';
 import { damageByType, withDamageParts } from '../effects/damageParts';
 import { DiceRollSchema } from '../../../validators/dice';
 
-const fireball: CastFacts = { level: 3, range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S, M (a pinch of soot)', save: true, damage: true, area: true };
-const hold: CastFacts = { level: 2, range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S, M (a bent nail)', save: true };
-const touch: CastFacts = { level: 0, range: 'Touch', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', damage: true };
+const fireball: CastFacts = { level: 3, range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', save: true, damage: true, area: true };
+const hold: CastFacts = { level: 2, range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', save: true };
+const touch: CastFacts = { level: 0, range: 'Touch', duration: 'Instantaneous', castingTime: '1 action', damage: true };
 
 describe('Metamagic', () => {
   it('knows the picks of its choice and the options a typed entry names', () => {
@@ -55,7 +55,7 @@ describe('Metamagic', () => {
     expect(metamagicSetProblem(['Careful Spell', 'Careful Spell'], known, fireball)).toMatch(/once/);
   });
 
-  it('changes the range, the duration, the components and the casting time', () => {
+  it('doubles the range and the duration', () => {
     expect(distantRange('Touch')).toBe('30 feet');
     expect(distantRange('150 feet')).toBe('300 feet');
     expect(distantRange('1 mile')).toBe('2 miles');
@@ -66,10 +66,6 @@ describe('Metamagic', () => {
     expect(extendedDuration('Concentration, up to 30 minutes')).toBe('Concentration, up to 1 hour');
     expect(extendedDuration('24 hours')).toBeNull();
     expect(extendedDuration('1 round')).toBeNull();
-    expect(subtleComponents('V, S, M (a pinch of salt)')).toBe('M (a pinch of salt)');
-    expect(subtleComponents('V, S')).toBe('none');
-    expect(metamagicCast(['Quickened Spell'], hold)).toEqual({ bonusAction: true });
-    expect(metamagicCast(['Distant Spell', 'Empowered Spell'], fireball)).toEqual({ range: '300 feet' });
   });
 
   it('counts Careful and Empowered by the Charisma modifier, at least one', () => {
