@@ -527,7 +527,8 @@ describe('an area and the concentration that holds it', () => {
   it('erased by hand by the GM: ends the concentration and its effects, and the caster\'s other areas of the spell, each announced once', async () => {
     await concentrateOn('Wall of Fire');
     const first = await wall();
-    const second = await wall({ anchorX: 600 });
+    // Through the socket a second wall would be a cast again; this is a second piece of the same cast.
+    const second = await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'line', anchorX: 600, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Wall of Fire', concentrationOf: charId } });
     const held = await holdEffect();
     const [removedOther, updatedPlayer] = [hear<Removed>(other, 'area:removed'), hear<Updated>(player, 'character.updated')];
     expect(await call(gm, 'area:remove', { mapId, areaId: first.id })).toMatchObject({ ok: true });
@@ -535,8 +536,25 @@ describe('an area and the concentration that holds it', () => {
     await eventually(sheetOf, (sheet) => sheet.concentration === null);
     await sleep(300);
     expect(await prisma.activeEffect.findUnique({ where: { id: held.id } })).toBeNull();
-    expect(removedOther.map((r) => r.areaId).sort()).toEqual([first.id!, second.id!].sort());
+    expect(removedOther.map((r) => r.areaId).sort()).toEqual([first.id!, second.id].sort());
     expect(updatedPlayer.at(-1)?.character).toMatchObject({ id: charId, data: { concentration: null } });
+  });
+
+  it('cleared with the map\'s other areas ends the concentration; a cast\'s parts placed at once are not taken for an earlier cast', async () => {
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', concentration: { spell: 'Wall of Fire', librarySpellId: spells.fire } }) } });
+    const first = await wall({ spellId: spells.fire });
+    // The main area and its part leave together, as the map canvas places them, with no wait for the first answer.
+    const [main, part, labelled] = await Promise.all([
+      wall({ spellId: spells.fire, anchorX: 500 }), wall({ spellId: spells.fire, label: 'Wall of Fire (burning side)', anchorX: 550 }), wall({ spellId: null, label: 'Wall of Fire (burning side)', anchorX: 650 }),
+    ]);
+    await sleep(500);
+    const left = await areaIds();
+    expect(left).toContain(main.id);
+    expect(left).toContain(part.id);
+    expect(left).not.toContain(first.id);
+    expect(labelled).toMatchObject({ ok: true });
+    expect(await call(gm, 'area:clear', { mapId })).toMatchObject({ ok: true });
+    await eventually(sheetOf, (sheet) => sheet.concentration === null);
   });
 
   it('erased by its caster\'s own player ends the concentration', async () => {
@@ -614,6 +632,16 @@ describe('an area and the concentration that holds it', () => {
     await sleep(300);
     expect(await areaIds()).toEqual([again.id, againPart.id]);
     expect(removedOther.map((r) => r.areaId).sort()).toEqual([old.id!, oldPart.id!].sort());
+    expect((await sheetOf()).concentration).toMatchObject({ spell: 'Wall of Fire' });
+  });
+
+  it('cast again with no library spell: the same label counts as the same spell', async () => {
+    await concentrateOn('Wall of Fire');
+    const old = await wall();
+    const again = await wall({ anchorX: 600 });
+    await eventually(areaIds, (ids) => ids.length === 1);
+    expect(await areaIds()).toEqual([again.id]);
+    expect(old).toMatchObject({ ok: true });
     expect((await sheetOf()).concentration).toMatchObject({ spell: 'Wall of Fire' });
   });
 

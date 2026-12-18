@@ -378,21 +378,23 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
     return { ok: false, error: eraseRefusal(actor.role) };
   }
   const where: Prisma.MapAreaWhereInput = isGM ? { mapId } : { mapId, authorId: actor.userId, audience: 'ALL' };
-  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean }>> => {
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean; held: MapArea[] }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL', hiddenFromPlayers: false } });
     const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
+    const held = await tx.mapArea.findMany({ where: { ...where, concentrationOf: { not: null } } });
     const { count } = await tx.mapArea.deleteMany({ where });
-    return { done: { all: count, forEveryone, walls } };
+    return { done: { all: count, forEveryone, walls, held } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
-  const { all, forEveryone, walls } = outcome.done;
+  const { all, forEveryone, walls, held } = outcome.done;
   const cleared = { mapId, ...(isGM ? {} : { authorId: actor.userId }), ...labels(actor) } satisfies AreasClearedBroadcast;
   const io = getSocketInstance();
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'areas:cleared', (reader) =>
     (reader === 'GM' ? all : forEveryone) > 0 ? { event: 'areas:cleared', data: cleared } : null
   );
   if (all > 0) await afterAreasChanged(actor.campaignId, mapId, walls);
+  await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, held));
   return { ok: true };
 }
 

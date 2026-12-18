@@ -148,11 +148,16 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
 /**
  * A new cast of a concentration spell ends the caster's old one (SRD 5.1: "you lose concentration on another spell").
  * The sheet does not change on a re-cast, so nothing else ends the old areas: these are the caster's other areas of
- * that spell, with their parts. Empty for a part of a cast, or an area with no caster or spell.
+ * that spell, with their parts, placed before this one. Empty for a part of a cast, or an area with no caster or spell.
  */
-export async function areasOfEarlierCast(campaignId: string, placed: Pick<MapArea, 'id' | 'concentrationOf' | 'spellId' | 'label'>): Promise<MapArea[]> {
-  if (!placed.concentrationOf || !placed.spellId || isCompanionArea(placed)) return [];
-  return prisma.mapArea.findMany({ where: { concentrationOf: placed.concentrationOf, spellId: placed.spellId, id: { not: placed.id }, map: { campaignId } } });
+export async function areasOfEarlierCast(campaignId: string, placed: Pick<MapArea, 'id' | 'concentrationOf' | 'spellId' | 'label' | 'createdAt'>): Promise<MapArea[]> {
+  if (!placed.concentrationOf || isCompanionArea(placed) || (!placed.spellId && !placed.label)) return [];
+  // The same spell: by its library id, else by its label and the parts that carry it ("Wall of Fire (burning side)").
+  const spell: Prisma.MapAreaWhereInput = placed.spellId
+    ? { spellId: placed.spellId }
+    : { spellId: null, OR: [{ label: { equals: placed.label, mode: 'insensitive' } }, { label: { startsWith: `${placed.label} (`, mode: 'insensitive' } }] };
+  // Only what was there before: the parts the same cast places next must not be taken for an earlier cast.
+  return prisma.mapArea.findMany({ where: { ...spell, concentrationOf: placed.concentrationOf, id: { not: placed.id }, createdAt: { lt: placed.createdAt }, map: { campaignId } } });
 }
 
 type EndAreas = (io: Server, campaignId: string, rows: MapArea[]) => Promise<void>;
