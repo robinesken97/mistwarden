@@ -273,6 +273,12 @@ export interface CombatAttackRequest {
   autoCrit?: boolean;
   /** A melee hit that drops the target to 0 hit points knocks it out (`down`) instead of killing it. Trusted as `autoCrit` is. */
   knockOut?: boolean;
+  /**
+   * A weapon attack's reach in feet, properties and ability (rules/effects/attacks.ts OptionAttack), for the extra
+   * weapon dice a critical hit rolls (critDiceOf: Brutal Critical, Savage Attacks); only with `damage.weapon`. Trusted as
+   * `autoCrit` is; absent, no extra dice.
+   */
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey };
   spell?: { id?: string; name: string; slotLevel?: number };
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
   groupId?: string;

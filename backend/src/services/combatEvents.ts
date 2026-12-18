@@ -20,9 +20,14 @@
  *   each socket its own copy (services/combatEventView.ts projectCombatEvent). Its rolls go only to who is sent the
  *   event, a target's save only to who is sent that target.
  *
- * Not wired yet (seams): a target's form hit points (`formHpOf`), a spell's own save effect (`spellSaveEffect`), the
- * "makes death saves" mark on a creature (`makesDeathSaves`), the reaction window (stage `awaitingReaction`), slot
- * spending, effects on a failed save, extra critical dice.
+ * - A target in a form (#394, services/transform.ts): the 0 hit points a hit is checked against are its own, after
+ *   temporary hit points and the form took theirs (rules/transform.ts formDamage), as the hit point path applies it.
+ * - A passed save does what the spell's row says (SpellTemplate.saveEffect, #396), the GM's word first, else half.
+ * - A critical weapon hit rolls the attacker's extra weapon dice (Brutal Critical, Savage Attacks: attacks.ts
+ *   critDiceOf) where the request says what the weapon attack is (`weaponAttack`).
+ *
+ * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), the reaction window (stage
+ * `awaitingReaction`), slot spending, effects on a failed save.
  */
 
 import { randomUUID } from 'crypto';
@@ -40,13 +45,14 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { collectModifiers, defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { hitAfterDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { critExpression, critRangeOf } from '../utils/rules/effects/attacks';
+import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType } from '../utils/rules/effects/damageParts';
 import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { attackResult, damageForOutcome, defenseLevels, keptD20, saveResult, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import type { HitPoints } from '../utils/rules/hitPoints';
+import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import type {
   CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
@@ -61,6 +67,8 @@ import { rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { emitToTokenPeople } from './turnEconomy';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
+import { formOf } from './transform';
+import { visibleFrom } from './spellLibrary';
 import { damageToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { getState as getCombatState } from '../websocket/initiativeState';
@@ -75,23 +83,33 @@ export type CombatOutcomeOf<T extends object = object> = ({ ok: true } & T) | { 
 const refuse = (error: string) => ({ ok: false as const, error });
 const NOT_FOUND = 'Token not found';
 
-// ── Seams for work not in dev yet ──
+// ── What a form and a spell's row give ──
 
-/**
- * Seam (#394, transformation): the hit points of the form a target is in, which damage meets first. No form today:
- * wire it to #394's `hp.form` once that lands.
- */
-export function formHpOf(_sheet: unknown): HitPoints | null {
-  return null;
+/** The hit points of the form a target is in (#394's `hp.form`), which damage meets first; null outside a form. */
+export function formHpOf(sheet: unknown): FormHitPoints | null {
+  const form = formOf(sheet);
+  return form && { current: form.current, maximum: form.maximum };
 }
 
 /**
- * Seam (#396, SpellTemplate.saveEffect): what a passed save does to a spell's damage. Half by default today, as
- * areas always did; read the spell row's `saveEffect` once #396 lands.
+ * What a passed save does to a spell's damage: its row's `saveEffect` (#396), the row found by id, else by name the
+ * way the library picks one (the campaign's, then the instance's, then the SRD's: services/spellLibrary.ts). Half
+ * where the spell has no row or the row no value, as areas always did.
  */
-export async function spellSaveEffect(_spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
+export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
+  if (spell) {
+    const rows = await prisma.spellTemplate.findMany({
+      where: { AND: [visibleFrom(campaignId), spell.id ? { id: spell.id } : { name: { equals: spell.name, mode: 'insensitive' } }] },
+      select: { campaignId: true, source: true, saveEffect: true },
+    });
+    const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
+    const effect = rows.sort((a, b) => rank(a) - rank(b))[0]?.saveEffect;
+    if (effect === 'half' || effect === 'none') return { damage: effect, from: 'spell' };
+  }
   return { damage: 'half', from: 'default' };
 }
+
+// ── Seams for work not in dev yet ──
 
 /**
  * Seam: the GM's mark that a creature makes death saves at 0 hit points (a named foe kept alive). No such mark exists
@@ -140,16 +158,14 @@ async function armorClassOf(campaignId: string, token: Token): Promise<number | 
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
 }
 
-/** A target's hit points now: its sheet's (a form's first, the seam), else its token's. */
-async function hitPointsOf(campaignId: string, token: Token): Promise<HitPoints | null> {
+/** A target's hit points now: its sheet's, with the form it is in (formHpOf), else its token's. */
+async function hitPointsOf(campaignId: string, token: Token): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
-    const form = formHpOf(sheet.data);
-    if (form) return form;
     const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(sheet.data as Prisma.JsonValue));
-    return hp ? { current: hp.current, max: hp.max, temp: hp.temp } : null;
+    return hp ? { hp: { current: hp.current, max: hp.max, temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
-  return token.hp ?? null;
+  return token.hp ? { hp: token.hp, form: null } : null;
 }
 
 /** Whose rules hold at 0 hit points: a player's character (its owner a PLAYER member), or a creature the GM marked; any other is a monster. */
@@ -330,12 +346,16 @@ async function rollFor(io: Server, asked: Asked, eventId: string, audience: Comb
   return rolled.ok ? rolled.roll : null;
 }
 
-/** The damage the request names, rolled once for every target (doubled dice on a critical hit), by type. */
-async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean, traits: HitTraits) {
-  const twice = (e: string) => (critical ? critExpression(e) : e);
+/**
+ * The damage the request names, rolled once for every target (doubled dice on a critical hit, `extra` more of the
+ * first die: critDiceOf), by type.
+ */
+async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0) {
+  const twice = (e: string, more = 0) => (critical ? critExpression(e, more) : e);
   const roll = await rollFor(io, asked, eventId, audience, {
-    expression: twice(damage.expression), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}`, label: name,
-    ...(damage.parts && { damageParts: damage.parts.map((p) => ({ ...p, expression: twice(p.expression) })) }),
+    expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}`, label: name,
+    // The extra dice are the weapon's, so on its part (the first) only, as attacks.ts attackDamage puts them.
+    ...(damage.parts && { damageParts: damage.parts.map((p, i) => ({ ...p, expression: twice(p.expression, i === 0 ? extra : 0) })) }),
     ...('weapon' in damage && damage.weapon && { weapon: true }),
     ...(secret && { secret: true }),
   });
@@ -355,7 +375,10 @@ async function damageTarget(campaignId: string, token: Token, target: CombatTarg
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
     ...(hit.unread.length > 0 && { unread: hit.unread }), ...(hit.secret && { secret: true }),
   };
-  const zero = zeroConsequence(await hitPointsOf(campaignId, token), hit.amount, await zeroRuleOf(campaignId, token), knockOut);
+  const now = await hitPointsOf(campaignId, token);
+  // In a form, only what passes temporary hit points and the form's 0 meets the own hit points (handlers/characters.ts applyHpDelta).
+  const own = now?.form ? formDamage(now.form, Math.max(0, hit.amount - now.hp.temp)).through : hit.amount;
+  const zero = zeroConsequence(now && (now.form ? { ...now.hp, temp: 0 } : now.hp), own, await zeroRuleOf(campaignId, token), knockOut);
   if (zero) target.consequences = [...(target.consequences ?? []), { kind: zero, status: 'proposed' }];
 }
 
@@ -422,7 +445,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
     event.against = { kind: 'dc', dc, ability: request.ability };
-    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(request.spell);
+    event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell);
   }
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.damage ? [request.damage.expression, ...(request.damage.parts ?? []).map((p) => p.expression)] : [])]);
   if (bad) return refuse(bad);
@@ -471,7 +494,8 @@ async function resolveAttack(
   const ac = base === null ? null : base + (cover?.amount ?? 0);
   target.ac = ac;
   if (cover) target.cover = cover;
-  const critMin = actorSheet ? critRangeOf(collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }))?.min ?? 20 : 20;
+  const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
+  const critMin = critRangeOf(mods)?.min ?? 20;
   const result = attackResult(event.roll, ac, critMin, request.autoCrit === true);
   target.outcome = result.outcome;
   if (result.critical) target.critical = true;
@@ -480,7 +504,9 @@ async function resolveAttack(
       magical: !!request.spell || request.traits?.magical === true,
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
     };
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits);
+    // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), where the request says what the attack is.
+    const extra = target.critical && actorSheet && request.weaponAttack && request.damage.weapon && !request.spell ? critDiceOf(request.weaponAttack, mods, actorSheet.data).count : 0;
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits, extra);
     if (rolled) {
       event.damage = rolled;
       const acts = (await campaignEffectsMode(campaignId)) !== 'manual';

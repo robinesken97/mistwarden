@@ -8,8 +8,8 @@
  *   creatures are rolled at once, a hidden creature inside the area is added for the GM alone;
  * - refusals that must not tell a player a hidden creature is there.
  *
- * Sentinels: the creatures' Armor Class (87), the GM's DC (39), the hidden creature ("Lurker", "lurker") and the
- * creatures' hit points (9887). No payload a player or spectator socket hears, and no dice history they GET, holds an
+ * Sentinels: the creatures' Armor Class (87), the GM's DC (39), the hidden creature ("Lurker", "lurker"), the
+ * creatures' hit points (9887) and the NPC sheet's form hit points (7713). No payload a player or spectator socket hears, and no dice history they GET, holds an
  * Armor Class or a hidden creature; the DC only reaches the players whose own save it is.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -125,6 +125,7 @@ beforeEach(async () => {
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await prisma.character.update({ where: { id: pcId }, data: { data: toJson(sheet('Aldra')) } });
   await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc')) } });
+  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {} } });
   await quiet();
   for (const who of WHO) heard[who] = [];
@@ -440,5 +441,89 @@ describe('a save with an area', () => {
     expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'fail' });
+  });
+});
+
+describe('a form, a spell\'s save effect and extra critical dice', () => {
+  const FORM_LEAK = /7713/;
+  // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
+  const inForm = (own: number, form: number) => ({
+    ...sheet(NPC_NAME),
+    hp: { maximum: 400, current: own, temporary: 0, form: { creatureId: 'wolf', name: 'Wolf', current: form, maximum: 7713, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] } },
+  });
+  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; form?: { current: number } } }).hp;
+  const hitWarden = async () => {
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', damage: { expression: '1d1+19' } });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 20 } });
+    return eventId!;
+  };
+  const apply = async (eventId: string) => {
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId)?.stage === 'applied', 'the applied event');
+  };
+
+  it('a transformed target takes the hit on its form first, the rest on its own hit points; 0 is its own, never the form\'s', async () => {
+    // Form 7, own 300: 7 end the form, 13 carry over; nothing proposed.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 7)) } });
+    let id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 287 });
+    expect((await hpOf(npcId)).form).toBeUndefined();
+
+    // Form 30, own 5: the form takes it all, so the own 5 are not reached and nothing dies.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 30)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 5, form: { current: 10 } });
+
+    // Form 7, own 5: 13 carry over and drop the own hit points to 0.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 7)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toEqual([{ kind: 'killed', status: 'proposed' }]);
+
+    await quiet();
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toMatch(FORM_LEAK);
+    // The event itself never carries a form's hit points; the GM reads them off the sheet's own hit point updates.
+    expect(JSON.stringify(heard.gm.filter(([e]) => e === 'combat.event'))).not.toMatch(FORM_LEAK);
+    expect(JSON.stringify(heard.gm)).toMatch(FORM_LEAK);
+  });
+
+  it('a passed save does what the spell\'s row says: no damage by id and by name, half where the row has no value', async () => {
+    const none = await prisma.spellTemplate.create({ data: { name: `Sacred Flame ${runId}`, campaignId, level: 0, saveAbility: 'dexterity', saveEffect: 'none' } });
+    const plain = await prisma.spellTemplate.create({ data: { name: `Fireball ${runId}`, campaignId, level: 3, saveAbility: 'dexterity' } });
+    // DC 1: the orc (Dexterity +1) always passes.
+    const save = async (spell: { id?: string; name: string }) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 1, spell, damage: { expression: '1d1+19' } });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      return last('gm', eventId!)!;
+    };
+    for (const spell of [{ id: none.id, name: none.name }, { name: none.name.toLowerCase() }]) {
+      const event = await save(spell);
+      expect(event.onSuccess).toEqual({ damage: 'none', from: 'spell' });
+      expect(event.targets[0].outcome).toBe('success');
+      expect(event.targets[0].damage).toBeUndefined();
+    }
+    const halved = await save({ id: plain.id, name: plain.name });
+    expect(halved.onSuccess).toEqual({ damage: 'half', from: 'default' });
+    expect(halved.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 10, half: true } });
+  });
+
+  it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one and one that does not say do not', async () => {
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
+    const crit = async (weaponAttack?: { range: number }) => {
+      const { eventId } = await ask('alice', 'combat.request', {
+        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }),
+        damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
+      });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
+      return last('gm', eventId!)!.damage?.total;
+    };
+    expect(await crit({ range: 5 })).toBe(22);
+    expect(await crit({ range: 80 })).toBe(21);
+    expect(await crit()).toBe(21);
   });
 });
