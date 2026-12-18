@@ -346,6 +346,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
         : (damageNote || <>A fail leaves the target paralyzed.</>)}
       row={rows}
+      ruled
       primary={auto ? { label: 'Undo', onClick: () => {} } : { label: verb, onClick: () => {} }}
       secondary={auto ? undefined : { label: s.damage ? 'Edit amounts' : 'Do not apply', onClick: () => {} }}
       aria-label={`${s.name}, result`}

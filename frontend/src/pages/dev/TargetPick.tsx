@@ -131,7 +131,7 @@ export default function TargetPick() {
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
         origin={origin} dragging={PLACE === 'drag' && STEP === 2} edge={STEP === 2 ? edgeOpen : []}
-        marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
+        marks={marks} turnId="maren" dim={STEP === 2 ? blockedIds : []} />
     </div>
   );
 

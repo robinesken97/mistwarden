@@ -374,8 +374,9 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   );
   const top = (rolls || save) && <div className="flex items-start justify-between gap-4">{rolls ? entries : <span />}{saveFacts}</div>;
   return (
-    // A note to what it explains: 12 px of ink (rules 1).
-    <div data-spell-chips className="flex flex-col gap-3">
+    // 20 px of ink from the hint to the box and from the box to the description below (Robin 18.12., 01c): the hint's capitals end on
+    // its baseline, so the gap is the ink; the description's first line stands 6 px inside its box, so its 12 px gap gets 2 px of padding here.
+    <div data-spell-chips className="flex flex-col gap-5 pb-0.5">
       {note && <Hint>{note}</Hint>}
       {/* The box of what the spell does (Robin 18.12., 01c): the roll, its save, and under a hairline what a higher slot adds. */}
       <div data-spell-box className="flex flex-col gap-4 rounded-xl border border-ink/12 p-4">

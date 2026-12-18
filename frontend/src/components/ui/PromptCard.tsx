@@ -41,6 +41,8 @@ export interface PromptCardProps {
   note?: ReactNode;
   /** The one row the prompt is about: a StaticLibraryRow (an li; the card gives it its list). */
   row?: ReactNode;
+  /** A hairline between the head block and the row (the result card, Robin 18.12., 05): 12 px of air below it, as between two rows. */
+  ruled?: boolean;
   /** The main action, first, in the accent (Use, Resolve). */
   primary: PromptAction;
   /** The other (Skip); left out, the main action is alone, the full width (a trigger's Done). */
@@ -69,7 +71,7 @@ function Countdown({ left, total }: { left: number; total: number }) {
   );
 }
 
-export default function PromptCard({ title, countdown, lead, note, row, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
+export default function PromptCard({ title, countdown, lead, note, row, ruled, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
   return (
     <section
       aria-label={label ?? title}
@@ -82,7 +84,7 @@ export default function PromptCard({ title, countdown, lead, note, row, primary,
       {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. 24 px of
           ink under the title (the card head rule; it was 19.5) and the lead's words a step brighter than the note, so title, lead and note stand apart (Robin 18.12.). */}
       <div className="-mt-0.75 text-ink-secondary"><RowText title={lead} line={note} /></div>
-      {row && <ul className="-my-2.5">{row}</ul>}
+      {row && <ul className={cn(ruled ? '-mb-2.5 border-t border-ink/12' : '-my-2.5')}>{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}

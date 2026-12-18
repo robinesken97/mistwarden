@@ -60,18 +60,21 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
   return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': 1 } as CSSProperties;
 }
 
-/** The symbol of a number of the right column, in the 22 px slot left of it, 6 px before the number: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
-export function SlotSymbol({ type }: { type?: DamageType | null }) {
+/**
+ * The symbol of a number of the right column, in the 22 px slot left of it, 6 px before the number: the damage type's, else the plain dice
+ * (a roll without a solid, as the ring's). Decorative. `flow`: in the line instead of the slot, so symbol and number are one group.
+ */
+export function SlotSymbol({ type, flow = false }: { type?: DamageType | null; flow?: boolean }) {
   return (
-    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-1.5 flex items-center">
+    <span aria-hidden="true" className={cn('flex items-center', flow ? 'mr-1.5' : 'absolute inset-y-0 right-full mr-1.5')}>
       {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
     </span>
   );
 }
 
-/** A number of the right column with its symbol in the slot, centred in the number column. */
-export function TotalLine({ type, children }: { type?: DamageType | null; children: ReactNode }) {
-  return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+/** A number of the right column with its symbol in the slot, centred in the number column. `flow`: the group of symbol and number centred as one (the result column's, under the word). */
+export function TotalLine({ type, children, flow = false }: { type?: DamageType | null; children: ReactNode; flow?: boolean }) {
+  return <span className={flow ? 'flex items-center justify-center' : 'relative flex justify-center'}><SlotSymbol type={type} flow={flow} />{children}</span>;
 }
 
 /**

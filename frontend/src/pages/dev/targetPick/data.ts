@@ -175,8 +175,8 @@ const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: []
 export function saveTerms(spell: SpellKey, id: string): BreakdownTerm[] {
   const s = SPELLS[spell];
   const word = s.ability === 'dex' ? 'DEX' : 'WIS';
-  // Tamsin: DEX 12 (+1), a Cloak of Protection (+1 to saves) and Bless (its 1d4 came up 1): +3, as FACTS has it.
-  if (spell === 'fireball' && id === 'tamsin') return [{ label: 'DEX modifier', amount: 1 }, { label: 'Cloak of Protection', amount: 1 }, { label: 'Bless (1d4)', amount: 1 }];
+  // Tamsin: DEX 8 (-1), proficient in DEX saves (+2), a Cloak of Protection (+1 to saves) and Bless (its 1d4 came up 1): +3, as FACTS has it.
+  if (spell === 'fireball' && id === 'tamsin') return [{ label: 'DEX modifier', amount: -1 }, { label: 'Proficiency', amount: 2 }, { label: 'Cloak of Protection', amount: 1 }, { label: 'Bless (1d4)', amount: 1 }];
   const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
   return tokenById(id).characterId ? [{ label: `${word} modifier`, amount: bonus }] : [{ label: `${word} save`, amount: bonus }];
 }
