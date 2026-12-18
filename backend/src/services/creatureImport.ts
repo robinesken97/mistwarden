@@ -8,7 +8,9 @@
  *
  * A creature is the same one again where its tag and its name, case and
  * punctuation aside, are (normaliseCreatureName): importing a file twice
- * updates the creatures in place, keeping their ids, favourites and pictures.
+ * updates the creatures in place, keeping their ids, favourites and pictures,
+ * when asked to (replaceExisting); else it leaves them as they are (Mistwarden,
+ * 2026-12-18: stored entries may have been corrected by hand).
  * One of the SRD's name is another creature: both are kept, and the list
  * puts the imported one first.
  */
@@ -44,6 +46,15 @@ export const ImportSourceFields = {
   name: SourceNameSchema.optional(),
 };
 
+/**
+ * Whether an import may overwrite an entry already stored under its tag (the
+ * same name). Off unless asked: an administrator may have corrected the stored
+ * text or fields by hand, and a re-import would undo that. Without it such an
+ * entry is reported `kept` and left as it is; one whose content is the same is
+ * `unchanged`. Added for Mistwarden on 2026-12-18.
+ */
+export const ReplaceExistingField = { replaceExisting: z.boolean().optional() };
+
 /** A report row that stored a row under the tag, or found it stored: the import then records its source. */
 export const storedUnder = (row: { status: string }): boolean => row.status !== 'skipped' && row.status !== 'error';
 
@@ -52,6 +63,7 @@ export const ImportMarkdownSchema = z.object({
   ...ImportSourceFields,
   onlyUnderHeading: z.string().max(200).optional(),
   dryRun: z.boolean().optional(),
+  ...ReplaceExistingField,
 });
 
 export interface ImportOutcome {
@@ -60,7 +72,7 @@ export interface ImportOutcome {
 }
 
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -74,7 +86,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false, replaceExisting = false } = parsed.data;
 
   let read: ReturnType<typeof readStatBlockMarkdown>;
   try {
@@ -92,7 +104,7 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     const rows: ReportRow[] = [];
     const toCreate: Prisma.CreatureTemplateCreateManyInput[] = [];
     for (const row of read.rows) {
-      const out = await place(db, row, source, byName, seen, dryRun, toCreate);
+      const out = await place(db, row, source, byName, seen, dryRun, replaceExisting, toCreate);
       rows.push(out);
     }
     if (!dryRun && toCreate.length) await db.creatureTemplate.createMany({ data: toCreate });
@@ -116,7 +128,8 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
       edition,
       dryRun,
       armorClassLines: read.armorClassLines,
-      counts: { imported: count('imported'), updated: count('updated'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting,
+      counts: { imported: count('imported'), updated: count('updated'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };
@@ -130,6 +143,7 @@ async function place(
   byName: Map<string, string>,
   seen: Set<string>,
   dryRun: boolean,
+  replaceExisting: boolean,
   toCreate: Prisma.CreatureTemplateCreateManyInput[],
 ): Promise<ReportRow> {
   if (row.status === 'skipped') return { line: row.line, name: row.name, status: 'skipped', reason: row.reason };
@@ -150,6 +164,7 @@ async function place(
     size: toJson(c.size),
   };
   const id = byName.get(key);
+  if (id && !replaceExisting) return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
   if (id) {
     // The picture, placement defaults and favourites stay as they are.
     if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: fields });

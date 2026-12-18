@@ -24,6 +24,13 @@
  * the first that does not, such as a description of the creature, they are
  * left out, and the block's warnings say how many and where they start.
  *
+ * Added for Mistwarden on 2026-12-18: a Challenge line left unbolded
+ * ("Challenge 1/2 (100 XP)") or labelled Challenge Rating or CR is read, a
+ * block with none is said, each entry's text is cleaned and checked
+ * (markdownText.ts: page comments, line-end hyphens and a paragraph printed
+ * twice are fixed; a text that stops mid-sentence, a word split by a space or
+ * stray characters are only said).
+ *
  * Nothing is dropped unsaid: every block comes back as a creature, as skipped
  * with the reason (a heading with no Armor Class, such as a template; a block
  * in an older one-line format with unbolded fields), or as refused with each
@@ -33,7 +40,7 @@
 import { CreateCreatureSchema, type CreateCreatureInput } from '../validators/creatures';
 import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { SIZE_MAP } from './creatureSeed';
-import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
+import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 
 /** A creature read from a block, checked as the Creature Library checks one it is given. */
 export type ReadCreature = CreateCreatureInput & { size: { width: number; height: number } };
@@ -77,7 +84,9 @@ const TEXT_FIELDS: Record<string, string> = {
   senses: 'senses',
   languages: 'languages',
 };
-const OTHER_FIELDS = new Set(['armor class', 'hit points', 'saving throws', 'skills', 'challenge', 'proficiency bonus']);
+const OTHER_FIELDS = new Set(['armor class', 'hit points', 'saving throws', 'skills', 'challenge', 'challenge rating', 'cr', 'proficiency bonus']);
+/** A Challenge line a conversion left unbolded: "Challenge 1/2 (100 XP)", the XP making it one. Added for Mistwarden on 2026-12-18. */
+const PLAIN_CHALLENGE = /^Challenge(?: Rating)?:?\s+(\d+(?:\/\d+)?\s*\(\s*[\d,]+\s*XP\s*\).*)$/i;
 
 const SECTIONS: Record<string, ListKey> = {
   actions: 'actions',
@@ -177,7 +186,7 @@ const continuesRules = (text: string): boolean =>
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
 /** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, words: Set<string>): { row: MarkdownBlockRow; stop: number } {
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords): { row: MarkdownBlockRow; stop: number } {
   const warnings: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
@@ -189,7 +198,22 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   let boldArmorClass = 0;
   let plainArmorClass = false;
   let pb: number | null = null;
+  /** Whether the block has a Challenge line, a dash's included. */
+  let challengeLine = false;
   let i = start;
+
+  const readChallenge = (rest: string) => {
+    challengeLine = true;
+    // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
+    if (/^[-—–]*$/.test(rest)) return;
+    const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
+    if (!cr) errors.push(`Challenge: no rating in "${rest}"`);
+    else {
+      block.challengeRating = cr[1];
+      if (cr[2]) block.xp = Number(cr[2].replace(/,/g, ''));
+      if (cr[3]) warnings.push(`Challenge: kept "${cr[1]}${cr[2] ? ` (${cr[2]} XP)` : ''}", left out "${cr[3]}"`);
+    }
+  };
 
   const addEntry = (entryName: string, text: string) => {
     at.last = { name: entryName, parts: text ? [text] : [] };
@@ -290,16 +314,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         const { values, unread } = readBonuses(rest, (l) => normalizeSkillKey(l));
         if (Object.keys(values).length) block.skills = values;
         if (unread.length) warnings.push(`Skills: left out "${unread.join(', ')}"`);
-      } else if (key === 'challenge') {
-        // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
-        if (/^[-—–]*$/.test(rest)) continue;
-        const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
-        if (!cr) errors.push(`Challenge: no rating in "${rest}"`);
-        else {
-          block.challengeRating = cr[1];
-          if (cr[2]) block.xp = Number(cr[2].replace(/,/g, ''));
-          if (cr[3]) warnings.push(`Challenge: kept "${cr[1]}${cr[2] ? ` (${cr[2]} XP)` : ''}", left out "${cr[3]}"`);
-        }
+      } else if (key === 'challenge' || key === 'challenge rating' || key === 'cr') {
+        readChallenge(rest);
       } else if (key === 'proficiency bonus') {
         const m = /^\+?(\d+)/.exec(rest);
         if (m) pb = Number(m[1]);
@@ -317,6 +333,11 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     // A conversion that dropped a dash: "Languages" alone on its line says none.
     if (!at.last && /^Languages$/i.test(text)) {
       block.languages = '—';
+      continue;
+    }
+    const plainChallenge = !challengeLine ? PLAIN_CHALLENGE.exec(text) : null;
+    if (plainChallenge) {
+      readChallenge(plainChallenge[1].trim());
       continue;
     }
     // A conversion that lost the bold of an entry's name: "Name (Recharges after a Short or Long Rest). Words".
@@ -360,6 +381,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
   if (block.hpMax === undefined) errors.push('Hit Points: missing');
   if (block.speed === undefined) errors.push('Speed: missing');
+  if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
 
   const type = typeLine ? splitTypeLine(typeLine) : null;
   if (!type) warnings.push('No size and type line');
@@ -371,7 +393,12 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     block.proficiencies = { bonusOverride: pb };
   }
   for (const key of Object.keys(lists) as ListKey[]) {
-    if (lists[key].length) block[key] = lists[key].map((e) => ({ name: e.name, description: joinHyphenated(e.parts.join('\n'), words) }));
+    if (!lists[key].length) continue;
+    block[key] = lists[key].map((e) => {
+      const clean = cleanText(e.parts.join('\n'), doc.words);
+      warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
+      return { name: e.name, description: clean.text };
+    });
   }
 
   const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
@@ -411,7 +438,7 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
 /** Every stat block in `markdown`, or under one heading of it. */
 export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOptions = {}): MarkdownReadResult {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
-  const words = wordsOf(markdown);
+  const doc = docWords(markdown);
   let from = 0;
   let to = lines.length;
   if (options.onlyUnderHeading?.trim()) {
@@ -431,7 +458,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (BOLD_ARMOR_CLASS.test(raw)) armorClassLines++;
     const heading = HEADING.exec(raw);
     if (heading && heading[1].length === 3) {
-      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, words);
+      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, doc);
       rows.push(row);
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;

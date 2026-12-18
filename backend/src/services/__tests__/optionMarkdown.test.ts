@@ -222,3 +222,48 @@ describe('feats', () => {
     expect(() => readOptionMarkdown('feat', file, { onlyUnderHeading: 'Nowhere' })).toThrow(HeadingNotFoundError);
   });
 });
+
+// Added for Mistwarden on 2026-12-18.
+describe('extras read into their fields, and what the dry run says', () => {
+  const species = (...traits: string[]) => ['### Reedfolk', 'Folk of the reeds.', '#### Reedfolk Traits', '', ...traits].join('\n');
+
+  it('reads ability bonuses written short or as "both increase", two skills in one sentence, and a skill of the player\'s choice', () => {
+    const read = (...traits: string[]) => CreateSpeciesSchema.parse(entries(readOptionMarkdown('species', species(...traits)))[0].entry).data;
+    expect(read('- **Ability Score Increase.** +2 Dexterity, +1 Wisdom.').abilityBonuses).toEqual([{ ability: 'dexterity', value: 2 }, { ability: 'wisdom', value: 1 }]);
+    expect(read('- **Ability Score Increase.** Your Strength and Wisdom scores both increase by 1.').abilityBonuses)
+      .toEqual([{ ability: 'strength', value: 1 }, { ability: 'wisdom', value: 1 }]);
+    expect(read('- **Reed Sense.** You have proficiency in the Perception and Stealth skills.').skills).toEqual(['Perception', 'Stealth']);
+    expect(read('- **Quick Study.** You gain proficiency in one skill of your choice.').skillChoices).toBe(1);
+  });
+
+  it('reads a background\'s skill field printed twice, and a skill list a page break cut after a comma', () => {
+    const file = [
+      '### Reed Cutter',
+      '**Skill Proficiency:** Athletics',
+      '**Skill Proficiency:** Survival',
+      '**Equipment:** A sickle',
+      '',
+      '### Bog Guide',
+      '**Skill Proficiencies:** Nature,',
+      '',
+      'Survival',
+      '',
+      'You know the safe paths.',
+    ].join('\n');
+    const [cutter, guide] = entries(readOptionMarkdown('background', file)).map((e) => CreateBackgroundSchema.parse(e.entry));
+    expect(cutter.data.skills).toEqual(['Athletics', 'Survival']);
+    expect(guide.data.skills).toEqual(['Nature', 'Survival']);
+    expect(guide.description).toBe('You know the safe paths.');
+  });
+
+  it('says a trait text that stops mid-sentence and a word a space seems to split, by the trait\'s name', () => {
+    const [row] = entries(readOptionMarkdown('species', species(
+      '- **Speed.** Your base walking speed is 30 feet.',
+      '- **Reed Step.** You have advantage on checks to hide in reeds, and ad vantage on',
+    )));
+    expect(row.warnings).toEqual([
+      '"Reed Step": Text ends mid-sentence ("…ecks to hide in reeds, and ad vantage on"): check the book, nothing was added',
+      '"Reed Step": Possible words split by a space, not changed: "ad vantage"',
+    ]);
+  });
+});
