@@ -1,0 +1,30 @@
+// Added for Mistwarden on 2026-12-18 (table rules).
+import { RULE_DEFAULTS, RulesSchema, UpdateCampaignSchema } from '../campaigns';
+import { TABLE_RULE_DEFAULTS } from '../../utils/rules/tableRules';
+
+describe('the table rules in Campaign.rules', () => {
+  it('are six flat optional keys that a partial setting may carry', () => {
+    expect(RulesSchema.parse({})).toEqual({});
+    const all = { restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' };
+    expect(RulesSchema.parse(all)).toEqual(all);
+    expect(RulesSchema.parse({ restVariant: 'epic' })).toEqual({ restVariant: 'epic' });
+    expect(UpdateCampaignSchema.safeParse({ rules: all, trackEncumbrance: true }).success).toBe(true);
+  });
+
+  it('take every choice of each rule', () => {
+    for (const restVariant of ['normal', 'gritty', 'epic']) expect(RulesSchema.safeParse({ restVariant }).success).toBe(true);
+    for (const longRestHealing of ['full', 'none', 'slow']) expect(RulesSchema.safeParse({ longRestHealing }).success).toBe(true);
+    for (const levelUpHp of ['choose', 'average', 'roll', 'rerollOnes']) expect(RulesSchema.safeParse({ levelUpHp }).success).toBe(true);
+    for (const encumbrance of ['simple', 'variant']) expect(RulesSchema.safeParse({ encumbrance }).success).toBe(true);
+  });
+
+  it('refuse a value that is no choice', () => {
+    for (const bad of [{ restVariant: 'long' }, { longRestHealing: 'half' }, { levelUpHp: 'max' }, { freeFeatAtLevel1: 'yes' }, { multiclassMinimums: 1 }, { encumbrance: 'off' }, { encumbrance: true }]) {
+      expect(RulesSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('have their SRD defaults in RULE_DEFAULTS, the same the reader uses', () => {
+    expect(RULE_DEFAULTS).toMatchObject(TABLE_RULE_DEFAULTS);
+  });
+});

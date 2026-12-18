@@ -25,9 +25,10 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
+import { durationWords, restMinutes, tableRulesOf, type Encumbrance, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { GameSystem, type AbilityMethod } from '@/types';
+import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/types';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
@@ -38,6 +39,29 @@ const EQUIP_COSTS = [['none', 'None'], ['bonus', 'Bonus action'], ['action', 'Ac
 const FREE_CHANGES = [['0', 'None'], ['1', '1'], ['2', '2']] as const;
 
 const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
+
+// The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
+const REST_OPTIONS = [['normal', 'Normal'], ['gritty', 'Gritty'], ['epic', 'Epic']] as const;
+const HEALING_OPTIONS = [['full', 'All'], ['none', 'None'], ['slow', 'Slow']] as const;
+const HEALING_HINTS: Record<LongRestHealing, string> = {
+  full: 'A long rest heals all hit points.',
+  none: 'No healing from the rest. Hit Dice still heal.',
+  slow: 'Hit points come back only through Hit Dice.',
+};
+const LEVEL_UP_HP_OPTIONS = [['choose', 'Choose'], ['average', 'Average'], ['roll', 'Roll'], ['rerollOnes', 'Reroll 1s']] as const;
+const LEVEL_UP_HP_HINTS: Record<LevelUpHp, string> = {
+  choose: 'The player rolls the die or takes the average.',
+  average: 'Always the fixed average.',
+  roll: 'Always a roll.',
+  rerollOnes: 'A roll, with a 1 rolled once more.',
+};
+type CarryChoice = 'off' | Encumbrance;
+const CARRY_OPTIONS = [['off', 'Off'], ['simple', 'Simple'], ['variant', 'Variant']] as const;
+const CARRY_HINTS: Record<CarryChoice, string> = {
+  off: 'Weights and the carry line stay hidden.',
+  simple: 'Weights, and a carry limit of Strength x 15 lb.',
+  variant: 'Simple, plus speed and roll penalties.',
+};
 
 /** The optional rules' rows (5E 2014): the label, its hint, and what the toast says once it is on or off. */
 const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hint: string; on: string; off: string }> = [
@@ -136,6 +160,9 @@ export default function RulesSettings() {
   const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
   const trackEncumbrance = shown.trackEncumbrance ?? campaign.trackEncumbrance ?? true;
   const optionalRules = optionalRulesOf({ ...campaign.optionalRules, ...shown.optionalRules });
+  const table = tableRulesOf({ ...campaign.rules, ...shown.rules });
+  const carry: CarryChoice = trackEncumbrance ? table.encumbrance : 'off';
+  const saveTable = (patch: NonNullable<UpdateCampaignRequest['rules']>, toast: string) => void save({ rules: patch }, 'Could not change the rules.', toast);
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const playersSeeDefenses = shown.playersSeeDefenses ?? campaign.playersSeeDefenses ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
@@ -228,10 +255,13 @@ export default function RulesSettings() {
             <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized.',
               v ? 'Creatures are placed at their stat block size now.' : 'Creatures are placed at one square now.')} />
           </SettingsRow>
-          <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
-            <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance.',
-              v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.')} />
-          </SettingsRow>
+          {/* 5E has the Carrying group below; another system keeps the plain switch. */}
+          {!is5e && (
+            <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
+              <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance.',
+                v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.')} />
+            </SettingsRow>
+          )}
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
             <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts.',
               v ? 'Players can read book texts now.' : 'Only you can read book texts now.')} />
@@ -240,6 +270,45 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
               v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
           </SettingsRow>
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
+              <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
+                <ChoiceSegments
+                  label="Encumbrance"
+                  hideLabel
+                  value={carry}
+                  onChange={(v: CarryChoice) => void save(v === 'off' ? { trackEncumbrance: false } : { trackEncumbrance: true, rules: { encumbrance: v } }, 'Could not change encumbrance.',
+                    v === 'off' ? 'Sheets hide what characters carry now.' : v === 'simple' ? 'Sheets show what characters carry now.' : 'A heavy load slows characters now.')}
+                  options={CARRY_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
+            </RowGroup>
+          )}
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Resting" title="Resting" className="row-group-ruled">
+              <SettingsSegRow label="Rest length" hint={`Short rest ${durationWords(restMinutes(table.restVariant, 'short'))}, long rest ${durationWords(restMinutes(table.restVariant, 'long'))}.`}>
+                <ChoiceSegments
+                  label="Rest length"
+                  hideLabel
+                  value={table.restVariant}
+                  onChange={(v: RestVariant) => saveTable({ restVariant: v }, v === 'normal' ? 'Rests take the SRD time now.' : v === 'gritty' ? 'Rests take longer now.' : 'Rests are quick now.')}
+                  options={REST_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
+              <SettingsSegRow label="Healing on a long rest" hint={HEALING_HINTS[table.longRestHealing]}>
+                <ChoiceSegments
+                  label="Healing on a long rest"
+                  hideLabel
+                  value={table.longRestHealing}
+                  onChange={(v: LongRestHealing) => saveTable({ longRestHealing: v }, v === 'full' ? 'A long rest heals all hit points now.' : 'A long rest no longer heals hit points.')}
+                  options={HEALING_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
+            </RowGroup>
+          )}
           {/* Last in its section: no row after it may read as its member. */}
           {is5e && (
             <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM" className="row-group-ruled">
@@ -268,6 +337,28 @@ export default function RulesSettings() {
             <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval.',
               v ? 'Players now need your approval before levelling up.' : 'Players can level up freely now.')} />
           </SettingsRow>
+          {is5e && (
+            <RowGroup as="div" role="group" aria-label="Level-up" title="Level-up" note="Level 1 always takes the die's maximum." className="row-group-ruled">
+              <SettingsSegRow label="Hit points on level-up" hint={LEVEL_UP_HP_HINTS[table.levelUpHp]}>
+                <ChoiceSegments
+                  label="Hit points on level-up"
+                  hideLabel
+                  value={table.levelUpHp}
+                  onChange={(v: LevelUpHp) => saveTable({ levelUpHp: v }, 'Level-ups take hit points that way now.')}
+                  options={LEVEL_UP_HP_OPTIONS}
+                  className={SEG}
+                />
+              </SettingsSegRow>
+              <SettingsRow label="Free feat at level 1" hint={optionalRules.feats ? 'One feat in the builder.' : 'Needs Feats on.'}>
+                <OnOff label="Free feat at level 1" checked={table.freeFeatAtLevel1 && optionalRules.feats} disabled={!optionalRules.feats} onChange={(v) => saveTable({ freeFeatAtLevel1: v },
+                  v ? 'New characters get a free feat now.' : 'New characters get no free feat now.')} />
+              </SettingsRow>
+              <SettingsRow label="Multiclass minimums" hint={optionalRules.multiclassing ? '13 in the ability of each class.' : 'Needs Multiclassing on.'}>
+                <OnOff label="Multiclass minimums" checked={table.multiclassMinimums && optionalRules.multiclassing} disabled={!optionalRules.multiclassing} onChange={(v) => saveTable({ multiclassMinimums: v },
+                  v ? 'A new class asks for its ability scores now.' : 'A new class asks for no ability scores now.')} />
+              </SettingsRow>
+            </RowGroup>
+          )}
           <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
             {ABILITY_METHODS.map(([m, label, hint]) => (
               <SettingsRow key={m} label={label} hint={hint}>

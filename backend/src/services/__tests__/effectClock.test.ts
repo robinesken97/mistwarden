@@ -241,6 +241,26 @@ describe('time.pass', () => {
     expect(await alive()).toEqual([manual]);
     expect(short).toBeDefined();
   });
+
+  // The rest variant (Campaign.rules.restVariant, utils/rules/tableRules.ts): epic is five minutes and an hour, gritty eight hours and seven days.
+  it('a rest takes the time the campaign\'s rest variant gives', async () => {
+    const setVariant = (restVariant: string) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+    try {
+      await setVariant('epic');
+      const quick = await apply({ effect: effect('Quick', { duration: { rounds: 700 } }) });
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(650);
+      expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(50);
+      await setVariant('gritty');
+      const slow = await apply({ effect: effect('Slow', { duration: { rounds: 4700 } }) });
+      // Eight hours: both the 50 rounds left of the quick one and the 4700 of the slow one are over.
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 2 });
+      expect(await prisma.activeEffect.findMany({ where: { id: { in: [quick, slow] } } })).toEqual([]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
 });
 
 describe('save hooks follow the effects automation', () => {

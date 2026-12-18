@@ -34,6 +34,7 @@ import { abilityModifier, breakdown, sheetAbilityScore, conditionsOnRollsMode, e
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
+import { heavyLoad, tableRulesOf } from './tableRules';
 
 // ---------------------------------------------------------------------------
 // Result type
@@ -306,7 +307,7 @@ export function resolveCharacterInitiative(
    * roll takes the mode the rules give (rollModeFor), as the sheet's own
    * Initiative tile does. Absent, the sheet's advantage alone, as before.
    */
-  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] }
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[]; /** Campaign.trackEncumbrance: a heavy load (encumbrance variant) counts only where weight does. Counted as tracked where absent. */ trackEncumbrance?: boolean }
 ): InitiativeResolution | null {
   if (!data) return null;
 
@@ -322,6 +323,7 @@ export function resolveCharacterInitiative(
         conditions: [...(Array.isArray(d?.conditions) ? d.conditions : []), ...(table.tokenConditions ?? [])],
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
+        heavyLoad: heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
         extra: sheetRollReasons(data, INITIATIVE_ROLL, sheetModifiers(data)),
       });

@@ -270,3 +270,118 @@ describe('the level-up wizard', () => {
     expect(await screen.findByRole('button', { name: /Wizard/ })).toBeInTheDocument();
   });
 });
+
+// The campaign's table rules (Rules tab, utils/rules/tableRules.ts): hit points on a level-up and the ability minimums of a new class.
+describe('the level-up under the table rules', () => {
+  const inCampaign = (rules: Record<string, unknown>, data: Partial<FifthEditionCharacterData> = {}) =>
+    ({ ...character({ classes: [{ name: 'Fighter', level: 1 }], ...data }), campaign: { id: 'camp-1', name: 'Keep', rules } }) as Character;
+  const rollButton = () => screen.getByRole('button', { name: /Roll d10/ });
+  const averageButton = () => screen.getByRole('button', { name: /Take the average/ });
+  const finish = async (c: Character) => {
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    return (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+  };
+
+  it.each([
+    [{}, true, true],
+    [{ levelUpHp: 'choose' }, true, true],
+    [{ levelUpHp: 'average' }, true, false],
+    [{ levelUpHp: 'roll' }, false, true],
+    [{ levelUpHp: 'rerollOnes' }, false, true],
+  ])('opens the ways %o gives for the hit points', async (rules, average, roll) => {
+    open(inCampaign(rules));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    expect(averageButton().hasAttribute('disabled')).toBe(!average);
+    expect(rollButton().hasAttribute('disabled')).toBe(!roll);
+    // A rule that leaves one way takes it, whatever was picked first.
+    if (!roll) expect(averageButton()).toHaveAttribute('aria-pressed', 'true');
+    if (!average) expect(rollButton()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('records the way the rule leaves, which is the one the server judges it by', async () => {
+    const c = inCampaign({ levelUpHp: 'roll' });
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    // Nothing is rolled yet: no number, and no way on until the die is rolled, once.
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
+    fireEvent.click(rollButton());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled());
+    await nextUntil('Summary');
+    const saved = await finish(c);
+    expect(saved.levelUps?.[0].choices).toMatchObject({ hp: 'roll' });
+  });
+
+  it('gives no second try at a roll the rule leaves as the only way', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0.5).mockReturnValue(0.99);
+    try {
+      const c = inCampaign({ levelUpHp: 'roll' });
+      open(c);
+      await screen.findByRole('heading', { name: 'Class' });
+      await nextUntil('Hit points');
+      fireEvent.click(rollButton());
+      fireEvent.click(rollButton());
+      expect(random).toHaveBeenCalledTimes(1);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it('rolls a 1 once more under Reroll 1s, and keeps the second roll', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.95);
+    try {
+      const c = inCampaign({ levelUpHp: 'rerollOnes' });
+      open(c);
+      await screen.findByRole('heading', { name: 'Class' });
+      await nextUntil('Hit points');
+      expect(screen.getByText('Roll at the table or here. A 1 is rolled once more.')).toBeInTheDocument();
+      fireEvent.click(rollButton());
+      await nextUntil('Summary');
+      const saved = await finish(c);
+      expect(random).toHaveBeenCalledTimes(2);
+      expect(saved.levelUps?.[0]).toMatchObject({ hpRoll: 10, choices: { hp: 'roll' } });
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  describe('a new class', () => {
+    const WIZARD = row('c-wizard', 'Wizard', 'srd', { 1: ['Arcane Recovery'] });
+    const pickWizard = async (c: Character) => {
+      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, WIZARD], subclasses: [] });
+      api.getCampaignClass.mockImplementation(async (_campaign: string, id: string) => detail(id === 'c-wizard' ? WIZARD : FIGHTER, {}));
+      open(c);
+      await screen.findByRole('heading', { name: 'Class' });
+      fireEvent.click(await screen.findByRole('button', { name: /Wizard/ }));
+      await screen.findByText('Multiclass prerequisites');
+      return screen.getByRole('button', { name: /^Next/ });
+    };
+    const ability = (intelligence: number, strength = 13) => ({ stats: { ...minimal.stats, intelligence: { score: intelligence, modifier: 0 }, strength: { score: strength, modifier: 0 } } }) as Partial<FifthEditionCharacterData>;
+
+    it('asks for 13 in its ability score and the held class\'s, under the SRD rule', async () => {
+      const next = await pickWizard(inCampaign({}, ability(12)));
+      await waitFor(() => expect(next).toBeDisabled());
+      expect(screen.getByText('This campaign asks for these.')).toBeInTheDocument();
+    });
+
+    it('is open with the scores met', async () => {
+      const next = await pickWizard(inCampaign({}, ability(13)));
+      await waitFor(() => expect(next).toBeEnabled());
+    });
+
+    it('asks for the held class\'s score too', async () => {
+      const next = await pickWizard(inCampaign({}, ability(15, 8)));
+      await waitFor(() => expect(next).toBeDisabled());
+    });
+
+    it('is open whatever the scores when the table ignores the minimums, and still says the SRD asks for them', async () => {
+      const next = await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
+      await waitFor(() => expect(next).toBeEnabled());
+      expect(screen.getByText('SRD 5.1 asks for these; this campaign ignores them.')).toBeInTheDocument();
+    });
+  });
+});

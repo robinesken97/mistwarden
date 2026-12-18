@@ -1,0 +1,186 @@
+// Added for Mistwarden on 2026-12-18 (table rules: rests, hit points, feats, multiclass minimums, encumbrance).
+/**
+ * What DMs handle differently, as a campaign's table rules (Campaign.rules,
+ * flat beside the equipment settings), read with their defaults. The default
+ * is always the SRD 5.1 rule, so a campaign that never set one plays as before
+ * and no stored row needs a migration. Rules in our own words.
+ *
+ * - restVariant: how long a short and a long rest take (SRD 5.1 "Resting";
+ *   the DMG's gritty and epic variants).
+ * - longRestHealing: what a long rest does for hit points.
+ * - levelUpHp: how a level's hit points are taken.
+ * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
+ * - multiclassMinimums: the ability scores a new class asks for (needs the
+ *   Multiclassing optional rule).
+ * - encumbrance: `simple` is the SRD's carrying capacity; `variant` adds the
+ *   speed and roll penalties of the optional encumbrance rule. Whether weight
+ *   counts at all stays Campaign.trackEncumbrance (off is off, as before).
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — it exists in
+ *   backend/src/utils/rules/tableRules.ts
+ *   frontend/src/utils/rules/tableRules.ts
+ * byte for byte. backend/src/utils/rules/__tests__/tableRules.test.ts
+ * compares the two. The server reads it for a rest that passes
+ * (services/effectClock.ts), a level-up saved (routes/characters.ts) and a
+ * creature's speed (services/creatureSpeeds.ts); the client for the rest
+ * dialog, the level-up and the sheet.
+ * ---------------------------------------------------------------------------
+ */
+
+export const REST_VARIANTS = ['normal', 'gritty', 'epic'] as const;
+export type RestVariant = (typeof REST_VARIANTS)[number];
+export const LONG_REST_HEALINGS = ['full', 'none', 'slow'] as const;
+export type LongRestHealing = (typeof LONG_REST_HEALINGS)[number];
+export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const;
+export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
+export const ENCUMBRANCES = ['simple', 'variant'] as const;
+export type Encumbrance = (typeof ENCUMBRANCES)[number];
+
+export interface TableRules {
+  restVariant: RestVariant;
+  longRestHealing: LongRestHealing;
+  levelUpHp: LevelUpHp;
+  freeFeatAtLevel1: boolean;
+  /** True: a new class asks for its ability scores (SRD). */
+  multiclassMinimums: boolean;
+  encumbrance: Encumbrance;
+}
+
+export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
+  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+};
+export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
+
+/** The stored rules read with the defaults: a value that is no choice counts as left out. */
+export function tableRulesOf(stored: unknown): TableRules {
+  const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  const out: TableRules = { ...TABLE_RULE_DEFAULTS };
+  if ((REST_VARIANTS as readonly unknown[]).includes(map.restVariant)) out.restVariant = map.restVariant as RestVariant;
+  if ((LONG_REST_HEALINGS as readonly unknown[]).includes(map.longRestHealing)) out.longRestHealing = map.longRestHealing as LongRestHealing;
+  if ((LEVEL_UP_HPS as readonly unknown[]).includes(map.levelUpHp)) out.levelUpHp = map.levelUpHp as LevelUpHp;
+  if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
+  if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
+  if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Rests
+// ---------------------------------------------------------------------------
+
+export type RestKind = 'short' | 'long';
+
+/** How long each rest takes, in minutes. Normal is the SRD's hour and eight hours. */
+export const REST_MINUTES: Readonly<Record<RestVariant, Readonly<Record<RestKind, number>>>> = {
+  normal: { short: 60, long: 480 },
+  gritty: { short: 480, long: 10080 },
+  epic: { short: 5, long: 60 },
+};
+
+export const restMinutes = (variant: RestVariant, kind: RestKind): number => REST_MINUTES[variant][kind];
+
+/** "5 minutes", "1 hour", "8 hours", "7 days". */
+export function durationWords(minutes: number): string {
+  const [n, unit] = minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+/** "A short rest takes 1 hour." */
+export const restTakes = (variant: RestVariant, kind: RestKind): string => `A ${kind} rest takes ${durationWords(restMinutes(variant, kind))}.`;
+
+/** Whether a long rest brings hit points back: only the SRD's does. `none` and `slow` leave them to Hit Dice. */
+export const longRestHeals = (healing: LongRestHealing): boolean => healing === 'full';
+
+// ---------------------------------------------------------------------------
+// Hit points on level-up
+// ---------------------------------------------------------------------------
+
+/** How a level-up's hit points may be taken: by the fixed average, by a roll, or by either. */
+export function levelUpHpWays(rule: LevelUpHp): { average: boolean; roll: boolean } {
+  return { average: rule === 'choose' || rule === 'average', roll: rule !== 'average' };
+}
+
+/** Whether a recorded level-up (its `choices.hp`) was taken in a way the rule allows. */
+export function levelUpHpAllowed(rule: LevelUpHp, taken: unknown): boolean {
+  const ways = levelUpHpWays(rule);
+  return taken === 'average' ? ways.average : taken === 'roll' ? ways.roll : false;
+}
+
+/** A die rolled by the rule: with `rerollOnes`, a 1 is rolled once more and the second roll stands. */
+export function levelUpHpDie(rule: LevelUpHp, sides: number, rollOne: (sides: number) => number): number {
+  const first = rollOne(sides);
+  return rule === 'rerollOnes' && first === 1 ? rollOne(sides) : first;
+}
+
+// ---------------------------------------------------------------------------
+// Multiclass minimums
+// ---------------------------------------------------------------------------
+
+export type MulticlassAbility = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
+
+/** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; the fighter either of two. */
+export const MULTICLASS_PREREQUISITES: Readonly<Record<string, { all?: readonly MulticlassAbility[]; any?: readonly MulticlassAbility[] }>> = {
+  barbarian: { all: ['strength'] }, bard: { all: ['charisma'] }, cleric: { all: ['wisdom'] }, druid: { all: ['wisdom'] },
+  fighter: { any: ['strength', 'dexterity'] }, monk: { all: ['dexterity', 'wisdom'] }, paladin: { all: ['strength', 'charisma'] },
+  ranger: { all: ['dexterity', 'wisdom'] }, rogue: { all: ['dexterity'] }, sorcerer: { all: ['charisma'] },
+  warlock: { all: ['charisma'] }, wizard: { all: ['intelligence'] },
+};
+export const MULTICLASS_MINIMUM = 13;
+
+/** Whether `score` of each ability meets one class's minimum. A class with no entry (homebrew) asks for nothing. */
+export function meetsMinimum(className: string, score: (ability: MulticlassAbility) => number): boolean {
+  const p = MULTICLASS_PREREQUISITES[className.trim().toLowerCase()];
+  if (!p) return true;
+  return p.any ? p.any.some((a) => score(a) >= MULTICLASS_MINIMUM) : (p.all ?? []).every((a) => score(a) >= MULTICLASS_MINIMUM);
+}
+
+/** Whether a new class may be taken: the minimums of the new class and of every class held (SRD 5.1), unless the table ignores them. */
+export function mayMulticlassInto(rules: Pick<TableRules, 'multiclassMinimums'>, newClass: string, held: readonly string[], score: (ability: MulticlassAbility) => number): boolean {
+  if (!rules.multiclassMinimums) return true;
+  return [newClass, ...held].every((name) => meetsMinimum(name, score));
+}
+
+// ---------------------------------------------------------------------------
+// Encumbrance (the optional rule): by weight against the Strength score
+// ---------------------------------------------------------------------------
+
+export type LoadLevel = 'light' | 'encumbered' | 'heavy';
+
+/** Pounds a point of Strength carries before it slows (x5) and before it slows a lot (x10). */
+export const ENCUMBERED_PER_STRENGTH = 5;
+export const HEAVY_PER_STRENGTH = 10;
+/** Feet the speed drops at each level. */
+export const LOAD_SPEED_PENALTY: Readonly<Record<LoadLevel, number>> = { light: 0, encumbered: 10, heavy: 20 };
+
+/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one. */
+export function carriedWeight(inventory: unknown): number {
+  if (!Array.isArray(inventory)) return 0;
+  return inventory.reduce((sum: number, raw) => {
+    const row = raw && typeof raw === 'object' ? (raw as { weight?: unknown; quantity?: unknown }) : {};
+    const weight = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight > 0 ? row.weight : 0;
+    const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity > 0 ? row.quantity : 1;
+    return sum + weight * quantity;
+  }, 0);
+}
+
+/** How loaded a creature is under the variant: over 5 times its Strength score in pounds, and over 10 times. A sheet with no Strength score is never loaded. */
+export function loadLevel(weight: number, strengthScore: number): LoadLevel {
+  const score = Number.isFinite(strengthScore) ? Math.max(0, strengthScore) : 0;
+  if (score === 0) return 'light';
+  if (weight > score * HEAVY_PER_STRENGTH) return 'heavy';
+  return weight > score * ENCUMBERED_PER_STRENGTH ? 'encumbered' : 'light';
+}
+
+/**
+ * The feet a load takes off the speed: nothing unless the table plays the variant and tracks weight.
+ * `tracks` is Campaign.trackEncumbrance.
+ */
+export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): number {
+  return rules.encumbrance === 'variant' && tracks ? LOAD_SPEED_PENALTY[loadLevel(carriedWeight(inventory), strengthScore)] : 0;
+}
+
+/** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
+export function heavyLoad(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): boolean {
+  return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory), strengthScore) === 'heavy';
+}

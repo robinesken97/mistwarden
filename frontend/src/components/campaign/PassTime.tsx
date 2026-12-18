@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 /**
  * The GM's Pass time control (`time.pass`): minutes outside a fight, at ten
- * rounds each, or a rest (an hour, or eight) that also ends the effects that
+ * rounds each, or a rest (as long as the campaign's rest variant says) that also ends the effects that
  * last until it. Two rows that each fill the width: three lengths of time,
  * then the two rests. Every button is 44 px high with its label on its cap
  * height. What it did is said in a live region for a screen reader; the
@@ -14,6 +14,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import type { TimePassRequest } from '@/types/effects';
 import { RowGroup } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
+import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 
 /** `label` is what the button shows, short enough for one line in a third of a 288 px row; `name` is what it is called. */
 interface Step { label: string; name?: string; said: string; request: TimePassRequest }
@@ -31,8 +32,12 @@ const RESTS: readonly Step[] = [
 const BUTTON = 'inline-flex h-11 min-w-0 items-center whitespace-nowrap justify-center rounded-lg border border-ink/20 bg-ink/[.03] px-2 text-sm pointer-coarse:text-base font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-export default function PassTime() {
+/** `rules` is the campaign's (Campaign.rules): its rest variant sets how long a rest takes. */
+export default function PassTime({ rules }: { rules?: unknown }) {
   const { socket } = useWebSocket();
+  // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
+  const variant = tableRulesOf(rules).restVariant;
+  const takes = (kind: 'short' | 'long') => durationWords(restMinutes(variant, kind));
   const [said, setSaid] = useState('');
   // One pass at a time: a double click lets the time pass once.
   const passing = usePending();
@@ -49,7 +54,7 @@ export default function PassTime() {
         {MINUTES.map((step) => button(step, 'col-span-2'))}
         {RESTS.map((step) => button(step, 'col-span-3'))}
       </div>
-      <Hint className="mt-3">A minute is ten rounds. A rest also ends what lasts until it.</Hint>
+      <Hint className="mt-3">A minute is ten rounds. A short rest takes {takes('short')}, a long rest {takes('long')}, and each also ends what lasts until it.</Hint>
       <p aria-live="polite" className="sr-only" data-pass-time-said>{said}</p>
     </RowGroup>
   );

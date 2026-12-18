@@ -353,7 +353,7 @@ export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
-/** `time.pass`: minutes, or a rest (an hour, or eight). */
+/** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */
 export const TimePassSchema = z.union([
   z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
   z.object({ rest: z.enum(['short', 'long']) }).strict(),

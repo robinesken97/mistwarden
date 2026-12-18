@@ -751,6 +751,8 @@ export interface RollModeInput {
   within5ft?: boolean;
   /** Reasons from effects (effects/evaluate.ts rollReasons), counted with the conditions'. */
   extra?: readonly RollModeReason[];
+  /** Heavily encumbered under the table's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution checks, saves, and attacks. shortcut: an attack that names no ability (the sheet's attack rolls carry none) counts, spell attacks included; pass the ability to spare them. */
+  heavyLoad?: boolean;
 }
 
 export interface RollModeResult {
@@ -797,6 +799,11 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
   }
 
   reasons.push(...(input.extra ?? []));
+
+  const physical = !!input.ability && ['strength', 'dexterity', 'constitution'].includes(input.ability);
+  if (input.heavyLoad && own && (input.kind === 'attack' ? !input.ability || physical : (input.kind === 'check' || input.kind === 'save') && physical)) {
+    reasons.push({ label: 'Heavily encumbered', effect: 'dis' });
+  }
 
   const level = Math.max(exhaustionLevel(input.exhaustion), names.includes('exhausted') ? 1 : 0);
   let modifier = 0;
@@ -1759,9 +1766,11 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
  * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
  * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * `load` is the feet the carried weight takes off under the table's encumbrance variant
+ * (rules/tableRules.ts loadSpeedPenalty), after the bonuses and Haste or Slow, before exhaustion.
  * Not worked out, as the sheet holds no structured data for them: spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
@@ -1777,6 +1786,7 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
+  if (load > 0 && sum(terms) > 0) terms.push({ label: load >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load, sum(terms)) });
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
@@ -1841,9 +1851,9 @@ export function fifthEditionArmorClass(data: unknown, mods: readonly SourcedModi
 }
 
 /** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule, where one is given), or the number typed. */
-export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): EffectiveStat {
+export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods, load), fifthEditionArmorDataMissing(data));
 }
 
 /** The speeds besides walking a feature may give (effects/model.ts SPEED_KINDS). */
@@ -1858,7 +1868,7 @@ export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
  * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
  * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
  */
-export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
+export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
   // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
   const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
@@ -1873,7 +1883,8 @@ export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: Exhausti
     if (!best) return [];
     const bonuses = statTerms([target], mods, data);
     const bonused = Math.max(0, best.feet + sum(bonuses));
-    const before = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
+    const scaled = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
+    const before = Math.max(0, scaled - load);
     const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
     return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
   });
