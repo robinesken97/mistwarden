@@ -24,6 +24,7 @@ const LIBRARY = [
   { id: 'mm', updatedAt: SAVED, name: 'Magic Missile', level: 1, school: 'Evocation', classes: ['Wizard'], castingTime: '1 action', range: '120 feet', duration: 'Instantaneous', damage: '3d4+3 force', higherLevel: '1d4+1' },
   { id: 'hp', updatedAt: SAVED, name: 'Hold Person', level: 2, school: 'Enchantment', classes: ['Wizard'], castingTime: '1 action', range: '60 feet', duration: 'Concentration, up to 1 minute', concentration: true, saveAbility: 'wisdom' },
   { id: 'fball', updatedAt: SAVED, name: 'Fireball', level: 3, school: 'Evocation', classes: ['Wizard'], castingTime: '1 action', range: '150 feet', components: 'V, S, M (a tiny ball of bat guano and sulfur)', duration: 'Instantaneous', damage: '8d6 fire', higherLevel: '1d6', saveAbility: 'dexterity', area: { shape: 'sphere', sizeFt: 20 } },
+  { id: 'giv', updatedAt: SAVED, name: 'Polymorph', level: 4, school: 'Transmutation', classes: ['Wizard'], castingTime: '1 action', range: '60 feet', duration: 'Concentration, up to 1 minute', concentration: true },
 ] as unknown as SpellSummary[];
 /** The descriptions the details read from the server, written for this page (not a book's words), in the stored Markdown form. */
 const DESCRIPTIONS: Record<string, string> = {
@@ -45,6 +46,7 @@ const SHEET = {
       { name: 'Magic Missile', level: 1, prepared: true, librarySpellId: 'mm', libraryAppliedId: 'mm', ...SYNCED },
       { name: 'Hold Person', level: 2, prepared: true, librarySpellId: 'hp', libraryAppliedId: 'hp', ...SYNCED },
       { name: 'Fireball', level: 3, prepared: true, librarySpellId: 'fball', libraryAppliedId: 'fball', ...SYNCED },
+      { name: 'Polymorph', level: 4, prepared: true, librarySpellId: 'giv', libraryAppliedId: 'giv', ...SYNCED },
     ],
   },
 };

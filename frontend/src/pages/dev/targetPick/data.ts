@@ -188,13 +188,15 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
   };
 }
 
-/** The event as one viewer is sent it (PR #392's visibility table, the part this fixture needs): the DC only on the viewer's own save or own cast, an amount only on a target the viewer controls (or for the GM). */
+/** The event as one viewer is sent it (PR #392's visibility table, the part this fixture needs): the DC only on the viewer's own save or own cast, an amount only on a target the viewer controls (or for the GM), a save roll only of a PC, no hidden consequences. */
 export function sentTo(event: CombatEvent, viewer: Viewer): CombatEventSent {
   if (viewer === 'gm') return event as unknown as CombatEventSent;
   const controls = (c: CombatCreature) => tokenById(c.tokenId).controlledBy === `u-${viewer}`;
   const own = event.actor !== null && controls(event.actor) || event.targets.some((t) => controls(t.creature));
   const targets: CombatTargetSent[] = event.targets.map((t) => {
-    const { damage, ...rest } = t;
+    // A player sees an NPC target's outcome only (never its die, bonus or total: the stat block); a PC's roll is visible. Hidden consequences (a condition) never reach a player.
+    const { damage, roll, consequences: _hidden, ...restAll } = t;
+    const rest = tokenById(t.creature.tokenId).type === TokenType.PLAYER && roll ? { ...restAll, roll } : restAll;
     if (!damage) return rest;
     const { amount, defenses, ...kept } = damage;
     return { ...rest, damage: controls(t.creature) ? { ...kept, amount, defenses } : kept };

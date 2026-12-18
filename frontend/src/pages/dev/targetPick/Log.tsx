@@ -147,9 +147,9 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
   const s = SPELLS[spell];
   // The DC of a cast is its caster's own (the sheet); everyone else is not sent it.
   const dc = owns(viewer, event.actor!.tokenId) ? s.dc : null;
-  // Z3: a player sees no rolled dice or sum of a cast that is not theirs, before or after Apply; amounts stay on their own target.
-  const mine = owns(viewer, event.actor!.tokenId);
-  const total = mine ? event.damage?.total : undefined;
+  // The caster's damage roll is public: every player sees the formula, the dice and the sum as the server sends them. Per-target amounts stay on a target whose HP the viewer may read.
+  const mine = true;
+  const total = event.damage?.total;
   // Z3: until the DM applies the result, the log says so once, on the cast.
   const pending = event.stage === 'resolved';
   const dice = mine ? (s.damage?.dice ?? []) : [];
@@ -161,7 +161,8 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
         casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mr-1 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />
         <What>{s.name}</What>
       </div>
-      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== null && `DC ${dc}`, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />, pending && 'Not applied yet']} /></div>
+      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== null && `DC ${dc}`, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />]} /></div>
+      {pending && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
     </>
   );
   const dicebox = (
@@ -221,18 +222,19 @@ export function SaveEntry({ spell, target, form, viewer = 'gm', rolled }: { spel
   const s = SPELLS[spell];
   const id = (target.creature as CombatCreature).tokenId;
   const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
-  const roll = target.roll!;
+  const roll = target.roll;
   const wide = form === 'wide';
   const ability = s.ability as 'dex' | 'wis';
   const name = <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{target.creature.name}</span></span></div>;
   const kind = <SaveKind ability={ability} dc={owns(viewer, id) ? s.dc : null} />;
-  const dice = (
+  // A player is sent an NPC target's outcome only: no die, no bonus, no total.
+  const dice = roll && (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
       <span className="inline-flex items-center gap-u4"><DieBox>{roll.face}</DieBox></span>
       <D20Term bonus={bonus} />
     </div>
   );
-  const sum = <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></span>;
+  const sum = roll ? <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></span> : null;
   const ring = RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />);
   const entry = cn('row row-lead relative', ENTRY, COLUMNS, INDENT);
   if (wide) {
@@ -241,10 +243,10 @@ export function SaveEntry({ spell, target, form, viewer = 'gm', rolled }: { spel
         <GroupSpine />
         {ring}
         <div className="row-text">{name}{kind}</div>
-        <div className={cn(SEP, 'flex items-center')}>{dice}</div>
+        {dice ? <div className={cn(SEP, 'flex items-center')}>{dice}</div> : <div aria-hidden="true" />}
         {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} rolled={rolled} slots /></div> : <div aria-hidden="true" />}
         <div className={VALUE}><Outcome outcome={target.outcome} /></div>
-        <div className={VALUE}>{sum}</div>
+        {sum ? <div className={VALUE}>{sum}</div> : <div aria-hidden="true" />}
       </li>
     );
   }
@@ -255,29 +257,31 @@ export function SaveEntry({ spell, target, form, viewer = 'gm', rolled }: { spel
       <div className="row-text">
         {name}
         {kind}
-        <div className={NEXT_LINE}>{dice}</div>
+        {dice && <div className={NEXT_LINE}>{dice}</div>}
         {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). */}
         {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} rolled={rolled} /></div>}
       </div>
       <span className="row-trail">
         {/* Beside the total from 384 px of list; under it on a narrower list (the iPad's Dice tab is 351), in the total's own column so its word and the sum stand on one centre line. */}
-        <span className="flex items-center gap-u12 @max-[24rem]:hidden">
+        <span className={cn('flex items-center gap-u12', roll && '@max-[24rem]:hidden')}>
           <Outcome outcome={target.outcome} />
           {sum}
         </span>
-        <span className="hidden @max-[24rem]:block">
-          <span className={RIGHT_COLUMN} style={{ minWidth: '5.5rem' }}>
-            <TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine>
-            <span className="text-center"><Outcome outcome={target.outcome} /></span>
+        {roll && (
+          <span className="hidden @max-[24rem]:block">
+            <span className={RIGHT_COLUMN} style={{ minWidth: '5.5rem' }}>
+              <TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine>
+              <span className="text-center"><Outcome outcome={target.outcome} /></span>
+            </span>
           </span>
-        </span>
+        )}
       </span>
     </li>
   );
 }
 
 /** A player's own save that has not been rolled: the DC is theirs to see (the only place a player sees it), the roll is theirs to make. */
-export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId: string }) {
+export function PendingSaveEntry({ spell, tokenId, viewer = 'gm' }: { spell: SpellKey; tokenId: string; viewer?: Viewer }) {
   const s = SPELLS[spell];
   return (
     <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY, COLUMNS, INDENT)}>
@@ -285,7 +289,7 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
       {RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />)}
       <div className="row-text">
         <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{tokenById(tokenId).name}</span></span></div>
-        <SaveKind ability={s.ability as 'dex' | 'wis'} dc={s.dc} />
+        <SaveKind ability={s.ability as 'dex' | 'wis'} dc={owns(viewer, tokenId) ? s.dc : null} />
       </div>
       <span className="row-trail"><StatusPill size="md" tone="muted" icon={Hourglass}>Waiting</StatusPill></span>
     </li>
@@ -299,7 +303,9 @@ export function LogList({ event, spell, form, viewer = 'gm' }: { event: CombatEv
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
     <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} form={form} viewer={viewer} />
-      {sent.targets.map((t) => <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} viewer={viewer} rolled={event.damage?.total} />)}
+      {sent.targets.map((t) => t.outcome === null
+        ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} viewer={viewer} />
+        : <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} viewer={viewer} rolled={event.damage?.total} />)}
     </ul>
   );
 }

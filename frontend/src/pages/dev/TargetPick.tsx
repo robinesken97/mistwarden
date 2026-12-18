@@ -24,7 +24,7 @@ import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, typ
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
-import { AutoLog, CastEntry, LogList, PendingSaveEntry } from './targetPick/Log';
+import { AutoLog, LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
@@ -43,6 +43,8 @@ const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
 const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [] };
+/** Step 3 (the player's view during the saves): the NPCs are already rolled by the server; Odo's player and Tamsin's player still have to roll. */
+const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
 
 /** The rail beside the map from 820 px, full height; under the map below that (a phone only shrinks: the same two parts). */
@@ -80,9 +82,9 @@ function noteFor(): ReactNode {
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
       if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge, against the DC the DM sets in the Rules tab (card 3).';
       return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked, as the app counts it today. One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
-    case 3: return AFTER ? 'Tamsin\'s player after the DM applied the result: amounts only for her own, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it. The DC stands only on her own save, never on Maren\'s cast.';
+    case 3: return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount only on her own row, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it during the saves: Maren\'s roll is public, the NPCs\' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands only on her own save.';
     case 4: return 'The DM\'s view while the saves come in.';
-    case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: no rolled dice or sum of Maren\'s cast, no amounts but her own, no DC but her own.'}` : null;
+    case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: no amounts yet.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: Maren\'s dice and sum are public, NPC saves show the outcome only, an amount only on her own row, no hidden conditions, no DC but her own.'}` : null;
     default: return null;
   }
 }
@@ -98,10 +100,10 @@ export default function TargetPick() {
   // Z3: the log shows amounts only once the result is applied, so the player's log after the result (03b) is after Apply.
   const stage = STEP === 3 && AFTER ? 'applied' : STEP <= 4 ? 'rolled' : STEP === 5 ? (AUTO ? 'applied' : 'resolved') : BEFORE ? 'resolved' : 'applied';
   const [arcanaDc, setArcanaDc] = useState(12);
-  const open = STEP === 4 ? waiting : NONE;
+  const open = STEP === 4 ? waiting : STEP === 3 && !AFTER ? WAITING_3 : NONE;
   const event = useMemo(() => buildEvent(spell, stage, open), [spell, stage, open]);
   const marks: Record<string, Mark> = useMemo(() => {
-    if (STEP < 4 && !(STEP === 3 && AFTER)) return {};
+    if (STEP < 3) return {};
     return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.outcome === null ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
   }, [event]);
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : s.count !== null && list.length >= s.count ? list : [...list, id]));
@@ -138,7 +140,7 @@ export default function TargetPick() {
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
           <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} /></div>
-          <MockNote className="mt-4">{BEFORE ? 'Before the DM applies the result: what each target takes, without amounts. The amounts appear once applied.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows without those amounts.'}</MockNote>
+          <MockNote className="mt-4">{BEFORE ? 'Before the DM applies the result: what each target takes, without amounts. The amounts appear once applied.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount only on their own character, no conditions the DM keeps hidden and no DC but their own.'}</MockNote>
         </div>
       </main>
     );
@@ -153,9 +155,7 @@ export default function TargetPick() {
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
           <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-            {AFTER
-              ? <LogList event={event} spell={spell} form="narrow" viewer="tamsin" />
-              : <ul className="row-list"><CastEntry spell={spell} event={event} form="narrow" viewer="tamsin" /><PendingSaveEntry spell={spell} tokenId="tamsin" /></ul>}
+            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" />
           </div>
         </div>
       );
@@ -174,7 +174,7 @@ export default function TargetPick() {
           </div>
         )}
         {STEP === 3 && !AFTER && tamsin && sentDc !== undefined && (
-          <div className="pointer-events-auto flex justify-end p-4 min-[820px]:absolute min-[820px]:inset-x-4 min-[820px]:bottom-4 min-[820px]:p-0">
+          <div className="flex shrink-0 justify-end px-4 pb-4">
             <div className="relative w-full max-w-[28rem]"><Marker n={2} className="-right-3 -top-3" /><SavePrompt spell={spell} target={tamsin} dc={sentDc} left={42} /></div>
           </div>
         )}
