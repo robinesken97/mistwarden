@@ -347,6 +347,8 @@ export interface Effect {
    * Haste: its lethargy. Its clock is the creature's own turn.
    */
   onEnd?: Effect;
+  /** Instances only: the row that times a character's form (Wild Shape, Polymorph); its end, by any path, ends the form (services/transform.ts). */
+  form?: true;
 }
 
 /**

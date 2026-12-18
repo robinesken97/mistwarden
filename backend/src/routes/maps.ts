@@ -2968,8 +2968,8 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
     // An area that follows a token only with that token (services/mapAreas.ts followSentTo).
-    const areas = await areasFor(id, role);
     const userId = req.session?.userId;
+    const areas = await areasFor(id, role, userId);
     const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role });
     return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
   } catch (error) {

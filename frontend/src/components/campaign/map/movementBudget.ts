@@ -66,6 +66,7 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
 };
 
 const NO_CELLS: ReadonlySet<string> = new Set();
+const NO_COSTS: ReadonlyMap<string, number> = new Map();
 
 /**
  * The measured path's token and its budget: the token on the ruler's start
@@ -79,6 +80,8 @@ export function useMovePath(
   areaCells: ReadonlySet<string> = NO_CELLS,
   /** Whether the campaign's movement rule is on. */
   counted = true,
+  /** The squares where a foot costs more (Plant Growth: utils/areaGeometry.ts areaMovementCosts), as the server counts them. */
+  costly: ReadonlyMap<string, number> = NO_COSTS,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -102,7 +105,7 @@ export function useMovePath(
   const statSpeed = token?.statBlock?.speed;
   const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, size, slowed }, movedFt, budgetFt }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, slowed, movedFt, budgetFt],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly, size, slowed }, movedFt, budgetFt }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, costly, slowed, movedFt, budgetFt],
   );
 }

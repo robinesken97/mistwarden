@@ -161,6 +161,19 @@ describe('a token hidden after its area was sent', () => {
   });
 });
 
+describe('the area sends #406 added (area.move)', () => {
+  it('resend through the follow filter: a moved sphere reaches the player, a hidden token\'s following area does not', async () => {
+    const hidden = (await place({ followTokenId: lurker })).id!;
+    const sphere = (await place({ label: 'Flaming Sphere', sizeFt: 5, anchorX: 125, anchorY: 125, followTokenId: undefined })).id!;
+    // area.move refuses an area that follows a token (services/areaMove.ts), so it never moves one itself.
+    expect(await call(gm, 'area.move', { mapId, areaId: hidden, to: { x: 300, y: 300 } })).toMatchObject({ ok: false, error: 'This area follows its token' });
+    const state = waitForEvent<State>(player, 'areas:state');
+    expect(await call(gm, 'area.move', { mapId, areaId: sphere, to: { x: 225, y: 125 } })).toMatchObject({ ok: true });
+    expect((await state).areas.map((a) => a.id)).toEqual([sphere]);
+    expect((await asked(gm)).sort()).toEqual([hidden, sphere].sort());
+  });
+});
+
 describe('followSentTo', () => {
   const sight = new Map([['u1', new Set(['t1'])]]);
   it('sends the GM every area, and an area that follows nobody to anyone', () => {

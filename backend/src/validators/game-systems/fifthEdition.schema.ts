@@ -166,6 +166,29 @@ const skillsSchema = z.object({
 });
 
 /**
+ * A form (rules/transform.ts): the creature from the library, its hit points,
+ * what started it, the row that times it (`effectId`, absent once it is
+ * permanent), and each of the character's tokens as it looked before.
+ */
+const transformFormSchema = z.object({
+  creatureId: z.string().min(1).max(100),
+  name: z.string().min(1).max(200),
+  current: z.number().int().min(0),
+  maximum: z.number().int().min(1),
+  source: z.object({ kind: z.enum(['feature', 'spell']), name: z.string().min(1).max(100) }),
+  mind: z.enum(['own', 'form']),
+  effectId: z.string().min(1).max(100).optional(),
+  permanentAfterFull: z.boolean().optional(),
+  permanent: z.literal(true).optional(),
+  spellLevel: z.number().int().min(1).max(9).optional(),
+  looks: z.array(z.object({
+    tokenId: z.string().min(1).max(100),
+    imageUrl: z.string().max(500),
+    size: z.object({ width: z.number().min(0.25).max(10), height: z.number().min(0.25).max(10) }),
+  })).max(20),
+});
+
+/**
  * Hit points
  */
 const hitPointsSchema = z.object({
@@ -174,6 +197,9 @@ const hitPointsSchema = z.object({
   temporary: z.number().int().min(0),
   // Mistwarden (2026-12-13): which effect's grant the temporary hit points are (rules/effects/tempHp.ts), so they go when it ends.
   temporaryFrom: z.object({ effectId: z.string().min(1).max(100), amount: z.number().int().min(0) }).optional(),
+  // Mistwarden (2026-12-18): a form the character has taken (Wild Shape, Polymorph): its hit points on top of these, which it leaves
+  // untouched, and what ends it (services/transform.ts). Optional and additive: absent is no form.
+  form: transformFormSchema.optional(),
 });
 
 /**

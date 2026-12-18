@@ -25,7 +25,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
   };
 }
 
@@ -76,6 +76,16 @@ describe('what a viewer who is not the DM is offered', () => {
     commandOf(items, 'teleport').run?.();
     expect(ctx.actions.teleport).toHaveBeenCalledWith(pc);
     expect(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayRotate: false }))).toEqual([]);
+  });
+
+  it('offers Push or pull where the viewer may push the token, after Teleport (D2)', () => {
+    const goblin = token();
+    const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayTeleport: true, mayPush: true });
+    const items = tokenMenuItems(goblin, ctx);
+    expect(labels(items)).toEqual(['Teleport', 'Push or pull...']);
+    commandOf(items, 'push').run?.();
+    expect(ctx.actions.push).toHaveBeenCalledWith(goblin);
+    expect(labels(tokenMenuItems(goblin, context({ role: CampaignRole.PLAYER, mayRotate: false })))).toEqual([]);
   });
 
   it('offers no sheet or roll for a token with no character, whatever the context says', () => {

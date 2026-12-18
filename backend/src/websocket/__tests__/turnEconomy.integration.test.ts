@@ -272,11 +272,12 @@ describe('Grapple and Shove', () => {
     expect(await effects()).toHaveLength(0);
   });
 
-  it('shoves prone with a Prone effect, or says the push for the DM to move', async () => {
+  it('shoves prone with a Prone effect, or pushes the target 5 feet away (D2: forced movement)', async () => {
     await automation({ effects: 'auto' });
     expect((await contest('attacker', { kind: 'shove', shove: 'prone' })).result).toMatchObject({ effect: 'applied', text: 'Brann knocks Cult Fanatic prone.' });
     expect(await effects()).toMatchObject([{ targetTokenId: 'cultist', setConditions: ['prone'] }]);
-    expect((await contest('attacker', { kind: 'shove', shove: 'push' })).result).toMatchObject({ effect: 'byHand', text: 'Brann pushes Cult Fanatic 5 feet away. Move the token.' });
+    expect((await contest('attacker', { kind: 'shove', shove: 'push' })).result).toMatchObject({ effect: 'applied', text: 'Brann pushes Cult Fanatic 5 feet away.' });
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'cultist')?.position).toEqual({ x: 3, y: 1 });
     expect(await effects()).toHaveLength(1);
   });
 

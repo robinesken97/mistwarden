@@ -17,7 +17,9 @@
  *   footprint enters a square the DM painted as difficult terrain
  *   (`Map.difficultCells`, utils/movementCost.ts) or a square whose centre
  *   lies in an area with difficult terrain for everyone (Spike Growth, Web;
- *   utils/areaGeometry.ts areaDifficultCells); on a hex map each hex costs
+ *   utils/areaGeometry.ts areaDifficultCells), four times in a square of an
+ *   area whose foot costs 4 (Plant Growth, Wall of Thorns: `movementCost`,
+ *   areaMovementCosts); on a hex map each hex costs
  *   the feet per hex,  terrain (and climbing or swimming) not counted.
  * - Climbing or swimming (`economy.moving`, set from the token card) without
  *   a climbing or swimming speed costs 1 extra foot per foot, on top of
@@ -41,7 +43,7 @@ import { prisma } from '../config/database';
 import { hexDistance, isHexGrid } from '../utils/tokenCentre';
 import { difficultCellSet, movementBudgetFt, movementRule, moveIsSlowed, pathCostFt, straightPath } from '../utils/movementCost';
 import type { Token } from '../websocket/shared';
-import { areaDifficultCells } from '../utils/areaGeometry';
+import { areaDifficultCells, areaMovementCosts } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
 import { economyOf, getState, type CombatState } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
@@ -79,15 +81,17 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   if (!map || movementRule(map.campaign.automation) === 'manual') return free;
   const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;
-  const terrain = new Set([...difficultCellSet(map.difficultCells), ...areaDifficultCells(map.areas, frameOf(map, map.campaign.gameSystem))]);
+  const frame = frameOf(map, map.campaign.gameSystem);
+  const terrain = new Set([...difficultCellSet(map.difficultCells), ...areaDifficultCells(map.areas, frame)]);
+  const costly = areaMovementCosts(map.areas, frame);
   // shortcut: the drop says only where the move ends, so the straight line is counted; a walk around difficult terrain counts as if through it until the drag's path reaches the server.
-  const cost = (moving: 'climb' | 'swim' | undefined, difficult: ReadonlySet<string>) => (isHexGrid(map)
+  const cost = (moving: 'climb' | 'swim' | undefined, difficult: ReadonlySet<string>, dear: ReadonlyMap<string, number> = costly) => (isHexGrid(map)
     ? hexDistance(token.position, to, map) * feetPerSquare
     : pathCostFt(token.position, straightPath(token.position, to), {
       feetPerSquare,
       diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat',
-      // shortcut: Plant Growth's overgrowth costs 4 squares a square and Spike Growth deals 2d4 per 5 ft moved; both count as plain difficult terrain (double) here, upgrade when an area can carry its own cost.
       difficult,
+      costly: dear,
       size: token.size,
       slowed: moveIsSlowed(moving, speeds),
     }));
@@ -104,7 +108,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     const speed = turnSpeed(speeds, e.moving);
     const left = speed === null ? Infinity : Math.max(0, movementBudgetFt(speed, e) - e.movementFt);
     if (feet > left) {
-      const around = feet > Math.round(cost(e.moving, new Set())) ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
+      const around = feet > Math.round(cost(e.moving, new Set(), new Map())) ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
       return `That is ${feet} ft, ${left} ft left this turn${around}`;
     }
     return { ...e, movementFt: Math.min(10000, e.movementFt + feet) };
