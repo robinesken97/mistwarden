@@ -223,8 +223,8 @@ export async function emitToMapReaders(
 
 /**
  * emitToMapReaders, with the event and its data decided per reader from
- * their role: what a player may be sent of a map's walls and lights differs
- * from what the GM is. `sendFor` returns null for a reader who is told
+ * their role (and user id, for what depends on the tokens they are sent): what
+ * a player may be sent of a map's walls and lights differs from what the GM is. `sendFor` returns null for a reader who is told
  * nothing.
  */
 export async function emitToMapReadersAs(
