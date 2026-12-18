@@ -47,7 +47,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="rounded-lg border border-warm-amber/30 bg-warm-amber/10 p-4">
+    <div className="rounded-lg border border-warm-amber/30 bg-surface p-4">
       <Block>
         {/* The warning stands level with the head's first line: its slot is one cap high at the top, the 20 px icon centred on it, so a head of four lines does not leave it floating in the middle. */}
         <Row
