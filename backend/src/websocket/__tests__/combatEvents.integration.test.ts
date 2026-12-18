@@ -699,5 +699,10 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } } }) } });
     expect(await saveBonus('con')).toBe(8);
     expect(await saveBonus('dex')).toBe(10);
+    // A choice of Dexterity (+10) or Constitution (+8) while paralyzed: Dexterity fails on its own, so the best is Constitution.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } }, conditions: ['paralyzed'] }) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability: 'dex', abilities: ['dex', 'con'], dc: 39 });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('gm', eventId!)!.targets[0].ability).toBe('con');
   });
 });
