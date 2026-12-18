@@ -205,6 +205,26 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(strip).queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('shows a condition listed twice, and a class line the same as the player name, without a duplicate React key', async () => {
+    const base = makeCharacter({ id: 'char-4', name: 'Twin' });
+    const twin: GmOverviewCharacter = {
+      ...base,
+      owner: { ...base.owner!, displayName: 'Level 5 Fighter' },
+      data: { ...(base.data as Record<string, unknown>), conditions: ['Poisoned', 'Poisoned'] },
+    };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [twin] });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+      const card = await screen.findByTestId('overview-card-char-4');
+      expect(within(card).getAllByText('Poisoned')).toHaveLength(2);
+      expect(within(card).getAllByText('Level 5 Fighter')).toHaveLength(2);
+      expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('shows the pact chip, not "No spell slots", for a pure warlock', async () => {
     const base = makeCharacter({ id: 'char-3', name: 'Vex' });
     const warlock: GmOverviewCharacter = {

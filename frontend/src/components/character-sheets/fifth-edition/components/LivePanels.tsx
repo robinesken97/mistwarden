@@ -171,7 +171,7 @@ export function ConcentrationHint({ check, live, holding }: {
             <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total} against DC {check.dc}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">DC {check.dc}<AbilityWord ability="constitution" className="ml-3" /> save.</span>}
+          : <span className="text-ink-secondary">DC {check.dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is the ml-3. */}<span className="sr-only">{' '}</span><AbilityWord ability="constitution" className="ml-3" /> save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}

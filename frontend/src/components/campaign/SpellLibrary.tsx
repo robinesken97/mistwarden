@@ -26,7 +26,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
+import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
@@ -307,10 +307,21 @@ const SPELL_FACTS: ReadonlyArray<readonly [string, LucideIcon, (s: SpellSummary)
   ['Casting time', Clock, (s) => s.castingTime], ['Range', Ruler, (s) => s.range], ['Components', Hand, (s) => s.components], ['Duration', Hourglass, (s) => s.duration],
 ];
 
+/** Whether SpellDetails leaves the higher-level paragraph of `description` out (its withoutHigherLevelText). */
+function leavesOut(rule: boolean | ((paragraph: string) => boolean), description: string): boolean {
+  if (typeof rule === 'boolean') return rule;
+  const paragraph = higherLevelsText(description);
+  return paragraph !== null && rule(paragraph);
+}
+
 /** A listed spell opened (here, or a sheet's linked spell row): its particulars, and its description read from the server. */
 export function SpellDetails({ campaignId, spell, children, withoutHigherLevelText = false, bare = false, aside }: {
   campaignId: string | null; spell: SpellSummary; children?: ReactNode;
-  /** A sheet that says the higher levels in a line of its own leaves the description's paragraph out. */ withoutHigherLevelText?: boolean;
+  /**
+   * A sheet that says the higher levels in a line of its own leaves the description's paragraph out: true always, or a test given the
+   * paragraph's text (utils/spells.ts higherLevelsText) that says whether the line says all of it.
+   */
+  withoutHigherLevelText?: boolean | ((paragraph: string) => boolean);
   /** In a caller's own text column (the sheet's opened spell row): no inset of its own, its parts 12 px apart. */ bare?: boolean;
   /** What a caller shows between the facts and the description (the sheet's roll, its higher-levels line). */ aside?: ReactNode;
 }) {
@@ -336,7 +347,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown>{withoutHigherLevelText ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
+      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>

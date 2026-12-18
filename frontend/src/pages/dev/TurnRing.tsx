@@ -21,7 +21,7 @@ const SCENES: Array<{ label: string; token: Token; selected: boolean; peek?: boo
   { label: 'Active and selected', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER), selected: true },
   { label: 'Active and selected, 2 buffs, 2 debuffs, 1 other', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ALL_STATES), selected: true },
   { label: 'Hostile: active, selected, pointed at from the tracker, badges', token: token('Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, ALL_STATES), selected: true, peek: true },
-  // The same two at zoom 1 (a 50 px cell, 150 px wide), where a badge reaches furthest past the token's edge.
+  // The same two at zoom 1 (a 50 px cell, 150 px wide below 1920 px; 9.375rem so it grows with the wide-screen scale), where a badge reaches furthest past the token's edge.
   { label: 'Zoom 1: active and selected, 5 states', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ALL_STATES), selected: true, actual: true },
   { label: 'Zoom 1: hostile, all rings, 5 states', token: token('Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, ALL_STATES), selected: true, peek: true, actual: true },
   { label: 'Zoom 1: active, 1 buff', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ['Blessed']), selected: false, actual: true },
@@ -80,7 +80,7 @@ function Scene({ scene }: { scene: (typeof SCENES)[number] }) {
   }, [scene]);
   return (
     <figure className="flex min-w-0 flex-col gap-2">
-      <canvas ref={ref} aria-label={scene.label} className={`block aspect-square rounded-[10px] ${scene.actual ? 'w-[150px]' : 'w-full'}`} />
+      <canvas ref={ref} aria-label={scene.label} className={`block aspect-square rounded-[10px] ${scene.actual ? 'w-[9.375rem]' : 'w-full'}`} />
       <figcaption className="text-sm text-ink-muted">{scene.label}</figcaption>
     </figure>
   );

@@ -150,8 +150,20 @@ export default function Modal({
       setTitleDrop(drop > 0 && drop <= 24 ? drop : 0);
     };
     measure();
-    // flushSync: a resize shows the new margin in the same frame. The web font arrives later and moves the baseline without resizing the h2.
-    const observer = new ResizeObserver(() => flushSync(measure));
+    // A resize is measured in the next animation frame, not in the observer's callback: the new margin can change the dialog's height and
+    // so its scrollbar and the h2's width, and a layout change made inside the callback is a second resize in the same frame, which the
+    // browser reports as "ResizeObserver loop completed with undelivered notifications". The frame's callback runs before that frame's
+    // layout and paint, and flushSync commits the margin there, so the margin lags the resize by one frame at most (it never shows a stale
+    // margin for longer). Several resizes before the frame are one measure. The web font arrives later and moves the baseline without
+    // resizing the h2.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        flushSync(measure);
+      });
+    });
     observer.observe(h2);
     let live = true;
     const remeasure = () => { if (live) measure(); };
@@ -159,6 +171,7 @@ export default function Modal({
     document.fonts?.addEventListener?.('loadingdone', remeasure);
     return () => {
       live = false;
+      cancelAnimationFrame(frame);
       observer.disconnect();
       document.fonts?.removeEventListener?.('loadingdone', remeasure);
     };

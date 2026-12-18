@@ -20,7 +20,7 @@ import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, 
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
-import { areaInWords, higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
+import { areaInWords, higherLevelsText, lineCoversHigherLevels, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { usePending } from '@/hooks/usePending';
 import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concentrationOnCast, levelName, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
@@ -361,7 +361,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   );
   // "SAVE [symbol] DEX" over "[target] DC 15", on the two lines of the roll beside it (24 and 20 px), as the Dice tab names a save.
   const saveFacts = save && (
-    <div data-spell-save className="flex shrink-0 flex-col text-sm" aria-label={`${save.ability} save${save.dc !== undefined ? `, DC ${save.dc}` : ''}`}>
+    <div data-spell-save role="group" className="flex shrink-0 flex-col text-sm" aria-label={`${save.ability} save${save.dc !== undefined ? `, DC ${save.dc}` : ''}`}>
       <span className="flex h-6 items-center justify-end gap-1.5 whitespace-nowrap">
         <span className={cn('font-bold uppercase tracking-[.05em]', CAP, KIND_INK.save?.text)}>Save</span><AbilityWord ability={save.ability} />
       </span>
@@ -526,6 +526,18 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
   const scaling = upcast ? readTargetScaling(higherText) : null;
   const base = scaling && readDescription ? readTargetBase(withoutHigherLevels(readDescription), scaling.kind) : null;
   const targets = scaling && base !== null ? { ...scaling, base } : null;
+  // The description leaves its higher-level paragraph out only where the line above says all of it (the amount the line was read from,
+  // in a paragraph of one change, or the paragraph's own words); otherwise the paragraph stays. Worked out from the paragraph the
+  // description shows, so it does not wait for the read above.
+  const coversParagraph = (paragraph: string) => {
+    const step = readHigherLevel(linked?.higherLevel);
+    const text = parsedUpcast ? null : paragraph;
+    const line = higher ?? (innate ? null : upcastWords(spell.level, linked, text));
+    const perTarget = readTargetScaling(text)?.per ?? null;
+    const amount = spell.level === 0 ? (step?.kind === 'cantrip' ? step.dice : null)
+      : step?.kind === 'slot' ? step.dice : linked?.projectilesPerSlot || perTarget;
+    return !!line && lineCoversHigherLevels(paragraph, line, amount);
+  };
 
   // The heal a cast at `slotLevel` rolls (utils/spellHeal.ts): the spell's dice at the slot, the ability modifier and the sheet's healing
   // modifiers, with its purpose for the log (the level, the ability's term, the features' terms) and what the Cast at block shows of it.
@@ -663,7 +675,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
           )}
           {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
           {/* A library spell: its head facts first, then the roll and the higher levels, then its description (Robin 18.12.: the description laid out). */}
-          {linked ? <SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={!!higher || !!upcast} bare aside={middle} /> : middle}
+          {linked ? <SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={coversParagraph} bare aside={middle} /> : middle}
           <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
         </div>
       )}

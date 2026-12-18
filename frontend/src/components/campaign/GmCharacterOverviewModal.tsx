@@ -359,7 +359,7 @@ export default function GmCharacterOverviewModal({
                   : 'Character';
               const owner = character.owner?.displayName;
               // Class and player as parts of the row's second line (the rows' parts: a short hairline between them, never a middle dot, whole parts wrap).
-              const subLine = <span className="library-row-parts">{[classLine, owner].filter(Boolean).map((part) => <span key={part}>{part}</span>)}</span>;
+              const subLine = <span className="library-row-parts">{[classLine, owner].filter(Boolean).map((part, index) => <span key={`${index}:${part}`}>{part}</span>)}</span>;
 
               // Live HP: prefer WebSocket HP cache if present, fall back to sheet HP.
               const cachedHp = characterHpCache[character.id];
@@ -389,7 +389,8 @@ export default function GmCharacterOverviewModal({
               // Each state as its symbol and its word (§5), exhaustion first: no pill, a short hairline between two (§2).
               const states = [
                 ...(exhaustion > 0 ? [{ key: 'exhaustion', name: `Exhaustion ${exhaustion}`, icon: 'exhausted' as const, kind: 'harmful' as const }] : []),
-                ...conditions.map((condition) => ({ key: condition, ...conditionState(condition), name: condition })),
+                // The index keeps two copies of one condition apart (a sheet's list is free text).
+                ...conditions.map((condition, index) => ({ key: `condition-${index}:${condition}`, ...conditionState(condition), name: condition })),
               ];
 
               const hasSlots = sheet?.spellcasting ? slotChips(sheet).length > 0 : false;
