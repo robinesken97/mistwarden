@@ -104,7 +104,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose }: Pus
         <Field label={direction === 'away' ? 'Away from' : 'Toward'}>
           {(control) => (
             <Select {...control} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>
-              {origins.length === 0 && <option value="">No creature of yours on the map.</option>}
+              {origins.length === 0 && <option value="">No creature of yours on the map</option>}
               {origins.filter((t) => t.id !== token.id).map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
             </Select>
           )}

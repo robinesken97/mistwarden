@@ -403,7 +403,7 @@ export default function SpellAreaCard({
           <BlockRows>
             <BlockRow
               label="Duration"
-              hint={choices.unit === 'none' ? 'It stays until it is ended.' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Then it ends by itself.'}
+              hint={choices.unit === 'none' ? 'It stays until it is ended.' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn.` : 'Then it ends by itself.'}
             >
               {/* The row's trailing slots (ui/Row): the number box, then the unit. */}
               <>
@@ -477,7 +477,7 @@ export default function SpellAreaCard({
               : 'Slowed: speed halved inside it. Damage: the spell\'s roll is suggested, you confirm.'}</Hint>
           <BlockRows ruleFirst>
             {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
-            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet` : 'Moving through it costs double.'}>
+            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet.` : 'Moving through it costs double.'}>
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
           </BlockRows>

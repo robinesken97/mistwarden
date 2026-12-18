@@ -235,7 +235,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const durationHint = [
     spell && spellDuration(spell.duration) && `${capital(spellDuration(spell.duration))}, from the spell`,
     duration.unit !== 'none' && `Counts down at the start of ${sourceName}'s turn`,
-  ].filter(Boolean).join('. ');
+  ].filter(Boolean).join('. ').replace(/(.)$/, '$1.');
   const conditionWords = condition && CONDITION_TEXTS[capital(condition)]?.summary;
 
   return (
@@ -315,7 +315,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           {/* A ring too, so the two rows of the list read alike [C]: the symbol the map uses for hidden. */}
           <Row
             lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="eyeoff" size={20} /></SymbolDisc>}
-            title="Hidden" line="Players do not see the effect."
+            title="Hidden" line="Players do not see the effect"
             trailing={<OnOff label="Hidden" checked={hidden} onChange={setHidden} />}
           />
         </BlockRows>
@@ -357,7 +357,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             <Block className="mt-3">
               <FieldLabel htmlFor={`${ids.control}-for`}>For</FieldLabel>
               <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
-              <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first.'}</Hint>
+              <Hint>{controlTime.unit === 'none' ? 'Until the effect ends.' : 'Or until the effect ends, whichever comes first.'}</Hint>
             </Block>
           </>)}
         </Block>

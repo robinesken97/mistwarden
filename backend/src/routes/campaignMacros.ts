@@ -32,7 +32,7 @@ router.get('/:campaignId/macros', campaignMember, async (req: AuthenticatedReque
     return res.status(200).json({ macros });
   } catch (error) {
     logger.error('Error fetching dice macros', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch macros' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch macros.' });
   }
 });
 
@@ -75,7 +75,7 @@ router.post('/:campaignId/macros', campaignMember, async (req: AuthenticatedRequ
     return res.status(201).json({ macro });
   } catch (error) {
     logger.error('Error creating dice macro', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create macro' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create macro.' });
   }
 });
 
@@ -100,7 +100,7 @@ router.get('/:campaignId/macros/:macroId', campaignMember, async (req: Authentic
     return res.status(200).json({ macro });
   } catch (error) {
     logger.error('Error fetching dice macro', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch macro' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch macro.' });
   }
 });
 
@@ -147,7 +147,7 @@ router.put('/:campaignId/macros/:macroId', campaignMember, async (req: Authentic
     return res.status(200).json({ macro });
   } catch (error) {
     logger.error('Error updating dice macro', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update macro' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update macro.' });
   }
 });
 
@@ -174,7 +174,7 @@ router.delete('/:campaignId/macros/:macroId', campaignMember, async (req: Authen
     return res.status(200).json({ message: 'Macro deleted' });
   } catch (error) {
     logger.error('Error deleting dice macro', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete macro' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete macro.' });
   }
 });
 

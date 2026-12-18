@@ -63,7 +63,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json(await listClasses(req.params.campaignId, req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing classes:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes.' });
   }
 });
 
@@ -74,7 +74,7 @@ router.get('/:classId', campaignMember, async (req: AuthenticatedRequest, res: R
     return res.json(found);
   } catch (error) {
     logger.error('Error reading a class:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class.' });
   }
 });
 

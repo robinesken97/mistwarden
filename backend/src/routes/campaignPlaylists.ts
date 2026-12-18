@@ -79,7 +79,7 @@ router.get('/:campaignId/playlists', campaignGM, async (req: AuthenticatedReques
     return res.json({ playlists: playlists.map(view) });
   } catch (error) {
     logger.error('Error listing playlists', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load playlists' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load playlists.' });
   }
 });
 
@@ -99,7 +99,7 @@ router.post('/:campaignId/playlists', campaignGM, gmActionLimiter, async (req: A
     return res.status(201).json({ playlist: view(created) });
   } catch (error) {
     logger.error('Error creating a playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create playlist.' });
   }
 });
 
@@ -130,7 +130,7 @@ router.patch('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter, 
     return res.json({ playlist: view((await findPlaylist(campaignId, playlistId))!) });
   } catch (error) {
     logger.error('Error updating a playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update playlist.' });
   }
 });
 
@@ -144,7 +144,7 @@ router.delete('/:campaignId/playlists/:playlistId', campaignGM, gmActionLimiter,
     return res.status(204).end();
   } catch (error) {
     logger.error('Error deleting a playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist.' });
   }
 });
 
@@ -171,7 +171,7 @@ router.post('/:campaignId/youtube/lookup', campaignMember, gmActionLimiter, asyn
     return res.json({ videoId, title: found.title });
   } catch (error) {
     logger.error('Error reading a YouTube link', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the link' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the link.' });
   }
 });
 
@@ -186,7 +186,7 @@ router.get('/:campaignId/atmosphere/queue', campaignGM, async (req: Authenticate
     return res.json({ state });
   } catch (error) {
     logger.error('Error reading the queue', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the queue' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the queue.' });
   }
 });
 
@@ -205,7 +205,7 @@ router.post('/:campaignId/atmosphere/queue', campaignGM, gmActionLimiter, async 
     return res.status(201).json({ state: outcome.state && (await readTableMusic(req.params.campaignId)) });
   } catch (error) {
     logger.error('Error adding to the queue', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add to the queue' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add to the queue.' });
   }
 });
 

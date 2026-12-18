@@ -213,7 +213,7 @@ export default function CharacterTemplatesPage() {
           </div>
         ) : templatesQuery.error ? (
           <EmptyState
-            title="Failed to load templates."
+            title="Failed to load templates"
             description="Check your connection and try again."
             action={<Button onClick={() => templatesQuery.refetch()}>Try Again</Button>}
           />

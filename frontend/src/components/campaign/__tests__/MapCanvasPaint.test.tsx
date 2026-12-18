@@ -1074,7 +1074,7 @@ describe('a selection', () => {
     act(() => { h.set({ currentMap: { ...(h.state.currentMap as CampaignMap), width: 30, height: 30 } }); });
     drag({ clientX: 150, clientY: 120 }, { clientX: 250, clientY: 220 });
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B' }) }); });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your painting was not saved.' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your painting was not saved' })).toBeInTheDocument());
     expect(drawnAt()).toContainEqual([133, 133, 67, 34]);
   });
 
@@ -1085,7 +1085,7 @@ describe('a selection', () => {
     drag({ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 150 });
     drag({ clientX: 150, clientY: 120 }, { clientX: 250, clientY: 220 });
     act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B' }) }); });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your painting was not saved.' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your painting was not saved' })).toBeInTheDocument());
     expect(drawnAt()).toContainEqual([200, 200, 100, 50]);
   });
 
@@ -3433,7 +3433,7 @@ describe('paint not saved, the page left after answering', () => {
  * unsaid.
  */
 describe('paint not saved, its map gone without asking', () => {
-  const offer = () => screen.queryByRole('dialog', { name: 'Your painting was not saved.' });
+  const offer = () => screen.queryByRole('dialog', { name: 'Your painting was not saved' });
 
   it('is offered as a picture to download, and kept as a draft', async () => {
     const saved: Blob[] = [];

@@ -295,7 +295,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
             {(props) => (
               <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
-                <option value="">None: the music stays as it is.</option>
+                <option value="">None: the music stays as it is</option>
                 {othersPlaylist && <option value={mood!.playlistId!}>Another DM&apos;s own (plays only for them)</option>}
                 {own.length === 0
                   ? playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)

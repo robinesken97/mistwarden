@@ -3073,7 +3073,7 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
       {live === 'polling only' && (
         <p className="text-[11px] text-warm-gray mt-2 text-left w-full">
           Tables work, but slower.{' '}
-          <GuideLink section="minimum-proxy-requirements">Check your proxy&apos;s WebSocket settings.</GuideLink>
+          <GuideLink section="minimum-proxy-requirements">Check your proxy&apos;s WebSocket settings</GuideLink>
         </p>
       )}
       {live === 'down' && (

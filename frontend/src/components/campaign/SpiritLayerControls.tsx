@@ -297,7 +297,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
             <Binary
               key={token.id}
               label={token.name}
-              hint={token.visible ? 'Players in the realm see it.' : 'Only you see it'}
+              hint={token.visible ? 'Players in the realm see it.' : 'Only you see it.'}
               off="Hidden"
               on="Shown"
               value={token.visible}

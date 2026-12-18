@@ -127,7 +127,7 @@ describe('the turn economy', () => {
   it('refuses a second action, a player acting for another token, and a token not in the fight', async () => {
     await start();
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'help' })).ok).toBe(true);
-    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).toEqual({ ok: false, error: 'The action is used this turn' });
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).toEqual({ ok: false, error: 'The action is used this turn.' });
     // Cunning Action: Disengage as a bonus action.
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'disengage', slot: 'bonus' })).economy).toMatchObject({ bonus: true, disengaged: true });
     expect((await call(player, 'economy.use', { tokenId: 'cultist', action: 'dodge' })).error).toBe('You can only act for your own token');

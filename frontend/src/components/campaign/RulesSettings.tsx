@@ -44,7 +44,7 @@ const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hin
   { rule: 'cover', label: 'Cover', hint: 'walls and creatures between give +2 or +5 to AC and Dex saves', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
   { rule: 'flanking', label: 'Flanking', hint: 'variant: melee advantage with an ally opposite the target', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
   { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now.', off: 'Characters take no feats now.' },
-  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now', off: 'Characters keep to their classes now.' },
+  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now.', off: 'Characters keep to their classes now.' },
 ];
 
 

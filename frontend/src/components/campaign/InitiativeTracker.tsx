@@ -515,7 +515,7 @@ function CombatantRow({
         <button
           type="button"
           data-combatant-name={entry.tokenId}
-          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls'}
+          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.'}
           onClick={(e) => {
             if (e.detail > 1) return;
             const rect = e.currentTarget.getBoundingClientRect();
