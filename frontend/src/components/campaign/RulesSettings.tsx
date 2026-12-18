@@ -43,8 +43,8 @@ const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hint: string; on: string; off: string }> = [
   { rule: 'cover', label: 'Cover', hint: 'walls and creatures between give +2 or +5 to AC and Dex saves', on: 'Attacks count cover now', off: 'Attacks ignore cover now' },
   { rule: 'flanking', label: 'Flanking', hint: 'variant: melee advantage with an ally opposite the target', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
-  { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now', off: 'Characters take no feats now' },
-  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now', off: 'Characters keep to their classes now' },
+  { rule: 'feats', label: 'Feats', hint: 'a feat in place of an ability score improvement', on: 'Characters may take feats now.', off: 'Characters take no feats now.' },
+  { rule: 'multiclassing', label: 'Multiclassing', hint: 'a new class at level-up', on: 'Characters may multiclass now', off: 'Characters keep to their classes now.' },
 ];
 
 
@@ -118,7 +118,7 @@ export default function RulesSettings() {
     },
     onError: (err, _vars, context) => {
       if (context?.before) queryClient.setQueryData(sourcesKey, context.before);
-      showToast(apiErrorMessage(err) ?? 'Could not change the book', 'error');
+      showToast(apiErrorMessage(err) ?? 'Could not change the book.', 'error');
     },
     onSettled: refreshBooks,
   });
@@ -144,25 +144,25 @@ export default function RulesSettings() {
   const advancement = shown.advancement ?? campaign.advancement ?? 'milestone';
   const methods = shown.abilityMethods ?? campaign.abilityMethods ?? ABILITY_METHODS.map(([m]) => m);
   const automation = withAutomationDefaults({ ...campaign.automation, ...shown.automation });
-  const saveAutomation = (next: AutomationValues) => void save({ automation: next }, 'Could not change the automation');
+  const saveAutomation = (next: AutomationValues) => void save({ automation: next }, 'Could not change the automation.');
 
   const toggleMethod = (method: AbilityMethod, on: boolean) => {
     const next = ABILITY_METHODS.map(([m]) => m).filter((m) => (m === method ? on : methods.includes(m)));
     if (next.length === 0) {
-      showToast('Players need at least one way to choose ability scores', 'warning');
+      showToast('Players need at least one way to choose ability scores.', 'warning');
       return;
     }
-    void save({ abilityMethods: next }, 'Could not change the ability score methods');
+    void save({ abilityMethods: next }, 'Could not change the ability score methods.');
   };
 
   // A preset saves its edition, its rule parameters and its content policy together.
   const switchEdition = async (next: LibraryEdition) => {
     setConfirm((c) => ({ ...c, open: false }));
-    await save(RULESET_PRESETS[next], 'Could not switch the rules');
+    await save(RULESET_PRESETS[next], 'Could not switch the rules.');
     refreshBooks();
   };
   const changePolicy = async (next: ContentPolicy) => {
-    await save({ contentPolicy: next }, 'Could not change the content policy');
+    await save({ contentPolicy: next }, 'Could not change the content policy.');
     refreshBooks();
   };
 
@@ -175,7 +175,7 @@ export default function RulesSettings() {
 
   // Each of the five house settings saves only its own key: the server merges rules one level deep, and a ruleset pick leaves them alone (constants/ruleset.ts).
   const equip = equipRulesOf({ ...campaign.rules, ...shown.rules });
-  const saveEquip = (patch: Partial<EquipRules>) => void save({ rules: patch }, 'Could not change the rules');
+  const saveEquip = (patch: Partial<EquipRules>) => void save({ rules: patch }, 'Could not change the rules.');
   const costRow = (key: 'equipCostWeapon' | 'equipCostShield' | 'equipCostWorn', label: string, hint: string) => (
     <SettingsSegRow label={label} hint={hint}>
       <ChoiceSegments label={label} hideLabel fit value={equip[key]} onChange={(v: EquipSlotCost) => saveEquip({ [key]: v })} options={EQUIP_COSTS} className={SEG} />
@@ -208,37 +208,37 @@ export default function RulesSettings() {
                 label="Inspiration effect"
                 hideLabel
                 value={inspirationEffect}
-                onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules', 'Rules saved')}
+                onChange={(v) => void save({ inspirationEffect: v }, 'Could not change the rules.', 'Rules saved')}
                 options={[['advantage', 'Advantage'], ['reroll', 'Reroll'], ['both', 'Both']]}
                 className={SEG}
               />
             </SettingsSegRow>
             <SettingsRow label="Inspiration as points" hint="A count per player, not on or off">
-              <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules', 'Rules saved')} />
+              <OnOff label="Inspiration as points" checked={inspirationAsPoints} onChange={(v) => void save({ inspirationAsPoints: v }, 'Could not change the rules.', 'Rules saved')} />
             </SettingsRow>
           </SettingsCard>
         )}
 
         <SettingsCard title="At the table" note="What players may do and see in this campaign.">
           <SettingsRow label="Players may draw" hint="On the map, with the Draw tool">
-            <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map',
-              v ? 'Players may draw on the map now' : 'Only you can draw on the map now')} />
+            <OnOff label="Players may draw" checked={playersMayDraw} onChange={(v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map.',
+              v ? 'Players may draw on the map now.' : 'Only you can draw on the map now.')} />
           </SettingsRow>
-          <SettingsRow label="Creature size from stat block" hint="Large takes 2 by 2 squares, and so on">
-            <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized',
-              v ? 'Creatures are placed at their stat block size now' : 'Creatures are placed at one square now')} />
+          <SettingsRow label="Creature size from stat block" hint="Large takes 2 by 2 squares, and so on.">
+            <OnOff label="Creature size from stat block" checked={useCreatureSize} onChange={(v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized.',
+              v ? 'Creatures are placed at their stat block size now.' : 'Creatures are placed at one square now.')} />
           </SettingsRow>
           <SettingsRow label="Track encumbrance" hint="item weights and the carry line, hidden everywhere when off">
-            <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance',
-              v ? 'Sheets show what characters carry now' : 'Sheets hide what characters carry now')} />
+            <OnOff label="Track encumbrance" checked={trackEncumbrance} onChange={(v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance.',
+              v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.')} />
           </SettingsRow>
           <SettingsRow label="Players read book texts" hint="spells, classes, species, feats">
-            <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts',
-              v ? 'Players can read book texts now' : 'Only you can read book texts now')} />
+            <OnOff label="Players read book texts" checked={playersReadImportedTexts} onChange={(v) => void save({ playersReadImportedTexts: v }, 'Could not change who reads book texts.',
+              v ? 'Players can read book texts now.' : 'Only you can read book texts now.')} />
           </SettingsRow>
           <SettingsRow label="Players see creature defenses" hint="creature resistances and immunities">
-            <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses',
-              v ? 'Players see creature defenses now' : 'Only you see creature defenses now')} />
+            <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
+              v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
           </SettingsRow>
           {/* Last in its section: no row after it may read as its member. */}
           {is5e && (
@@ -258,15 +258,15 @@ export default function RulesSettings() {
               label="Leveling"
               hideLabel
               value={advancement}
-              onChange={(v) => void save({ advancement: v }, 'Could not change how characters level',
-                v === 'xp' ? 'Characters level by experience points now' : 'Characters level at your word now')}
+              onChange={(v) => void save({ advancement: v }, 'Could not change how characters level.',
+                v === 'xp' ? 'Characters level by experience points now.' : 'Characters level at your word now.')}
               options={LEVELING_OPTIONS}
               className={SEG}
             />
           </SettingsSegRow>
-          <SettingsRow label="DM approves level-ups" hint="Players ask you before they level up">
-            <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval',
-              v ? 'Players now need your approval before levelling up' : 'Players can level up freely now')} />
+          <SettingsRow label="DM approves level-ups" hint="Players ask you before they level up.">
+            <OnOff label="DM approves level-ups" checked={requireLevelUpApproval} onChange={(v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval.',
+              v ? 'Players now need your approval before levelling up.' : 'Players can level up freely now.')} />
           </SettingsRow>
           <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
             {ABILITY_METHODS.map(([m, label, hint]) => (
@@ -279,14 +279,14 @@ export default function RulesSettings() {
 
         {is5e && (
           <SettingsCard title="Rule parameters" note="Where the two editions differ. Stored for the sheet. The table does not apply them yet.">
-            <RuleParameterRows rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters')} />
+            <RuleParameterRows rules={rules} onChange={(patch) => void save({ rules: { ...rules, ...patch } }, 'Could not change the rule parameters.')} />
           </SettingsCard>
         )}
 
         {is5e && (
           <SettingsCard title="Changing equipment in combat" icon={Swords} titleBold>
-            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free')}
-            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing">
+            {costRow('equipCostWeapon', 'Weapons', 'Draw or stow, dropping one is always free.')}
+            <SettingsSegRow label="Free weapon changes" hint="How many each turn cost nothing.">
               <ChoiceSegments
                 label="Free weapon changes"
                 hideLabel
@@ -298,7 +298,7 @@ export default function RulesSettings() {
             </SettingsSegRow>
             {costRow('equipCostShield', 'Shields', 'Put on or take off')}
             {costRow('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off')}
-            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning">
+            <SettingsRow label="Change armor in combat" hint="On: costs an action. Off: a warning.">
               <OnOff label="Change armor in combat" checked={equip.armorInCombat} onChange={(v) => void saveEquip({ armorInCombat: v })} hit44 />
             </SettingsRow>
           </SettingsCard>

@@ -82,7 +82,7 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
         setCheck(there?.ok ? there.check : (there && !there.ok && there.check) || null);
         setProblem(first.ok ? null : first.error);
       } catch (err) {
-        if (n === asked.current) setProblem(err instanceof Error ? err.message : 'No answer from the server');
+        if (n === asked.current) setProblem(err instanceof Error ? err.message : 'No answer from the server.');
       }
     })();
   }, [tokenId, mapId, socket, spell, dest]);
@@ -94,7 +94,7 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
   const toggleTakeAlong = (id: string, on: boolean) => setTakeAlong((ids) => (on ? (ids.includes(id) || ids.length >= max ? ids : [...ids, id]) : ids.filter((x) => x !== id)));
 
   /** Whether Teleport may be pressed, and why not. */
-  const blocked: string | null = !dest ? 'Tap a square on the map to arrive there'
+  const blocked: string | null = !dest ? 'Tap a square on the map to arrive there.'
     : !check ? problem ?? 'Checking the destination'
       : !check.inRange ? `Out of range: ${check.distanceFt} ft, ${spell.name} reaches ${check.rangeFt} ft`
         : !check.lineOfSight && !isGM ? 'A wall blocks the line of sight. The DM can still confirm it'
@@ -114,7 +114,7 @@ export function useTeleport({ mapId, isGM, socket }: { mapId: string | null; isG
       if (ack.ok) close();
       else setProblem(ack.error);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'No answer from the server');
+      setProblem(err instanceof Error ? err.message : 'No answer from the server.');
     } finally {
       setBusy(false);
     }

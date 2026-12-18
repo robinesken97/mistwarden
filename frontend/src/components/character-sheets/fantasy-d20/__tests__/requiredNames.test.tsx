@@ -25,7 +25,7 @@ it('refuses a cleared ancestry and says so', () => {
   fireEvent.change(screen.getByLabelText('Ancestry'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
   expect(onSave).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Ancestry is required');
+  expect(screen.getByRole('alert')).toHaveTextContent('Ancestry is required.');
 });
 
 it('refuses a strike with no name and opens its tab', () => {

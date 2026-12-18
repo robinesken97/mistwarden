@@ -93,7 +93,7 @@ describe('Add Feature', () => {
   it('adds a row to a sheet that has no features at all', () => {
     renderFeaturesTab({});
 
-    expect(screen.getByText('No features added yet')).toBeTruthy();
+    expect(screen.getByText('No features added yet.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add Feature' }));
 

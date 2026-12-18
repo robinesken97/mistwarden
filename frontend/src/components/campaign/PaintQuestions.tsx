@@ -117,7 +117,7 @@ export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
       open={leftover !== null}
       onClose={() => undefined}
       closeDisabled
-      title="Your painting was not saved"
+      title="Your painting was not saved."
       size="sm"
       layer="overlay"
       footer={

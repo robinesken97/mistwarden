@@ -138,7 +138,7 @@ export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
       {/* Empty State */}
       {Object.values(feats).every(arr => !arr || arr.length === 0) && (
         <div className="text-center py-8 text-ink-muted italic">
-          No feats recorded yet
+          No feats recorded yet.
         </div>
       )}
     </div>

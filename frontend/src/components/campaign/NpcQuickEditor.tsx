@@ -257,7 +257,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       // an earlier release can hold more than the server now accepts (notes
       // past 5,000 characters, a name past 200), and the reason names the field.
       console.error('NpcQuickEditor: failed to update token', errorSummary(err));
-      showToast(apiErrorMessage(err) || 'Could not save that change to the token', 'error');
+      showToast(apiErrorMessage(err) || 'Could not save that change to the token.', 'error');
       return false;
     }
   }, [campaignId, mapId, token.id, onTokenUpdate, showToast]);
@@ -394,7 +394,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   }, []);
 
   const handlePictureLoadError = useCallback((err: unknown) => {
-    showToast(apiErrorMessage(err) || 'Could not load your token pictures', 'error');
+    showToast(apiErrorMessage(err) || 'Could not load your token pictures.', 'error');
   }, [showToast]);
 
   const handleSelectImage = useCallback(async (assetId: string) => {
@@ -427,7 +427,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       await saveUpdate({ imageUrl: asset.id });
       setShowImagePicker(false);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not upload that picture', 'error');
+      showToast(apiErrorMessage(err) || 'Could not upload that picture.', 'error');
     } finally {
       setIsUploadingImage(false);
     }
@@ -446,7 +446,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status !== 403) {
-        showToast(apiErrorMessage(err) || 'Could not save the picture to the creature', 'error');
+        showToast(apiErrorMessage(err) || 'Could not save the picture to the creature.', 'error');
         setIsSavingToCreature(false);
         return;
       }
@@ -498,7 +498,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       setDuplicateWarning(null);
       setShowImagePicker(false);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not make a custom copy of the creature', 'error');
+      showToast(apiErrorMessage(err) || 'Could not make a custom copy of the creature.', 'error');
     } finally {
       setIsSavingToCreature(false);
     }
@@ -622,7 +622,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       await api.deleteToken(campaignId, mapId, token.id);
       onClose();
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to remove the token', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to remove the token.', 'error');
       setIsRemoving(false);
     }
   }, [campaignId, mapId, token.id, onClose, isRemoving, showToast]);
@@ -1097,10 +1097,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 <SettingsRow label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
                   <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
                 </SettingsRow>
-                <SettingsRow label="Sees invisible" hint="Invisible creatures and objects show up" hintId={`${token.id}-invisible-help`}>
+                <SettingsRow label="Sees invisible" hint="Invisible creatures and objects show up." hintId={`${token.id}-invisible-help`}>
                   <OnOff label="Sees invisible" checked={current.seesInvisible === true} onChange={(v) => { if (v !== (current.seesInvisible === true)) void saveUpdate({ seesInvisible: v }); }} describedBy={`${token.id}-invisible-help`} />
                 </SettingsRow>
-                <SettingsRow label="Ignores magical darkness" hint="Darkvision works in Darkness spells" hintId={`${token.id}-darkness-help`}>
+                <SettingsRow label="Ignores magical darkness" hint="Darkvision works in Darkness spells." hintId={`${token.id}-darkness-help`}>
                   <OnOff label="Ignores magical darkness" checked={current.ignoresMagicalDarkness === true} onChange={(v) => { if (v !== (current.ignoresMagicalDarkness === true)) void saveUpdate({ ignoresMagicalDarkness: v }); }} describedBy={`${token.id}-darkness-help`} />
                 </SettingsRow>
               </div>
@@ -1164,7 +1164,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                       type="button"
                       aria-pressed={isDmOnly(c)}
                       aria-label={`DM only: ${c}`}
-                      title={isDmOnly(c) ? 'DM only. Show it to the players' : 'Hide it from the players'}
+                      title={isDmOnly(c) ? 'DM only. Show it to the players.' : 'Hide it from the players.'}
                       onClick={() => toggleDmOnly(c)}
                       className={`touch-target inline-flex items-center justify-center rounded-full border px-1.5 py-1 transition-colors ${isDmOnly(c) ? 'border-brand/60 bg-brand/10 text-brand-ink' : 'border-ink-muted/30 text-ink-muted hover:bg-ink/5'}`}
                     >

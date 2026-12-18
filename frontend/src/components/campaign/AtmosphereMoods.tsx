@@ -146,7 +146,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 type="button"
                 aria-pressed={editing ? undefined : on}
                 aria-label={editing ? `Edit ${mood.name}` : mood.name}
-                title={editing ? 'Edit this mood' : on ? 'Tap again to end its tint' : 'Tint, weather and music in one tap'}
+                title={editing ? 'Edit this mood' : on ? 'Tap again to end its tint.' : 'Tint, weather and music in one tap'}
                 onClick={() => tap(mood)}
                 className={cn(
                   'relative flex h-21 min-w-0 flex-col justify-end rounded-[14px] border p-2.5 text-left text-[#f3efe8] transition-shadow',
@@ -295,7 +295,7 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
             {(props) => (
               <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
-                <option value="">None: the music stays as it is</option>
+                <option value="">None: the music stays as it is.</option>
                 {othersPlaylist && <option value={mood!.playlistId!}>Another DM&apos;s own (plays only for them)</option>}
                 {own.length === 0
                   ? playlists?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)

@@ -52,7 +52,7 @@ export default function CharacterPlayPage() {
         ? await campaignService.getCampaign(character.campaignId).catch((err: unknown) => { console.warn('Failed to fetch campaign:', errorSummary(err)); return null; })
         : null;
       if (!cancelled) setLoaded({ character, campaign });
-    })().catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character'); });
+    })().catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character.'); });
     return () => { cancelled = true; };
   }, [id, user?.id]);
 

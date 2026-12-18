@@ -191,7 +191,7 @@ export function useAreaChoices() {
     if (typed && !DICE.test(typed)) return 'Type the damage dice as 3d8, or leave them empty';
     const deals = DICE.test(typed);
     // Nothing works a trigger's DC out (it follows nobody): a save with dice needs one typed.
-    if (deals && saveAbility && saveDc === null) return 'Type the save DC first';
+    if (deals && saveAbility && saveDc === null) return 'Type the save DC first.';
     return {
       kind: 'trigger', audience: 'ALL', element: 'none', followTokenId: null, effect: 'none',
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
@@ -361,7 +361,7 @@ export default function SpellAreaCard({
       </Block>
       {/* Place for everyone: a stored area the whole table sees, in an element's look. */}
       {mayDraw && (
-        <SettingsRow bare label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape">
+        <SettingsRow bare label="Place for everyone" hint="Stays on the map for the table. Off, only you see the shape.">
           <OnOff label="Place for everyone" checked={persist} onChange={(on) => { setPersist(on); clearAnchor(); }} />
         </SettingsRow>
       )}
@@ -403,7 +403,7 @@ export default function SpellAreaCard({
           <BlockRows>
             <BlockRow
               label="Duration"
-              hint={choices.unit === 'none' ? 'It stays until it is ended' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Then it ends by itself'}
+              hint={choices.unit === 'none' ? 'It stays until it is ended.' : followed ? `Counts down from ${tokenDisplayName(followed)}'s turn` : 'Then it ends by itself.'}
             >
               {/* The row's trailing slots (ui/Row): the number box, then the unit. */}
               <>
@@ -434,7 +434,7 @@ export default function SpellAreaCard({
               </Select>
             </BlockRow>
             {(choices.concentration || choices.concentrationOf) && (
-              <BlockRow label="Concentration" hint="Ends when this caster's concentration ends">
+              <BlockRow label="Concentration" hint="Ends when this caster's concentration ends.">
                 <Select aria-label="Concentration" value={choices.concentrationOf ?? ''} onChange={(e) => choices.setConcentrationOf(e.target.value || null)} className={GHOST_IN_ROW}>
                   <option value="" data-hint="Ends by hand or its clock">Nobody</option>
                   {casters.map((t) => <option key={t.characterId} value={t.characterId!}>{tokenDisplayName(t)}</option>)}
@@ -477,7 +477,7 @@ export default function SpellAreaCard({
               : 'Slowed: speed halved inside it. Damage: the spell\'s roll is suggested, you confirm.'}</Hint>
           <BlockRows ruleFirst>
             {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
-            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet` : 'Moving through it costs double'}>
+            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet` : 'Moving through it costs double.'}>
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
           </BlockRows>
@@ -485,10 +485,10 @@ export default function SpellAreaCard({
         {isGM && config.shape === 'line' && (
           <RowGroup as="div" headAs="h4" title="Walls" note="Walls and lines only. Wall of Fire blocks neither, it burns what crosses it." className={GROUP}>
             <BlockRows>
-              <BlockRow label="Blocks sight" hint="Tokens cannot see through it">
+              <BlockRow label="Blocks sight" hint="Tokens cannot see through it.">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
               </BlockRow>
-              <BlockRow label="Blocks movement" hint="Tokens cannot walk through it">
+              <BlockRow label="Blocks movement" hint="Tokens cannot walk through it.">
                 <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
               </BlockRow>
             </BlockRows>

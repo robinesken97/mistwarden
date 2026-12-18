@@ -396,7 +396,7 @@ export default function AdminPage() {
     try {
       setStats(await adminService.getStats());
     } catch (err: unknown) {
-      setStatsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load stats'));
+      setStatsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load stats.'));
     } finally {
       setStatsLoading(false);
     }
@@ -408,7 +408,7 @@ export default function AdminPage() {
     try {
       setUsers(await adminService.getUsers());
     } catch (err: unknown) {
-      setUsersError(err instanceof Error ? err.message : 'Failed to load users');
+      setUsersError(err instanceof Error ? err.message : 'Failed to load users.');
     } finally {
       setUsersLoading(false);
     }
@@ -443,7 +443,7 @@ export default function AdminPage() {
     try {
       setBackups(await adminService.listBackups());
     } catch (err: unknown) {
-      setBackupsError(apiErrorMessage(err) ?? 'Failed to load backups');
+      setBackupsError(apiErrorMessage(err) ?? 'Failed to load backups.');
     } finally {
       setBackupsLoading(false);
     }
@@ -455,7 +455,7 @@ export default function AdminPage() {
     try {
       setActivity(await adminService.getActivity());
     } catch (err: unknown) {
-      setActivityError(err instanceof Error ? err.message : 'Failed to load activity');
+      setActivityError(err instanceof Error ? err.message : 'Failed to load activity.');
     } finally {
       setActivityLoading(false);
     }
@@ -486,7 +486,7 @@ export default function AdminPage() {
       setAdminAssetsTotalPages(resp.pagination.totalPages);
     } catch (err: unknown) {
       if (request !== adminAssetsRequestRef.current) return;
-      setAdminAssetsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load assets'));
+      setAdminAssetsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load assets.'));
     } finally {
       if (request === adminAssetsRequestRef.current) setAdminAssetsLoading(false);
     }
@@ -571,7 +571,7 @@ export default function AdminPage() {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, templateEditor: !next } : x));
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to update permission', 'error');
+      showToast(apiErrorMessage(e) ?? 'Failed to update permission.', 'error');
     } finally {
       setTogglingTemplateEditor(null);
     }
@@ -590,7 +590,7 @@ export default function AdminPage() {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, globalAssetManager: !next } : x));
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to update permission', 'error');
+      showToast(apiErrorMessage(e) ?? 'Failed to update permission.', 'error');
     } finally {
       setTogglingGlobalAssets(null);
     }
@@ -608,7 +608,7 @@ export default function AdminPage() {
       showToast(`Role updated to ${newRole}`, 'success');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to change role', 'error');
+      showToast(apiErrorMessage(e) ?? 'Failed to change role.', 'error');
     } finally {
       setRoleChangingId(null);
     }
@@ -623,7 +623,7 @@ export default function AdminPage() {
       setTempPassword(pwd);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetError(apiErrorMessage(e) ?? 'Failed to reset password');
+      setResetError(apiErrorMessage(e) ?? 'Failed to reset password.');
     } finally {
       setIsResetting(false);
     }
@@ -638,7 +638,7 @@ export default function AdminPage() {
       setResetLinkSent(true);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetLinkError(apiErrorMessage(e) ?? 'Failed to send reset link');
+      setResetLinkError(apiErrorMessage(e) ?? 'Failed to send reset link.');
     } finally {
       setIsSendingResetLink(false);
     }
@@ -656,7 +656,7 @@ export default function AdminPage() {
       setDeleteEmail('');
       showToast(`User "${deletedName}" deleted`, 'success');
     } catch (err: unknown) {
-      setDeleteError(apiErrorMessage(err) ?? 'Failed to delete user');
+      setDeleteError(apiErrorMessage(err) ?? 'Failed to delete user.');
       setDeleteBlockers(apiDeletionBlockers(err) ?? []);
     } finally {
       setIsDeleting(false);
@@ -748,7 +748,7 @@ export default function AdminPage() {
       const e = err as { response?: { data?: { message?: string } } };
       setCreateUserError(
         apiErrorMessage(e) ??
-          (createUserMode === 'invite' ? 'Failed to send invitation' : 'Failed to create user')
+          (createUserMode === 'invite' ? 'Failed to send invitation.' : 'Failed to create user.')
       );
     } finally {
       setCreatingUser(false);
@@ -765,7 +765,7 @@ export default function AdminPage() {
       const e = err as { response?: { data?: { message?: string } } };
       setResendInviteResult({
         id: userId,
-        message: apiErrorMessage(e) ?? 'Failed to resend invitation',
+        message: apiErrorMessage(e) ?? 'Failed to resend invitation.',
       });
     } finally {
       setResendingInviteId(null);
@@ -790,7 +790,7 @@ export default function AdminPage() {
       setResetMfaConfirmId(null);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetMfaError(apiErrorMessage(e) ?? 'Failed to reset MFA');
+      setResetMfaError(apiErrorMessage(e) ?? 'Failed to reset MFA.');
     } finally {
       setIsResettingMfa(false);
     }
@@ -803,7 +803,7 @@ export default function AdminPage() {
       setUsers(prev => prev.map(u => u.id === target.id ? { ...u, signInLockedUntil: null } : u));
       showToast(`Sign-in lock cleared for ${target.displayName}`, 'success');
     } catch (err: unknown) {
-      showToast(apiErrorMessage(err) ?? 'Failed to clear the sign-in lock', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to clear the sign-in lock.', 'error');
     } finally {
       setClearingLock(false);
       setLockToClear(null);
@@ -818,7 +818,7 @@ export default function AdminPage() {
       showToast('User approved!', 'success');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to approve user', 'error');
+      showToast(apiErrorMessage(e) ?? 'Failed to approve user.', 'error');
     } finally {
       setApprovingUserId(null);
     }
@@ -837,7 +837,7 @@ export default function AdminPage() {
       setAssetScopePicker(null);
       showToast('Asset scope updated', 'success');
     } catch (err: unknown) {
-      showToast(apiErrorMessage(err) ?? 'Failed to update scope', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to update scope.', 'error');
     } finally {
       setAssetScopeChanging(null);
     }
@@ -899,7 +899,7 @@ export default function AdminPage() {
       if (warning) showToast(warning, 'warning', BACKUP_WARNING_MS);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setBackupCreateError(apiErrorMessage(e) ?? 'Failed to create backup');
+      setBackupCreateError(apiErrorMessage(e) ?? 'Failed to create backup.');
     } finally {
       setCreatingBackup(false);
     }
@@ -913,7 +913,7 @@ export default function AdminPage() {
       setBackups(prev => prev.filter(b => b.filename !== filename));
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to delete backup', 'error');
+      showToast(apiErrorMessage(e) ?? 'Failed to delete backup.', 'error');
     } finally {
       setDeletingBackupFile(null);
     }
@@ -955,7 +955,7 @@ export default function AdminPage() {
       void refreshAppearance();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setSettingsError(apiErrorMessage(e) ?? 'Failed to save settings');
+      setSettingsError(apiErrorMessage(e) ?? 'Failed to save settings.');
     } finally {
       setSettingsSaving(false);
     }
@@ -1363,7 +1363,7 @@ export default function AdminPage() {
                                       onClick={() => !isSelf && !isRoleChanging && setRoleChangeTarget(u)}
                                       disabled={isSelf || isRoleChanging}
                                       aria-label={`Change role of ${u.displayName} (currently ${u.platformRole})`}
-                                      title={isSelf ? 'Cannot change your own role' : 'Change role (asks to confirm)'}
+                                      title={isSelf ? 'Cannot change your own role.' : 'Change role (asks to confirm)'}
                                       className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                         u.platformRole === PlatformRole.ADMIN
                                           ? 'bg-moss-green/15 text-brand-ink hover:bg-moss-green/30'
@@ -1378,7 +1378,7 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => !isSelf && togglingGlobalAssets !== u.id && handleToggleGlobalAssets(u)}
                                         disabled={isSelf || togglingGlobalAssets === u.id}
-                                        title="Can upload and delete global assets"
+                                        title="Can upload and delete global assets."
                                         className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                           u.globalAssetManager
                                             ? 'bg-warm-amber/15 text-accent-ink hover:bg-warm-amber/30'
@@ -1397,7 +1397,7 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => !isSelf && togglingTemplateEditor !== u.id && handleToggleTemplateEditor(u)}
                                         disabled={isSelf || togglingTemplateEditor === u.id}
-                                        title="Can edit and delete anyone's character template"
+                                        title="Can edit and delete anyone's character template."
                                         className={`touch-target inline-flex items-center justify-center gap-1 px-4 py-1 rounded-full text-xs font-medium transition-colors ${
                                           u.templateEditor
                                             ? 'bg-spirit-purple/15 text-spirit-ink hover:bg-spirit-purple/30'
@@ -1439,7 +1439,7 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => handleResendInvite(u.id)}
                                         disabled={resendingInviteId === u.id}
-                                        title="Email a fresh invitation link (invalidates any previous one)"
+                                        title="Email a fresh invitation link (invalidates any previous one)."
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-moss-green/30 text-brand-ink hover:bg-moss-green/5 transition-colors disabled:opacity-50"
                                       >
                                         {resendingInviteId === u.id
@@ -1452,7 +1452,7 @@ export default function AdminPage() {
                                     {u.signInLockedUntil && (
                                       <button
                                         onClick={() => setLockToClear(u)}
-                                        title="Let this account sign in again at once (asks to confirm)"
+                                        title="Let this account sign in again at once (asks to confirm)."
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors whitespace-nowrap"
                                       >
                                         <LockOpen className="size-4 shrink-0" />
@@ -1486,7 +1486,7 @@ export default function AdminPage() {
                                           }
                                         }}
                                         disabled={isSelf}
-                                        title={isSelf ? 'Cannot reset your own MFA here' : 'Reset MFA'}
+                                        title={isSelf ? 'Cannot reset your own MFA here.' : 'Reset MFA'}
                                         className={`text-xs py-1 px-2 flex items-center gap-1 rounded border transition-colors ${
                                           isSelf
                                             ? 'opacity-40 cursor-not-allowed border-warm-gray/20 text-warm-gray'
@@ -1511,7 +1511,7 @@ export default function AdminPage() {
                                       }
                                       }}
                                       disabled={isSelf}
-                                      title={isSelf ? 'Cannot reset your own password here' : 'Reset password'}
+                                      title={isSelf ? 'Cannot reset your own password here.' : 'Reset password'}
                                       variant="secondary" className={`text-xs py-1 px-2 flex items-center gap-1 ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
                                     >
                                       <RefreshCw className="size-4 shrink-0" />
@@ -1527,7 +1527,7 @@ export default function AdminPage() {
                                         }
                                       }}
                                       disabled={isSelf || loadingDeleteWarning === u.id}
-                                      title={isSelf ? 'Cannot delete your own account' : 'Delete user'}
+                                      title={isSelf ? 'Cannot delete your own account.' : 'Delete user'}
                                       className={`text-xs py-1 px-2 flex items-center gap-1 rounded border transition-colors ${
                                         isSelf
                                           ? 'opacity-40 cursor-not-allowed border-warm-gray/20 text-warm-gray'
@@ -2339,7 +2339,7 @@ export default function AdminPage() {
                     await refreshAppearance();
                     showToast('Appearance saved!', 'success');
                     } catch (err: unknown) {
-                    setAppearanceError(apiErrorMessage(err) || 'Failed to save appearance');
+                    setAppearanceError(apiErrorMessage(err) || 'Failed to save appearance.');
                     } finally {
                     setAppearanceSaving(false);
                     }
@@ -3073,7 +3073,7 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
       {live === 'polling only' && (
         <p className="text-[11px] text-warm-gray mt-2 text-left w-full">
           Tables work, but slower.{' '}
-          <GuideLink section="minimum-proxy-requirements">Check your proxy&apos;s WebSocket settings</GuideLink>
+          <GuideLink section="minimum-proxy-requirements">Check your proxy&apos;s WebSocket settings.</GuideLink>
         </p>
       )}
       {live === 'down' && (

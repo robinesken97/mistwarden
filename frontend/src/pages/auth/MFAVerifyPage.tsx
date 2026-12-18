@@ -47,12 +47,12 @@ export default function MFAVerifyPage() {
     setError(null);
 
     if (!token) {
-      setError('Please enter your authentication code');
+      setError('Please enter your authentication code.');
       return;
     }
 
     if (token.length !== 6) {
-      setError('Authentication code must be 6 digits');
+      setError('Authentication code must be 6 digits.');
       return;
     }
 
@@ -90,7 +90,7 @@ export default function MFAVerifyPage() {
     setError(null);
 
     if (!backupCode) {
-      setError('Please enter your backup code');
+      setError('Please enter your backup code.');
       return;
     }
 
@@ -98,7 +98,7 @@ export default function MFAVerifyPage() {
     const cleanedCode = backupCode.replace(/[-\s]/g, '');
 
     if (cleanedCode.length !== 8) {
-      setError('Backup code must be 8 characters');
+      setError('Backup code must be 8 characters.');
       return;
     }
 
@@ -162,8 +162,8 @@ export default function MFAVerifyPage() {
           </h1>
           <p className="mt-2 text-sm text-warm-gray">
             {useBackupCode
-              ? 'Enter one of your backup codes'
-              : 'Enter the 6-digit code from your authenticator app'}
+              ? 'Enter one of your backup codes.'
+              : 'Enter the 6-digit code from your authenticator app.'}
           </p>
         </div>
 
@@ -203,7 +203,7 @@ export default function MFAVerifyPage() {
                 autoFocus
               />
               <p className="mt-1 text-xs text-warm-gray text-center">
-                Enter the 6-digit code from your authenticator app
+                Enter the 6-digit code from your authenticator app.
               </p>
             </div>
 
@@ -277,7 +277,7 @@ export default function MFAVerifyPage() {
                 autoFocus
               />
               <p className="mt-1 text-xs text-warm-gray text-center">
-                Enter one of your 8-character backup codes
+                Enter one of your 8-character backup codes.
               </p>
             </div>
 

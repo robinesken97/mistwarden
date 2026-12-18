@@ -288,16 +288,16 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
     // Names the server requires: say which are missing, and open the tab of the first.
     const blank = (value: string | undefined) => (value ?? '').trim() === '';
     const missing: Record<string, string> = {};
-    if (blank(formData.profession)) missing.profession = 'Profession is required';
-    if (blank(formData.era)) missing.era = 'Era is required';
+    if (blank(formData.profession)) missing.profession = 'Profession is required.';
+    if (blank(formData.era)) missing.era = 'Era is required.';
     // A characteristic the sheet lacks is typed, never taken for 0.
     const absent = horrorD100MissingCharacteristics(formData);
     if (absent.length > 0) missing.characteristics = `Type a value for each characteristic: ${listed(absent)} ${absent.length === 1 ? 'is' : 'are'} missing`;
     (formData.weapons ?? []).forEach((weapon, i) => {
-      if (blank(weapon.name)) missing[`weapons.${i}.name`] = 'Name this weapon, or remove it';
+      if (blank(weapon.name)) missing[`weapons.${i}.name`] = 'Name this weapon, or remove it.';
     });
     (formData.armor ?? []).forEach((piece, i) => {
-      if (blank(piece.name)) missing[`armor.${i}.name`] = 'Name this armor, or remove it';
+      if (blank(piece.name)) missing[`armor.${i}.name`] = 'Name this armor, or remove it.';
     });
     setErrors((prev) => {
       const kept = Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in REQUIRED_NAMES_CHECKED) && !LIST_NAME_ERROR.test(key)));
@@ -330,7 +330,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' }));
+          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image.' }));
           setIsSaving(false);
           return;
         }

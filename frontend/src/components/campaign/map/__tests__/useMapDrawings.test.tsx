@@ -251,14 +251,14 @@ describe('this page’s own erase and clears', () => {
     const mine = drawing({ id: 'mine', authorId: 'me' });
     fake.fire('drawings:state', { mapId: 'map-a', drawings: [mine] });
 
-    fake.answers.done = async () => ({ ok: false, error: 'You can erase only your own drawings' });
+    fake.answers.done = async () => ({ ok: false, error: 'You can erase only your own drawings.' });
     act(() => { view.result.current.erase(mine); });
     expect(ids()).toEqual([]);
     await settle();
 
     expect(ids()).toEqual(['mine']);
     expect(fake.of('drawing:remove')).toMatchObject([{ mapId: 'map-a', drawingId: 'mine' }]);
-    expect(view.onRefused).toHaveBeenCalledWith('You can erase only your own drawings');
+    expect(view.onRefused).toHaveBeenCalledWith('You can erase only your own drawings.');
     // And the server's list asked for, in case someone else erased it meanwhile.
     expect(fake.of('drawings:request').slice(-1)).toEqual([{ mapId: 'map-a' }]);
   });

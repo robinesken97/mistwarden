@@ -113,7 +113,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         type="button"
         onClick={onClose}
         aria-label="Done painting"
-        title="Put Mapmaker away; what is not saved stays on the map"
+        title="Put Mapmaker away; what is not saved stays on the map."
         className={cn(HEADER_BUTTON, 'border border-ink/15 bg-paper text-ink hover:bg-ink/5')}
       >
         Done
@@ -362,7 +362,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         <button
           type="button"
           onClick={onDownload}
-          title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map"
+          title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map."
           className={cn(HEADER_BUTTON, 'gap-2 border border-ink/15 bg-paper text-ink hover:bg-ink/5')}
         >
           <Download className="h-4 w-4" aria-hidden="true" />

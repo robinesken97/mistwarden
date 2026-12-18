@@ -47,7 +47,7 @@ describe("an attack's damage on the sheet", () => {
     );
     for (const [text, reason] of [
       ['1d8 slashing', 'Invalid dice expression: Missing an operator between "1d8" and "slashing"'],
-      ['1d4+', 'Invalid dice expression: Failed to evaluate expression'],
+      ['1d4+', 'Invalid dice expression: Failed to evaluate expression.'],
     ]) {
       const damage = screen.getByText(text);
       fireEvent.click(damage);

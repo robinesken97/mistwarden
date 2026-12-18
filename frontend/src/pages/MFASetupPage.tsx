@@ -84,7 +84,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
       setPassword('');
       setStep('scan');
     } catch (err) {
-      setPasswordError(apiErrorMessage(err) || 'Failed to start MFA setup');
+      setPasswordError(apiErrorMessage(err) || 'Failed to start MFA setup.');
     } finally {
       setStarting(false);
     }
@@ -95,7 +95,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
     setTokenError('');
 
     if (token.length !== 6) {
-      setTokenError('Code must be 6 digits');
+      setTokenError('Code must be 6 digits.');
       return;
     }
 
@@ -233,9 +233,9 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
           <div className="space-y-6">
             {/* Instructions */}
             <ol className="text-sm text-warm-gray space-y-2 list-decimal list-inside">
-              <li>Install an authenticator app (Google Authenticator, Authy, etc.)</li>
-              <li>Scan the QR code below, or enter the secret key manually</li>
-              <li>Enter the 6-digit code from your app to verify</li>
+              <li>Install an authenticator app (Google Authenticator, Authy, etc.).</li>
+              <li>Scan the QR code below, or enter the secret key manually.</li>
+              <li>Enter the 6-digit code from your app to verify.</li>
             </ol>
 
             {/* QR Code */}

@@ -78,7 +78,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
       const ack = await ask();
       if (!ack.ok) setRefused(ack.error);
     } catch (err) {
-      setRefused(err instanceof Error ? err.message : 'No answer from the server');
+      setRefused(err instanceof Error ? err.message : 'No answer from the server.');
     } finally {
       setBusy(false);
     }
@@ -87,7 +87,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
   // (Dash can then only have come from the action); with both used the source is unknown and the turn's chips give an action back.
   const undoDash = () => send(() => socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(!bonusUsed && { action: false }) } }));
   const takeDash = () => send(() => socket.takeStandardAction({ tokenId: token.id, action: 'dash' }));
-  const dashRefusal = !dashed && actionUsed ? 'The action is used this turn' : null;
+  const dashRefusal = !dashed && actionUsed ? 'The action is used this turn.' : null;
   const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   const standRow = prone && (
     <Row

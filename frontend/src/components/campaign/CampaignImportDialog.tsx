@@ -299,7 +299,7 @@ export default function CampaignImportDialog({
                 maxLength={200}
                 placeholder={preview.campaignName}
               />
-              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
+              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps.">
                 <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
               </SettingsRow>
             </Block>

@@ -34,7 +34,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
   const giveBack = async () => {
     setBusy(true);
     setError('');
-    const answer = await socket.emitEffectGiveBack(held.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server' }));
+    const answer = await socket.emitEffectGiveBack(held.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server.' }));
     setBusy(false);
     if (!answer.ok) setError(answer.error);
   };

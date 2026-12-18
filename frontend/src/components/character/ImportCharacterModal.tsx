@@ -94,7 +94,7 @@ export default function ImportCharacterModal({
         }
       }
     } catch (err: unknown) {
-      setError(errorMessage(err) || 'Failed to read file');
+      setError(errorMessage(err) || 'Failed to read file.');
     } finally {
       setIsLoading(false);
     }
@@ -218,7 +218,7 @@ export default function ImportCharacterModal({
               {isTemplate ? 'The file will be published as a template.' : ''}
             </p>
             <p className="text-sm text-ink mb-4">
-              Drag and drop a JSON file, or click to browse
+              Drag and drop a JSON file, or click to browse.
             </p>
             <input
               type="file"
