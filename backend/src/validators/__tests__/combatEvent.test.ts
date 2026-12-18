@@ -163,6 +163,18 @@ describe('CombatEventSchema', () => {
 });
 
 describe('CombatEventSent', () => {
+  it('gives the actor\'s controller their own attack on a creature they cannot see, with the target masked', () => {
+    const own: CombatEventSent = {
+      ...base, kind: 'attack', actor: fighter, against: { kind: 'ac' }, roll: { rollId: 'r1', total: 18, face: 13 },
+      targets: [{ creature: { masked: true, name: 'Unseen creature' }, outcome: 'hit', damage: { applied: true } }],
+    };
+    const target = own.targets[0];
+    expect('tokenId' in target.creature).toBe(false);
+    expect(target.outcome).toBe('hit');
+    expect(target.ac).toBeUndefined();
+    expect(target.damage?.amount).toBeUndefined();
+  });
+
   it('lets a player copy leave out the Armor Class, the DC, the damage and healing taken and the defenses', () => {
     const sent: CombatEventSent = {
       ...base, kind: 'cast', actor: wizard, against: { kind: 'dc', ability: 'wis' },

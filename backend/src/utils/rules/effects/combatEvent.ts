@@ -202,15 +202,27 @@ export interface CombatEvent {
   createdAt: string;
 }
 
-/** A target as one viewer is sent it: withheld numbers absent, GM-only fields absent. A target the viewer is not sent the token of is left out of `targets` entirely. */
-export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal'> & {
+/** A target the viewer is not sent the token of, kept for the actor's controller only: a placeholder name, no token id. */
+export interface CombatMaskedCreature {
+  masked: true;
+  name: string;
+}
+
+/**
+ * A target as one viewer is sent it: withheld numbers absent, GM-only fields absent. A target the viewer is not sent
+ * the token of is left out of `targets`, except for the actor's controller, who made the roll: they get it masked
+ * (CombatMaskedCreature), with its outcome and without its AC, damage taken or defenses.
+ */
+export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'> & {
+  creature: CombatCreature | CombatMaskedCreature;
   damage?: Omit<CombatDamageTaken, 'amount' | 'defenses'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
   heal?: Omit<CombatHealTaken, 'amount'> & { amount?: number };
 };
 
 /**
  * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
- * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all;
+ * the GM and the actor's controller always get their event and its rolls (an unseen target then masked).
  */
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
