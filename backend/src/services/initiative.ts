@@ -58,6 +58,7 @@ import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
+import { sheetHpRule } from './sheetHp';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -163,6 +164,13 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, t]));
 
   const forGM = byId(tokens);
+  // That the acting creature's death save is made this turn is one of its sheet's death saves: a player hears it only where
+  // they may read those (services/sheetHp.ts).
+  const savedNow = deathSaveRolledNow(campaignId);
+  const actingId = savedNow ? state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId : null;
+  const acting = actingId ? await prisma.character.findFirst({ where: { id: actingId, campaignId }, select: { id: true, userId: true } }) : null;
+  const mayHearSave = acting ? await sheetHpRule(campaignId, [acting], recipients) : null;
+  if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
       r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets));
@@ -170,7 +178,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, deathSaveRolledNow(campaignId), r.userId, budgets));
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets));
   }
 }
 

@@ -55,7 +55,7 @@ import { CombatEventSchema } from '../validators/combatEvent';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
-import { sheetHpRule } from './sheetHp';
+import { sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
 import { rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
@@ -203,20 +203,30 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
     where: { campaignId, id: { in: event.targets.flatMap((t) => (t.creature.characterId ? [t.creature.characterId] : [])) } },
     select: { id: true, userId: true },
   }));
-  const sheetRule = await sheetHpRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
+  // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
+  const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
   const flags = table?.map.campaign;
   const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
   return (m) => {
-    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, seeTargetNumbers: true, seeDefenses: true };
+    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, seeTargetNumbers: true, seeDefenses: true };
     const mine = m.userId ? seen.get(m.userId) ?? null : null;
+    const reader = { userId: m.userId, role: m.role };
+    const sheetOfTarget = (tokenId: string) => {
+      const target = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
+      return target?.characterId ? sheets.find((s) => s.id === target.characterId) : undefined;
+    };
     return {
       isGm: false,
       seen: mine,
       controlsActor: m.role === 'PLAYER' && !!m.userId && actorToken?.controlledBy === m.userId,
       readsHp: (tokenId) => {
-        const target = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
-        const sheet = target?.characterId ? sheets.find((s) => s.id === target.characterId) : undefined;
-        return sheet ? sheetRule({ userId: m.userId, role: m.role }, sheet) : sentTokenHp(mine ?? undefined, tokenId);
+        const sheet = sheetOfTarget(tokenId);
+        return sheet ? sheetRule.hp(reader, sheet) : sentTokenHp(mine ?? undefined, tokenId);
+      },
+      // As rollRowSave sends the roll itself: an NPC sheet's save only to who reads that sheet whole; a stat block's to all.
+      readsSave: (tokenId) => {
+        const sheet = sheetOfTarget(tokenId);
+        return !sheet || sheetRule.whole(reader, sheet);
       },
       seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
       seeDefenses: flags?.playersSeeDefenses === true,

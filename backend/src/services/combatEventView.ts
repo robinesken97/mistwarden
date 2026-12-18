@@ -14,6 +14,8 @@
  * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
  *   viewer's own save and on their own cast.
  * - Defenses only where `playersSeeDefenses` is on and no GM-only effect is among their sources.
+ * - A target's save roll (total, face) as that roll itself is sent: an NPC sheet's only to who reads the sheet whole
+ *   (services/sheetHp.ts sheetReadRule, as effectClock.ts rollRowSave makes the roll secret); the outcome to all.
  * - Damage and healing amounts only where the defenses are shown or the viewer may read that target's hit points; `down`
  *   and `killed` only where they may read them (both tell the hit points). Hidden consequences never.
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
@@ -42,6 +44,8 @@ export interface CombatViewer {
   controlsActor: boolean;
   /** The L2 rule: whether they may read this target's hit points. */
   readsHp: (tokenId: string) => boolean;
+  /** The L3 rule: whether they are sent this target's save roll (an NPC sheet's only to who reads the sheet whole). */
+  readsSave: (tokenId: string) => boolean;
   seeTargetNumbers: boolean;
   seeDefenses: boolean;
 }
@@ -80,10 +84,10 @@ function targetFor(viewer: CombatViewer, target: CombatTarget): CombatTargetSent
       ...(target.pending && { pending: true }),
     };
   }
-  const { creature, ac, damage, heal, consequences, reactions, added: _added, ...rest } = target;
+  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ...rest } = target;
   const showDefenses = viewer.seeDefenses && damage?.secret !== true;
   const hp = viewer.readsHp(id);
-  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature) };
+  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (damage) {
     sent.damage = {

@@ -293,8 +293,10 @@ export function castLevels(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: numbe
 }
 
 /** The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual)", "casts Light"; with the roll it made: "casts Fireball (4th level) · 9d6 = 31". */
-export function castText(name: string, how: { level: number } | 'ritual' | null, roll?: string | null): string {
-  return `casts ${name}${how === 'ritual' ? ' (ritual)' : how ? ` (${levelName(how.level)})` : ''}${roll ? ` · ${roll}` : ''}`;
+export function castText(name: string, how: { level: number } | { source: string; level?: number } | 'ritual' | null, roll?: string | null): string {
+  // A spell a feature gives without a slot says the feature: "casts Hellish Rebuke (2nd level, Infernal Legacy)".
+  const where = how === 'ritual' ? ' (ritual)' : !how ? '' : 'source' in how ? ` (${[how.level ? levelName(how.level) : null, how.source].filter(Boolean).join(', ')})` : ` (${levelName(how.level)})`;
+  return `casts ${name}${where}${roll ? ` · ${roll}` : ''}`;
 }
 
 /** The sheet after a cast at `level`: a pact slot of that level spent where one is left, else a slot of that level, or none when the mode leaves it (or the player declined). */

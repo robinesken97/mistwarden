@@ -48,7 +48,7 @@ const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
 });
 
 const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
-  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false,
+  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, readsSave: () => true,
   seeTargetNumbers: false, seeDefenses: false, ...over,
 });
 
@@ -127,6 +127,14 @@ describe('projectCombatEvent', () => {
     const sent = projectCombatEvent(save(), player({ seen: seen(['bob']) }))!;
     expect(sent.actor).toEqual({ masked: true, name: 'Unknown creature' });
     expect(JSON.stringify(sent)).not.toMatch(/"mage"/);
+  });
+
+  it('sends a target\'s save roll only where the viewer is sent that roll (an NPC sheet\'s: who reads it whole); the outcome always', () => {
+    const kept = projectCombatEvent(save(), player({ readsSave: (id) => id !== 'bob' }))!;
+    const bob = kept.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')!;
+    expect(bob.roll).toBeUndefined();
+    expect(bob.outcome).toBe('fail');
+    expect(projectCombatEvent(save(), player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.roll).toEqual({ rollId: 'r2', total: 9, face: 7 });
   });
 
   it('sends a secret event to the actor\'s player alone', () => {

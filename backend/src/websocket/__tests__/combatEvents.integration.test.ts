@@ -40,7 +40,7 @@ const WHO: Who[] = ['gm', 'alice', 'bob', 'carl', 'spec'];
 const PLAYERS: Who[] = ['alice', 'bob', 'carl', 'spec'];
 let server: WsTestServer;
 const ids = {} as Record<Who, string>;
-let campaignId: string, mapId: string, pcId: string, bobPcId: string;
+let campaignId: string, mapId: string, pcId: string, bobPcId: string, npcId: string;
 let carlAgent: ReturnType<typeof request.agent>;
 const sockets = {} as Record<Who, ClientSocket>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
@@ -62,6 +62,7 @@ const tokens = () => [
   { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: bobPcId, controlledBy: ids.bob, type: 'player', hp: null },
   { ...base, id: 'orc', name: 'Orc', position: { x: 4, y: 4 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
   { ...base, id: 'golem', name: 'Golem', position: { x: 8, y: 8 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 500, max: 500, temp: 0 }, statBlock: { ac: 87, damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } },
+  { ...base, id: 'warden', name: 'Warden', position: { x: 9, y: 1 }, characterId: npcId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null },
   { ...base, id: 'lurker', name: 'Lurker', visible: false, position: { x: 5, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
 ];
 
@@ -84,6 +85,8 @@ beforeAll(async () => {
   campaignId = (await prisma.campaign.create({ data: { name: `Combat ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   pcId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;
   bobPcId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Brannoc')) } })).id;
+  // An NPC sheet the GM keeps: players do not read it whole (services/sheetHp.ts sheetReadRule).
+  npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Warden', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Warden')) } })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { userId: ids.gm, campaignId, role: 'GM', characterIds: [] },
@@ -260,7 +263,7 @@ describe('a save with an area', () => {
 
     const carl = last('carl', id)!;
     expect(carl.against).toEqual({ kind: 'dc', ability: 'dex' });
-    expect(carl.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : 'masked')).sort()).toEqual(['bob', 'golem', 'orc', 'pc']);
+    expect(carl.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : 'masked')).sort()).toEqual(['bob', 'golem', 'orc', 'pc', 'warden']);
     expect(last('alice', id)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'dex' });
 
     // Only the creature's player answers it.
@@ -293,6 +296,17 @@ describe('a save with an area', () => {
       expect(JSON.stringify(heard[who])).not.toMatch(AC_LEAK);
     }
     expect(JSON.stringify(heard.gm)).toMatch(/Lurker/);
+  });
+
+  it('keeps an NPC sheet\'s save roll from players who do not read the sheet whole, and tells them the outcome', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability: 'dex', dc: 39 });
+    await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    const rollId = last('gm', eventId!)?.targets[0].roll?.rollId;
+    expect(rollId).toBeDefined();
+    expect(last('carl', eventId!)?.targets[0]).toMatchObject({ outcome: 'fail' });
+    expect(last('carl', eventId!)?.targets[0].roll).toBeUndefined();
+    await quiet();
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain(rollId!);
   });
 
   it('resolves at once when the GM says so, rolling what still waits', async () => {
