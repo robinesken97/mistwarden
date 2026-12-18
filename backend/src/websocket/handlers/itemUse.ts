@@ -1,0 +1,60 @@
+// Added for Mistwarden on 2026-12-18 (C4).
+// ============================================
+// Item use (services/itemUse.ts, utils/rules/itemUse.ts): item.ammo.spend,
+// item.ammo.recover, item.charges.cast, item.scroll.read.
+//
+// Each answers through its acknowledgement: `{ ok: true, ... }` or
+// `{ ok: false, error }`. A changed sheet goes out as `character.updated`.
+// ============================================
+
+import { Server } from 'socket.io';
+import type { Character } from '@prisma/client';
+import type { ZodType } from 'zod';
+import { prisma } from '../../config/database';
+import { characterInCampaign } from '../../utils/characterCampaign';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { castFromItem, readSpellScroll, recoverAmmo, spendAmmo, type ItemActor, type Outcome } from '../../services/itemUse';
+import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ScrollReadSchema } from '../../validators/itemUse';
+import { ackFrom, refuseRequest } from '../ack';
+import { withinCeiling, type CeilingEvent } from '../shared';
+
+export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket): void {
+  const actor = (): ItemActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  /** One acknowledged request: checked, parsed, the character's owner or the GM, a 5E sheet, run, answered. */
+  async function handle<T extends { characterId: string }>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T, character: Character) => Promise<Outcome<object>>): Promise<void> {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, event, ack)) return;
+      if (socket.role === 'SPECTATOR') return refuse('Spectators cannot change a character');
+      const parsed = schema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
+      const character = await prisma.character.findUnique({ where: { id: parsed.data.characterId } });
+      if (!character) return refuse('Character not found');
+      if (!(await characterInCampaign(character, socket.campaignId))) return refuse('Character is not in this campaign');
+      if (character.userId !== socket.userId && socket.role !== 'GM') return refuse('You do not have permission to use this character\'s items');
+      if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Items are used this way on a 5E character only');
+      const outcome = await run(parsed.data, character);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error(`${event} failed`, { err: error });
+      refuse('That did not work. Try again.');
+    }
+  }
+
+  /** ITEM.AMMO.SPEND — one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. */
+  socket.on('item.ammo.spend', (data: unknown, ack?: unknown) => handle('item.ammo.spend', AmmoSpendSchema, data, ack, (d, c) => spendAmmo(actor(), c, d)));
+
+  /** ITEM.AMMO.RECOVER — the minute's search after the battle: half the ammunition each row fired comes back (AmmoRecoverSchema); answered with what came back. */
+  socket.on('item.ammo.recover', (data: unknown, ack?: unknown) => handle('item.ammo.recover', AmmoRecoverSchema, data, ack, (_d, c) => recoverAmmo(actor(), c)));
+
+  /** ITEM.CHARGES.CAST — cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. */
+  socket.on('item.charges.cast', (data: unknown, ack?: unknown) => handle('item.charges.cast', ChargesCastSchema, data, ack, (d, c) => castFromItem(actor(), c, d)));
+
+  /** ITEM.SCROLL.READ — read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots (ScrollReadSchema); answered with the reading and whether the scroll is used up. */
+  socket.on('item.scroll.read', (data: unknown, ack?: unknown) => handle('item.scroll.read', ScrollReadSchema, data, ack, (d, c) => readSpellScroll(io, actor(), c, d, socket)));
+}
