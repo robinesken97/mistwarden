@@ -226,11 +226,12 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
     <>
       <span className="flex items-center @max-[24rem]:hidden">
         <span className={RESULT_COLUMN}>{word}</span>
-        <span className={RIGHT_COLUMN}>{sum}</span>
+        {/* The same width with or without a number (a bold "11" is wider than 2ch), so every row's outcome word stands on one line. */}
+        <span className={RIGHT_COLUMN} style={{ '--roll-total': '2.25rem' } as CSSProperties}>{sum}</span>
       </span>
       <span className="hidden @max-[24rem]:block">
         <span className={RESULT_COLUMN}>
-          {total !== undefined && <span className="text-2xl"><TotalLine flow><span className={TOTAL}>{total}</span></TotalLine></span>}
+          {total !== undefined && <span className="text-2xl"><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine></span>}
           {word}
         </span>
       </span>
