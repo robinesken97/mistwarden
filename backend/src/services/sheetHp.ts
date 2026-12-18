@@ -109,6 +109,13 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   };
 }
 
+/** The ids of the campaign's sheets `reader` may read whole, for membershipForReader where no sheets are loaded. */
+export async function readableSheetIds(campaignId: string, reader: HpReader): Promise<Set<string>> {
+  const sheets = await prisma.character.findMany({ where: { campaignId }, select: { id: true, userId: true, npc: true } });
+  const rule = await sheetReadRule(campaignId, sheets, [reader]);
+  return new Set(sheets.filter((s) => rule.whole(reader, s)).map((s) => s.id));
+}
+
 /** sheetReadRule's answer for the hit points alone. */
 export async function sheetHpRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[]): Promise<SheetHpRule> {
   return (await sheetReadRule(campaignId, sheets, readers)).hp;

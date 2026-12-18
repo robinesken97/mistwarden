@@ -134,6 +134,12 @@ async function roomForCharacter(tx: Prisma.TransactionClient, userId: string): P
   }
 }
 
+/**
+ * The mark (Character.npc) of a sheet entering a campaign, by who brings it: the GM's an NPC, a player's their
+ * character, a spectator's (or anyone else's) unmarked, read by the owner's role as before.
+ */
+const markFor = (role: string | undefined): boolean | null => (role === 'GM' ? true : role === 'PLAYER' ? false : null);
+
 /** The longest a character name may be, as the create and update schemas hold it. */
 const MAX_CHARACTER_NAME_LENGTH = 200;
 const COPY_SUFFIX = ' (Copy)';
@@ -206,7 +212,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // a player may move a token. Writing only the column left a character that
     // was in the campaign but invisible in it, and whose own owner could not
     // move its token. POST /:id/assign has always written both; this mirrors it.
-    let membershipToJoin: { userId: string } | null = null;
+    let membershipToJoin: { userId: string; role: string } | null = null;
 
     if (campaignId) {
       const campaign = await prisma.campaign.findUnique({
@@ -223,7 +229,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
       membershipToJoin = await prisma.campaignMembership.findUnique({
         where: { userId_campaignId: { userId, campaignId } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       });
 
       // A campaign the caller is not in answers as one that is not there.
@@ -351,8 +357,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           tokenImageUrl: normalizedTokenImageUrl,
           campaignId: campaignId || null,
           gameSystem: finalGameSystem || null,
-          // Made in a campaign: by its GM an NPC unless they say otherwise, by anyone else a player's character.
-          ...(campaignId && { npc: npc ?? isGm }),
+          // Made in a campaign: by its GM an NPC unless they say otherwise, by a player their character; a
+          // spectator's is left unmarked, theirs and the GM's alone as before (services/sheetHp.ts).
+          ...(campaignId && { npc: npc ?? markFor(membershipToJoin?.role) }),
         },
       });
 
@@ -1649,7 +1656,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       const updatedCharacter = await tx.character.update({
         where: { id },
         // Entering a campaign, it is marked by who brings it: its GM's an NPC, anyone else's a player's character.
-        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: membership.role === 'GM' }) },
+        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: markFor(membership.role) }) },
         include: {
           campaign: {
             select: {

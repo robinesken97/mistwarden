@@ -46,7 +46,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
-import { membershipForReader, sheetReadRule } from '../services/sheetHp';
+import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -217,10 +217,11 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       },
     });
 
+    // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts): per campaign, the ids this member reads.
+    const readable = new Map(await Promise.all(memberships.map(async (m) => [m.campaignId, await readableSheetIds(m.campaignId, { userId, role: m.role })] as const)));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
-      // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts).
-      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role })),
+      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
@@ -1893,7 +1894,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
           await addToMemberCharacters(tx, incomingId, campaignId, c.id);
         }
       }
-      return { ok: true, steppedDown: sitting.map((m) => m.userId) } as const;
+      return { ok: true, steppedDown: sitting.map((m) => m.userId), moved: npcs } as const;
     });
     if (!transfer.ok) {
       return res.status(transfer.refused.status).json({ error: transfer.refused.error, message: transfer.refused.message });
@@ -1918,6 +1919,12 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         await applyRoleToLiveSockets(previous, campaignId, 'PLAYER');
       }
       await applyRoleToLiveSockets(incomingId, campaignId, 'GM');
+      // The NPC sheets that went with the seat: the new GM's and the old GM's pages refetch their roster.
+      for (const c of transfer.moved) {
+        for (const to of new Set([incomingId, c.userId])) {
+          broadcastToUser(to, 'roster.updated', { action: 'character.assigned', characterId: c.id, userId: incomingId, campaignId });
+        }
+      }
 
       // Sent under the name and with the fields versions before 1.7.0 used
       // as well, for this release, so a tab or script made for one still
@@ -1947,10 +1954,11 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
     });
 
     // The caller may be the old GM, a player now: another member's NPC sheet ids go to the GM alone.
-    const callerRole = memberships.find((m) => m.userId === callerId)?.role;
+    const caller = { userId: callerId, role: memberships.find((m) => m.userId === callerId)?.role };
+    const callerReads = await readableSheetIds(campaignId, caller);
     return res.status(200).json({
       message: 'DM role transferred successfully',
-      memberships: memberships.map((m) => membershipForReader(m, { userId: callerId, role: callerRole })),
+      memberships: memberships.map((m) => membershipForReader(m, caller, callerReads)),
     });
   } catch (error) {
     logger.error('Error transferring DM role', { err: error });

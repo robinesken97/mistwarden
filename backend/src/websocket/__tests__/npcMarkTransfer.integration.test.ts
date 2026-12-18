@@ -36,7 +36,7 @@ const NPC_TEXT = /Quillon Marrowgate|Brannoch Siltvane|Zenthra note 6612/;
 
 type Who = 'gm' | 'alice' | 'bob';
 let server: WsTestServer;
-const ids = {} as Record<Who, string>;
+const ids = {} as Record<Who | 'spec', string>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 const sockets = {} as Record<Who, ClientSocket>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
@@ -168,6 +168,10 @@ describe('a GM hand-over', () => {
     expect(JSON.stringify(handed.body)).not.toContain(npcId);
     expect(JSON.stringify(handed.body)).not.toContain(oldNpcId);
     await quiet();
+    // The new GM's and the old GM's pages are told to refetch for each sheet that moved; Alice is told nothing of them.
+    const rosterFor = (who: Who) => heard[who].filter(([event]) => event === 'roster.updated').map(([, p]) => (p as { characterId?: string }).characterId);
+    for (const who of ['bob', 'gm'] as const) expect(rosterFor(who)).toEqual(expect.arrayContaining([npcId, oldNpcId]));
+    expect(rosterFor('alice')).not.toContain(npcId);
 
     // After: Bob is the GM and reads every NPC sheet; the old GM, a player now, reads none, nor does Alice.
     await expectAll('bob');
@@ -222,5 +226,24 @@ describe('the mark through the API', () => {
     expect((await agents.alice.get(`/api/characters/${hero.body.character.id}`)).status).toBe(200);
     expect((await agents.bob.put(`/api/characters/${hero.body.character.id}`).send({ npc: true })).status).toBe(200);
     expect((await agents.alice.get(`/api/characters/${hero.body.character.id}`)).status).toBe(404);
+    // Nor does the campaign list name it under the GM.
+    expect(JSON.stringify((await agents.alice.get('/api/campaigns')).body)).not.toContain(hero.body.character.id);
+  });
+
+  it('leaves a spectator\'s sheet unmarked, theirs and the GM\'s alone, made in the campaign or brought to it', async () => {
+    const specId = (await createTestUser({ email: email('spec'), displayName: 'Mark spec' })).id;
+    ids.spec = specId;
+    await prisma.campaignMembership.create({ data: { userId: specId, campaignId, role: 'SPECTATOR', characterIds: [] } });
+    const spec = await signIn('spec');
+    const made = await spec.post('/api/characters').send({ name: 'Watcher', gameSystem: 'FIFTH_EDITION', campaignId, data: sheet('Watcher') });
+    expect(made.status).toBe(201);
+    const loose = await spec.post('/api/characters').send({ name: 'Drifter', gameSystem: 'FIFTH_EDITION', data: sheet('Drifter') });
+    expect((await spec.post(`/api/characters/${loose.body.character.id}/assign`).send({ campaignId })).status).toBe(200);
+    for (const id of [made.body.character.id, loose.body.character.id]) {
+      expect((await prisma.character.findUnique({ where: { id }, select: { npc: true } }))?.npc).toBeNull();
+      expect((await agents.alice.get(`/api/characters/${id}`)).status).toBe(404);
+      expect((await spec.get(`/api/characters/${id}`)).status).toBe(200);
+      expect((await agents.bob.get(`/api/characters/${id}`)).status).toBe(200);
+    }
   });
 });
