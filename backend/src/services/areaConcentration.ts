@@ -15,6 +15,10 @@
  * - The other way round: an area that ends otherwise (dispelled by another
  *   spell, erased by hand, its clock ran out) ends the caster's concentration
  *   on that spell as a failed save ends it (endConcentrationOfAreas).
+ * - A spell cast again from the sheet while its concentration is held starts
+ *   it afresh (a new `startedAt`): the areas of the cast before end when that
+ *   sheet is saved (areasOfRecast, PUT /characters/:id). Not when the map
+ *   places a cast: its pieces are placed one by one, after the sheet.
  * - The spell: the sheet's `concentration.librarySpellId` against the area's
  *   `spellId` where both are known, else its `concentration.spell` against the
  *   spell's name (the library's, else the area's label, which a burning side
@@ -34,7 +38,7 @@ import logger from '../utils/logger';
 import type { Server } from 'socket.io';
 
 /** The sheet's concentration as the 5E sheet keeps it (SpellcastingBlock's cast). */
-interface Held { spell?: unknown; librarySpellId?: unknown }
+interface Held { spell?: unknown; librarySpellId?: unknown; startedAt?: unknown }
 
 const heldOf = (sheet: unknown): Held | null => {
   const c = (sheet as { concentration?: unknown } | null)?.concentration;
@@ -58,6 +62,19 @@ export function holdsArea(sheet: unknown, area: Pick<MapArea, 'spellId' | 'label
   // The sheet names no spell: it holds what the area names.
   if (!spell) return true;
   return name === spell || name.startsWith(`${spell} (`);
+}
+
+/**
+ * The areas this character held before a cast again of the spell it concentrates on (SRD 5.1: a new cast of a
+ * concentration spell ends the one before). The sheet tells it by a new `startedAt` on the same spell; another spell
+ * ends the old areas through areasLetGo. Judged on the sheet's save, never when an area is placed.
+ */
+export async function areasOfRecast(campaignId: string, characterId: string, before: unknown, after: unknown): Promise<MapArea[]> {
+  const [was, now] = [heldOf(before), heldOf(after)];
+  if (!was || !now || typeof now.startedAt !== 'string' || was.startedAt === now.startedAt) return [];
+  const sameSpell = (typeof was.librarySpellId === 'string' && !!was.librarySpellId && was.librarySpellId === now.librarySpellId) || (!!lower(now.spell) && lower(was.spell) === lower(now.spell));
+  if (!sameSpell) return [];
+  return prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });
 }
 
 /** The library names of these spell ids. */

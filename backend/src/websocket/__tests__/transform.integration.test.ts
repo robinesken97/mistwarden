@@ -38,7 +38,17 @@ let owner: ClientSocket;
 let other: ClientSocket;
 
 type Answer = { ok: boolean; error?: string; form?: Record<string, unknown>; view?: Record<string, unknown>; remainingRounds?: number | null };
-const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const callOnce = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+// The server lets one user start or revert a form ten times a second, whatever sockets they use (shared.ts SOCKET_CEILINGS),
+// and a fast run passes that across tests. A refused event is not counted, so ask again until it is answered for real.
+const SHAPE_CEILING = /^Too many shape changes/;
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  for (;;) {
+    const answer = await callOnce(socket, event, payload);
+    if (!SHAPE_CEILING.test(answer.error ?? '')) return answer;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
 
 const druidSheet = (level: number, uses = 0) => toJson({
   characterName: 'Fern', class: 'Druid', level, race: 'Human', proficiencyBonus: 2, classes: [{ name: 'Druid', level, subclass: 'Circle of Test' }],
@@ -144,7 +154,7 @@ describe('Wild Shape', () => {
   });
 
   it('damage takes the form first; past 0 the rest reaches the own hit points and the form ends', async () => {
-    await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     const first = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
     gm.emit('character.hp.update', { characterId: druid, delta: -4 });
     expect((await first).hp).toEqual({ current: 20, max: 27, temp: 0, form: { current: 7, max: 11 } });
@@ -161,7 +171,7 @@ describe('Wild Shape', () => {
   });
 
   it('healing heals the form, not the own hit points', async () => {
-    await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     const hurt = waitForEvent(gm, 'character.hp.updated');
     gm.emit('character.hp.update', { characterId: druid, delta: -6 });
     await hurt;
@@ -171,7 +181,7 @@ describe('Wild Shape', () => {
   });
 
   it('Revert puts the token and the own hit points back as they were and ends the row', async () => {
-    await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
     expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
     expect(await ended).toMatchObject({ reason: 'revert' });
@@ -182,7 +192,7 @@ describe('Wild Shape', () => {
   });
 
   it('ends when its hours run out', async () => {
-    await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
     gm.emit('time.pass', { minutes: 120 }, () => undefined);
     expect(await ended).toMatchObject({ reason: 'duration' });
@@ -315,7 +325,7 @@ describe('who is told', () => {
   it('a player\'s character: every member is told, as they read its hit points', async () => {
     await reset();
     const toOther = waitForEvent<{ characterId: string }>(other, 'character.form.started');
-    await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     expect((await toOther).characterId).toBe(druid);
   });
 });
@@ -328,7 +338,7 @@ describe('the initiative order', () => {
     setState(campaignId, { active: true, round: 1, currentTokenId: 'fern', combatants: [
       { tokenId: 'fern', mapId, name: 'Fern', imageUrl: '/api/assets/tokens/fern', initiative: 12, hp: null, type: 'player', disposition: null, characterId: druid },
     ] });
-    await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     expect(getState(campaignId).combatants[0].imageUrl).toBe('/api/assets/tokens/wolf');
     // The combatant names its character; the character's hit points carry both layers.
     expect((await sheetOf(getState(campaignId).combatants[0].characterId!)).hp).toMatchObject({ current: 20, maximum: 27, form: { current: 11, maximum: 11 } });
@@ -346,7 +356,7 @@ describe('the sheet', () => {
 
   it('form.view answers whoever reads the sheet whole (sheetReadRule): a PC to every member, an NPC to the GM', async () => {
     await reset();
-    await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     expect(await call(owner, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 }, remainingRounds: 1200, view: { ac: 13 } });
     expect(await call(other, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 } });
     const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Veiled', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Veiled', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;

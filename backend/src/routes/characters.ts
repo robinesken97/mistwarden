@@ -29,6 +29,8 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCharacter, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
+import { areasOfRecast } from '../services/areaConcentration';
+import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
@@ -990,6 +992,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id, undefined, ended));
         await clearEffectConditions(ended);
       }
+    }
+
+    // A concentration spell cast again from the sheet ends the areas of the cast before (services/areaConcentration.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      const campaignId = updatedCharacter.campaignId;
+      await bestEffort('areas.recast', async () => {
+        const before = await areasOfRecast(campaignId, id, character.data, sheetData);
+        if (before.length) await endAreas(getSocketInstance(), campaignId, before);
+      });
     }
 
     // A map token stores its own COPY of the character's image, taken when it
