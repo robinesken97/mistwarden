@@ -7,6 +7,7 @@
 // result already applied), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
+// ?amounts=lead (step 6 wide: the amount column flush left, [symbol] amount, struck sum, marks: variant B; default A = the group centred),
 // ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.

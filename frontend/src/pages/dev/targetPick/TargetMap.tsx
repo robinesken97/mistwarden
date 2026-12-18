@@ -38,7 +38,7 @@ export interface TargetMapProps {
   origin?: { x: number; y: number };
   /** The sphere still follows the pointer (the tool's unpinned preview, as the Spell area tool shows it); else it is pinned. */
   dragging?: boolean;
-  /** Creatures on the sphere's edge and not chosen: a thin amber ring (page-local, the caster decides). */
+  /** Creatures on the sphere's edge and not chosen: a dashed lilac ring (page-local, the caster decides). */
   edge?: readonly string[];
   label: string;
 }
@@ -124,11 +124,12 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
 
       // The outer ink radius of a token's disc: the cell's half, plus the 3 px disposition ring of an NPC.
       const outerR = (id: string) => CELL / 2 + (TOKENS.find((x) => x.id === id)?.type === 'npc' ? 3 : 0);
-      const solidRing = (id: string, gap: number, width: number, colour: string) => {
+      const ring = (id: string, gap: number, width: number, colour: string, dash: number[] = []) => {
         const c = tokenCentre(id);
         const r = outerR(id) + gap / zoom;
         ctx.save();
         ctx.beginPath(); ctx.arc(c.x, c.y, r + width / 2 / zoom, 0, Math.PI * 2);
+        ctx.setLineDash(dash.map((d) => d / zoom));
         ctx.lineWidth = width / zoom; ctx.strokeStyle = colour; ctx.stroke();
         ctx.restore();
       };
@@ -142,8 +143,8 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
       };
       drawTokens(ctx, baseState, viewport);
 
-      // On the edge, not chosen: a thin solid amber ring, 2 px off the token (the look of the selection ring, quieter).
-      for (const id of edge) solidRing(id, 2, 1.5, themeRgb('warning', '232 156 24'));
+      // On the edge, not chosen: a dashed lilac ring (the selection ring's hue, broken: can be chosen, is not). Gold stays the acting token's.
+      for (const id of edge) ring(id, 3, 2, themeRgb('brand', '186 175 230'), [5, 4]);
       // Not choosable: a grey veil over the disc.
       for (const id of dim) {
         const c = tokenCentre(id);

@@ -295,7 +295,7 @@ function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
   if (condition && condition.kind === 'condition') {
     return (
       <span className={cn('inline-flex items-center justify-center gap-u8 whitespace-nowrap', FOLGE_W)} data-folge="condition">
-        <StateIcon name={condition.condition} size={16} className="text-warning-ink" />
+        <StateIcon name={condition.condition} size={16} trim className="text-warning-ink" />
         <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{condition.condition}</span>
       </span>
     );

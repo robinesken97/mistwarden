@@ -55,38 +55,34 @@ const NEXT_LINE = 'mt-(--row-l2)';
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
 
-/** The marks a target's damage carries (half, a defense), and whether its rolled sum is struck: what a narrow list reserves a slot for. */
-const markCount = (t: CombatTargetSent) => (t.damage?.amount === undefined ? 0 : (t.damage.half ? 1 : 0) + (t.damage.defenses ?? []).filter((level) => level !== 'both').length);
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
-/** A narrow list's slots for the marks and the struck sum (Robin 18.12., 03b2): the same in every row, so the symbol and the amount stand on one line each. */
-interface Slots { marks: number; struck: boolean }
+/** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
+const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
 
 /**
- * What followed for a target: the marks of half and its defense FIRST (Z4), then the struck roll, the damage symbol and the amount, or
- * a condition. The amount: bold once applied; before Apply the GM sees it muted (Robin 18.12., 06f/06g). A target whose amount the viewer
- * is not sent shows nothing of the damage, no lone symbol or mark. The wide form centres the whole group in its column (06); the narrow
- * form lays the marks and the struck sum in slots (`slots`), so the amounts line up.
+ * What followed for a target. A damage line reads [symbol] amount first, then the struck rolled sum (grey), then the marks of half and
+ * a defense (Robin 18.12., "damage always left, then the rest"): flush left, no slots, so every row starts at one edge. `centred`: the
+ * wide form's variant A keeps the old order (marks, struck sum, symbol, amount) as one group. The amount is bold once applied; before
+ * Apply the GM sees it muted (06f/06g). A target whose amount the viewer is not sent shows nothing of the damage, no lone symbol or mark.
  */
-function Consequences({ target, rolled, type, slots }: { target: CombatTargetSent; /** The cast's rolled sum, struck where the save or a defense changed the amount (Z4). */ rolled?: number; type: DamageType; slots?: Slots }) {
+function Consequences({ target, rolled, type, centred = false }: { target: CombatTargetSent; /** The cast's rolled sum, struck where the save or a defense changed the amount (Z4). */ rolled?: number; type: DamageType; centred?: boolean }) {
   const items: ReactNode[] = [];
   const hit = target.damage;
   const amount = hit?.amount;
   if (hit && amount !== undefined) {
     const amountInk = hit.applied ? 'font-bold text-ink' : 'text-ink-muted';
-    const struckNode = <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP, slots && 'min-w-[2ch] text-right')}>{rolled}</span>;
-    const marks = (
-      <>
+    const struck = isStruck(target, rolled) && <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{rolled}</span>;
+    const marks = (hit.half ? 1 : 0) + (hit.defenses ?? []).filter((level) => level !== 'both').length > 0 && (
+      <span className="inline-flex items-center gap-u4">
         {hit.half && <ConsequenceMark kind="half" />}
         {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
-      </>
+      </span>
     );
+    const symbol = <DamageTypeIcon type={type} size={16} />;
+    const number = <span className={cn('text-base leading-5 lining-nums tabular-nums', amountInk, CAP)} data-applied={hit.applied ? '' : undefined}>{amount}</span>;
     items.push(
       <span key="damage" className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="damage">
-        {slots ? (slots.marks > 0 && <span className="flex items-center justify-end gap-u4" style={{ width: `calc(${slots.marks}*1rem + ${slots.marks - 1}*.25rem)` }}>{marks}</span>)
-          : <span className="inline-flex items-center gap-u4 empty:hidden">{marks}</span>}
-        {slots ? slots.struck && (isStruck(target, rolled) ? struckNode : <span aria-hidden="true" className="min-w-[2ch]" />) : isStruck(target, rolled) && struckNode}
-        <DamageTypeIcon type={type} size={16} />
-        <span className={cn('text-base leading-5 lining-nums tabular-nums', amountInk, CAP, slots && 'min-w-[2ch]')} data-applied={hit.applied ? '' : undefined}>{amount}</span>
+        {centred ? <>{marks}{struck}{symbol}{number}</> : <>{symbol}{number}{struck}{marks}</>}
       </span>,
     );
   }
@@ -98,7 +94,7 @@ function ConsequenceItem({ c }: { c: CombatConsequence }) {
   if (c.kind !== 'condition') return null;
   return (
     <span className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="condition">
-      <StateIcon name={c.condition} size={16} className="text-warning-ink" />
+      <StateIcon name={c.condition} size={16} trim className="text-warning-ink" />
       <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{c.condition}</span>
     </span>
   );
@@ -240,7 +236,7 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
 }
 
 /** One target's save, from the stored event as the viewer is sent it: indented under its cast, on the cast's line (Z1). */
-export function SaveEntry({ spell, target, form, rolled, settled = false, slots }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; rolled?: number; /** The narrow list's shared slots for the marks and the struck sum. */ slots?: Slots; /** The GM's log of a resolved cast: a target nothing happened to says so (06c). A player is not sent hidden consequences, so never there. */ settled?: boolean }) {
+export function SaveEntry({ spell, target, form, rolled, settled = false }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; rolled?: number; /** The GM's log of a resolved cast: a target nothing happened to says so (06c). A player is not sent hidden consequences, so never there. */ settled?: boolean }) {
   const s = SPELLS[spell];
   const id = (target.creature as CombatCreature).tokenId;
   const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
@@ -265,7 +261,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false, slots 
         {ring}
         <div className="row-text">{name}<SaveKind ability={ability} /></div>
         {dice ? <div className={cn(SEP, 'flex items-center')}>{dice}</div> : <div aria-hidden="true" />}
-        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} rolled={rolled} type={type} /></div>
+        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)', AMOUNTS_LEAD && target.damage?.amount !== undefined && 'items-start')}><Consequences target={target} rolled={rolled} type={type} centred={!AMOUNTS_LEAD} /></div>
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
         {roll ? <div className={VALUE}><span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></span></div> : <div aria-hidden="true" />}
@@ -281,7 +277,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false, slots 
         <SaveKind ability={ability} />
         {dice && <div className={NEXT_LINE}>{dice}</div>}
         {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). */}
-        {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} rolled={rolled} type={type} slots={slots} /></div>}
+        {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} rolled={rolled} type={type} /></div>}
       </div>
       <span className="row-trail"><Result outcome={target.outcome as 'success' | 'fail'} total={roll?.total} /></span>
     </li>
@@ -308,7 +304,6 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
 export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags }) {
   const sent = sentTo(event, viewer, flags);
   // One total width for the whole list (DiceResult rollColumns): the longest total, two digits at least.
-  const slots: Slots = { marks: Math.max(0, ...sent.targets.map(markCount)), struck: sent.targets.some((t) => isStruck(t, event.damage?.total)) };
   const digits = Math.max(2, String(event.damage?.total ?? '').length, ...event.targets.map((t) => String(t.roll?.total ?? '').length));
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
@@ -316,7 +311,7 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />
-        : <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} rolled={event.damage?.total} slots={slots} settled={viewer === 'gm' && event.stage !== 'rolled'} />)}
+        : <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} rolled={event.damage?.total} settled={viewer === 'gm' && event.stage !== 'rolled'} />)}
     </ul>
   );
 }
