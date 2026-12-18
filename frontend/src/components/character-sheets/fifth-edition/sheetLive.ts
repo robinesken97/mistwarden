@@ -29,6 +29,8 @@ export interface CastRequest {
    * Sent only where the campaign's Spell slots on cast rule is auto; otherwise the player rolls the heal with its die.
    */
   heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean };
+  /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
+  innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
@@ -70,6 +72,8 @@ export interface SheetLive {
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
   cast: (request: CastRequest) => void | Promise<unknown>;
+  /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
+  setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
