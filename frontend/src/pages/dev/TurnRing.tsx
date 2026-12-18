@@ -1,32 +1,74 @@
-// Dev only (/dev/turn-ring): the active-turn ring on the real token layer (drawTokens), for pictures.
-// ?bg=dark|light picks the map picture. The scenes: active, active and selected, active and selected with
-// state badges (2 harmful, 2 beneficial, 1 neutral), and every ring at once on a hostile token.
+// Dev only (/dev/turn-ring): the token rings and badges on the real token layer (drawTokens), for pictures.
+// ?bg=dark|light picks the map picture, ?v=a|b the ring thickness (A the first version's, B the thicker one),
+// ?cell=<px> the cell's size on screen (64 by default, a normal zoom), ?sel=acting also selects the acting token.
+// The tokens are pictures (generated placeholder portraits, no book art), as on a real map.
+// One map scene, drawn by one drawTokens call as the GM sees it: one token acting, one selected, one with
+// 2 buffs, 2 debuffs and 1 other state, one hidden from the players, one pointed at from the tracker, one plain.
 import { useEffect, useRef } from 'react';
-import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
+import { drawTokens, type RingWeight, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 
-const CELL = 50;
-const BG = new URLSearchParams(window.location.search).get('bg') === 'light' ? 'light' : 'dark';
+const GRID = 50;
+const query = new URLSearchParams(window.location.search);
+const BG = query.get('bg') === 'light' ? 'light' : 'dark';
+const WEIGHT: RingWeight = query.get('v')?.toLowerCase() === 'b' ? 'B' : 'A';
+const CELL_PX = Number(query.get('cell')) || 64;
+// The scene fills the page at the cell's size, the tokens placed by their share of it.
+const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
+const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
+const ACTING_SELECTED = query.get('sel') === 'acting';
 
-const token = (name: string, disposition: TokenDisposition, type: TokenType, conditions: string[] = []): Token => ({
-  id: 't', name, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
-  type, disposition, conditions, rotation: 0, controlledBy: null, characterId: null, metadata: {}, hp: null, showHpBar: false,
+/** A token on a cell (column, row counted from the top). */
+const token = (id: string, name: string, disposition: TokenDisposition, type: TokenType, col: number, row: number, extra: Partial<Token> = {}): Token => ({
+  id, name, imageUrl: `dev:${id}`, position: { x: col, y: ROWS - 1 - row }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
+  type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null, metadata: {}, hp: null, showHpBar: false, ...extra,
 }) as unknown as Token;
 
-const ALL_STATES = ['Prone', 'Poisoned', 'Blessed', 'Hasted', 'Concentrating'];
+const hp = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, showHpBar: true });
 
-const SCENES: Array<{ label: string; token: Token; selected: boolean; peek?: boolean; actual?: boolean }> = [
-  { label: 'Active', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER), selected: false },
-  { label: 'Active and selected', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER), selected: true },
-  { label: 'Active and selected, 2 buffs, 2 debuffs, 1 other', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ALL_STATES), selected: true },
-  { label: 'Hostile: active, selected, pointed at from the tracker, badges', token: token('Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, ALL_STATES), selected: true, peek: true },
-  // The same two at zoom 1 (a 50 px cell, 150 px wide), where a badge reaches furthest past the token's edge.
-  { label: 'Zoom 1: active and selected, 5 states', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ALL_STATES), selected: true, actual: true },
-  { label: 'Zoom 1: hostile, all rings, 5 states', token: token('Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, ALL_STATES), selected: true, peek: true, actual: true },
-  { label: 'Zoom 1: active, 1 buff', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ['Blessed']), selected: false, actual: true },
-  { label: 'Zoom 1: active, no states', token: token('Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER), selected: false, actual: true },
+const ACTING_ID = 'maren';
+const col = (f: number) => Math.round(f * (COLS - 1));
+const row = (f: number) => Math.round(f * (ROWS - 1));
+const ACTING_AT = { col: col(0.1), row: row(0.2) };
+const TOKENS: Token[] = [
+  token(ACTING_ID, 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ACTING_AT.col, ACTING_AT.row),
+  token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2)),
+  token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.2), { conditions: ['Prone', 'Poisoned', 'Blessed', 'Hasted', 'Concentrating'], ...hp(14, 22) }),
+  token('ambusher', 'Ambusher', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.2), { visible: false, ...hp(11, 11) }),
+  token('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.35), row(0.7), hp(9, 9)),
+  token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.35) + 1, row(0.7), hp(5, 7)),
 ];
+
+/** [background top, background bottom, face, accent]: a bright gold one and a red one on purpose, so the rings are judged against art that looks like them. */
+const PORTRAITS: Record<string, [string, string, string, string]> = {
+  maren: ['#4b3a8c', '#241a4f', '#f0d9c0', '#3b6fd6'],
+  tamsin: ['#f2d36b', '#c9962a', '#e6c3a2', '#2a2230'],
+  ghoul: ['#6c8a4a', '#2c3a20', '#aab2a0', '#161a14'],
+  ambusher: ['#3a3d44', '#15161a', '#8d8f98', '#0e0f12'],
+  odo: ['#efe6d2', '#c8bb9c', '#e9c9a8', '#3f7d4f'],
+  goblin: ['#d8553a', '#7a2517', '#7fa84a', '#2b1a10'],
+};
+/** A 256 px portrait drawn on a canvas, which drawImage takes like a picture. */
+function portrait(id: string): HTMLImageElement {
+  const [top, bottom, face, accent] = PORTRAITS[id];
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, top); bg.addColorStop(1, bottom);
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = accent;
+  g.beginPath(); g.ellipse(128, 262, 98, 86, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = face;
+  g.beginPath(); g.arc(128, 112, 54, 0, Math.PI * 2); g.fill();
+  g.fillStyle = accent;
+  g.beginPath(); g.moveTo(64, 92); g.lineTo(128, 14); g.lineTo(192, 92); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(0, 0, 0, 0.7)';
+  g.beginPath(); g.arc(108, 118, 6, 0, Math.PI * 2); g.arc(148, 118, 6, 0, Math.PI * 2); g.fill();
+  return c as unknown as HTMLImageElement;
+}
+const IMAGES = new Map(TOKENS.map((t) => [t.id, portrait(t.id)]));
 
 function paintGround(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const light = BG === 'light';
@@ -35,23 +77,21 @@ function paintGround(ctx: CanvasRenderingContext2D, w: number, h: number) {
   g.addColorStop(1, light ? 'rgb(240, 232, 208)' : 'rgb(22, 22, 28)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
-  // Flagstones, so the ring is judged over texture and not a flat colour.
+  // Flagstones, so the rings are judged over texture and not a flat colour.
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 700; i++) {
     const a = rnd() * 0.16;
     ctx.fillStyle = light ? `rgba(120, 96, 60, ${a})` : `rgba(255, 255, 255, ${a * 0.5})`;
     ctx.fillRect(rnd() * w, rnd() * h, 8 + rnd() * 30, 4 + rnd() * 14);
   }
   ctx.strokeStyle = light ? 'rgba(60, 40, 20, 0.35)' : 'rgba(0, 0, 0, 0.5)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 3; i++) {
-    ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, 3 * CELL); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(3 * CELL, i * CELL); ctx.stroke();
-  }
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i <= COLS; i++) { ctx.beginPath(); ctx.moveTo(i * GRID, 0); ctx.lineTo(i * GRID, ROWS * GRID); ctx.stroke(); }
+  for (let i = 0; i <= ROWS; i++) { ctx.beginPath(); ctx.moveTo(0, i * GRID); ctx.lineTo(COLS * GRID, i * GRID); ctx.stroke(); }
 }
 
-function Scene({ scene }: { scene: (typeof SCENES)[number] }) {
+export default function TurnRing() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -59,40 +99,28 @@ function Scene({ scene }: { scene: (typeof SCENES)[number] }) {
     if (!canvas || !ctx) return;
     const paint = () => {
       const dpr = window.devicePixelRatio || 1;
-      const { width } = canvas.getBoundingClientRect();
-      const zoom = width / (3 * CELL);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(width * dpr);
+      const zoom = CELL_PX / GRID;
+      canvas.width = Math.round(COLS * CELL_PX * dpr);
+      canvas.height = Math.round(ROWS * CELL_PX * dpr);
       ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
-      paintGround(ctx, 3 * CELL, 3 * CELL);
-      const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: CELL, mapWidth: 3, mapHeight: 3 };
+      paintGround(ctx, COLS * GRID, ROWS * GRID);
+      const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: GRID, mapWidth: COLS, mapHeight: ROWS };
       const state: TokenDrawState = {
-        tokens: [scene.token], tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
+        tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
-        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: 't', pulsePhase: 0.5,
-        peekTokenId: scene.peek ? 't' : null, selectedTokenId: scene.selected ? 't' : null, symbolSprites: new Map(), classIcons: {},
-        nameMode: 'always', hpNumbers: true,
+        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: ACTING_ID, pulsePhase: 0,
+        peekTokenId: 'goblin', selectedTokenId: 'tamsin', selectedTokenIds: ACTING_SELECTED ? new Set(['tamsin', ACTING_ID]) : null,
+        symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: true, ringWeight: WEIGHT,
       };
       drawTokens(ctx, state, viewport);
     };
     paint();
     document.fonts?.ready.then(paint);
-  }, [scene]);
-  return (
-    <figure className="flex min-w-0 flex-col gap-2">
-      <canvas ref={ref} aria-label={scene.label} className={`block aspect-square rounded-[10px] ${scene.actual ? 'w-[150px]' : 'w-full'}`} />
-      <figcaption className="text-sm text-ink-muted">{scene.label}</figcaption>
-    </figure>
-  );
-}
-
-export default function TurnRing() {
+  }, []);
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
-      <h1 className="mb-4 text-xl font-semibold">Turn ring ({BG} map)</h1>
-      <div className="grid max-w-[90rem] grid-cols-4 gap-4">
-        {SCENES.map((scene) => <Scene key={scene.label} scene={scene} />)}
-      </div>
+      <h1 className="mb-4 text-xl font-semibold">Token rings, variant {WEIGHT} ({BG} map, cell {CELL_PX} px)</h1>
+      <canvas ref={ref} aria-label="Map scene" data-cell={CELL_PX} data-acting-col={ACTING_AT.col} data-acting-row={ACTING_AT.row} data-ghoul-col={col(0.55)} data-pair-col={col(0.35)} data-pair-row={row(0.7)} className="block rounded-[10px]" style={{ width: COLS * CELL_PX, height: ROWS * CELL_PX }} />
     </main>
   );
 }
