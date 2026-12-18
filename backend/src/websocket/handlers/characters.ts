@@ -37,12 +37,13 @@ import { resendInitiativeState } from '../../services/initiative';
 import { getState, markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
-import { withConcentrationSave, withoutConcentration, type PendingConcentrationSave } from '../../utils/concentrationSaves';
+import { withConcentrationSave, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { deathSaveBonus } from '../../utils/rules/effects';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
-import { campaignEffectsMode, clearEffectConditions, endConcentration, inForce, resendEffects, type EndedRow } from '../../services/effects';
+import { campaignEffectsMode, inForce } from '../../services/effects';
+import { endSheetConcentration } from '../../services/sheetConcentration';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
@@ -438,8 +439,8 @@ async function defendHit(
  * `character.hp.updated`, to those who may read the sheet's hit points
  * (services/sheetHp.ts) and to no one else. What a typed hit met (`defense`:
  * resistance, immunity, vulnerability, "11 becomes 5") goes with it to every
- * one of them when the character has a player owner (a PC: players see each
- * other's), else to the GM alone, and to everyone only where the campaign's
+ * one of them when it is a PC (services/sheetHp.ts sheetReadByAll: players
+ * see each other's), else to the GM alone, and to everyone only where the campaign's
  * `playersSeeDefenses` is on (off by default); the others are sent the hit
  * points alone.
  */
@@ -450,7 +451,7 @@ async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | n
     await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', () => payload);
     return;
   }
-  const isPc = ownerId !== null && (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: ownerId }, select: { role: true } }))?.role === 'PLAYER';
+  const isPc = ownerId !== null && (await sheetReadByAll(campaignId, { id: payload.characterId, userId: ownerId }));
   const open = isPc || (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
   const withDefense = { ...payload, defense };
   await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', ({ role }) => (open || role === 'GM' ? withDefense : payload));
@@ -1359,19 +1360,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const total = rolled.roll.result;
       const passed = total >= taken.save.dc;
       const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
-      let effectsEnded = 0;
-      const ended: EndedRow[] = [];
-      const updated = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId } });
-        // Ended only while it still holds the spell the save was for.
-        if (!ends || (fresh.data as ConcentrationSheet)?.concentration?.spell !== taken.spell) return fresh;
-        // The effects the concentration held, on every character and token, go in the same transaction.
-        effectsEnded = await endConcentration(socket.campaignId!, characterId, tx, ended);
-        return tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutConcentration(fresh.data)) } });
-      });
-      if (effectsEnded > 0) await resendEffects(socket.campaignId, io);
-      await clearEffectConditions(ended);
+      // Ended only while it still holds the spell the save was for.
+      const { character: updated } = await endSheetConcentration(socket.campaignId, characterId, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
       const result = { characterId, spell: taken.spell, dc: taken.save.dc, damage: taken.save.damage, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
