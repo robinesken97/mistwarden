@@ -4,7 +4,9 @@
  * GM's to read, except on a player's character, whose defenses every member
  * sees. `character.hp.updated` carries them for any other sheet (an NPC or
  * creature) to the GM, and to the table only where the campaign's
- * `playersSeeDefenses` is on; everyone else gets the hit points alone.
+ * `playersSeeDefenses` is on; everyone else who may read the hit points gets
+ * them alone (here the NPC's token has its bar on; who may read them at all is
+ * sheetHpPrivacy.integration.test.ts).
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -54,6 +56,12 @@ beforeAll(async () => {
   campaignId = (await prisma.campaign.create({ data: { name: `DefPriv ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   ownCharId = (await prisma.character.create({ data: { userId: ownerId, campaignId, name: 'Own', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
   npcCharId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Npc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
+  // The NPC's token is on the table with its bar on: players may read its sheet's hit points (services/sheetHp.ts), so a hit reaches them.
+  const map = await prisma.map.create({ data: {
+    campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+    tokens: [{ id: 'npc', name: 'Npc', characterId: npcCharId, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: null, hp: null, showHpBar: true }],
+  } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
   await prisma.campaignMembership.createMany({ data: [
     { userId: gmId, campaignId, role: 'GM', characterIds: [npcCharId] },
     { userId: ownerId, campaignId, role: 'PLAYER', characterIds: [ownCharId] },
@@ -70,6 +78,7 @@ afterAll(async () => {
   for (const socket of open) socket.disconnect();
   await server?.close();
   await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: [gmId, ownerId, otherId] } } });
 });
@@ -77,7 +86,7 @@ afterAll(async () => {
 describe('who is sent a defense', () => {
   beforeEach(() => setting(false));
 
-  it('an NPC hit: the GM is told, no player is, and the players still get the hit points', async () => {
+  it('an NPC hit with its bar on: the GM is told, no player is, and the players still get the hit points', async () => {
     const seen = await hitAndCollect(npcCharId, socketHit(npcCharId));
     expect(seen.gm?.defense).toMatchObject({ level: 'resistance', from: 9, to: 4 });
     for (const event of [seen.owner, seen.other]) {
