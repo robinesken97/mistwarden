@@ -185,6 +185,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
             },
             data: {
               campaignId: invitation.campaignId,
+              // Brought by a player: player's characters (Character.npc), whatever they were elsewhere.
+              npc: false,
             },
           });
           if (assigned.count !== characterIds.length) {

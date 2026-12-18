@@ -439,8 +439,8 @@ async function defendHit(
  * `character.hp.updated`, to those who may read the sheet's hit points
  * (services/sheetHp.ts) and to no one else. What a typed hit met (`defense`:
  * resistance, immunity, vulnerability, "11 becomes 5") goes with it to every
- * one of them when the character has a player owner (a PC: players see each
- * other's), else to the GM alone, and to everyone only where the campaign's
+ * one of them when it is a PC (services/sheetHp.ts sheetReadByAll: players
+ * see each other's), else to the GM alone, and to everyone only where the campaign's
  * `playersSeeDefenses` is on (off by default); the others are sent the hit
  * points alone.
  */
@@ -451,7 +451,7 @@ async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | n
     await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', () => payload);
     return;
   }
-  const isPc = ownerId !== null && (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: ownerId }, select: { role: true } }))?.role === 'PLAYER';
+  const isPc = ownerId !== null && (await sheetReadByAll(campaignId, { id: payload.characterId, userId: ownerId }));
   const open = isPc || (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
   const withDefense = { ...payload, defense };
   await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', ({ role }) => (open || role === 'GM' ? withDefense : payload));

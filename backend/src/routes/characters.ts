@@ -30,7 +30,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
+import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -97,12 +97,14 @@ async function announceCharacter(
   action: 'character.assigned' | 'character.unassigned' | 'character.deleted',
   characterId: string,
   userId: string,
+  npc?: boolean | null,
 ): Promise<void> {
   try {
     // campaignId as every roster.updated carries it: a page follows the event
     // only for its own campaign.
     const payload = { action, characterId, userId, campaignId };
-    const sheet = { id: characterId, userId };
+    // `npc` for a sheet already deleted, whose mark the rule can no longer read.
+    const sheet = { id: characterId, userId, ...(npc !== undefined && { npc }) };
     if (await sheetReadByAll(campaignId, sheet)) broadcastToCampaign(campaignId, 'roster.updated', payload);
     else await emitSheetRosterChange(getSocketInstance(), campaignId, sheet, payload);
   } catch (error) {
@@ -133,6 +135,12 @@ async function roomForCharacter(tx: Prisma.TransactionClient, userId: string): P
     throw new CharacterLimitReached();
   }
 }
+
+/**
+ * The mark (Character.npc) of a sheet entering a campaign, by who brings it: the GM's an NPC, a player's their
+ * character, a spectator's (or anyone else's) unmarked, read by the owner's role as before.
+ */
+const markFor = (role: string | undefined): boolean | null => (role === 'GM' ? true : role === 'PLAYER' ? false : null);
 
 /** The longest a character name may be, as the create and update schemas hold it. */
 const MAX_CHARACTER_NAME_LENGTH = 200;
@@ -193,7 +201,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, campaignId } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, campaignId, npc } = parsed.data;
 
     // Determine final gameSystem value
     let finalGameSystem = gameSystem;
@@ -206,7 +214,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // a player may move a token. Writing only the column left a character that
     // was in the campaign but invisible in it, and whose own owner could not
     // move its token. POST /:id/assign has always written both; this mirrors it.
-    let membershipToJoin: { userId: string } | null = null;
+    let membershipToJoin: { userId: string; role: string } | null = null;
 
     if (campaignId) {
       const campaign = await prisma.campaign.findUnique({
@@ -223,7 +231,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
       membershipToJoin = await prisma.campaignMembership.findUnique({
         where: { userId_campaignId: { userId, campaignId } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       });
 
       // A campaign the caller is not in answers as one that is not there.
@@ -329,6 +337,10 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // GM's Notes are written only by the GM of the campaign
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
+    // The NPC mark (Character.npc) is the campaign GM's to give; a player's own is always a player's character.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
+    }
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
@@ -347,6 +359,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           tokenImageUrl: normalizedTokenImageUrl,
           campaignId: campaignId || null,
           gameSystem: finalGameSystem || null,
+          // Made in a campaign: by its GM an NPC unless they say otherwise, by a player their character; a
+          // spectator's is left unmarked, theirs and the GM's alone as before (services/sheetHp.ts).
+          ...(campaignId && { npc: npc ?? markFor(membershipToJoin?.role) }),
         },
       });
 
@@ -653,7 +668,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, updatedAt: loadedAt } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -701,6 +716,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         error: 'Forbidden',
         message: 'You do not have permission to edit this character',
       });
+    }
+    // The NPC mark (Character.npc) is the GM's of the character's campaign alone, never its owner's as a player.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
     }
 
     // Prevent changing gameSystem after creation. Checked after the permission
@@ -759,7 +778,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       data?: Prisma.InputJsonValue;
       tokenImageUrl?: string | null;
       levelUpApproved?: boolean;
+      npc?: boolean;
     } = {};
+    if (npc !== undefined) updateData.npc = npc;
 
     // Level-up approval enforcement (Mistwarden, 2026-12-06):
     // When Campaign.requireLevelUpApproval is on, a player cannot apply a
@@ -1211,6 +1232,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     } catch (error) {
       logger.error('Failed to broadcast token repaint', { err: error });
     }
+    // Marked NPC or player's character anew: who reads it changed, so those who read it now, or did before, refetch.
+    if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
+      await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
+    }
 
     return res.status(200).json({
       message: 'Character updated successfully',
@@ -1489,7 +1514,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       await tx.character.delete({ where: { id } });
       return held?.campaignId ?? null;
     });
-    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId);
+    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1685,7 +1710,8 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       }
       const updatedCharacter = await tx.character.update({
         where: { id },
-        data: { campaignId },
+        // Entering a campaign, it is marked by who brings it: its GM's an NPC, anyone else's a player's character.
+        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: markFor(membership.role) }) },
         include: {
           campaign: {
             select: {
