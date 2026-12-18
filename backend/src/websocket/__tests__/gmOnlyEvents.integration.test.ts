@@ -40,8 +40,13 @@ const tokenA = randomUUID();
 const tokenB = randomUUID();
 /** On the map and not in the fight, so the GM can add it. */
 const tokenC = randomUUID();
+/** On the token layer, so the player is sent it: the target of the combat events below. */
+const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
+const waitingEventId = randomUUID();
+const resolvedEventId = randomUUID();
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
@@ -73,6 +78,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
+  'combat.apply': () => ({ eventId: resolvedEventId }),
+  'combat.resolve': () => ({ eventId: waitingEventId }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'exploration:reset': () => ({ mapId }),
@@ -113,6 +120,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.effect.set': 'atmosphere.effect.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
+  'combat.apply': 'combat.event',
+  'combat.resolve': 'combat.event',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
@@ -157,13 +166,14 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings] = await Promise.all([
+  const [campaign, map, rolls, drawings, events] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
+    prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, combat: getState(campaignId) });
+  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -205,7 +215,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }, { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -213,6 +223,15 @@ beforeEach(async () => {
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  const combatEvent = (id: string, stage: string, target: object) => ({
+    id, kind: 'save', stage, groupId: null, actor: null, against: { kind: 'dc', dc: 10, ability: 'dex' }, round: null, turn: null, secret: false,
+    createdAt: new Date().toISOString(), targets: [{ creature: { tokenId: tokenD, mapId, name: tokenD }, ...target }],
+  });
+  await prisma.combatEvent.createMany({ data: [
+    { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
+    { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+  ] });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },

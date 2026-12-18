@@ -132,6 +132,8 @@ export interface Seen {
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
   raw: Map<string, Token>;
+  /** Every token sent to this player at all, masked as obscured included (a creature they may attack unseen). */
+  sent: Set<string>;
 }
 
 /** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
@@ -253,8 +255,9 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
   for (const { userId, role } of players) {
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw };
+    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set() };
     for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
+      seen.sent.add(t.id);
       const own = role === 'PLAYER' && t.controlledBy === userId;
       if (t.obscured === true && !own) continue;
       seen.tokenIds.add(t.id);

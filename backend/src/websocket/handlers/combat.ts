@@ -1,0 +1,61 @@
+// Added for Mistwarden on 2026-12-18.
+// ============================================
+// Combat events (services/combatEvents.ts): combat.request, combat.save,
+// combat.resolve, combat.apply.
+//
+// Each answers through its acknowledgement: `{ ok: true, ... }` or
+// `{ ok: false, error }`. The event itself goes out as `combat.event`, each
+// member's copy filtered (services/combatEventView.ts); a pending save's card
+// as `combat.save.prompt` to its creature's player and the GMs.
+// ============================================
+
+import { Server } from 'socket.io';
+import type { ZodType } from 'zod';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { canRollDice } from '../../services/permissions';
+import { acceptEvent, answerSave, requestCombat, resolveNow, type CombatMember, type CombatOutcomeOf } from '../../services/combatEvents';
+import { CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../../validators/combatEvent';
+import { ackFrom, refuseRequest } from '../ack';
+import { withinCeiling, type CeilingEvent } from '../shared';
+
+export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket): void {
+  const member = (): CombatMember => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  /** One acknowledged request: checked, parsed, run, answered. */
+  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<CombatOutcomeOf<object>>): Promise<void> {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, event, ack)) return;
+      if (!canRollDice(socket.role)) return refuse('Spectators cannot act in a fight');
+      const parsed = schema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
+      const outcome = await run(parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error(`${event} failed`, { err: error });
+      refuse('That did not work. Try again.');
+    }
+  }
+
+  /** COMBAT.REQUEST — an attack on one target, or saves of several (CombatRequestSchema); answered `{ ok, eventId, groupId }`. */
+  socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, (d) => requestCombat(io, member(), d)));
+
+  /** COMBAT.SAVE — a pending save answered by its creature's player or the GM: roll it, a d20 rolled at the table, or let it fail (CombatSaveAnswerSchema). */
+  socket.on('combat.save', (data: unknown, ack?: unknown) => handle('combat.save', CombatSaveAnswerSchema, data, ack, (d) => answerSave(io, member(), d)));
+
+  /** COMBAT.RESOLVE — the GM resolves an event at once, rolling every save still pending (CombatEventIdSchema). */
+  socket.on('combat.resolve', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can resolve an event at once'); return; }
+    void handle('combat.resolve', CombatEventIdSchema, data, ack, (d) => resolveNow(io, member(), d.eventId));
+  });
+
+  /** COMBAT.APPLY — the GM accepts a resolved event: its damage goes on (CombatEventIdSchema). */
+  socket.on('combat.apply', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can apply an event'); return; }
+    void handle('combat.apply', CombatEventIdSchema, data, ack, (d) => acceptEvent(io, member(), d.eventId));
+  });
+}
