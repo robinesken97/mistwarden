@@ -184,8 +184,8 @@ function Page() {
       ]} />;
     case 'R5':
       return <Pair items={[
-        { tag: 'VORHER: 12 / 16 px, Kapitälchen 12', cls: 'vgl-old', node: <Log rolls={R5_ROLLS} mode="turns" width={LIST} /> },
-        { tag: 'GEBAUT (Vorschlag): 24 / 16 px, Kapitälchen 14', node: <Log rolls={R5_ROLLS} mode="turns" width={LIST} /> },
+        { tag: 'VORHER: 12 / 16, Kapitälchen 12', cls: 'vgl-old', node: <Log rolls={R5_ROLLS} mode="turns" width={LIST} /> },
+        { tag: 'GEBAUT: 24 / 16, Kapitälchen 14', node: <Log rolls={R5_ROLLS} mode="turns" width={LIST} /> },
       ]} />;
     case 'R19':
       return <Pair items={[
@@ -193,10 +193,12 @@ function Page() {
         { tag: 'VORSCHLAG: Strich so hoch wie der Textblock', width: LIST + 90, cls: 'vgl-sep vgl-septall', node: <Log rolls={R2_ROLLS} width={LIST + 90} /> },
       ]} />;
     case 'R8': {
+      /** One column of the sheet's two-column grid (EquipmentSheet: max 60 rem, gap 24, page padding 24): iPad 1180 gives 554 px, Mac 1440 gives 468 px. */
+      const R8W = (Math.min(window.innerWidth - 48, 960) - 24) / 2;
       const weapons = (root: HTMLElement): [Element | null, Element | null] => [byText(root, /^Weapons\s*4$/), byText(root, /^Rings\s*1$/)];
       return <Pair items={[
-        { tag: 'HEUTE: Symbole und Zahlen 14', width: 520, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
-        { tag: 'VORSCHLAG: Symbole 24, Zahlen 14', width: 520, cls: 'vgl-sym', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+        { tag: 'HEUTE (alte Münze): Symbole und Zahlen 14', width: R8W, node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
+        { tag: 'VORSCHLAG: Symbole 24, Zahlen 14', width: R8W, cls: 'vgl-sym', node: <Crop pick={weapons}><Sheet sample={SAMPLES[0]} /></Crop> },
       ]} />;
     }
     case 'R12': {
