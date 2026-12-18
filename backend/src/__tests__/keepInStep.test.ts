@@ -675,6 +675,18 @@ describe('the optional rules', () => {
   });
 });
 
+// An attack's target context (range, cover, flanking, an automatic critical hit) and its hit or miss: the browser
+// reads them for the sheet's attack, the server will for the attacks it resolves (Mistwarden, 2026-12-18).
+describe('the attack rules', () => {
+  it('read the target with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/targetContext.ts')).toBe(read('backend/src/utils/rules/targetContext.ts'));
+  });
+
+  it('decide a hit and its damage with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/attackAutomation.ts')).toBe(read('backend/src/utils/rules/attackAutomation.ts'));
+  });
+});
+
 describe('sight on the map', () => {
   it('is cast by the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/raycasting.ts')).toBe(read('backend/src/utils/raycasting.ts'));

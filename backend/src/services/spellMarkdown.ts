@@ -28,6 +28,9 @@
  * refused with each reason. Text the header has no place for, and text a
  * block ends before, is in its warnings. Every Casting Time line in the file
  * is in exactly one row that is not "no Casting Time".
+ *
+ * Added for Mistwarden on 2026-12-18: the description is cleaned and checked
+ * (markdownText.ts); what only looks wrong in it is said in the warnings.
  */
 
 import { CreateSpellSchema, type CreateSpell } from '../validators/spells';
@@ -35,7 +38,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { spellAreaFromText, spellElementFromText } from './spellAreaText';
 import { SRD_SPELL_OVERRIDES } from './spellSeed';
 import { plainLatex } from './statblockMarkdown';
-import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
+import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 
 export type SpellBlockRow =
   | { status: 'spell'; line: number; name: string; spell: CreateSpell; warnings: string[] }
@@ -99,8 +102,8 @@ function readLevelLine(text: string): LevelLine | null {
   return { level: levelled ? Number(m[1]) : 0, school: school[0].toUpperCase() + school.slice(1).toLowerCase(), ritual, rest };
 }
 
-/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, split words joined. */
-function readDescription(lines: string[], words: Set<string>): string {
+/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, cleaned (markdownText.ts). */
+function readDescription(lines: string[], words: Set<string>): { text: string; warnings: string[] } {
   const kept: string[] = [];
   for (const raw of lines) {
     if (RULE.test(raw)) continue;
@@ -109,7 +112,7 @@ function readDescription(lines: string[], words: Set<string>): string {
     kept.push(line.trim() === '' ? '' : line);
   }
   while (kept.length && kept[kept.length - 1] === '') kept.pop();
-  return joinHyphenated(kept.join('\n'), words);
+  return cleanText(kept.join('\n'), words);
 }
 
 interface Block {
@@ -124,7 +127,7 @@ interface Block {
   nextDeeper?: { line: number; heading: string };
 }
 
-function readSpell(block: Block, words: Set<string>): SpellBlockRow {
+function readSpell(block: Block, doc: DocWords): SpellBlockRow {
   const warnings: string[] = [];
   const errors: string[] = [];
   const name = readName(block.heading, warnings);
@@ -172,7 +175,9 @@ function readSpell(block: Block, words: Set<string>): SpellBlockRow {
   if (block.nextDeeper) warnings.push(`Ends at the heading "${block.nextDeeper.heading}" on line ${block.nextDeeper.line}, read as a block of its own`);
   if (errors.length) return { status: 'error', line: block.line, name, errors, warnings };
 
-  const description = readDescription(descriptionLines.map((l) => l.text), words);
+  const read = readDescription(descriptionLines.map((l) => l.text), doc.words);
+  const description = read.text;
+  warnings.push(...read.warnings, ...finishedTextWarnings(description, doc));
   const override = SRD_SPELL_OVERRIDES[name] ?? {};
   const area = 'area' in override ? override.area ?? null : spellAreaFromText(fields.range, description);
   const checked = CreateSpellSchema.safeParse({
@@ -198,7 +203,7 @@ function readSpell(block: Block, words: Set<string>): SpellBlockRow {
 /** Every heading's block in the file, as a spell, skipped or refused. */
 export function readSpellMarkdown(markdown: string): SpellMarkdownResult {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
-  const words = wordsOf(markdown);
+  const doc = docWords(markdown);
   const rows: SpellBlockRow[] = [];
   let castingTimeLines = 0;
   let beforeFirstHeading = 0;
@@ -238,7 +243,7 @@ export function readSpellMarkdown(markdown: string): SpellMarkdownResult {
       rows.push({ status: 'skipped', line: block.line, name: readName(block.heading, []) || '(empty heading)', reason: SKIPPED_NO_CASTING_TIME });
       continue;
     }
-    rows.push(readSpell(block, words));
+    rows.push(readSpell(block, doc));
   }
   return { rows, castingTimeLines };
 }

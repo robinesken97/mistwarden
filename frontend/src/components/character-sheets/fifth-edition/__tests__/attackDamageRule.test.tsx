@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-14.
 /**
- * The Attack and damage rule on the sheet's attacks (utils/attackAutomation.ts): auto rolls the damage once after a hit,
+ * The Attack and damage rule on the sheet's attacks (utils/rules/attackAutomation.ts): auto rolls the damage once after a hit,
  * with the riders and options that are on; suggest, and a hit the sheet cannot tell, offer it with the tile's line; manual
  * only shows. A kill (the server's `creature.reducedToZero`) says the `after: 'critOrKill'` note as a critical hit does.
  */
@@ -9,7 +9,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 import { AttacksList } from '../components/AttacksList';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
-import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/rules/attackAutomation';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
