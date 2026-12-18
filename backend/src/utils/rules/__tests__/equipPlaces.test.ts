@@ -92,11 +92,11 @@ describe('two of one row count as two hands', () => {
 
 describe('the off-hand attack comes from the off hand', () => {
   const stats = { strength: { score: 16, modifier: 3 }, dexterity: { score: 10, modifier: 0 } };
-  const attacks = (inventory: Row[], library?: Array<LibraryWeapon | null>, over: object = {}) => deriveAttacks({ stats, level: 1, inventory, ...over }, [], library).map((a) => a.name);
+  const attacks = (inventory: Row[], library?: Array<LibraryWeapon | null>, over: object = {}) => deriveAttacks({ stats, level: 1, inventory, ...over }, [], library).map((a) => a.name).filter((name) => name !== 'Unarmed Strike'); // the weapon rows only; every sheet also lists an Unarmed Strike
   const daggers = on('Dagger', { quantity: 2, hand: 'each' });
 
   it('two daggers in one row, one in each hand', () => {
-    const rows = deriveAttacks({ stats, level: 1, inventory: [daggers] }, []);
+    const rows = deriveAttacks({ stats, level: 1, inventory: [daggers] }, []).filter((r) => r.name !== 'Unarmed Strike');
     expect(rows.map((r) => [r.name, r.damageRoll, r.derivedFrom])).toEqual([
       ['Dagger', '1d4+3', { inventoryIndex: 0 }],
       ['Dagger (Off-hand)', '1d4', { inventoryIndex: 0, feature: 'Off-hand' }],
@@ -110,7 +110,7 @@ describe('the off-hand attack comes from the off hand', () => {
   it('two shortswords as two rows: the one in the off hand', () => {
     expect(attacks([on('Shortsword'), on('Shortsword')])).toEqual(['Shortsword', 'Shortsword', 'Shortsword (Off-hand)']);
     const swapped = deriveAttacks({ stats, level: 1, inventory: [on('Shortsword', { hand: 'off' }), on('Dagger', { hand: 'main' })] }, []);
-    expect(swapped.map((r) => r.name)).toEqual(['Shortsword', 'Shortsword (Off-hand)', 'Dagger']);
+    expect(swapped.map((r) => r.name).filter((name) => name !== 'Unarmed Strike')).toEqual(['Shortsword', 'Shortsword (Off-hand)', 'Dagger']);
     expect(attacks([on('Shortsword', { hand: 'main' }), on('Dagger')])).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);
   });
   it('none beside a longsword, whichever hand holds it', () => {

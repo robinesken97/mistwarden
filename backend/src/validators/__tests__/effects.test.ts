@@ -44,6 +44,11 @@ describe('effect schemas', () => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);
   });
 
+  it('takes an attack with properties, monk weapons and a condition', () => {
+    const attack = { kind: 'attack', attack: { name: 'Bite', abilities: ['str', 'dex'], die: { count: 1, sides: 6 }, damageType: 'piercing', range: 10, properties: ['reach'], monkWeapons: true, when: ['noBodyArmor', 'noShield'] } };
+    expect(modifierSchema.parse(attack)).toEqual(attack);
+  });
+
   it.each([
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
@@ -59,6 +64,8 @@ describe('effect schemas', () => {
     ['a floor with neither', { kind: 'minRoll', on: { kind: 'check' } }],
     ['a level of proficiency that is not one', { kind: 'proficiency', what: 'skill', key: '*', level: 'third' }],
     ['a roll mode that is not one', { kind: 'roll', on: { kind: 'save' }, mode: 'always' }],
+    ['an attack with an unknown condition', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['indoors'] } }],
+    ['an attack gated on a roll context a stat never knows', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['vsMagic'] } }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
     ['a rest hook of an unknown kind', { kind: 'rest', hook: { do: 'sing' } }],
     ['slots back without a maximum level', { kind: 'rest', hook: { do: 'slots', budget: 3 } }],
