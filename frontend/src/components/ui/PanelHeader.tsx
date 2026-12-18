@@ -61,7 +61,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
         <TitleTile icon={Icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[23px] font-bold text-brand-ink">{title}</h2>
+            <h2 id={titleId} className="min-w-0 break-words font-heading text-[21px] leading-[23px] font-bold text-brand-ink">{title}</h2>
             {/* A fixed 20 px pill, centred on the title's line. */}
             {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
           </div>

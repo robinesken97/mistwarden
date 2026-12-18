@@ -43,10 +43,10 @@ export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl lead
 /**
  * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
  * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
- * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total: 16 px of symbol and 6 px to the number
- * (Robin 18.12., 06b). 24 px type, so ch is the total's.
+ * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total: 24 px (the scale's step above the 16 px symbol and its
+ * 4 or 6 px gap to the number; Robin 18.12., 06b). 24 px type, so ch is the total's.
  */
-export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.375rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.375rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.375rem)] text-2xl';
+export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.375rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.5rem)] text-2xl';
 
 /**
  * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
@@ -68,7 +68,7 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
 export const SYMBOL_GAP = { typed: { gap: 'gap-1', mr: 'mr-1' }, plain: { gap: 'gap-1.5', mr: 'mr-1.5' } } as const;
 
 /**
- * The symbol of a number of the right column, in the 22 px slot left of it, SYMBOL_GAP before the number: the damage type's, else the plain dice
+ * The symbol of a number of the right column, in the 24 px slot left of it, SYMBOL_GAP before the number: the damage type's, else the plain dice
  * (a roll without a solid, as the ring's). Decorative. `flow`: in the line instead of the slot, so symbol and number are one group.
  */
 export function SlotSymbol({ type, flow = false }: { type?: DamageType | null; flow?: boolean }) {
