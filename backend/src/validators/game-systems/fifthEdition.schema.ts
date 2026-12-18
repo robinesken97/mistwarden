@@ -463,6 +463,8 @@ const spellcastingSchema = z.object({
   createdSlots: z.object({
     '1': createdSlotCount, '2': createdSlotCount, '3': createdSlotCount, '4': createdSlotCount, '5': createdSlotCount,
   }).optional(),
+  // Mistwarden (2026-12-13): what the player changes of the spells a feature gives without a slot (rules/effects/innate.ts), as rows keyed `feature|spell` lower case.
+  innate: sheetList(z.object({ key: shortText.min(1).max(160), used: z.number().int().min(0).max(SPELL_SLOTS_MAX).optional(), spell: shortText.optional() }), 40).optional(),
   spells: sheetList(spellSchema).optional(),
 });
 
