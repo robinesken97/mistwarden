@@ -1428,3 +1428,57 @@ select:not([multiple], [size]) {
   grid-column: 1 / -1; margin: 2px 0 8px; padding: 10px 12px;
   border-left: 2px solid var(--color-brand); border-radius: 0 10px 10px 0; background-color: rgb(var(--rgb-brand) / 0.1);
 }
+
+/* ===== LOG TIMELINE (draft, N2): the dice log's rolls of one fight round (components/campaign/RollTimeline.tsx). A thin line runs
+   through the centres of the rings of one round, from the first ring to the last, and stops 4 px short of each ring's edge; the hairlines
+   between its entries start at the text column, so they never cross it. The round's sub-header (and a turn line) stand in the
+   text column (the turn line; the round's head is flush with the rings). Spacing is the rows': 12 px of ink round a hairline, 16 round a group break, 16 from a head to the first ink. ===== */
+/* Entries of the log breathe at 16 px: between an entry's lines and from its words to the hairlines (Robin 16.12.), in the dice panel and in the sheet's roll
+   log, whose cards add 4 px to the row's own 12. The right column keeps its own step. */
+.log-lines { --row-l2: 1rem; }
+.row-list.log-lines { --row-air: 1rem; }
+.log-lines [data-dice-right] { --row-l2: .75rem; }
+/* The target line stands 2 px up, so the air over it (to the title) and under it (to the dice's boxes, which hang over their words) looks the same (Robin 17.12.). */
+.log-lines [data-dice-line=aim]:has(+ .log-dice-line) { position: relative; top: -.125rem; }
+.log-tl { --tl-text: calc(var(--row-ring) + var(--row-lead-gap)); --tl-line: rgb(var(--rgb-ink) / .2); --tl-hole: calc(var(--row-ring) / 2 + .25rem); }
+/* A log that starts with a head keeps it: the plain list's pulled-up first row has nothing to give back there. */
+.log-tl:has(> .log-tl-group:first-child > .log-tl-head:first-child) { margin-top: 0; }
+/* The round's head is the rules' block header (16/700, ink, no icon), flush left with the rings: it stands over the group as its title. */
+.log-tl-rail > .row { position: relative; }
+.log-tl .log-tl-rail > .row + .row:not(.row-flush) { border-top-color: transparent; }
+.log-tl .log-tl-rail > .row + .row:not(.row-flush)::before { content: ''; position: absolute; top: -1px; left: var(--tl-text); right: 0; height: 1px; background: var(--row-rule); }
+/* The line is the row's own background (a strip 2 px wide, as the ring's stroke, from the row's top edge to its bottom), not a pseudo-element: boxes
+   that touch share their snapped edges, so the line has no seam at a junction on a fractional height. The hole round the ring is in the gradient. */
+.log-tl-rail > .row[data-rail] {
+  --tl-c: 50%;
+  --tl-above: var(--tl-line) calc(var(--tl-c) - var(--tl-hole)), transparent calc(var(--tl-c) - var(--tl-hole));
+  --tl-below: transparent calc(var(--tl-c) + var(--tl-hole)), var(--tl-line) calc(var(--tl-c) + var(--tl-hole));
+  background: linear-gradient(to bottom, var(--tl-above), var(--tl-below)) calc(var(--row-ring) / 2 - 1px) 0 / 2px 100% no-repeat border-box;
+}
+/* A row under a hairline: its border (the hairline's 1 px, drawn inset by ::before) is part of the box the line runs through, so the ring's centre is half a pixel lower in it. */
+.log-tl .log-tl-rail > .row + .row:not(.row-flush)[data-rail] { --tl-c: calc(50% + .5px); }
+/* The first ring has nothing above it, the last nothing below. */
+.log-tl-rail > .row[data-rail=first] { background-image: linear-gradient(to bottom, var(--tl-below)); }
+.log-tl-rail > .row[data-rail=last] { background-image: linear-gradient(to bottom, var(--tl-above)); }
+/* The turn header (turns look), 18/700, flush left over its turn's rings: between two hairlines across the whole list, 16 px of ink from each to the words,
+   the first entry's ink 16 under the lower one as under any row. Each turn is a block of its own, so the line through the rings ends at the header.
+   'turns2': no lower hairline, 24 from the upper one to the words. */
+.log-tl-turn { border-top: 1px solid var(--row-rule); padding-top: var(--sub-gap); }
+.log-tl-turn:not(.log-tl-turn2) { border-bottom: 1px solid var(--row-rule); padding-bottom: var(--sub-gap); }
+.log-tl-turn2 { padding-top: 1.5rem; }
+.log-tl-turn-end { border-top: 1px solid var(--row-rule); }
+/* The dice line of a log entry is spaced by its words, as the lines above it (Robin 16.12.): --row-l2 of ink to the words over it, the row's own air to the
+   hairline under it. The dice's boxes (20 px) hang over the words by --dice-over on both sides and count for nothing; the formula gets the same room, so a
+   formula that wraps under the dice, or over two lines, is spaced the same. */
+.log-dice-line { --dice-over: calc((1.25rem - 1cap) / 2); margin-top: calc(var(--row-l2) - var(--dice-over)); margin-bottom: calc(-1 * var(--dice-over)); row-gap: max(0px, calc(var(--row-l2) - 2 * var(--dice-over))); }
+.log-dice-expr { padding-block: var(--dice-over); }
+/* The round's head (turns look) is a bar, not a second line of type: filled, as round as the buttons, its words centred (Robin 16.12.), so the round
+   reads as the larger division and the turn under it as the smaller. The bar's edges stand for the hairlines above and below it: the entry before
+   ends 24 px of ink over it, the turn's words start 16 under it, so the bar belongs to what follows. */
+.log-tl .log-tl-band { height: 2.25rem; margin: 0; }
+.log-tl .log-tl-group + .log-tl-group > .log-tl-band { margin-top: calc(1.5rem - var(--row-air)); }
+.log-tl .log-tl-group:has(> .log-tl-band) { border-top-width: 0; padding-top: 0; }
+.log-tl-band + .log-tl-turn { border-top-width: 0; }
+.log-tl .log-tl-band + .row { border-top-width: 0; margin-top: 0; padding-top: var(--row-air); }
+/* Every entry has the same air above and below (Robin 16.12.): the row's own 16 px of ink, before a turn's and a round's hairline too. */
+.log-tl .row-group.log-tl-group:has(+ .log-tl-group):has(> .row:last-child) { padding-bottom: 0; }

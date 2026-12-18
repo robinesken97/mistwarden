@@ -79,8 +79,8 @@ const PACK = [{ name: 'Old signet ring', quantity: 1, value: 5 }, row('arrows', 
 const KNIGHT = [row('long'), row('great'), row('flame', { ...both, hand: 'main' }), row('dagger', { quantity: 2 }), row('plate', on), row('shield', { ...on, hand: 'off' }), row('ring', both), row('cloak'), row('boots', on), ...PACK];
 const SPARE = [row('great'), row('dagger', { quantity: 2 }), row('plate'), row('ring')];
 
-interface Sample { id: string; caption: string; inventory: FifthEditionInventoryItem[]; armor?: string; weapons?: string; reader?: boolean; offline?: boolean; pack?: boolean; data?: Record<string, unknown>; effects?: EffectView[] }
-const SAMPLES: Sample[] = [
+export interface Sample { id: string; tools?: string; caption: string; inventory: FifthEditionInventoryItem[]; armor?: string; weapons?: string; reader?: boolean; offline?: boolean; pack?: boolean; data?: Record<string, unknown>; effects?: EffectView[] }
+export const SAMPLES: Sample[] = [
   { id: 'knight', caption: 'Sword and shield', inventory: KNIGHT, pack: true },
   { id: 'two-handed', caption: 'A longsword in both hands, else empty', inventory: [row('long', { ...on, hands: 2, hand: 'main' }), row('shield'), ...SPARE] },
   { id: 'unproficient', caption: 'Armor without proficiency', inventory: KNIGHT, armor: 'Light armor, shields' },
@@ -92,8 +92,20 @@ const SAMPLES: Sample[] = [
   { id: 'each', caption: 'Two daggers, one in each hand', inventory: [row('dagger', { ...on, quantity: 2, hand: 'each' }), row('long'), row('cloak', on)] },
   { id: 'reader', caption: 'Read-only', inventory: KNIGHT, reader: true, pack: true },
   { id: 'empty', caption: 'An empty sheet', inventory: [] },
+  { id: 'tools', caption: 'Tool proficiencies', tools: "Smith's tools, Dice set", inventory: KNIGHT },
   { id: 'long-name', caption: 'A long name', inventory: [row('half', both), row('flame', { ...both, hand: 'main' }), row('shield'), row('plate')] },
   { id: 'typed', caption: 'No campaign, typed by hand', offline: true, pack: true, inventory: [{ name: 'Longsword', equipped: true, value: 15 }, { name: 'Shield', equipped: true }, { name: 'Chain Mail', equipped: true }, { name: 'Amulet of Health', requiresAttunement: true, attuned: true, equipped: true }, { name: 'Old signet ring', equippable: true, equipped: true, value: 5 }, { name: 'Rope', quantity: 1 }] },
+];
+
+/** Samples of /dev/vergleich only (R8c: four rows of the inventory), not in the plain gallery. */
+export const VERGLEICH_SAMPLES: Sample[] = [
+  // A1 (attunement badge): three attuned (Flame Tongue held, Ring and Cloak worn), a fourth item that needs it, and one more attuned but in the pack.
+  { id: 'attune3', caption: 'Three attuned, a fourth waiting', inventory: [row('plate', on), row('flame', { ...both, hand: 'main' }), row('shield', { ...on, hand: 'off' }), row('ring', both), row('cloak', both), row('boots', on), row('half'), ...PACK], pack: true },
+  // A1: two of three attuned, the Cloak not yet (the switch has room), and an unproficient attuned weapon (badge and warning on one ring).
+  { id: 'attune2', caption: 'Two attuned, one place free', weapons: 'Simple weapons', inventory: [row('plate', on), row('flame', { ...both, hand: 'main' }), row('shield', { ...on, hand: 'off' }), row('ring', both), row('cloak'), row('boots', on), ...PACK], pack: true },
+  // A1: attuned but neither worn nor held (the old sheet's Flame Tongue and ring): in no Equipment row, only in the Inventory.
+  { id: 'attune-pack', caption: 'Attuned, in the pack', inventory: [row('plate', on), row('flame', { attuned: true }), row('ring', { attuned: true }), row('boots', on), ...PACK], pack: true },
+  { id: 'rows4', caption: 'Dagger, Flame Tongue, Greatsword, Plate Armor', inventory: [row('dagger', { quantity: 2 }), row('flame', { ...both, hand: 'main' }), row('great'), row('plate', on)], pack: true },
 ];
 
 /** An effect in force on one sample, for the numbers the tiles show. */
@@ -130,7 +142,7 @@ const characterOf = (sample: Sample): Character => ({
   data: {
     characterName: 'Brann', class: 'Fighter', level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'computed', speed: 30, hp: { maximum: 44, current: 44, temporary: 0 },
     stats: { strength: score(16), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(12), charisma: score(10) },
-    proficiencies: { armor: sample.armor ?? 'All armor, shields', weapons: sample.weapons ?? 'Simple weapons, martial weapons', tools: '', languages: 'Common' },
+    proficiencies: { armor: sample.armor ?? 'All armor, shields', weapons: sample.weapons ?? 'Simple weapons, martial weapons', tools: sample.tools ?? '', languages: 'Common' },
     // All eighteen skills, two proficient, one with expertise; two saves proficient; one Hit Die pool (the sheet's tiles and lists at full length).
     skills: Object.fromEntries(['acrobatics', 'animalHandling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleightOfHand', 'stealth', 'survival']
       .map((key) => [key, { proficient: ['athletics', 'perception', 'intimidation'].includes(key), expertise: key === 'perception' }])),
@@ -140,7 +152,7 @@ const characterOf = (sample: Sample): Character => ({
   } as unknown as FifthEditionCharacterData,
 }) as unknown as Character;
 
-const STORED = new Map([...SAMPLES, ...TILE_SAMPLES].map((sample) => [sample.id, characterOf(sample)]));
+const STORED = new Map([...SAMPLES, ...TILE_SAMPLES, ...VERGLEICH_SAMPLES].map((sample) => [sample.id, characterOf(sample)]));
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   listCampaignItems: async () => ITEMS,
@@ -181,7 +193,10 @@ const fightSocket = {
   },
 } as unknown as typeof socketClient;
 
-function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
+/** A sample's sheet data (/dev/vergleich computes the numbers of its own blocks from it). */
+export const sampleData = (sample: Sample) => STORED.get(sample.id)!.data as unknown as FifthEditionCharacterData;
+
+export function Sheet({ sample, whole, attunedInPlace }: { sample: Sample; whole?: boolean; attunedInPlace?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const reader = sample.reader || STATE.has('reader');
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
@@ -189,11 +204,11 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
   if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;
-  const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
+  const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live, attunedInPlace };
   return (
     <div data-sheet-root className={`${SHEET_COLUMN} lining-nums`} style={sheetAccentVariables(undefined)}>
       <EquipmentPlaces {...props} />
-      {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} />}
+      {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} attunementMax={3} />}
     </div>
   );
 }

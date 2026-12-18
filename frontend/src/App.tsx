@@ -58,6 +58,7 @@ const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Eq
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
+const Vergleich         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Vergleich')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
@@ -236,6 +237,7 @@ function App() {
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}
+          {Vergleich && <Route path="/dev/vergleich" element={<Vergleich />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}

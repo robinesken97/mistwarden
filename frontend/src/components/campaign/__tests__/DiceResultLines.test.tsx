@@ -58,19 +58,20 @@ it('puts the formula after the dice on their line, in the one readable form', ()
   const { text } = draw();
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
-  expect(expr.parentElement).toContainElement(text.querySelector('.h-6'));
-  expect(expr.parentElement!.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
+  const line = expr.closest('.log-dice-line') as HTMLElement;
+  expect(line).toContainElement(text.querySelector('.h-5'));
+  expect(line.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
   // The old layout a has no second place for it.
   expect(text.querySelectorAll('[data-dice-line="expr"]')).toHaveLength(1);
 });
 
 it('puts a gap token between two lines, never a literal', () => {
   const { text } = draw();
-  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2\)|row-line/);
+  for (const line of [...text.children].slice(1)) expect(line.className).toMatch(/mt-\(--row-l2\)|row-line|log-dice-line/);
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 
-it('draws a line per type over the total when a roll has more than one, symbol and sum, each a centred group', () => {
+it('draws a line per type over the total when a roll has more than one, symbol and sum, every sum centred where the total is', () => {
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
   expect(lines.map((el) => el.textContent)).toEqual(['Piercing17', 'Radiant3']);
@@ -113,7 +114,7 @@ it('puts the symbol of the term\'s own type directly behind each dice term, and 
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8Piercing + 1d6Radiant + 4');
   const terms = [...expr.children] as HTMLElement[];
-  expect(terms.map((t) => t.textContent)).toEqual(['2d8Piercing', '1d6Radiant']);
+  expect(terms.map((t) => t.textContent)).toEqual(['2d8Piercing', '+ 1d6Radiant']);
   expect(terms.every((t) => t.querySelectorAll('svg').length === 2)).toBe(true);
   expect(expr.querySelector('[tabindex], [aria-label]')).toBeNull();
 });
@@ -127,14 +128,12 @@ it('shows no symbol where the roll does not say which term is of which type', ()
   expect(draw({ roll: some }).text.querySelector('[data-dice-line="expr"]')).toHaveTextContent('1d8 + 1d4Radiant + 2');
 });
 
-it('centres every entry\'s numbers on one line: one column width for the list, the symbol groups counted in', () => {
+it('stands every symbol on one line and centres every number on one line: one column width for the list', () => {
   const style = rollColumns([hit, { ...hit, id: 'h2', result: 140 }]);
-  expect(style).toMatchObject({ '--roll-total': '3ch', '--roll-group': 0, '--roll-slot': 1 });
-  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toMatchObject({ '--roll-total': '2ch', '--roll-group': (2 / 3) * 2, '--roll-slot': 1 });
-  // One type: its symbol stands beside the total, in a slot of its own; the total stays on the centre line.
-  expect(rollColumns([stored([['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]])])).toMatchObject({ '--roll-group': 0, '--roll-slot': 1 });
-  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(max\(var\(--roll-total/);
-  expect(draw().right.innerHTML).toMatch(/text-center/);
+  expect(style).toEqual({ '--roll-total': '3ch', '--roll-slot': 1 });
+  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toEqual({ '--roll-total': '2ch', '--roll-slot': 1 });
+  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(var\(--roll-total/);
+  expect(draw().right.innerHTML).toMatch(/justify-center/);
 });
 
 it('shows no empty bonus and no formula for an automatic failure', () => {
@@ -142,4 +141,34 @@ it('shows no empty bonus and no formula for an automatic failure', () => {
   expect(card.querySelector('[data-dice-line="expr"]')).toBeNull();
   expect(card).not.toHaveTextContent('+ 0');
   expect(card).toHaveTextContent('Automatic failure');
+});
+
+it('in the turn look starts with the kind and label: name and time for screen readers only, the Secret pill behind the label', () => {
+  const { text } = draw({ nameInTurnLine: true, roll: { ...hit, characterName: 'Brann', secret: true } });
+  const name = text.querySelector('[data-dice-line="name"]') as HTMLElement;
+  expect(name).toHaveClass('sr-only');
+  expect(name).toHaveTextContent(/^Brann/);
+  const what = text.querySelector('[data-dice-line="what"]') as HTMLElement;
+  expect(text.firstElementChild).toBe(name);
+  expect(what).toHaveTextContent('Secret');
+  expect(what.className).not.toContain('mt-');
+});
+
+it('joins "Critical" to the outcome of an attack alone, and only where the two agree', () => {
+  const d20 = (kind: 'attack' | 'save', face: number, text: string, good: boolean): DiceRolledEvent => ({
+    ...hit, id: `${kind}${face}${text}`, kind, label: 'Longbow', purpose: 'Longbow', expression: '1d20', result: face,
+    breakdown: { expression: '1d20', formula: '', total: face, rolls: [{ type: 'dice', notation: '1d20', count: 1, sides: 20, results: [face], total: face }] },
+    aim: { versus: 'AC 13', outcome: { text, good } },
+  });
+  const outcome = (roll: DiceRolledEvent) => draw({ roll }).right.querySelector('[data-dice-outcome=beside]')!.textContent;
+  expect(outcome(d20('attack', 20, 'Hit', true))).toBe('CriticalHit');
+  expect(outcome(d20('attack', 1, 'Miss', false))).toBe('CriticalMiss');
+  expect(outcome(d20('attack', 1, 'Hit', true))).toBe('Hit');
+  expect(outcome(d20('save', 1, 'Fail', false))).toBe('Fail');
+});
+
+it('keeps the sign of a formula with the term after it', () => {
+  const expr = draw().text.querySelector('[data-dice-line="expr"]') as HTMLElement;
+  expect(expr.textContent).toBe('2d8 + 1d6 +\u00a04');
+  expect([...expr.querySelectorAll('.whitespace-nowrap')].map((el) => el.textContent)).toEqual(['2d8', '+ 1d6']);
 });

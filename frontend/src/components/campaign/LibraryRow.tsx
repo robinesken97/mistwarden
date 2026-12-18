@@ -127,6 +127,10 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
 /** A symbol inline in 14/20 text, on its cap band (as AttacksList's damage types). */
 export const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
+/** Symbols in a row's line 2 (a weapon's damage type) are 18 px, centred on the caps (owner's choice R8c, 18.12.; the line's coin is 14, Price). */
+const ROW_SYMBOL = 18;
+const ROW_SYMBOL_CLASS = 'mr-1 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
+
 /**
  * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
  * before it, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
@@ -135,8 +139,8 @@ export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
   return parts.map((part) => (part.damageType ? (
     <span className="whitespace-nowrap">
       {/* Named by role and label, not by hidden text: no text node but the die's sits on the line. */}
-      <Tooltip content={damageTypeName(part.damageType)} className={INLINE_SYMBOL}>
-        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={14} /></span>
+      <Tooltip content={damageTypeName(part.damageType)} className={ROW_SYMBOL_CLASS}>
+        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={ROW_SYMBOL} /></span>
       </Tooltip>
       {part.text}
     </span>

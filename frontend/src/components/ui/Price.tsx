@@ -19,7 +19,7 @@ export const COIN_NAMES: Record<Coin, string> = { gp: 'Gold', sp: 'Silver', cp: 
 const COIN_FACE: Record<Coin, string> = { gp: 'bg-coin-gp', sp: 'bg-coin-sp', cp: 'bg-coin-cp', ep: 'bg-coin-ep', pp: 'bg-coin-pp' };
 
 /**
- * A coin, 14 px (12 in a meta line). Beside its unit it is decoration; `named` (a coin on its own, a price outside a row
+ * A coin, 14 px (also in a row's line 2, whose damage symbols are 18: R8c). Beside its unit it is decoration; `named` (a coin on its own, a price outside a row
  * button) names its metal in a tap tooltip. Never named inside a button, which a tab stop and a tap would break.
  */
 export function CoinIcon({ coin, size = 14, named = false }: { coin: Coin; size?: 12 | 14; named?: boolean }) {
@@ -55,8 +55,6 @@ export interface PriceProps {
   costCp: number | null;
   /** The whole number ("30.000 gp") rather than the list slot's short form ("12.5k gp"). */
   exact?: boolean;
-  /** 12 px coin, for a price inside a 13 px meta line. */
-  small?: boolean;
   /** The coin names its metal in a tap tooltip: only for a price that is not inside a button (a row's). */
   named?: boolean;
   /** Variant D (pilot, canvas G [60280732]): the unit written inside the coin, after the number; the coin's diameter and letter size. */
@@ -65,7 +63,7 @@ export interface PriceProps {
 }
 
 /** "5000 gp" as coin, number, muted unit; the words on their cap band, centred on the coin. */
-export default function Price({ costCp, exact = false, small = false, named = false, around, className }: PriceProps) {
+export default function Price({ costCp, exact = false, named = false, around, className }: PriceProps) {
   const text = exact ? priceInBrief(costCp) : priceForRow(costCp);
   if (!text) return null;
   const at = text.lastIndexOf(' ');
@@ -80,7 +78,7 @@ export default function Price({ costCp, exact = false, small = false, named = fa
   }
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
-      <CoinIcon coin={coin} size={small ? 12 : 14} named={named} />
+      <CoinIcon coin={coin} size={14} named={named} />
       <span className="[text-box:trim-both_cap_alphabetic]">
         {text.slice(0, at)} <span className="text-ink-muted">{coin}</span>
       </span>

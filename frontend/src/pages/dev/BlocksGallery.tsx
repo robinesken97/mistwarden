@@ -201,7 +201,7 @@ export default function BlocksGallery() {
             <Price costCp={7} named />
           </div>
           <div className="mt-3 text-[13px] leading-[18px] text-ink-muted">
-            <Price costCp={5000} small />
+            <Price costCp={5000} />
           </div>
         </SettingsCard>
 
