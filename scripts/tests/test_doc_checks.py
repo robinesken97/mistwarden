@@ -267,6 +267,17 @@ class WebsocketEvents(unittest.TestCase):
             'once each time it joins the order')
         self.assertEqual(we.who_may_send(inbound['token.nudge']), "GM, or the token's player")
 
+    def test_reads_the_event_handed_to_the_sheet_hit_point_sender(self):
+        we = self.events({'services/sheetHp.ts': '''
+            export async function emitToSheetHpReaders(io: Server, campaignId: string, characterId: string, event: string, payloadFor: (r) => unknown) {
+              for (const s of sockets) s.emit(event, payloadFor(reader));
+            }
+            await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
+        '''})
+        _, outbound = we.collect()
+        self.assertIn('character.hp.updated', outbound)
+        self.assertEqual(we.unreadable(), [])
+
     def test_says_who_may_draw_and_who_may_erase(self):
         we = self.events({'handlers/drawings.ts': '''
             socket.on('drawing:add', async (data) => {
