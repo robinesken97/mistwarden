@@ -153,7 +153,9 @@ describe('the concentration that holds an area', () => {
     expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
     expect(holdsArea({}, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
     expect(holdsArea({ concentration: null }, { spellId: null, label: null }, null)).toBe(false);
-    // Nothing names the area's spell: any concentration holds it.
-    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: null }, null)).toBe(true);
+    // An area that names no spell is held by no concentration; a sheet that names none holds what the area names.
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: null }, null)).toBe(false);
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: '  ' }, null)).toBe(false);
+    expect(holdsArea({ concentration: {} }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(true);
   });
 });

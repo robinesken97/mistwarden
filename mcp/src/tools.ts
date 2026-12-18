@@ -1043,7 +1043,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return areas.map((a) => ({ ...a, createdByThisServer: manifest.has('area', inMap(mapId, a.id)) }));
   }, true);
 
-  tool('remove_area', 'Erase one spell area: one this server placed, or with MISTWARDEN_MCP_COGM=1 any.', {
+  tool('remove_area', 'Erase one spell area: one this server placed, or with MISTWARDEN_MCP_COGM=1 any. An area held by a character\'s concentration (placed from the app) ends that character\'s concentration on the spell when erased.', {
     campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Area id (from list_areas).'),
   }, async ({ campaignId, mapId, areaId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
@@ -1054,7 +1054,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { removed: areaId };
   });
 
-  tool('clear_areas', 'Erase every spell area on a map, the players\' too. Needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_ALLOW_ANY_EDIT=1.', {
+  tool('clear_areas', 'Erase every spell area on a map, the players\' too. Areas held by a character\'s concentration end that character\'s concentration on the spell. Needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_ALLOW_ANY_EDIT=1.', {
     campaignId: campaignIdArg, mapId: mapIdArg,
   }, async ({ campaignId, mapId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
