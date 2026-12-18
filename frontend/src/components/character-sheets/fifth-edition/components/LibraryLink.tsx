@@ -44,11 +44,16 @@ export function useLibraryReadable(campaignId: string | null): boolean {
 /** What a sheet's links resolve to, one per row (null for a row typed by hand, a link gone, or one still read); `loading` until every read settled. */
 export interface LinkedRows<T> { linked: (T | null)[]; loading: boolean }
 
+/** A row to link: by its id, or (`byName`, for a spell a feature gives, which the sheet holds no row of) by the spell's name. */
+export type SpellLinkRow = Pick<FifthEditionSpell, 'librarySpellId'> & { byName?: string };
+
+const spellNamed = (spells: readonly SpellSummary[], name: string): SpellSummary | null => spells.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? null;
+
 /** The library spell each row links to, as this reader may read it. */
-export function useLinkedSpells(campaignId: string | null, rows: readonly Pick<FifthEditionSpell, 'librarySpellId'>[]): LinkedRows<SpellSummary> {
+export function useLinkedSpells(campaignId: string | null, rows: readonly SpellLinkRow[]): LinkedRows<SpellSummary> {
   const readable = useLibraryReadable(campaignId);
-  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId));
-  const fromList = rows.map((row) => (list.data ? linkedSpell(list.data, row) : null));
+  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId || row.byName));
+  const fromList = rows.map((row) => (list.data ? (row.byName ? spellNamed(list.data, row.byName) : linkedSpell(list.data, row)) : null));
   const missing = list.data ? [...new Set(rows.flatMap((row, i) => (row.librarySpellId && !fromList[i] ? [row.librarySpellId] : [])))] : [];
   // The library's own detail view reads the same key, so a spell read there is reused.
   const reads = useQueries({

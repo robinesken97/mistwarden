@@ -52,7 +52,7 @@ import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
 import { defenseLines } from '../../utils/rules/effects/res';
 import { hitByItem, withTraits } from './damage';
-import { emitToSheetHpReaders } from '../../services/sheetHp';
+import { emitToSheetHpReaders, sheetReadByAll } from '../../services/sheetHp';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -920,7 +920,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     try {
       const roller = { campaignId, userId: socket.userId!, role: socket.role };
       // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
-      const filed = { characterName: character.name, ...context };
+      // An NPC sheet's roll is the GM's alone: its name and dice are the sheet's (services/sheetHp.ts).
+      const filed = { characterName: character.name, ...context, ...(!(await sheetReadByAll(campaignId, character)) && { secret: true }) };
       const rolled = await rollForMember(io, roller, {
         ...filed, expression: die.expression,
         purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
@@ -1096,6 +1097,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
           expression: bonus ? `1d20${formatModifier(bonus)}` : '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          // An NPC's death save, that it is dying at all, is the GM's alone (services/sheetHp.ts).
+          ...(!(await sheetReadByAll(socket.campaignId, character)) && { secret: true }),
         }, socket);
         if (!rolled.ok) {
           if (turn === 'marked') unmarkDeathSaveRolled(socket.campaignId);
@@ -1299,8 +1302,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
-        // Checked by the roll's own schema (validators/dice.ts), as any roll's are.
-        tokenId: data.tokenId, mapId: data.mapId, secret: data.secret,
+        // Checked by the roll's own schema (validators/dice.ts), as any roll's are. An NPC sheet's save, its name and
+        // the DC its damage set, is the GM's alone (services/sheetHp.ts).
+        tokenId: data.tokenId, mapId: data.mapId, secret: (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true,
       }, socket);
       if (!rolled.ok) {
         await takeConcentrationSave(characterId, taken.save);
