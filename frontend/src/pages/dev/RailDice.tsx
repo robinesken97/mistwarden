@@ -168,7 +168,7 @@ const TIMELINE: DiceRolledEvent[] = [
   sample('f16', ILSE, 1, '1d8+2', [{ sides: 8, results: [6] }], 2, 8, { characterName: 'Ilse', kind: 'heal', label: 'Hit Die', purpose: 'Hit Die Healing' }),
 ];
 /** ?s=tlshort: three creatures, two rounds, no long names: the owner's picture of the three looks. */
-const TIMELINE_SHORT: DiceRolledEvent[] = ([
+export const TIMELINE_SHORT: DiceRolledEvent[] = ([
   inTurn(sample('s1', ME, 41, '1d20+7', [{ sides: 20, results: [14] }], 7, 21, { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' }, versus: 'AC 13', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }), 1, 'brann', 'brann'),
   inTurn(typed('s2', ME, 41, [['2d8+4', 'piercing']], [[6, 7]], { characterName: 'Brann', aim: { what: { word: 'on', name: 'Skeleton' } }, kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }), 1, 'brann', 'brann'),
   inTurn(sample('s3', ILSE, 36, '1d20+5', [{ sides: 20, results: [15] }], 5, 20, { characterName: 'Ilse', aim: { what: { word: 'on', name: SHADOW }, versus: 'AC 15', outcome: { text: 'Hit', good: true } }, kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack' }), 1, 'ilse', 'ilse'),

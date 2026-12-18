@@ -769,7 +769,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
-                <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
+                <span aria-hidden="true" data-save-pip={save?.proficient ? 'proficient' : 'none'} className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
                 <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
                 {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
@@ -832,7 +832,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
-    const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
+    const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL} data-prof={label === 'Tools' || undefined}>{label}</span> {value}</p>;
 
     return (
       <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
@@ -872,8 +872,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             {proficiencies.languages.trim() && line('Languages', proficiencies.languages)}
             {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
               <p className={SHEET_LINE}>
-                <span className={LINE_LABEL}>Armor</span> {proficiencies.armor.trim() || 'none'}
-                <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
+                <span className={LINE_LABEL} data-prof>Armor</span> {proficiencies.armor.trim() || 'none'}
+                <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL} data-prof>Weapons</span> {proficiencies.weapons.trim() || 'none'}
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
