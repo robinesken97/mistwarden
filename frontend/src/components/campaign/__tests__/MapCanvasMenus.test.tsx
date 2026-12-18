@@ -316,8 +316,10 @@ function rows(): string[] {
 const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Turn 45 degrees clockwise]'];
 /** Teleport, for anyone who may move the token (p08). */
 const TELEPORT = 'Teleport (accent)';
-/** The GM's turns, Teleport, and Size after them. */
-const GM_ROTATE = [...ROTATE, TELEPORT, 'Size [1 × 1]'];
+/** Push or pull, for the GM on any creature, for a player with a creature of theirs to push it from (D2). */
+const PUSH = 'Push or pull...';
+/** The GM's turns, Teleport, Push or pull, and Size after them. */
+const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
@@ -413,7 +415,8 @@ describe("the DM's token menu", () => {
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual([...GM_ROTATE, ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
+    // An object is never pushed (D2).
+    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -542,6 +545,15 @@ describe("a player's token menu", () => {
   it('on a creature: no menu', () => {
     render(<MapCanvas />);
     show(goblin());
+    rightClick(0, 19);
+
+    expect(openMenu()).toBeNull();
+  });
+
+  it("on a token bound to the GM's NPC sheet, which the campaign does not list for them: no sheet, no menu", () => {
+    // The server lists an NPC sheet only to whom may read it whole (backend services/sheetHp.ts).
+    render(<MapCanvas />);
+    show(goblin({ characterId: 'char-npc' }));
     rightClick(0, 19);
 
     expect(openMenu()).toBeNull();

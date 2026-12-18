@@ -19,7 +19,7 @@
  * come before this table (spellEffectFor): that is where a book's spells go.
  */
 
-import type { DamageType, Effect } from './model';
+import { DAMAGE_TYPES, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
 import { castSpellEffect } from './upcast';
 
@@ -30,8 +30,49 @@ const protectionFromEnergy = (type: DamageType): Effect => ({
   modifiers: [{ kind: 'resist', damage: [type], level: 'resistance' }],
 });
 
+/**
+ * Enhance Ability: "Choose one of the following effects", each advantage on one ability's checks (its skills and, for Dexterity,
+ * initiative too), named "Enhance Ability (Cat's Grace)". Up to 1 hour, concentration; more targets for a higher slot are the caster's to pick.
+ * Bear's Endurance: also "2d6 temporary hit points, which are lost when the spell ends". Bull's Strength: also "carrying capacity doubles"
+ * (`carry` 1: one size larger). Cat's Grace's "no damage from falling 20 feet or less" is the player's to tell.
+ */
+const ENHANCEMENTS: ReadonlyArray<{ name: string; ability: AbilityKey; extra?: Modifier[] }> = [
+  { name: "Bear's Endurance", ability: 'con', extra: [{ kind: 'tempHp', dice: { count: 2, sides: 6 } }] },
+  { name: "Bull's Strength", ability: 'str', extra: [{ kind: 'bonus', target: 'carry', amount: 1 }] },
+  { name: "Cat's Grace", ability: 'dex' },
+  { name: "Eagle's Splendor", ability: 'cha' },
+  { name: "Fox's Cunning", ability: 'int' },
+  { name: "Owl's Wisdom", ability: 'wis' },
+];
+const enhanceAbility = ({ name, ability, extra = [] }: (typeof ENHANCEMENTS)[number]): Effect => ({
+  name: `Enhance Ability (${name})`, source: { kind: 'spell', name: 'Enhance Ability' }, duration: { rounds: 600 }, concentration: true,
+  modifiers: [{ kind: 'roll', on: { kind: 'check', ability }, mode: 'adv' }, ...extra],
+});
+
+/**
+ * Enlarge/Reduce on a willing creature (an unwilling one's Constitution save is the save-outcome package's), named "Enlarge/Reduce (enlarge)".
+ * Enlarge: "advantage on Strength checks and Strength saving throws", and "attacks with them deal 1d4 extra damage" (a rider: the weapon's own type).
+ * Reduce: "disadvantage on Strength checks and Strength saving throws"; its "1d4 less damage" (not below 1) is the player's to take,
+ * as a damage die taken off an attack is not read yet. The size change is the token's. Up to 1 minute, concentration.
+ */
+const SIZE_CHANGES = ['enlarge', 'reduce'] as const;
+const enlargeReduce = (change: (typeof SIZE_CHANGES)[number]): Effect => {
+  const mode = change === 'enlarge' ? 'adv' : 'dis';
+  return {
+    name: `Enlarge/Reduce (${change})`, source: { kind: 'spell', name: 'Enlarge/Reduce' }, duration: { rounds: 10 }, concentration: true,
+    tone: change === 'enlarge' ? 'beneficial' : 'harmful',
+    modifiers: [
+      { kind: 'roll', on: { kind: 'check', ability: 'str' }, mode },
+      { kind: 'roll', on: { kind: 'save', ability: 'str' }, mode },
+      ...(change === 'enlarge' ? [{ kind: 'rider' as const, rider: { dice: { count: 1, sides: 4 } } }] : []),
+    ],
+  };
+};
+
 const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   ...Object.fromEntries(ENERGY_TYPES.map((type) => [`protection from energy (${type})`, protectionFromEnergy(type)])),
+  ...Object.fromEntries(ENHANCEMENTS.map((e) => [`enhance ability (${e.name.toLowerCase()})`, enhanceAbility(e)])),
+  ...Object.fromEntries(SIZE_CHANGES.map((change) => [`enlarge/reduce (${change})`, enlargeReduce(change)])),
   // "1d4 + 4 temporary hit points for the duration" (1 hour).
   'false life': {
     name: 'False Life', source: { kind: 'spell', name: 'False Life' }, duration: { rounds: 600 },
@@ -193,6 +234,73 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   'shield of faith': {
     name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, duration: { rounds: 100 }, concentration: true,
     modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }],
+  },  // "Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack". One round on the caster's clock:
+  // it ends as the caster's next turn starts. The reaction is the caster's to take; "no damage from magic missile" is the player's to tell.
+  shield: {
+    name: 'Shield', source: { kind: 'spell', name: 'Shield' }, duration: { rounds: 1 },
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: 5 }],
+  },
+  // "Becomes invisible until the spell ends". Up to 1 hour, concentration. "The spell ends for a target that attacks or casts a spell":
+  // the player's to end. More targets for a higher slot are the caster's to pick.
+  invisibility: {
+    name: 'Invisibility', source: { kind: 'spell', name: 'Invisibility' }, duration: { rounds: 600 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'condition', condition: 'invisible' }],
+  },
+  // "Becomes invisible until the spell ends", and it does not end on an attack. Up to 1 minute, concentration.
+  'greater invisibility': {
+    name: 'Greater Invisibility', source: { kind: 'spell', name: 'Greater Invisibility' }, duration: { rounds: 10 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'condition', condition: 'invisible' }],
+  },
+  // "Any creature has disadvantage on attack rolls against you". Up to 1 minute, concentration. An attacker that doesn't rely on sight
+  // (blindsight) or sees through illusions (truesight) is immune: the table's to tell.
+  blur: {
+    name: 'Blur', source: { kind: 'spell', name: 'Blur' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
+  },
+  // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw": the attacker's
+  // save, the table's to roll; a marker on the warded creature. "If the warded creature makes an attack or casts a spell that affects an
+  // enemy creature, this spell ends": the player's to end. 1 minute.
+  sanctuary: {
+    name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, duration: { rounds: 10 }, tone: 'beneficial',
+    modifiers: [],
+  },
+  // "A climbing speed equal to its walking speed". Up to 1 hour, concentration.
+  'spider climb': {
+    name: 'Spider Climb', source: { kind: 'spell', name: 'Spider Climb' }, duration: { rounds: 600 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'set', target: 'speed.climb', value: 0, asWalk: true }],
+  },
+  // "The creature has truesight ... out to a range of 120 feet" for 1 hour.
+  'true seeing': {
+    name: 'True Seeing', source: { kind: 'spell', name: 'True Seeing' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'sense', sense: 'truesight', feet: 120 }],
+  },
+  // "A flying speed of 60 feet for the duration". Up to 10 minutes, concentration. The fall when it ends is the table's; more targets for a higher slot are the caster's to pick.
+  fly: {
+    name: 'Fly', source: { kind: 'spell', name: 'Fly' }, duration: { rounds: 100 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'set', target: 'speed.fly', value: 60 }],
+  },
+  // "Advantage on attack rolls, ability checks, and saving throws", and "other creatures have disadvantage on attack rolls against the target",
+  // for 8 hours. "Can't be surprised" is the table's to tell.
+  foresight: {
+    name: 'Foresight', source: { kind: 'spell', name: 'Foresight' }, duration: { rounds: 4800 },
+    modifiers: [
+      { kind: 'roll', on: { kind: 'attack' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'check' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'save' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' },
+    ],
+  },
+  // "Advantage on Wisdom saving throws and death saving throws". Up to 1 minute, concentration. "Regains the maximum number of hit points
+  // possible from any healing" is the healer's to count.
+  'beacon of hope': {
+    name: 'Beacon of Hope', source: { kind: 'spell', name: 'Beacon of Hope' }, duration: { rounds: 10 }, concentration: true,
+    modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'adv' }, { kind: 'roll', on: { kind: 'death' }, mode: 'adv' }],
+  },
+  // "A +1 bonus to AC and saving throws, and it has resistance to all damage" while within 60 feet of the caster, for 1 hour.
+  // The caster taking the same damage, and the end at 0 hit points or past 60 feet, are the table's.
+  'warding bond': {
+    name: 'Warding Bond', source: { kind: 'spell', name: 'Warding Bond' }, duration: { rounds: 600 },
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }, { kind: 'resist', damage: [...DAMAGE_TYPES], level: 'resistance' }],
   },
 };
 

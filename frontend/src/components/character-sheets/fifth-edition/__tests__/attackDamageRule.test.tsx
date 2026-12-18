@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-14.
 /**
- * The Attack and damage rule on the sheet's attacks (utils/attackAutomation.ts): auto rolls the damage once after a hit,
+ * The Attack and damage rule on the sheet's attacks (utils/rules/attackAutomation.ts): auto rolls the damage once after a hit,
  * with the riders and options that are on; suggest, and a hit the sheet cannot tell, offer it with the tile's line; manual
  * only shows. A kill (the server's `creature.reducedToZero`) says the `after: 'critOrKill'` note as a critical hit does.
  */
@@ -9,7 +9,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 import { AttacksList } from '../components/AttacksList';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
-import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome } from '@/utils/rules/attackAutomation';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
@@ -21,8 +21,9 @@ const heavySwing = {
     { kind: 'attackNote', on: 'melee', text: 'Bonus action: one melee weapon attack', after: 'critOrKill' },
   ] }],
 };
+// Every sheet lists an Unarmed Strike (deriveAttacks); a stored one keeps these tests to the weapons.
 const fighter = {
-  level: 5, proficiencyBonus: 3, stats: { strength: { score: 16 }, dexterity: { score: 12 } }, classes: [{ name: 'Fighter', level: 5 }],
+  attacks: [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], level: 5, proficiencyBonus: 3, stats: { strength: { score: 16 }, dexterity: { score: 12 } }, classes: [{ name: 'Fighter', level: 5 }],
   featuresAndTraits: [heavySwing], inventory: [{ name: 'Greatsword', equipped: true }],
 } as unknown as FifthEditionCharacterData;
 const list = (extra: Partial<React.ComponentProps<typeof AttacksList>> = {}) => (
@@ -66,7 +67,7 @@ describe('the attack after a hit', () => {
     const onRollDamage = vi.fn();
     const { rerender } = render(list({ onRollDamage, hitFor: { name: 'Greatsword', then: 'roll', at: 1 } }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);
-    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3', 'Greatsword Damage (slashing)');
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3', 'Greatsword Damage (slashing)', [{ expression: '2d6+3', type: 'slashing' }]);
     expect(screen.getByText(/A hit: the app rolled the damage/)).toBeTruthy();
     rerender(list({ onRollDamage, hitFor: { name: 'Greatsword', then: 'roll', at: 1 } }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);

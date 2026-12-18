@@ -17,6 +17,7 @@ import { GameSystem } from './gameSystem';
 import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, RuleParams } from './librarySources';
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
+import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
 
@@ -206,6 +207,11 @@ export interface NpcStatBlock {
   reactions?: Array<{ name: string; description: string }>;
   /** Legendary actions */
   legendaryActions?: Array<{ name: string; description: string }>;
+  /** Mistwarden, 2026-12-18: the words before the legendary actions, which say how many it can take */
+  legendaryDescription?: string;
+  /** The creature's lair, as an import keeps it */
+  lairActions?: Array<{ name: string; description: string }>;
+  regionalEffects?: Array<{ name: string; description: string }>;
   /** Creature type, e.g. "Medium humanoid (goblinoid)" */
   creatureType?: string;
   /** Alignment, e.g. "neutral evil" */
@@ -242,9 +248,9 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
@@ -1347,6 +1353,8 @@ export interface DiceRollBreakdown {
   rolls: DiceRollDetail[];
   total: number;
   formula: string;
+  /** A damage roll's typed parts, where the roll came with them; read with damageByType (rules/effects/damageParts.ts). */
+  parts?: DamageRollPart[];
 }
 
 export interface DiceRollDetail {
@@ -1707,7 +1715,14 @@ export interface TokenMoveEndEvent {
   mapId: string; // Required - server validates map belongs to authenticated campaign
   x: number;
   y: number;
+  /** The other tokens dropped in the same action (several selected): all are moved or, where one is refused, none is. At most 200. */
+  with?: Array<{ tokenId: string; x: number; y: number }>;
+  /** The DM's, after `token.move.refused`: past the creature's speed, and not counted. */
+  placeAnyway?: true;
 }
+
+/** `token.move.refused`: the DM's own drop, past the speed of the creature whose turn it is, put back; sent again with `placeAnyway` it stands. */
+export type TokenMoveRefusedEvent = Omit<TokenMoveEndEvent, 'placeAnyway'> & { reason: string };
 
 export interface TokenMovedEvent {
   tokenId: string;
@@ -1752,6 +1767,8 @@ export interface DiceRollEvent {
   extraD20?: { characterId: string; featureIndex: number; featureName: string };
   /** A feature's dice action (a die added or taken off, or a d20 counted as 20): the server reads the die off the feature, pays for it and rolls it. `kind` is the roll it is for. */
   dieAction?: { characterId: string; featureIndex: number; featureName: string };
+  /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
+  damageParts?: DamageRollPart[];
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
@@ -2081,7 +2098,8 @@ export interface CharacterTemporaryHpEvent {
 
 export interface CharacterHpUpdatedBroadcast {
   characterId: string;
-  hp: { current: number; max: number; temp: number };
+  /** Null: this member may no longer read them (the GM turned a token's bar off, backend services/sheetHp.ts); drop the numbers kept. */
+  hp: { current: number; max: number; temp: number } | null;
   /** A typed hit met resistance, immunity or vulnerability: `from` is the damage as sent, `to` as the defenses make it; `applied` is false where the campaign's effects are manual (said only). */
   defense?: {
     type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[];

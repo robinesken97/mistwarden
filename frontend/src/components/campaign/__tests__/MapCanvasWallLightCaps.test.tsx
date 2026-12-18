@@ -369,6 +369,32 @@ describe('a wall or light the server never answers', () => {
     answerLast('light:add', { ok: true });
     expect(lightsShown()).toContain('(1)');
   });
+
+  // The timers outlived the page: the answer came after the test environment
+  // was gone ("window is not defined" from setState).
+  it('ignores the overdue answer, and a late one, once the map is gone', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.set({ currentMap: mapWith({ lights: [lamp(1)] }) });
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<MapCanvas />);
+      wallTool('Draw');
+      const others = vi.getTimerCount();
+      click(px(500, 500));
+      click(px(600, 500));
+      gmMode('Lights', 'Place');
+      click(px(260, 240));
+      expect(vi.getTimerCount()).toBe(others + 3);
+      unmount();
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(others);
+      expect(() => act(() => { vi.advanceTimersByTime(WALL_LIGHT_ANSWER_TIMEOUT_MS + 1); })).not.toThrow();
+      expect(() => { answerLast('wall:add', { ok: false, error: 'Map not found' }); answerLast('light:add', { ok: true }); }).not.toThrow();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      errors.mockRestore();
+    }
+  });
 });
 
 // ── Refusals and the lists sent after them ─────────────────────────────────

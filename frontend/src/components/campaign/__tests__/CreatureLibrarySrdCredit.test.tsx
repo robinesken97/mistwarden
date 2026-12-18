@@ -103,8 +103,9 @@ describe('the SRD credit in the Creature Library', () => {
 
     expect(await screen.findByText('Goblin')).toBeInTheDocument();
     for (const line of [screen.getByText(CREDIT), screen.getByText(SRD_MODIFIED)]) {
-      expect(line).toHaveClass('text-xs', 'text-ink-muted');
-      expect(line.className).not.toMatch(/text-\[\d+px\]|\/\d+\b/);
+      // The note's own block (ui/Hint) sets the size and the muted colour.
+      expect(line.parentElement).toHaveClass('text-ink-muted');
+      expect(line.parentElement?.className).not.toMatch(/text-\[\d+px\]|\/\d+\b/);
     }
   });
 

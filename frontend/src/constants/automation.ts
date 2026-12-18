@@ -6,6 +6,7 @@
  * validators/campaigns.ts (AUTOMATION_RULES, AUTOMATION_DICE).
  */
 
+import { movementRule } from '@/utils/movementCost';
 import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation, ReactionTimeout } from '@/types/librarySources';
 
 export type AutomationKey = AutomationRule | 'dice';
@@ -21,7 +22,7 @@ export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout'>;
  */
 export const AUTOMATION_DEFAULTS: AutomationValues = {
   attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'auto',
-  effectClock: 'auto', damageDefenses: 'suggest', standardActions: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', effects: 'suggest', equipSlots: 'suggest', dice: 'app',
+  effectClock: 'auto', damageDefenses: 'suggest', standardActions: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', effects: 'suggest', equipSlots: 'suggest', movement: 'auto', dice: 'app',
   reactionTimeout: 'none',
 };
 
@@ -29,7 +30,7 @@ export const AUTOMATION_DEFAULTS: AutomationValues = {
 export const REACTION_TIMEOUT_OPTIONS = [['none', 'No limit'], ['30s', '30 s'], ['60s', '1 min']] as const;
 
 /** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
-export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects', 'standardActions', 'opportunityAttacks', 'equipSlots', 'attackDamage', 'ammoCharges']);
+export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects', 'standardActions', 'opportunityAttacks', 'equipSlots', 'attackDamage', 'ammoCharges', 'movement']);
 
 /**
  * Rules whose tile has no mode: nothing reads the stored mode, and the table does the work whatever it says.
@@ -38,13 +39,16 @@ export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey
  */
 export const AUTOMATION_ALWAYS: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['damageDefenses']);
 
+/** Rules with two states, on and off: no Suggest among their segments, and a stored `suggest` reads as on (utils/movementCost.ts movementRule). */
+export const AUTOMATION_TWO_STATE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['movement']);
+
 export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyArray<{ key: AutomationKey; label: string; note: string }> }> = [
   { title: 'Dice', rules: [
     { key: 'dice', label: 'Rolls', note: 'Where dice are rolled. At the table: players type the result.' },
   ] },
   { title: 'Bookkeeping', rules: [
     { key: 'slotsOnCast', label: 'Spell slots on cast', note: 'Spends the slot when a spell is cast.' },
-    // shortcut: ammunition is not counted down on an attack yet (no row ties a bow to its arrows); the tile rules charges and uses, so the note names those.
+    // shortcut: the sheet's attack does not count ammunition down yet: the rules (utils/rules/itemUse.ts) and the server's item.ammo.spend do, under this rule, once the attack roll on the server calls it; till then the note names charges and uses.
     { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down wand charges and uses.' },
     { key: 'equipSlots', label: 'Equipment slots', note: 'One armor and two hands: takes off what no longer fits.' },
     { key: 'effectClock', label: 'Durations and round clock', note: 'Ends timed effects by turns, rests and passed time.' },
@@ -56,6 +60,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
     { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },
     { key: 'standardActions', label: 'Standard actions', note: 'Offers Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object, Grapple and Shove on the turn panel.' },
+    { key: 'movement', label: 'Movement', note: "Counts the feet moved on a turn and stops at the creature's speed." },
     { key: 'opportunityAttacks', label: 'Opportunity attacks', note: 'Asks when a creature leaves reach without Disengage.' },
     { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
   ] },
@@ -76,7 +81,7 @@ export const AUTOMATION_PRESETS: Record<Exclude<AutomationPreset, 'custom'>, Aut
     slotsOnCast: 'auto', ammoCharges: 'auto', effectClock: 'auto',
     attackDamage: 'suggest', damageDefenses: 'suggest', standardActions: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest',
     conditionsOnRolls: 'auto', deathSaves: 'auto',
-    effects: 'suggest', equipSlots: 'suggest',
+    effects: 'suggest', equipSlots: 'suggest', movement: 'auto',
   },
   table: allModes('manual', 'table'),
 };
@@ -90,8 +95,8 @@ export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
   custom: 'Custom: your own mix of the rules below.',
 };
 
-/** A campaign's settings as stored: one left out has its default. */
-export const withAutomationDefaults = (stored?: CampaignAutomation | null): AutomationValues => ({ ...AUTOMATION_DEFAULTS, ...stored });
+/** A campaign's settings as stored: one left out has its default, the movement rule the one its other rules give it, so a campaign from before it keeps its preset. */
+export const withAutomationDefaults = (stored?: CampaignAutomation | null): AutomationValues => ({ ...AUTOMATION_DEFAULTS, ...stored, movement: movementRule(stored) });
 
 /** The preset the values make: the first whose every setting matches, else Custom. The time to react does not count. */
 export function deriveAutomationPreset(values: AutomationPresetValues): AutomationPreset {

@@ -28,6 +28,9 @@ export const EconomyUseSchema = z.object({
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' });
 export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 
+/** The most free weapon changes a turn that `economy.set` takes. */
+export const EQUIP_COUNT_MAX = 20;
+
 /**
  * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` climbing or swimming (null:
  * walking). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
@@ -44,9 +47,22 @@ export const EconomySetSchema = z.object({
     readied: z.null().optional(),
     moving: z.enum(['climb', 'swim']).nullable().optional(),
     surprised: z.boolean().optional(),
+    /** This turn's free weapon changes made (economy.equip counts them); by hand when the table does it itself. */
+    weaponChanges: z.number().int().min(0).max(EQUIP_COUNT_MAX).optional(),
   }).strict(),
 }).strict();
 export type EconomySet = z.infer<typeof EconomySetSchema>;
+
+/**
+ * `economy.equip`: a change of equipment, at the cost the campaign's rules set (utils/rules/equipCosts.ts).
+ * The client never sends a cost. `spend: false` keeps the slot in suggest mode, as for `economy.use`.
+ */
+export const EconomyEquipSchema = z.object({
+  tokenId: id,
+  change: z.enum(['weapon', 'shield', 'worn', 'armor'], { error: 'change must be weapon, shield, worn or armor' }),
+  spend: z.boolean().optional(),
+}).strict();
+export type EconomyEquip = z.infer<typeof EconomyEquipSchema>;
 
 /** `contest.start`: Grapple or Shove a creature on the same map. */
 export const ContestStartSchema = z.object({

@@ -26,6 +26,7 @@ import { readJsonObject, toJson } from '../utils/prisma-json';
 import { tokensFollowEffectSight } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
+import { emitToSheetHpReaders } from './sheetHp';
 
 type HpBlock = { current?: unknown; maximum?: unknown; temporary?: unknown };
 
@@ -72,7 +73,7 @@ async function capHitPoints(io: Server, campaignId: string): Promise<void> {
       const max = (block.maximum as number) + hpMaxBonus(sheet, collectModifiers({ sheet, applied: effects }));
       return { current, max, temp: typeof block.temporary === 'number' ? block.temporary : 0 };
     });
-    if (hp) io.to(campaignId).emit('character.hp.updated', { characterId: id, hp });
+    if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
   }
 }
 

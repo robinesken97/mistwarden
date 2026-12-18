@@ -14,6 +14,7 @@ import DamageTypeIcon from '../DamageTypeIcon';
 import DamageTypeSelect from '../DamageTypeSelect';
 import StateIcon from '../StateIcon';
 import Price from '../Price';
+import { Row } from '../Row';
 import QuantitySelect from '../QuantitySelect';
 import Button from '../Button';
 import StatusPill from '../StatusPill';
@@ -92,7 +93,7 @@ describe('price', () => {
     render(<Price costCp={500000} named />);
     expect(screen.getByRole('img', { name: 'Gold' })).toHaveClass('bg-coin-gp');
     expect(screen.getByText('gp')).toHaveClass('text-ink-muted');
-    expect(screen.getByText('gp').parentElement).toHaveTextContent('5000 gp');
+    expect(screen.getByText('gp').parentElement).toHaveTextContent('5k gp');
   });
 
   it('shortens list prices, keeps the exact one in full, and draws nothing without a cost', () => {
@@ -113,7 +114,7 @@ describe('price in a row', () => {
     render(<ul><ItemRow symbol={<RarityRing kind="weapon" rarity="rare" />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
     const row = screen.getByRole('button', { name: /Flame Tongue/ });
     expect(row.querySelector('.library-row-type')).toBeNull();
-    expect(row.querySelector('.library-row-price')).toHaveTextContent('5000 gp');
+    expect(row.querySelector('.library-row-price')).toHaveTextContent('5k gp');
     // The ring carries the rarity: in the row's accessible name, and as its tooltip on hover.
     expect(row).toHaveAccessibleName(/Rare/);
     fireEvent.mouseEnter(row.querySelector('.relative')!);
@@ -200,5 +201,19 @@ describe('library row slots', () => {
     expect(row.style.getPropertyValue('--slots')).toBe('2.75rem 2.75rem');
     expect(row.querySelectorAll('.library-row-cell')).toHaveLength(2);
     expect(row.querySelector('.library-row-parts')).toHaveTextContent('PotionCommon');
+  });
+});
+
+describe('the row (ui/Row)', () => {
+  it('takes a grip in its leading slot, a group of actions after the trailing slots and a fill, and is the plain row without them', () => {
+    const { container, rerender } = render(<Row lead="x" title="Ogre" trailing="12" />);
+    const row = () => container.firstElementChild!;
+    expect(row().className).toBe('row row-lead');
+    expect(row().querySelector('.row-acts')).toBeNull();
+
+    rerender(<Row lead="x" title="Ogre" trailing="12" grip fill="before:bg-fill" actions={<button type="button">Roll</button>} />);
+    expect(row().className).toBe('row row-lead row-grip row-fill before:bg-fill');
+    expect([...row().children].map((child) => child.className)).toEqual(['row-ring', 'row-text', 'row-trail', 'row-acts']);
+    expect(screen.getByRole('button', { name: 'Roll' }).parentElement).toHaveClass('row-acts');
   });
 });

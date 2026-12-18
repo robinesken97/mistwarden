@@ -39,6 +39,7 @@ import { itemAreaAoE } from '@/utils/itemAreas';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SpellAreaCampaign, spellAoE } from '@/utils/spells';
 import { cellCentre } from '@/utils/tokenCentre';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const W = 9;
@@ -63,6 +64,7 @@ const SPIKE_GROWTH: MapArea = {
   id: 'spg', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 4 * CELL, anchorY: 5 * CELL, angle: 0, sizeFt: 20, widthFt: null,
   exact: true, element: 'none', animated: false, label: 'Spike Growth', spellId: 'spg', followTokenId: null, remainingRounds: 100,
   effect: 'damage', damage: '2d4', damageType: 'piercing', saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: true,
+  movementCost: null, damageWhen: 'moved', concentrationOf: null,
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: '2026-12-14T00:00:00.000Z',
 };
 const STUB_AREAS: MapAreas = { areas: [], place: noop, erase: noop, clear: noop, mayErase: () => true };
@@ -83,7 +85,7 @@ const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Caltrops (bag of 20)', quantity: 1, notes: '5 ft square' },
   { name: 'Ball bearings (bag of 1000)', quantity: 1, notes: '10 ft square' },
 ];
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
@@ -114,7 +116,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, FRAME);
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';

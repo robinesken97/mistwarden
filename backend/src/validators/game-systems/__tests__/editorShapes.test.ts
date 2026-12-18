@@ -104,6 +104,9 @@ describe('what the 5E editor writes', () => {
       inventory: [{
         name: 'Rope', quantity: 1, weight: 0, notes: '', equippable: false, equipped: false,
         requiresAttunement: false, attuned: false, value: 0,
+      }, {
+        // The hands the sheet's equipment places set, which the editor keeps.
+        name: 'Dagger', quantity: 2, equipped: true, hands: 1, hand: 'each',
       }],
       proficiencies: { armor: '', weapons: '', tools: '', languages: 'Common' },
       proficienciesAndLanguages: ['Common'],

@@ -44,6 +44,15 @@ describe('PassTime', () => {
     expect(buttons[0].parentElement!.className).toContain('grid-cols-6');
   });
 
+  // "10 minutes" broke onto two lines in a third of a 296 px row: the short words are what is shown, the long ones what the buttons are called.
+  it('shows short words that stay on one line, and keeps the long names', () => {
+    render(<PassTime />);
+    const shown = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(shown).toEqual(['1 min', '10 min', '1 hour', 'Short rest', 'Long rest']);
+    for (const b of screen.getAllByRole('button')) expect(b.className).toContain('whitespace-nowrap');
+    expect(screen.getByRole('button', { name: '10 minutes' })).toHaveTextContent('10 min');
+  });
+
   it('says nothing in its text with a semicolon or an ellipsis', () => {
     const { container } = render(<PassTime />);
     expect(container.textContent).not.toMatch(/[;…]|\.\.\./);

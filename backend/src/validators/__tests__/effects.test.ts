@@ -44,6 +44,11 @@ describe('effect schemas', () => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);
   });
 
+  it('takes an attack with properties, monk weapons and a condition', () => {
+    const attack = { kind: 'attack', attack: { name: 'Bite', abilities: ['str', 'dex'], die: { count: 1, sides: 6 }, damageType: 'piercing', range: 10, properties: ['reach'], monkWeapons: true, when: ['noBodyArmor', 'noShield'] } };
+    expect(modifierSchema.parse(attack)).toEqual(attack);
+  });
+
   it.each([
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
@@ -59,6 +64,8 @@ describe('effect schemas', () => {
     ['a floor with neither', { kind: 'minRoll', on: { kind: 'check' } }],
     ['a level of proficiency that is not one', { kind: 'proficiency', what: 'skill', key: '*', level: 'third' }],
     ['a roll mode that is not one', { kind: 'roll', on: { kind: 'save' }, mode: 'always' }],
+    ['an attack with an unknown condition', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['indoors'] } }],
+    ['an attack gated on a roll context a stat never knows', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['vsMagic'] } }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
     ['a rest hook of an unknown kind', { kind: 'rest', hook: { do: 'sing' } }],
     ['slots back without a maximum level', { kind: 'rest', hook: { do: 'slots', budget: 3 } }],
@@ -106,6 +113,23 @@ describe('effect schemas', () => {
     ['a buffer pool marker', { kind: 'absorb' }],
   ])('takes a modifier: %s', (_name, modifier) => {
     expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it('takes an innate spell that is named or picked, and refuses one that is both or neither', () => {
+    const named = { kind: 'spell', spell: 'Darkness', noSlot: true, level: 2, minLevel: 5, concentration: true, uses: { max: 1, recharge: 'long' }, ability: 'cha' };
+    const picked = { kind: 'spell', pick: { id: 'a', level: 3, list: 'wizard' }, noSlot: true, uses: { max: 1, recharge: 'short' }, ability: 'int' };
+    expect(modifierSchema.parse(named)).toEqual(named);
+    expect(modifierSchema.parse(picked)).toEqual(picked);
+    expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
+    expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+  });
+
+  it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
+    const sheet = (innate: unknown) => ({ ...blank, spellcasting: { ...blank.spellcasting, innate } });
+    const good = [{ key: 'infernal legacy|hellish rebuke', used: 1 }, { key: 'signature spell|a', used: 0, spell: 'Fireball' }];
+    expect(fifthEditionCharacterDataSchema.parse(sheet(good)).spellcasting?.innate).toEqual(good);
+    expect(fifthEditionCharacterDataSchema.safeParse(sheet([{ key: 'x', used: -1 }])).success).toBe(false);
   });
 
   it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {

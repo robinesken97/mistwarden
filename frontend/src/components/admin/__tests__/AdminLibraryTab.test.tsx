@@ -75,7 +75,7 @@ describe('the library helpers', () => {
   });
 
   it('group shared names per kind and count what the lists show after them', () => {
-    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'abc and SRD, shown: abc' }]);
+    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'ABC and SRD, shown: ABC' }]);
     expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toBe('2 classes, 1 species');
   });
 });
@@ -87,13 +87,13 @@ describe('Administration › Library', () => {
     const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
     expect(names).toEqual([
       'SRD 5.1SRD · 2014 · Built in, imported on first start',
-      'The Amber Codexabc · 2014 · Imported 28 Nov',
-      'midmid · 2014 · Imported 28 Nov',
-      'Zed Almanaczed · 2014 · Imported 28 Nov',
+      'The Amber CodexABC · 2014 · Imported 28 Nov',
+      'MIDMID · 2014 · Imported 28 Nov',
+      'Zed AlmanacZED · 2014 · Imported 28 Nov',
       'All booksafter duplicates: 2 classes, 1 species',
     ]);
     expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
-    expect(screen.getByText('abc and SRD, shown: abc')).toBeInTheDocument();
+    expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
@@ -173,5 +173,41 @@ describe('Administration › Library', () => {
     expect(stored[0][1].markdown).toBe('# feats');
     expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
+  });
+
+  it('lists the check\'s warnings, counts entries kept as stored, and replaces them only when asked', async () => {
+    const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
+    api.importCreatureMarkdown.mockResolvedValue({
+      dryRun: true,
+      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0 },
+      rows: [
+        { line: 3, name: 'Reed Toad', status: 'imported', warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
+        { line: 20, name: 'Bog Heron', status: 'kept', warnings: [] },
+      ],
+    });
+    api.importSpellMarkdown.mockResolvedValue(none);
+    api.importItemMarkdown.mockResolvedValue(none);
+    api.importOptionMarkdown.mockResolvedValue(none);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, [new File(['# x'], 'marsh.md', { type: 'text/markdown' })]);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    const replace = within(dialog).getByRole('switch', { name: 'Replace entries this tag already holds' });
+    expect(replace).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+
+    expect(await within(dialog).findByText('2 creatures')).toBeInTheDocument();
+    expect(within(dialog).getByText(', 1 kept as stored')).toBeInTheDocument();
+    expect(within(dialog).getByText('1 warning to check')).toBeInTheDocument();
+    expect(within(dialog).getByText('marsh.md, line 3, Reed Toad: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added')).toBeInTheDocument();
+    expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.not.objectContaining({ replaceExisting: true }));
+
+    // Switching it on asks for a new check, which sends it.
+    await userEvent.click(replace);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    await within(dialog).findByText('2 creatures');
+    expect(api.importCreatureMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, replaceExisting: true }));
   });
 });

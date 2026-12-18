@@ -15,6 +15,9 @@
  *   block (the target picks Athletics or Acrobatics), then the result on the
  *   target as chips, Release for a grapple in force, and Done (Close while
  *   it is open: the server drops an unfinished contest without a word).
+ * - the DM's own drop past the speed of the creature whose turn it is
+ *   (`token.move.refused`): the token is back where it stood, Place anyway
+ *   sends the drop again, uncounted. A player reads the reason as a message.
  * Asks for the open cards again on mount (`reactions.request_state`).
  */
 
@@ -27,7 +30,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
-import type { NpcStatBlock, Token } from '@/types';
+import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
 import type { Contest, ContestSide, ContestSkill, ReactionOffer } from '@/types/economy';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -36,7 +39,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -174,6 +177,26 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   );
 }
 
+/** The DM's drop past the creature's speed, put back by the server: leave it, or place the token there uncounted. */
+export function MoveRefusedCard({ move, onClose }: { move: TokenMoveRefusedEvent; onClose: () => void }) {
+  const socket = useOptionalWebSocket()?.socket;
+  // Of several dropped together, the one whose turn it is was held back.
+  const name = useGameStore((s) => [move, ...(move.with ?? [])].map((d) => s.tokens[d.tokenId]).find((t) => t && t.id === s.combat.currentTokenId)?.name) || 'The creature';
+  const { reason, ...drop } = move;
+  return (
+    <PromptCard
+      title="Movement"
+      lead={<><Who>{name}</Who> stays where it was.</>}
+      note={reason}
+      primary={{ label: 'Place anyway', onClick: () => { socket?.emitTokenMoveEnd({ ...drop, placeAnyway: true }); onClose(); } }}
+      secondary={{ label: 'Leave it', onClick: onClose }}
+    >
+      <Hint>Place anyway puts it there without counting the feet.</Hint>
+      <AutomationHint ruleKey="movement">Stopped by the app.</AutomationHint>
+    </PromptCard>
+  );
+}
+
 /** One side of a contest as a library row: the total in its ring (empty until rolled), the skill and bonus, a status pill. */
 function SideRow({ side, token, bonus, status }: { side: ContestSide; token: Token | undefined; bonus: number | null; status: 'Rolled' | 'Wins' | 'Waiting' }) {
   const ring = hueColour(TOKEN_HUES[tokenKind(token?.type, token?.disposition)]);
@@ -224,7 +247,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     const known = bonus(side, of);
     const b = known ?? 0;
     return (
-      <div className="flex flex-col gap-3" data-contest-roll={side}>
+      <Block data-contest-roll={side}>
         <BlockHeader tone="sub">{`${who.name} rolls`}</BlockHeader>
         {side === 'target' && (
           <>
@@ -239,7 +262,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
             {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
         </div>
-      </div>
+      </Block>
     );
   };
 
@@ -285,10 +308,10 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
       {result && (
         <>
-          <div className="flex flex-col gap-3">
+          <Block>
             <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
             <div className="flex flex-wrap gap-2">{chips}</div>
-          </div>
+          </Block>
           <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>
             {grappled && (
               <Button variant="soft" icon={Hand} aria-label={`Release ${target.name}`}
@@ -312,6 +335,21 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
   const { socket, joinedEpoch } = useWebSocket();
   const [offers, setOffers] = useState<ReactionOffer[]>([]);
   const [contests, setContests] = useState<Contest[]>([]);
+  const [refusedMove, setRefusedMove] = useState<TokenMoveRefusedEvent | null>(null);
+  const currentTokenId = useGameStore((s) => s.combat.currentTokenId);
+  // The turn passed: the drop would no longer be held to the speed.
+  useEffect(() => setRefusedMove(null), [currentTokenId]);
+  useEffect(() => {
+    // The correction that puts the token back names no mover; a move that counts does, and the question is over.
+    const refused = (move: TokenMoveRefusedEvent) => setRefusedMove(move);
+    const moved = ({ tokenId, movedBy }: TokenMovedEvent) => { if (movedBy) setRefusedMove((move) => (move?.tokenId === tokenId ? null : move)); };
+    socket.onTokenMoveRefused(refused);
+    socket.onTokenMoved(moved);
+    return () => {
+      socket.off('token.move.refused', refused);
+      socket.off('token.moved', moved);
+    };
+  }, [socket]);
   useEffect(() => {
     const offered = (o: ReactionOffer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]);
     const resolved = ({ id }: { id: string }) => setOffers((list) => list.filter((x) => x.id !== id));
@@ -334,6 +372,7 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
   }, [socket, joinedEpoch]);
   return (
     <>
+      {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
       {offers.map((o) => <TableNotice key={o.id} data-reaction-card><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}
       {contests.map((c) => (
         <TableNotice key={c.id} data-contest-card>

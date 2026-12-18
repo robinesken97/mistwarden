@@ -75,7 +75,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 type="button"
                 title={item.title}
                 data-tour={`menu-${item.id}`}
-                disabled={!opens && item.busy?.active}
+                disabled={!opens && (item.busy?.active || item.disabled)}
                 onClick={() => {
                   if (item.children) onOpenSubmenu?.(item);
                   else pressRow(item, onClose);

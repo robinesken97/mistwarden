@@ -36,21 +36,26 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { tokenSentTo } from '../utils/tokenMask';
+import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
-import { withMagicalDarkness } from './areaZones';
+import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
+import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
+import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
+import { emitToSheetHpReaders } from './sheetHp';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -127,7 +132,27 @@ export interface Seen {
   /** Tokens this player controls. */
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
-  raw: Map<string, { characterId?: string | null; controlledBy?: string | null }>;
+  raw: Map<string, Token>;
+  /** Every token sent to this player at all, masked as obscured included (a creature they may attack unseen). */
+  sent: Set<string>;
+}
+
+/** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
+const HP_PROBE = { current: 1, max: 1, temp: 0 };
+
+/**
+ * Whether a player is sent this token's hit points: they are sent the token
+ * (seenBy) and the token rule keeps its hit points for them (tokenSentTo: its
+ * controller, or everyone once the GM turns the bar on). Every token in
+ * `tokenIds` reaches them unmasked (theirs, not obscured, or revealed to
+ * them), so it is asked as revealed. The one rule for `token.damaged`
+ * (websocket/handlers/damage.ts) and for a sheet's hit points
+ * (services/sheetHp.ts).
+ */
+export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
+  const raw = seen?.raw.get(tokenId);
+  if (!seen || !raw || !seen.tokenIds.has(tokenId)) return false;
+  return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
 export interface Viewer {
@@ -199,7 +224,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     out.push({
       ...base, canEnd, canAccept: false,
-      effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
+      // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
+      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
       ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
       ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
       ...(controlView && { control: controlView }),
@@ -231,8 +257,9 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
   for (const { userId, role } of players) {
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw };
+    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set() };
     for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
+      seen.sent.add(t.id);
       const own = role === 'PLAYER' && t.controlledBy === userId;
       if (t.obscured === true && !own) continue;
       seen.tokenIds.add(t.id);
@@ -273,6 +300,8 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
+  // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts).
+  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
   // Dropping expired proposals changes what everyone sees, not only the one asking.
@@ -321,7 +350,7 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
         const max = typeof after.maximum === 'number' ? after.maximum : 0;
         return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0 };
       });
-      if (hp) io.to(campaignId).emit('character.hp.updated', { characterId: id, hp });
+      if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
     }
   });
 }
@@ -528,6 +557,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   await resendEffects(member.campaignId, io);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
+  // An effect that gives an aura (a generic aura from a spell) starts it at once: the map's zones are worked out again (services/areaZones.ts).
+  if (outcome.ok && created.length > 0 && effectGivesAura(effect)) {
+    await bestEffort('areas.auras', async () => aurasAfterEffects(io, member.campaignId, await prisma.activeEffect.findMany({ where: { id: { in: created } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } })));
+  }
   return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
 

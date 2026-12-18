@@ -137,6 +137,8 @@ export function transformMonster(m: Open5eMonster) {
     bonusActions: m.bonus_actions?.map((a) => ({ name: a.name, description: a.desc })) ?? undefined,
     reactions: m.reactions?.map((a) => ({ name: a.name, description: a.desc })) ?? undefined,
     legendaryActions: m.legendary_actions?.map((a) => ({ name: a.name, description: a.desc })) ?? undefined,
+    // Mistwarden, 2026-12-18: the words before them say how many it can take (utils/creatureActions.ts legendaryOf).
+    legendaryDescription: m.legendary_desc || undefined,
     creatureType,
     alignment: m.alignment || undefined,
     gameSystem: 'FIFTH_EDITION',

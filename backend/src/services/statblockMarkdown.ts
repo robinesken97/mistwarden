@@ -17,12 +17,21 @@
  * split is put back together in the entries' text (markdownText.ts).
  *
  * A block ends at the next heading (a `####` that is no section), a page
- * marker `<!-- p. 12 -->`, a rule `---`, or a bold line that is no section
- * (Lair Actions and Regional Effects are the creature's lair, not its stat
- * block). Paragraphs after the last entry are kept while they go on with it
+ * marker `<!-- p. 12 -->`, a rule `---`, or a bold line that is no section.
+ * Lair Actions and Regional Effects are the creature's lair: kept as its
+ * `lairActions` and `regionalEffects` (Mistwarden, 2026-12-18; they were left out
+ * before), every paragraph to the block's end, since a lair's words are not
+ * a stat block's to tell apart from description. Paragraphs after the last entry are kept while they go on with it
  * (the items of a list it introduced, or rules: saves, damage, distances); from
  * the first that does not, such as a description of the creature, they are
  * left out, and the block's warnings say how many and where they start.
+ *
+ * Added for Mistwarden on 2026-12-18: a Challenge line left unbolded
+ * ("Challenge 1/2 (100 XP)") or labelled Challenge Rating or CR is read, a
+ * block with none is said, each entry's text is cleaned and checked
+ * (markdownText.ts: page comments, line-end hyphens and a paragraph printed
+ * twice are fixed; a text that stops mid-sentence, a word split by a space or
+ * stray characters are only said).
  *
  * Nothing is dropped unsaid: every block comes back as a creature, as skipped
  * with the reason (a heading with no Armor Class, such as a template; a block
@@ -33,7 +42,8 @@
 import { CreateCreatureSchema, type CreateCreatureInput } from '../validators/creatures';
 import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { SIZE_MAP } from './creatureSeed';
-import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
+import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
+import { STAT_BLOCK_LIMITS } from '../validators/statBlockLimits';
 
 /** A creature read from a block, checked as the Creature Library checks one it is given. */
 export type ReadCreature = CreateCreatureInput & { size: { width: number; height: number } };
@@ -61,7 +71,7 @@ export const SKIPPED_NO_ARMOR_CLASS = 'No Armor Class: not a stat block (a templ
 export const SKIPPED_ONE_LINE_FORMAT = 'Older one-line format with unbolded fields: not read';
 export const SKIPPED_OUTSIDE_BLOCK = 'Armor Class outside a ### heading: not read';
 
-type ListKey = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions';
+type ListKey = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions' | 'lairActions' | 'regionalEffects';
 
 /** A field's label, lower case, and the stat block key its text goes to. */
 const TEXT_FIELDS: Record<string, string> = {
@@ -77,7 +87,9 @@ const TEXT_FIELDS: Record<string, string> = {
   senses: 'senses',
   languages: 'languages',
 };
-const OTHER_FIELDS = new Set(['armor class', 'hit points', 'saving throws', 'skills', 'challenge', 'proficiency bonus']);
+const OTHER_FIELDS = new Set(['armor class', 'hit points', 'saving throws', 'skills', 'challenge', 'challenge rating', 'cr', 'proficiency bonus']);
+/** A Challenge line a conversion left unbolded: "Challenge 1/2 (100 XP)", the XP making it one. Added for Mistwarden on 2026-12-18. */
+const PLAIN_CHALLENGE = /^Challenge(?: Rating)?:?\s+(\d+(?:\/\d+)?\s*\(\s*[\d,]+\s*XP\s*\).*)$/i;
 
 const SECTIONS: Record<string, ListKey> = {
   actions: 'actions',
@@ -86,7 +98,8 @@ const SECTIONS: Record<string, ListKey> = {
   'legendary actions': 'legendaryActions',
 };
 /** The creature's lair, which follows its stat block. */
-const LAIR_SECTIONS = new Set(['lair actions', 'regional effects']);
+const LAIR_SECTIONS: Record<string, ListKey> = { 'lair actions': 'lairActions', 'regional effects': 'regionalEffects' };
+const isLairList = (list: ListKey): boolean => list === 'lairActions' || list === 'regionalEffects';
 
 const ABILITY_ORDER = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
@@ -177,11 +190,11 @@ const continuesRules = (text: string): boolean =>
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
 /** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, words: Set<string>): { row: MarkdownBlockRow; stop: number } {
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords): { row: MarkdownBlockRow; stop: number } {
   const warnings: string[] = [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
-  const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [] };
+  const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
   let section: { list: ListKey; label: string; prefix: string } = { list: 'traits', label: 'Traits', prefix: '' };
   /** The entry last written, how many of its parts came before the last bold line, and whether the section has one yet. */
   const at: { last: Entry | null; anchor: number; inSection: boolean } = { last: null, anchor: 0, inSection: false };
@@ -189,7 +202,22 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   let boldArmorClass = 0;
   let plainArmorClass = false;
   let pb: number | null = null;
+  /** Whether the block has a Challenge line, a dash's included. */
+  let challengeLine = false;
   let i = start;
+
+  const readChallenge = (rest: string) => {
+    challengeLine = true;
+    // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
+    if (/^[-—–]*$/.test(rest)) return;
+    const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
+    if (!cr) errors.push(`Challenge: no rating in "${rest}"`);
+    else {
+      block.challengeRating = cr[1];
+      if (cr[2]) block.xp = Number(cr[2].replace(/,/g, ''));
+      if (cr[3]) warnings.push(`Challenge: kept "${cr[1]}${cr[2] ? ` (${cr[2]} XP)` : ''}", left out "${cr[3]}"`);
+    }
+  };
 
   const addEntry = (entryName: string, text: string) => {
     at.last = { name: entryName, parts: text ? [text] : [] };
@@ -197,9 +225,35 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     at.anchor = at.last.parts.length;
     at.inSection = true;
   };
+  // Paragraphs after the last entry that do not continue it are the creature's description.
+  const trimTail = () => {
+    if (!at.last || isLairList(section.list)) return;
+    const entry = at.last;
+    const tail = entry.parts.slice(at.anchor);
+    // An entry with no words of its own on its line has them in the next paragraph.
+    let keep = at.anchor === 0 && tail.length ? 1 : 0;
+    let listing = /:\s*$/.test(entry.parts[at.anchor + keep - 1] ?? '');
+    while (keep < tail.length) {
+      const listed = listing && (isListItem(tail[keep]) || isListItem(tail[keep + 1] ?? ''));
+      if (!listed && !continuesRules(tail[keep])) break;
+      listing = listed || /:\s*$/.test(tail[keep]);
+      keep++;
+    }
+    const left = tail.length - keep;
+    if (left > 0) {
+      const first = tail[keep];
+      entry.parts.splice(at.anchor + keep);
+      warnings.push(`Left out ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
+    }
+  };
   // The entry before keeps its anchor: a section that gets no entry of its
-  // own leaves the paragraphs before it trailing, to be judged as such.
+  // own leaves the paragraphs before it trailing, to be judged as such. The
+  // lair is judged first: the stat block's last entry ends where it begins.
   const enterSection = (next: typeof section) => {
+    if (isLairList(next.list) && !isLairList(section.list)) {
+      trimTail();
+      at.last = null;
+    }
     section = next;
     at.inSection = false;
   };
@@ -258,7 +312,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
           enterSection(known);
           continue;
         }
-        if (!LAIR_SECTIONS.has(key)) warnings.push(`Stopped reading at line ${i + 1}: "${label}" is not a stat block section`);
+        warnings.push(`Stopped reading at line ${i + 1}: "${label}" is not a stat block section`);
         break;
       }
       if ((key === 'hit' || key === 'hit or miss' || key === 'miss') && at.last?.parts.length) {
@@ -290,16 +344,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         const { values, unread } = readBonuses(rest, (l) => normalizeSkillKey(l));
         if (Object.keys(values).length) block.skills = values;
         if (unread.length) warnings.push(`Skills: left out "${unread.join(', ')}"`);
-      } else if (key === 'challenge') {
-        // A dash means the book gives no rating (a sidekick, for one): the same as no Challenge line.
-        if (/^[-—–]*$/.test(rest)) continue;
-        const cr = /^(\d+(?:\/\d+)?)\s*(?:\(\s*([\d,]+)\s*XP\s*\))?\s*(.*)$/i.exec(rest);
-        if (!cr) errors.push(`Challenge: no rating in "${rest}"`);
-        else {
-          block.challengeRating = cr[1];
-          if (cr[2]) block.xp = Number(cr[2].replace(/,/g, ''));
-          if (cr[3]) warnings.push(`Challenge: kept "${cr[1]}${cr[2] ? ` (${cr[2]} XP)` : ''}", left out "${cr[3]}"`);
-        }
+      } else if (key === 'challenge' || key === 'challenge rating' || key === 'cr') {
+        readChallenge(rest);
       } else if (key === 'proficiency bonus') {
         const m = /^\+?(\d+)/.exec(rest);
         if (m) pb = Number(m[1]);
@@ -319,6 +365,11 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       block.languages = '—';
       continue;
     }
+    const plainChallenge = !challengeLine ? PLAIN_CHALLENGE.exec(text) : null;
+    if (plainChallenge) {
+      readChallenge(plainChallenge[1].trim());
+      continue;
+    }
     // A conversion that lost the bold of an entry's name: "Name (Recharges after a Short or Long Rest). Words".
     const unbolded = PLAIN_ENTRY_NAME.exec(text);
     if (unbolded && !lists[section.list].some((e) => e.name === section.prefix + unbolded[1].trim())) {
@@ -332,26 +383,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     }
   }
 
-  // Paragraphs after the last entry that do not continue it are the creature's description.
-  if (at.last) {
-    const entry = at.last;
-    const tail = entry.parts.slice(at.anchor);
-    // An entry with no words of its own on its line has them in the next paragraph.
-    let keep = at.anchor === 0 && tail.length ? 1 : 0;
-    let listing = /:\s*$/.test(entry.parts[at.anchor + keep - 1] ?? '');
-    while (keep < tail.length) {
-      const listed = listing && (isListItem(tail[keep]) || isListItem(tail[keep + 1] ?? ''));
-      if (!listed && !continuesRules(tail[keep])) break;
-      listing = listed || /:\s*$/.test(tail[keep]);
-      keep++;
-    }
-    const left = tail.length - keep;
-    if (left > 0) {
-      const first = tail[keep];
-      entry.parts.splice(at.anchor + keep);
-      warnings.push(`Left out ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
-    }
-  }
+  trimTail();
 
   if (boldArmorClass === 0) {
     return { row: { status: 'skipped', line: headingLine, name, reason: plainArmorClass ? SKIPPED_ONE_LINE_FORMAT : SKIPPED_NO_ARMOR_CLASS }, stop: i };
@@ -360,6 +392,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
   if (block.hpMax === undefined) errors.push('Hit Points: missing');
   if (block.speed === undefined) errors.push('Speed: missing');
+  if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
 
   const type = typeLine ? splitTypeLine(typeLine) : null;
   if (!type) warnings.push('No size and type line');
@@ -371,7 +404,20 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     block.proficiencies = { bonusOverride: pb };
   }
   for (const key of Object.keys(lists) as ListKey[]) {
-    if (lists[key].length) block[key] = lists[key].map((e) => ({ name: e.name, description: joinHyphenated(e.parts.join('\n'), words) }));
+    if (!lists[key].length) continue;
+    block[key] = lists[key].map((e) => {
+      const clean = cleanText(e.parts.join('\n'), doc.words);
+      warnings.push(...clean.warnings.map((w) => `"${e.name}": ${w}`), ...finishedTextWarnings(clean.text, doc, e.name));
+      return { name: e.name, description: clean.text };
+    });
+  }
+  // The lair was left out before it was kept: one too long for an entry is cut, never the creature refused for it.
+  for (const key of ['lairActions', 'regionalEffects'] as const) {
+    for (const e of (block[key] as Array<{ name: string; description: string }> | undefined) ?? []) {
+      if (e.description.length <= STAT_BLOCK_LIMITS.maxEntryDescriptionLength) continue;
+      e.description = e.description.slice(0, STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
+      warnings.push(`"${e.name}": cut to ${STAT_BLOCK_LIMITS.maxEntryDescriptionLength} characters`);
+    }
   }
 
   const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
@@ -401,17 +447,18 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
   const text = label.replace(/^\*\*|\*\*$/g, '').trim();
   const key = text.toLowerCase();
   if (SECTIONS[key]) return { list: SECTIONS[key], label: text, prefix: '' };
+  if (LAIR_SECTIONS[key]) return { list: LAIR_SECTIONS[key], label: text, prefix: '' };
   const group = /^actions for (.+)$/i.exec(text);
   if (group) return { list: 'actions', label: text, prefix: `${group[1].trim()}: ` };
   // Any other "… Actions" but the lair's is taken in place of legendary actions.
-  if (/^\S.* actions$/i.test(text) && !LAIR_SECTIONS.has(key)) return { list: 'legendaryActions', label: text, prefix: '' };
+  if (/^\S.* actions$/i.test(text)) return { list: 'legendaryActions', label: text, prefix: '' };
   return null;
 }
 
 /** Every stat block in `markdown`, or under one heading of it. */
 export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOptions = {}): MarkdownReadResult {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
-  const words = wordsOf(markdown);
+  const doc = docWords(markdown);
   let from = 0;
   let to = lines.length;
   if (options.onlyUnderHeading?.trim()) {
@@ -431,7 +478,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (BOLD_ARMOR_CLASS.test(raw)) armorClassLines++;
     const heading = HEADING.exec(raw);
     if (heading && heading[1].length === 3) {
-      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, words);
+      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, doc);
       rows.push(row);
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;

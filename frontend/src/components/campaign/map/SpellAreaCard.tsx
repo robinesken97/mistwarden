@@ -14,31 +14,34 @@
 // muted 14 under the 16/600 group headers (round 7b).
 // Terrain mock (14.12.): the groups (Label and who sees it, Stays on the map,
 // Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline,
-// 24 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
+// 16 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
 // wall switches are settings rows (BlockRow), a hairline above each but the
 // first under its sub-header. Difficult terrain is a switch of its own, apart
 // from Nothing, Slowed and Damage (Spike Growth is both).
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Droplet, EyeOff, Users } from 'lucide-react';
-import { AREA_ELEMENTS, AREA_LIMITS, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
+import { AREA_ELEMENTS, AREA_LIMITS, type AreaDamageWhen, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
-import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { api } from '@/services/api';
+import { GameSystem } from '@/types/gameSystem';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import EffectRow from '@/components/ui/EffectRow';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import type { SpellAoE } from '@/utils/spells';
-import { SIGHT_EFFECTS, type BurningSide, type PresetEffect } from '@/utils/spellAreaPresets';
+import { SIGHT_EFFECTS, type BurningSide, type PresetEffect, type TokenLight } from '@/utils/spellAreaPresets';
 import type { AoEConfig, AoEShape } from './layers/drawOverlays';
 import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
 import type { MapAreas } from './useMapAreas';
@@ -71,10 +74,14 @@ export const GHOST_IN_BLOCK = '-my-4 -ml-3 min-h-11! w-auto self-start text-base
 /** A number box: 56 px, the size of three digits; a text field: the card's width. Both 44 px on the input fill. */
 export const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-base';
+/** A dice box: the number box a little wider, five or six characters ("10d10", "4d6+10"), never the card's width. */
+export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
+/** A save DC's box: two digits (DCs run to 30). */
+const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
 /** A group under a lilac sub-header: the group break of every row list (index.css .block-group, ROWS): a hairline 16 px of ink under what is above, 16 to the sub-header's capitals. */
 const GROUP = 'block-group';
-/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron ends on the content edge. */
-const GHOST_IN_ROW = '-my-2.5 -mr-2 min-h-11! w-auto shrink-0 text-base';
+/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
+const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
 export function useAreaChoices() {
@@ -102,6 +109,15 @@ export function useAreaChoices() {
   const [sight, setSight] = useState<PresetEffect | null>(null);
   // Wall of Fire's burning side (utils/spellAreaPresets.ts), placed as a trigger beside the DM's wall (map/spellWalls.ts).
   const [burningSide, setBurningSide] = useState<BurningSide | null>(null);
+  // D2: a foot inside costs this many feet (Plant Growth, Wall of Thorns: 4), with Difficult terrain; null: double.
+  const [movementCost, setMovementCost] = useState<number | null>(null);
+  // D2: when its dice are dealt (Spike Growth per 5 ft moved, Flaming Sphere at a turn's end), from its spell.
+  const [damageWhen, setDamageWhen] = useState<AreaDamageWhen>('enter');
+  // D2: the spell needs concentration, and whose holds the area (a character id): it ends with that concentration.
+  const [concentration, setConcentration] = useState(false);
+  const [concentrationOf, setConcentrationOf] = useState<string | null>(null);
+  // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
+  const [tokenLight, setTokenLight] = useState<TokenLight | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
   const [fromItem, setFromItem] = useState<SpellAoE['fromItem'] | null>(null);
   // Place: Area, or the DM's Trigger (p10), a square that waits for a creature; hidden and once only by default (trig-item 9, Q1 a).
@@ -117,11 +133,16 @@ export function useAreaChoices() {
     setSpellId(aoe.spellId);
     setSpell({ spellId: aoe.spellId, label: aoe.label, about: aoe.about });
     setDifficult(!!aoe.difficult);
+    setMovementCost(aoe.movementCost ?? null);
+    setConcentration(!!aoe.concentration);
+    if (!aoe.concentration) setConcentrationOf(null);
+    setDamageWhen(aoe.zone?.damageWhen ?? 'enter');
     setFromItem(aoe.fromItem ?? null);
     // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
     setBlocksSight(!!aoe.wall?.blocksSight);
     setBlocksMovement(!!aoe.wall?.blocksMovement);
     setBurningSide(aoe.wall?.burningSide ?? null);
+    setTokenLight(aoe.tokenLight ?? null);
     const preset = aoe.zone?.effect;
     setSight(preset && SIGHT_EFFECTS.has(preset) ? preset : null);
     if (!aoe.zone) return;
@@ -156,6 +177,9 @@ export function useAreaChoices() {
       saveAbility: deals ? saveAbility : null,
       saveDc: deals && saveAbility ? saveDc : null,
       difficultTerrain: difficult,
+      movementCost: difficult ? movementCost : null,
+      damageWhen: deals ? damageWhen : 'enter',
+      concentrationOf,
       ...(isGM && shape === 'line' && { blocksSight, blocksMovement }),
     };
   };
@@ -186,11 +210,22 @@ export function useAreaChoices() {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
-    setSpellId: (id: string | null) => { setSpellId(id); if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); } },
+    setSpellId: (id: string | null) => {
+      setSpellId(id);
+      if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); setMovementCost(null); setDamageWhen('enter'); setConcentration(false); setTokenLight(null); }
+    },
+    /** Feet a foot inside costs, with Difficult terrain (Plant Growth: 4); null: double. */
+    movementCost,
+    /** When the dice are dealt (constants/areaLimits.ts AREA_DAMAGE_WHEN), from the spell. */
+    damageWhen,
+    /** Whether the spell needs concentration, and whose holds the area. */
+    concentration, concentrationOf, setConcentrationOf,
     /** What the area does to sight (heavily obscured, magical darkness, a light), from its spell; null for nothing. */
     sight,
     /** A wall spell's burning side, which the DM's placement adds as a trigger (map/spellWalls.ts). */
     burningSide,
+    /** A light the spell puts on each token in its area (Faerie Fire), which the DM's placement adds (map/spellLights.ts). */
+    tokenLight,
     difficult, setDifficult,
     /** The item From item names (terrain mock 15). */
     fromItem,
@@ -238,6 +273,9 @@ export default function SpellAreaCard({
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
   const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
   const followed = followable.find((t) => t.id === choices.followTokenId);
+  // Whose concentration may hold it: a character's token, a player's own only (the server's rule, services/areaConcentration.ts).
+  const casters = followable.filter((t, i, all) => !!t.characterId && all.findIndex((o) => o.characterId === t.characterId) === i);
+  const casterDc = useCasterDc(followed);
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
@@ -257,7 +295,7 @@ export default function SpellAreaCard({
         <Block>
           <FieldLabel as="div">Place</FieldLabel>
           <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trigger' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
-          <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature</Hint>
+          <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature.</Hint>
         </Block>
       )}
       {trigger && <TriggerFields campaignId={campaignId} choices={choices} />}
@@ -299,7 +337,7 @@ export default function SpellAreaCard({
             />
           </div>
         </div>
-        <Hint>5 ft is one square. Type any size or tap a common one</Hint>
+        <Hint>5 ft is one square. Type any size or tap a common one.</Hint>
       </Block>
       {config.shape === 'line' && (
         <Block>
@@ -389,12 +427,20 @@ export default function SpellAreaCard({
                 </Select>
               </>
             </BlockRow>
-            <BlockRow label="Follows" hint="The area moves with this token">
+            <BlockRow label="Follows" hint="Moves with this token">
               <Select aria-label="Follows" value={choices.followTokenId ?? ''} onChange={(e) => choices.setFollowTokenId(e.target.value || null)} className={GHOST_IN_ROW}>
                 <option value="" data-hint="Stays where placed">Nobody</option>
                 {followable.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
               </Select>
             </BlockRow>
+            {(choices.concentration || choices.concentrationOf) && (
+              <BlockRow label="Concentration" hint="Ends when this caster's concentration ends">
+                <Select aria-label="Concentration" value={choices.concentrationOf ?? ''} onChange={(e) => choices.setConcentrationOf(e.target.value || null)} className={GHOST_IN_ROW}>
+                  <option value="" data-hint="Ends by hand or its clock">Nobody</option>
+                  {casters.map((t) => <option key={t.characterId} value={t.characterId!}>{tokenDisplayName(t)}</option>)}
+                </Select>
+              </BlockRow>
+            )}
           </BlockRows>
         </Block>
         <Block className={GROUP}>
@@ -408,7 +454,8 @@ export default function SpellAreaCard({
             onChange={(v) => v !== null && choices.setEffect(v as 'none' | 'slowed' | 'damage')}
           />
           {choices.effect !== 'none' && (
-            <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+            // The dice box sized for its longest usual dice ("10d10", "2d4+2"), as the size box above it; the type beside it.
+            <div className="flex items-center gap-3">
               <input
                 type="text"
                 value={choices.dice}
@@ -417,45 +464,27 @@ export default function SpellAreaCard({
                 aria-label="Damage dice"
                 spellCheck={false}
                 autoComplete="off"
-                className={cn(TEXT_BOX, 'px-3!')}
+                className={DICE_BOX}
               />
-              <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="text-base" />
-            </div>
-          )}
-          {choices.effect !== 'none' && (
-            // The save and its DC on one 44 px line; an empty DC is the followed caster's spell save DC (the server's areaSaveDc).
-            <div className="flex items-center gap-3">
-              <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className="-ml-3 min-h-11! w-auto text-base">
-                <option value="">No save</option>
-                {ABILITY_KEYS.map((k) => <option key={k} value={k}>{`${ABILITY_LABELS[k]} save`}</option>)}
-              </Select>
-              {choices.saveAbility && (
-                <input
-                  type="number"
-                  min={AREA_LIMITS.minSaveDc}
-                  max={AREA_LIMITS.maxSaveDc}
-                  value={choices.saveDc ?? ''}
-                  placeholder="DC"
-                  aria-label="Save DC"
-                  onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
-                  className={NUMBER_BOX}
-                />
-              )}
+              <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="-ml-3 w-auto text-base" />
             </div>
           )}
           {/* Spike Growth's damage comes per 5 ft moved, not on a turn: the note no longer says when (terrain mock 10). */}
-          <Hint>Slowed: speed halved inside it. Damage: the spell&apos;s roll is suggested, you confirm</Hint>
+          <Hint>{choices.effect === 'damage' && choices.damageWhen === 'moved'
+            ? 'Damage: rolled for every 5 ft a creature moves inside it.'
+            : choices.effect === 'damage' && choices.damageWhen === 'turnEnd'
+              ? 'Damage: to a creature that ends its turn within reach, or that its caster rams with it.'
+              : 'Slowed: speed halved inside it. Damage: the spell\'s roll is suggested, you confirm.'}</Hint>
           <BlockRows ruleFirst>
-            <BlockRow label="Difficult terrain" hint="Moving through it costs double">
+            {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
+            <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet` : 'Moving through it costs double'}>
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
           </BlockRows>
         </Block>
         {isGM && config.shape === 'line' && (
-          <Block className={GROUP}>
-            <BlockHeader as="h4" tone="sub">Walls</BlockHeader>
-            <Hint>Walls and lines only. Wall of Fire blocks neither, it burns what crosses it</Hint>
-            <BlockRows ruleFirst>
+          <RowGroup as="div" headAs="h4" title="Walls" note="Walls and lines only. Wall of Fire blocks neither, it burns what crosses it." className={GROUP}>
+            <BlockRows>
               <BlockRow label="Blocks sight" hint="Tokens cannot see through it">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
               </BlockRow>
@@ -463,7 +492,7 @@ export default function SpellAreaCard({
                 <OnOff label="Blocks movement" checked={choices.blocksMovement} onChange={choices.setBlocksMovement} />
               </BlockRow>
             </BlockRows>
-          </Block>
+          </RowGroup>
         )}
       </>)}
       <Block>
@@ -503,14 +532,68 @@ export default function SpellAreaCard({
   );
 }
 
+/**
+ * The save as a settings row (Robin 14.12.: no lone control in a gap): Save, what it does, and at the row's end the ability
+ * (a ghost select) and, with one, its DC. An empty DC is the followed caster's spell save DC (the server's areaSaveDc): the box shows
+ * it as its placeholder and the second line says whose it is, typing overrides it (Robin 14.12.). Following nobody (a trigger, or an
+ * area left alone), there is no DC to fall back to: "Type the DC".
+ */
+export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaChoices; caster?: Token; /** The caster's spell save DC (useCasterDc); none for a trigger. */ casterDc?: number | null }) {
+  // Short enough for one line at 360 beside the select and the DC.
+  const hint = !choices.saveAbility ? 'Full damage'
+    : choices.saveDc !== null ? 'Half damage'
+    : casterDc !== null && caster ? `${tokenDisplayName(caster)}'s DC`
+    : 'Type the DC';
+  return (
+    <BlockRow label="Save" hint={hint}>
+      {/* As Duration's: the DC box, then the ability ("14 WIS", as the meta line's "DC 14 WIS"), its chevron on the row's edge. */}
+      <>
+        {choices.saveAbility && (
+          <input
+            type="number"
+            min={AREA_LIMITS.minSaveDc}
+            max={AREA_LIMITS.maxSaveDc}
+            value={choices.saveDc ?? ''}
+            placeholder={casterDc !== null ? String(casterDc) : 'DC'}
+            aria-label="Save DC"
+            onChange={(e) => choices.setSaveDc(e.target.value === '' ? null : Math.min(AREA_LIMITS.maxSaveDc, Math.max(AREA_LIMITS.minSaveDc, parseInt(e.target.value) || AREA_LIMITS.minSaveDc)))}
+            className={DC_BOX}
+          />
+        )}
+        <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
+          <option value="">None</option>
+          {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}
+          {ABILITY_KEYS.map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
+        </Select>
+      </>
+    </BlockRow>
+  );
+}
+
+/** The followed character's spell save DC, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
+export function useCasterDc(token: Token | undefined): number | null {
+  const id = token?.characterId ?? null;
+  const [found, setFound] = useState<{ id: string; dc: number | null } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    // Read once per character the area follows; a sheet the viewer may not read leaves it null ("Type the DC").
+    api.getCharacter(id)
+      .then(({ character }) => { if (live) setFound({ id, dc: character.gameSystem === GameSystem.FIFTH_EDITION ? fifthEditionSpellSaveDC(character.data) : null }); })
+      .catch(() => { if (live) setFound({ id, dc: null }); });
+    return () => { live = false; };
+  }, [id]);
+  return id && found?.id === id ? found.dc : null;
+}
+
 /** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */
 function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | undefined; placed: MapArea[]; tokens: readonly Token[]; onEnd: (area: MapArea) => void }) {
   // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
     <Block className={GROUP}>
-      <BlockHeader tone="sub" as="h4" count={placed.length} className="justify-between">Areas on this scene</BlockHeader>
-      <ul aria-label="Areas on this scene" className="-mt-2.5">
+      <BlockHeader tone="sub" as="h4" count={placed.length}>Areas on this scene</BlockHeader>
+      <ul aria-label="Areas on this scene" className="row-list">
         {placed.map((area) => {
           const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
           return (

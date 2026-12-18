@@ -15,7 +15,7 @@
 // the auras around the caster, the light a spell sheds.
 // ============================================
 
-import type { AreaEffect, AreaElement } from '@/constants/areaLimits';
+import type { AreaDamageWhen, AreaEffect, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea } from '@/types/spells';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
@@ -49,6 +49,10 @@ export interface SpellAreaPreset {
   effect?: PresetEffect;
   /** Its squares cost double to move into. */
   difficult?: boolean;
+  /** Feet each foot inside costs, more than difficult terrain's 2 (Plant Growth, Wall of Thorns: 4). Goes with `difficult`. */
+  movementCost?: number;
+  /** When its dice are dealt, where not on entering and at a turn's start: per 5 ft moved inside (Spike Growth), at a turn's end within reach (Flaming Sphere). */
+  damageWhen?: Exclude<AreaDamageWhen, 'enter'>;
   /** The area, for a spell whose stored one is empty. */
   area?: SpellArea;
   /**
@@ -59,6 +63,17 @@ export interface SpellAreaPreset {
   wall?: PresetWall;
   /** Its look, for a spell stored without an area, which the seed gives none (backend services/spellSeed.ts). */
   element?: AreaElement;
+  /**
+   * A light each token in the area sheds while it lasts (Faerie Fire's outline): placed by the DM's placement as an
+   * area of this effect and radius following each token (map/spellLights.ts), on the area's clock.
+   */
+  tokenLight?: TokenLight;
+}
+
+/** A light a spell puts on the tokens in its area: `light` bright to `sizeFt` and dim as far again, `dimLight` dim to it. */
+export interface TokenLight {
+  effect: Extract<PresetEffect, 'light' | 'dimLight'>;
+  sizeFt: number;
 }
 
 const line = (sizeFt: number): SpellArea => ({ shape: 'line', sizeFt, widthFt: 5 });
@@ -70,13 +85,14 @@ const sphere = (sizeFt: number): SpellArea => ({ shape: 'sphere', sizeFt });
  */
 export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   // Difficult terrain (#303's list), with what else the area does.
-  'spike growth': { difficult: true },
+  // "2d4 piercing damage for every 5 feet it travels" inside; no save.
+  'spike growth': { difficult: true, damageWhen: 'moved', damage: { dice: '2d4', type: 'piercing', save: null } },
   // Its 2d4 fire is the web burning, not the area.
   web: { difficult: true, effect: 'none', damage: null },
   entangle: { difficult: true },
   grease: { difficult: true },
-  // shortcut: Plant Growth's overgrowth costs 4 feet a foot; the area counts double, as difficult terrain does.
-  'plant growth': { difficult: true },
+  // "A creature moving through the area must spend 4 feet of movement for every 1 foot it moves", in a 100-foot radius.
+  'plant growth': { difficult: true, movementCost: 4, area: sphere(100), effect: 'none', damage: null },
   'black tentacles': { difficult: true },
   'insect plague': { difficult: true },
   earthquake: { difficult: true },
@@ -99,6 +115,11 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'dancing lights': { effect: 'dimLight', area: sphere(10), element: 'radiant' },
   'produce flame': { effect: 'light', area: sphere(10), element: 'fire' },
   'flame blade': { effect: 'light', area: sphere(10), element: 'fire' },
+  // "Dim light fills the cylinder": its 5-foot radius; the 2d10 radiant come from the spell's dice as before.
+  moonbeam: { effect: 'dimLight' },
+  // "Objects and affected creatures shed dim light in a 10-foot radius": each token in the cube; the DM erases the
+  // light of a creature that made its save. The cube itself only marks where it was cast.
+  'faerie fire': { effect: 'none', damage: null, tokenLight: { effect: 'dimLight', sizeFt: 10 } },
   // Walls: a line, the DM's, which blocks what the spell's wall blocks. Width 5 ft, the least a line has.
   // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (here: what enters it).
   'wall of fire': { area: line(60), element: 'fire', wall: { blocksSight: true, blocksMovement: false, burningSide: { depthFt: 10, damage: '5d8', damageType: 'fire', saveAbility: 'dex' } } },
@@ -110,10 +131,14 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'wind wall': { area: line(50), element: 'thunder', effect: 'none', damage: null, wall: { blocksSight: false, blocksMovement: false } },
   // The frigid air left where it breaks: 5d6 cold to a creature moving through it.
   'wall of ice': { area: line(100), element: 'cold', damage: { dice: '5d6', type: 'cold', save: 'con' }, wall: { blocksSight: true, blocksMovement: true } },
-  'wall of thorns': { area: line(60), difficult: true, wall: { blocksSight: true, blocksMovement: false } },
+  // "For every 1 foot a creature moves through the wall, it must spend 4 feet of movement."
+  'wall of thorns': { area: line(60), difficult: true, movementCost: 4, wall: { blocksSight: true, blocksMovement: false } },
   // Three-quarters cover, not a wall to sight; its space is difficult terrain.
   'blade barrier': { area: line(100), difficult: true, wall: { blocksSight: false, blocksMovement: false } },
   'prismatic wall': { area: line(90), effect: 'none', damage: null, wall: { blocksSight: true, blocksMovement: true } },
+  // The caster moves it 30 ft as a bonus action (backend services/areaMove.ts); its dice meet a creature that ends its
+  // turn within 5 ft of it, or that it rams. The 5 ft is its reach from its square, drawn as a 5 ft radius.
+  'flaming sphere': { area: sphere(5), element: 'fire', damageWhen: 'turnEnd', damage: { dice: '2d6', type: 'fire', save: 'dex' } },
   // Areas around the caster, or of a set size, the seed's reading leaves out.
   'holy aura': { area: sphere(30) },
   'pass without trace': { area: sphere(30) },

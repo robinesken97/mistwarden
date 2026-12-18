@@ -166,6 +166,7 @@ describe('the print view', () => {
       ['Shortsword' + 'finesse, light', '+5', '1d6+3 piercing', '5 ft'],
       ['Dagger' + 'finesse, light, thrown (20/60)', '+5', '1d4+3 piercing', '5 ft'],
       ['Dagger (Off-hand)' + 'finesse, light, thrown (20/60), bonus action', '+5', '1d4 piercing', '5 ft'],
+      ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
     ]);
   });
 

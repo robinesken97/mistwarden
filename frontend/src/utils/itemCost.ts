@@ -33,13 +33,15 @@ export function priceInBrief(costCp: number | null): string {
 }
 
 /**
- * A Library row's price slot: priceInBrief below 10.000 gp ("4000 gp", "15 sp"), then thousands ("12.5k gp", "160k gp"), then millions
+ * A Library row's price slot: priceInBrief below 1000 gp ("400 gp", "15 sp"), then thousands (Robin 15.12.: "1.5k gp", "12.5k gp", "160k gp"), then millions
  * ("1M gp"). The exact cost is in the open row; no cost, no price.
  */
 export function priceForRow(costCp: number | null): string {
   if (costCp === null) return '';
   const gp = costCp / 100;
-  if (gp < 10_000) return priceInBrief(costCp);
+  if (gp < 1000) return priceInBrief(costCp);
+  // Two decimals below 10k, so 1250 stays itself ("1.25k").
+  if (gp < 9995) return `${Math.round(gp / 10) / 100}k gp`;
   // One decimal, ".0" dropped; 999,950 gp and up round to the next unit.
   const compact = (n: number) => String(Math.round(n * 10) / 10);
   const thousands = Math.round(gp / 100) / 10;

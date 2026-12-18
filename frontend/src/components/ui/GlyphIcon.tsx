@@ -42,8 +42,11 @@ export default function GlyphIcon({ glyph, size = 16, label, strokeWidth = 1.6, 
         <path
           key={i}
           d={part.d}
-          vectorEffect="non-scaling-stroke"
-          fill={part.fill ? 'currentColor' : undefined}
+          vectorEffect={part.w ? undefined : 'non-scaling-stroke'}
+          strokeWidth={part.w}
+          stroke={part.solid ? 'none' : undefined}
+          fillRule={part.solid ? 'evenodd' : undefined}
+          fill={part.fill || part.solid ? 'currentColor' : undefined}
           // Non-scaling strokes dash in screen px: the 24-unit dash scaled to the size.
           strokeDasharray={part.dash?.map((n) => (n * size) / 24).join(' ')}
         />

@@ -38,6 +38,7 @@ import type { EffectDispel } from '../validators/effects';
 import { rollForMember } from './dice';
 import { clearEffectConditions } from './effectConditions';
 import { resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
+import { sheetReadByAll } from './sheetHp';
 
 /** Thrown inside a transaction to roll it back. */
 class Refused extends Error {}
@@ -75,13 +76,14 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
     const seen = await resolveTargets(member, [target]);
     if (!seen.ok) return refuse('Effect not found');
   }
-  let caster: { name: string; sheet: unknown } | null = null;
+  let caster: { name: string; sheet: unknown; secret: boolean } | null = null;
   if (data.casterCharacterId) {
     const c = await prisma.character.findFirst({ where: { id: data.casterCharacterId, campaignId: member.campaignId }, select: { name: true, data: true, gameSystem: true, userId: true } });
     if (!c) return refuse('Character not found');
     if (!gm && (c.userId !== member.userId || !(await ownerStillIn(c.userId, member.campaignId)))) return refuse('You can only cast it from your own character');
     if (c.gameSystem !== 'FIFTH_EDITION') return refuse('Dispel Magic is for 5E characters');
-    caster = { name: c.name, sheet: sheetAsRead(c.gameSystem, c.data) };
+    // An NPC caster's check names it and its bonus: the GM's alone (services/sheetHp.ts).
+    caster = { name: c.name, sheet: sheetAsRead(c.gameSystem, c.data), secret: !(await sheetReadByAll(member.campaignId, { id: data.casterCharacterId, userId: c.userId })) };
   }
 
   const need = dispelNeed(effect, data.slotLevel, data.spellLevel);
@@ -115,7 +117,7 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
       purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}`,
       kind: 'check',
       label: `DC ${need.check.dc}`,
-      ...(row.hidden && { secret: true }),
+      ...((row.hidden || caster?.secret) && { secret: true }),
     });
     if (!rolled.ok) return refuse(rolled.error);
     check = { dc: need.check.dc, total: rolled.roll.result, bonus };

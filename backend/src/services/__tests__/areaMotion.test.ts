@@ -1,0 +1,161 @@
+// Added for Mistwarden on 2026-12-18 (D2).
+/**
+ * The pure parts of forced movement and of areas that move or hurt along a
+ * path: a push walked square by square (services/forcedMove.ts), an area
+ * walked and rammed (services/areaMove.ts), dice taken per 5 feet and the
+ * feet travelled inside (services/areaZones.ts), a foot that costs 4
+ * (utils/movementCost.ts, utils/areaGeometry.ts), and which concentration
+ * holds an area (services/areaConcentration.ts).
+ */
+
+import { moveMultiplier, pathCostFt, stepCosts, straightPath } from '../../utils/movementCost';
+import { areaDifficultCells, areaMovementCosts, areaPath, type AreaFrame } from '../../utils/areaGeometry';
+import { tokenCentre } from '../../utils/tokenCentre';
+import { feetInside, timesDice, withinAreaReach, zoneEffect } from '../areaZones';
+import { pushMessage, pushSent, segmentCrosses, walkPush } from '../forcedMove';
+import { walkArea } from '../areaMove';
+import { holdsArea } from '../areaConcentration';
+import type { Token } from '../../websocket/shared';
+
+const FRAME: AreaFrame = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
+const tok = (id: string, x: number, y: number, extra: Partial<Token> = {}): Token => ({
+  id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', visible: true,
+  rotation: 0, conditions: [], metadata: {}, type: 'npc', ...extra,
+});
+const centre = (x: number, y: number) => tokenCentre(tok('c', x, y), FRAME);
+const area = (over: Record<string, unknown> = {}) => ({ shape: 'sphere', anchorX: centre(10, 10).x, anchorY: centre(10, 10).y, angle: 0, sizeFt: 10, widthFt: null, exact: true, audience: 'ALL', ...over });
+
+describe('a foot that costs 4 (Plant Growth, Wall of Thorns)', () => {
+  it('costs 4 feet a foot in place of difficult terrain\'s 2, and climbing adds its foot', () => {
+    expect(moveMultiplier(false, false, 4)).toBe(4);
+    expect(moveMultiplier(true, false, 4)).toBe(4);
+    expect(moveMultiplier(true, true, 4)).toBe(5);
+    expect(moveMultiplier(true, false)).toBe(2);
+  });
+
+  it('is counted square by square along a path', () => {
+    const costly = new Map([['2,0', 4]]);
+    const path = straightPath({ x: 0, y: 0 }, { x: 3, y: 0 });
+    expect(stepCosts({ x: 0, y: 0 }, path, { feetPerSquare: 5, difficult: new Set(['2,0']), costly })).toEqual([5, 20, 5]);
+    expect(pathCostFt({ x: 0, y: 0 }, path, { feetPerSquare: 5, difficult: new Set(), costly })).toBe(30);
+  });
+
+  it('is read off the areas every reader is sent, and is difficult terrain as well', () => {
+    const plants = area({ sizeFt: 5, movementCost: 4 });
+    expect([...areaMovementCosts([plants], FRAME)].sort()).toEqual([['10,10', 4], ['10,11', 4], ['10,9', 4], ['11,10', 4], ['9,10', 4]]);
+    expect(areaDifficultCells([plants], FRAME).has('10,10')).toBe(true);
+    expect(areaMovementCosts([{ ...plants, audience: 'GM' }, { ...plants, kind: 'trigger' }, { ...plants, movementCost: 2 }], FRAME).size).toBe(0);
+  });
+});
+
+describe('dice along a path (Spike Growth)', () => {
+  it('takes the dice once for each 5 feet', () => {
+    expect(timesDice('2d4', 1)).toBe('2d4');
+    expect(timesDice('2d4', 5)).toBe('10d4');
+    expect(timesDice('1d6+2', 3)).toBe('3d6+6');
+    expect(timesDice('1d6-1', 2)).toBe('2d6-2');
+    expect(timesDice('2d4', 50)).toBeNull();
+    expect(timesDice('2d4', 0)).toBeNull();
+  });
+
+  it('counts the feet travelled with the centre inside, the start left out', () => {
+    const outline = areaPath(area(), FRAME).outline;
+    const t = tok('t', 5, 10);
+    expect(feetInside(t, { x: 5, y: 10 }, straightPath({ x: 5, y: 10 }, { x: 15, y: 10 }), outline, FRAME)).toBe(25);
+    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 11, y: 10 }], outline, FRAME)).toBe(5);
+    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 13, y: 10 }], outline, FRAME)).toBe(0);
+  });
+
+  it('keeps no zone row for dice by their own rule', () => {
+    const base = { id: 'a', label: 'Spike Growth', effect: 'damage', damage: '2d4' };
+    expect(zoneEffect({ ...base, damageWhen: 'moved' }, 0)).toBeNull();
+    expect(zoneEffect({ ...base, damageWhen: 'turnEnd' }, 0)).toBeNull();
+    expect(zoneEffect({ ...base, damageWhen: 'enter' }, 0)).not.toBeNull();
+    expect(zoneEffect({ ...base, effect: 'slowed', damageWhen: 'moved' }, 0)).not.toBeNull();
+  });
+});
+
+describe('a push', () => {
+  const walls: never[] = [];
+
+  it('goes straight away from the origin, or toward it, a diagonal square for 5 feet', () => {
+    expect(walkPush(tok('t', 6, 5), centre(5, 5), 10, 'away', FRAME, walls, [])).toMatchObject({ to: { x: 8, y: 5 }, movedFt: 10, stoppedBy: null });
+    expect(walkPush(tok('t', 6, 6), centre(5, 5), 10, 'away', FRAME, walls, [])).toMatchObject({ to: { x: 8, y: 8 }, movedFt: 10 });
+    expect(walkPush(tok('t', 9, 5), centre(5, 5), 10, 'toward', FRAME, walls, [])).toMatchObject({ to: { x: 7, y: 5 } });
+    // Pulled toward a point: it stops where the next square brings it no nearer.
+    expect(walkPush(tok('t', 7, 5), centre(5, 5), 30, 'toward', FRAME, walls, [])).toMatchObject({ to: { x: 5, y: 5 }, movedFt: 10, stoppedBy: 'origin' });
+  });
+
+  it('moves no further than whole squares, and refuses a push from its own centre', () => {
+    expect(walkPush(tok('t', 6, 5), centre(5, 5), 9, 'away', FRAME, walls, [])).toMatchObject({ to: { x: 7, y: 5 }, movedFt: 5 });
+    expect(walkPush(tok('t', 5, 5), centre(5, 5), 10, 'away', FRAME, walls, [])).toEqual({ error: 'The token stands on the point it would be pushed from: pick another' });
+  });
+
+  it('stops at a wall, a creature and the edge', () => {
+    const wall = { x1: 400, y1: 0, x2: 400, y2: 1000 };
+    expect(walkPush(tok('t', 6, 5), centre(5, 5), 20, 'away', FRAME, [wall], [])).toMatchObject({ to: { x: 7, y: 5 }, stoppedBy: 'wall' });
+    expect(walkPush(tok('t', 6, 5), centre(5, 5), 20, 'away', FRAME, walls, [tok('o', 9, 5)])).toMatchObject({ to: { x: 8, y: 5 }, stoppedBy: 'creature' });
+    expect(walkPush(tok('t', 18, 5), centre(17, 5), 20, 'away', FRAME, walls, [])).toMatchObject({ to: { x: 19, y: 5 }, stoppedBy: 'edge' });
+    // A large creature in the way: any square of it.
+    expect(walkPush(tok('t', 6, 5), centre(5, 5), 20, 'away', FRAME, walls, [tok('o', 8, 4, { size: { width: 2, height: 2 } })])).toMatchObject({ to: { x: 7, y: 5 } });
+  });
+
+  it('crosses a wall only where the step meets it', () => {
+    expect(segmentCrosses({ x: 0, y: 0 }, { x: 10, y: 0 }, { x1: 5, y1: -5, x2: 5, y2: 5 })).toBe(true);
+    expect(segmentCrosses({ x: 0, y: 0 }, { x: 4, y: 0 }, { x1: 5, y1: -5, x2: 5, y2: 5 })).toBe(false);
+    expect(segmentCrosses({ x: 0, y: 0 }, { x: 10, y: 0 }, { x1: 5, y1: 1, x2: 5, y2: 5 })).toBe(false);
+  });
+
+  it('is told in the chat by its public names, with what stopped it', () => {
+    const walked = { to: { x: 7, y: 5 }, path: [{ x: 7, y: 5 }], movedFt: 5, stoppedBy: 'wall' as const };
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Ilse' }), { feet: 10, direction: 'away', source: 'Thunderwave' }, walked))
+      .toBe('Goblin is pushed 5 ft away from Ilse (Thunderwave), stopped by a wall.');
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Imp', visible: false }), { feet: 5, direction: 'toward' }, { ...walked, movedFt: 0, path: [], stoppedBy: 'creature' }))
+      .toBe('Goblin is not pulled: another creature is in the way.');
+  });
+
+  it('says only that it stopped early where a creature the reader is not sent stopped it', () => {
+    const walked = { to: { x: 8, y: 5 }, path: [{ x: 7, y: 5 }, { x: 8, y: 5 }], movedFt: 10, stoppedBy: 'creature' as const, blocker: 'hidden' };
+    expect(pushSent(walked, true)).toEqual({ to: { x: 8, y: 5 }, path: walked.path, movedFt: 10, stoppedBy: 'creature' });
+    const unseen = pushSent(walked, false);
+    expect(unseen).toEqual({ to: { x: 8, y: 5 }, path: walked.path, movedFt: 10, stoppedBy: 'early' });
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Ilse' }), { feet: 20, direction: 'away' }, unseen))
+      .toBe('Goblin is pushed 10 ft away from Ilse, stopped early.');
+    expect(pushMessage(tok('t', 6, 5, { name: 'Goblin' }), tok('s', 5, 5, { name: 'Ilse' }), { feet: 20, direction: 'away' }, { ...unseen, movedFt: 0, path: [] }))
+      .toBe('Goblin is not pushed: it is stopped at once.');
+    // A wall is no creature: nothing to hide.
+    expect(pushSent({ ...walked, stoppedBy: 'wall', blocker: null }, false).stoppedBy).toBe('wall');
+  });
+});
+
+describe('an area moved by its caster (Flaming Sphere)', () => {
+  const frame = { ...FRAME, diagonalRule: 'flat' as const };
+
+  it('goes at most its feet, and stops before a creature it rams', () => {
+    expect(walkArea({ x: 2, y: 2 }, { x: 12, y: 2 }, 30, frame, [], [], true)).toEqual({ to: { x: 8, y: 2 }, movedFt: 30, rammed: null, stoppedBy: null, blocker: null });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [], [tok('gob', 5, 2)], true)).toEqual({ to: { x: 4, y: 2 }, movedFt: 10, rammed: 'gob', stoppedBy: 'creature', blocker: 'gob' });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [{ x1: 200, y1: 0, x2: 200, y2: 1000 }], [], true)).toMatchObject({ to: { x: 3, y: 2 }, stoppedBy: 'wall' });
+  });
+
+  it('burns a creature within 5 feet of its square, a diagonal neighbour included', () => {
+    const sphere = { anchorX: centre(10, 10).x, anchorY: centre(10, 10).y, sizeFt: 5 };
+    expect(withinAreaReach(sphere, tok('t', 11, 11), FRAME)).toBe(true);
+    expect(withinAreaReach(sphere, tok('t', 9, 10), FRAME)).toBe(true);
+    expect(withinAreaReach(sphere, tok('t', 12, 10), FRAME)).toBe(false);
+  });
+});
+
+describe('the concentration that holds an area', () => {
+  it('matches the library spell where both name one, else the spell\'s name', () => {
+    expect(holdsArea({ concentration: { spell: 'Wall of Fire', librarySpellId: 'wof' } }, { spellId: 'wof', label: 'Fire!' }, 'Wall of Fire')).toBe(true);
+    expect(holdsArea({ concentration: { spell: 'Wall of Fire', librarySpellId: 'other' } }, { spellId: 'wof', label: null }, 'Wall of Fire')).toBe(false);
+    expect(holdsArea({ concentration: { spell: 'wall of fire' } }, { spellId: null, label: 'Wall of Fire (burning side)' }, null)).toBe(true);
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
+    expect(holdsArea({}, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
+    expect(holdsArea({ concentration: null }, { spellId: null, label: null }, null)).toBe(false);
+    // An area that names no spell is held by no concentration; a sheet that names none holds what the area names.
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: null }, null)).toBe(false);
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: '  ' }, null)).toBe(false);
+    expect(holdsArea({ concentration: {} }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(true);
+  });
+});

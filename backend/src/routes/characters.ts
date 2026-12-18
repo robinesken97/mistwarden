@@ -7,6 +7,8 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
+import { ChoiceChangeSchema, ChoicesQuerySchema } from '../validators/characterChoices';
+import { changeChoice, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
@@ -28,6 +30,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
+import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -41,6 +44,7 @@ import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
+import { withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -84,18 +88,25 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 
 /**
  * Tell a campaign's open pages that one of its characters came, went or was
- * deleted; they refetch the roster. Never throws: the change is saved.
+ * deleted; they refetch the roster. Only to whom may read it whole (`userId`
+ * is its owner): a player is not told of an NPC sheet (services/sheetHp.ts).
+ * Never throws: the change is saved.
  */
-function announceCharacter(
+async function announceCharacter(
   campaignId: string,
   action: 'character.assigned' | 'character.unassigned' | 'character.deleted',
   characterId: string,
   userId: string,
-): void {
+  npc?: boolean | null,
+): Promise<void> {
   try {
     // campaignId as every roster.updated carries it: a page follows the event
     // only for its own campaign.
-    broadcastToCampaign(campaignId, 'roster.updated', { action, characterId, userId, campaignId });
+    const payload = { action, characterId, userId, campaignId };
+    // `npc` for a sheet already deleted, whose mark the rule can no longer read.
+    const sheet = { id: characterId, userId, ...(npc !== undefined && { npc }) };
+    if (await sheetReadByAll(campaignId, sheet)) broadcastToCampaign(campaignId, 'roster.updated', payload);
+    else await emitSheetRosterChange(getSocketInstance(), campaignId, sheet, payload);
   } catch (error) {
     logger.error('Failed to broadcast roster update', { err: error });
   }
@@ -124,6 +135,12 @@ async function roomForCharacter(tx: Prisma.TransactionClient, userId: string): P
     throw new CharacterLimitReached();
   }
 }
+
+/**
+ * The mark (Character.npc) of a sheet entering a campaign, by who brings it: the GM's an NPC, a player's their
+ * character, a spectator's (or anyone else's) unmarked, read by the owner's role as before.
+ */
+const markFor = (role: string | undefined): boolean | null => (role === 'GM' ? true : role === 'PLAYER' ? false : null);
 
 /** The longest a character name may be, as the create and update schemas hold it. */
 const MAX_CHARACTER_NAME_LENGTH = 200;
@@ -184,7 +201,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, campaignId } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, campaignId, npc } = parsed.data;
 
     // Determine final gameSystem value
     let finalGameSystem = gameSystem;
@@ -197,7 +214,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // a player may move a token. Writing only the column left a character that
     // was in the campaign but invisible in it, and whose own owner could not
     // move its token. POST /:id/assign has always written both; this mirrors it.
-    let membershipToJoin: { userId: string } | null = null;
+    let membershipToJoin: { userId: string; role: string } | null = null;
 
     if (campaignId) {
       const campaign = await prisma.campaign.findUnique({
@@ -214,7 +231,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
       membershipToJoin = await prisma.campaignMembership.findUnique({
         where: { userId_campaignId: { userId, campaignId } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       });
 
       // A campaign the caller is not in answers as one that is not there.
@@ -320,6 +337,10 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // GM's Notes are written only by the GM of the campaign
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
+    // The NPC mark (Character.npc) is the campaign GM's to give; a player's own is always a player's character.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
+    }
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
@@ -338,6 +359,9 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           tokenImageUrl: normalizedTokenImageUrl,
           campaignId: campaignId || null,
           gameSystem: finalGameSystem || null,
+          // Made in a campaign: by its GM an NPC unless they say otherwise, by a player their character; a
+          // spectator's is left unmarked, theirs and the GM's alone as before (services/sheetHp.ts).
+          ...(campaignId && { npc: npc ?? markFor(membershipToJoin?.role) }),
         },
       });
 
@@ -347,7 +371,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     });
 
     // The campaign's open pages bring the new character into their roster.
-    if (campaignId) announceCharacter(campaignId, 'character.assigned', character.id, userId);
+    if (campaignId) await announceCharacter(campaignId, 'character.assigned', character.id, userId);
 
     return res.status(201).json({
       message: 'Character created successfully',
@@ -522,7 +546,13 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // All campaign members can VIEW characters, but only owner/GM can EDIT
     // Any campaign member (GM, player or spectator) can view characters in
     // the campaign, while the owner is still a member of it.
-    if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
+    // An NPC sheet only to whom may read it whole; its hit points reach a
+    // player who may have them through the roster and their events (services/sheetHp.ts).
+    const reader = { userId, role: membership?.role };
+    if (
+      character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))
+      && (await sheetReadRule(character.campaignId, [character], [reader])).whole(reader, character)
+    ) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
       return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
@@ -638,7 +668,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, updatedAt: loadedAt } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -686,6 +716,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         error: 'Forbidden',
         message: 'You do not have permission to edit this character',
       });
+    }
+    // The NPC mark (Character.npc) is the GM's of the character's campaign alone, never its owner's as a player.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
     }
 
     // Prevent changing gameSystem after creation. Checked after the permission
@@ -744,7 +778,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       data?: Prisma.InputJsonValue;
       tokenImageUrl?: string | null;
       levelUpApproved?: boolean;
+      npc?: boolean;
     } = {};
+    if (npc !== undefined) updateData.npc = npc;
 
     // Level-up approval enforcement (Mistwarden, 2026-12-06):
     // When Campaign.requireLevelUpApproval is on, a player cannot apply a
@@ -826,6 +862,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
+    // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSave(character.data, sheetData);
     if (name !== undefined) updateData.name = name;
@@ -1165,10 +1203,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           readJsonObject(updatedCharacter.data)
         );
         if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
-          broadcastToCampaign(sheetCampaignId, 'character.hp.updated', {
+          await emitToSheetHpReaders(getSocketInstance(), sheetCampaignId, updatedCharacter.id, 'character.hp.updated', () => ({
             characterId: updatedCharacter.id,
             hp: currentHp,
-          });
+          }));
         }
       } catch (error) {
         logger.error('Failed to broadcast character update', { err: error });
@@ -1184,17 +1222,19 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // The sheet itself is deliberately NOT sent here. Membership of the
     // character's campaign is what entitles someone to read it, and these
     // campaigns are by definition not that one; they get the id and the fact
-    // that a token moved on, which is all a repaint needs.
+    // that a token moved on, which is all a repaint needs, and only who is
+    // sent a token of it (services/sheetHp.ts emitTokensChanged).
     try {
       for (const affectedCampaignId of campaignsWithChangedTokens) {
         if (affectedCampaignId === sheetCampaignId) continue;
-        broadcastToCampaign(affectedCampaignId, 'character.updated', {
-          characterId: updatedCharacter.id,
-          tokensChanged: true,
-        });
+        await emitTokensChanged(getSocketInstance(), affectedCampaignId, updatedCharacter);
       }
     } catch (error) {
       logger.error('Failed to broadcast token repaint', { err: error });
+    }
+    // Marked NPC or player's character anew: who reads it changed, so those who read it now, or did before, refetch.
+    if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
+      await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
     }
 
     return res.status(200).json({
@@ -1376,6 +1416,60 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
 });
 
 /**
+ * GET /api/characters/:id/choices[?class=&level=]
+ * The character's choices (rules/effects/choices.ts): each feature that lets it choose from a list, with its picks, how
+ * many are still open and the options with their prerequisites. With `class` and `level`, also `levelUp`: what taking
+ * that class to that level opens, for the level-up's choice step.
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const query = ChoicesQuerySchema.safeParse(req.query);
+    if (!query.success) return res.status(400).json({ error: 'Validation Error', message: query.error.issues[0]?.message ?? 'class (text) and level (1 to 20) go together' });
+    const access = await syncAccess(req.params.id, req.session.userId!, 'Choices');
+    if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
+    const { class: className, level } = query.data;
+    const listed = await listChoices(req.params.id, className && level ? { className, level } : undefined);
+    if (!listed.ok) return res.status(listed.status).json({ error: 'Not Found', message: listed.error });
+    const { ok: _ok, ...body } = listed;
+    return res.status(200).json(body);
+  } catch (error) {
+    logger.error('Error listing choices', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the choices' });
+  }
+});
+
+/**
+ * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
+ *   | { action: 'swap', feature, out, option, detail? }
+ * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
+ * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
+ * is written as a feature entry the effect engine reads. Answers the character, the choice as it now stands, and for a
+ * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it).
+ * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
+ */
+router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const parsed = ChoiceChangeSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick' or 'swap'), feature and option are required; a swap names out too" });
+    const access = await syncAccess(req.params.id, userId, 'Choices');
+    if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
+    const outcome = await changeChoice(req.params.id, parsed.data);
+    if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
+    const updated = outcome.character;
+    if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
+      const campaignId = updated.campaignId;
+      await bestEffort('character.updated after a choice', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
+    }
+    return res.status(200).json({ character: characterForReader(updated, access.isGm, userId), choice: outcome.view, ...(outcome.learn !== undefined && { learn: outcome.learn }) });
+  } catch (error) {
+    logger.error('Error changing a choice', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the choice' });
+  }
+});
+
+/**
  * DELETE /api/characters/:id
  * Delete a character
  * Requires: Authentication
@@ -1420,7 +1514,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       await tx.character.delete({ where: { id } });
       return held?.campaignId ?? null;
     });
-    if (deletedFrom) announceCharacter(deletedFrom, 'character.deleted', id, userId);
+    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1542,7 +1636,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return { updatedCharacter, leftCampaignId, effectsEnded };
       });
 
-      if (leftCampaignId) announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
+      if (leftCampaignId) await announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
       if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
       await clearEffectConditions(ended);
 
@@ -1616,7 +1710,8 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       }
       const updatedCharacter = await tx.character.update({
         where: { id },
-        data: { campaignId },
+        // Entering a campaign, it is marked by who brings it: its GM's an NPC, anyone else's a player's character.
+        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: markFor(membership.role) }) },
         include: {
           campaign: {
             select: {
@@ -1631,10 +1726,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     });
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
-    if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
+    if (fromCampaignId && fromCampaignId !== campaignId) await announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
     if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
     await clearEffectConditions(ended);
-    announceCharacter(campaignId, 'character.assigned', id, userId);
+    await announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
     // and its sheet now share their conditions (utils/sheetConditions.ts).
     await followTokensOnJoin(campaignId, id);
@@ -1660,7 +1755,8 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
 export async function followTokensOnJoin(campaignId: string, characterId: string): Promise<void> {
   try {
     if ((await reconcileSheetConditions(characterId)).length === 0) return;
-    broadcastToCampaign(campaignId, 'character.updated', { characterId, tokensChanged: true });
+    const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
+    if (sheet) await emitTokensChanged(getSocketInstance(), campaignId, sheet);
     await resendInitiative(campaignId);
   } catch (error) {
     logger.error('Failed to share token conditions with a joining character', { err: error });

@@ -9,15 +9,16 @@
 
 import { Fragment } from 'react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BlockHeader } from '@/components/ui/Block';
-import { RowLabel, SEG_ROW, Tag, TRACK_SEG } from '@/components/ui/SettingsBlocks';
+import { RowGroup } from '@/components/ui/Row';
+import { RowLabel, SEG_ROW, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 import { cn } from '@/utils/cn';
 
 const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
 const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 /** The segments of one rule: 240 px wide from the tablet up, the row's width on a phone. */
@@ -42,7 +43,7 @@ export function AutomationPresetControl({ values, onPick }: { values: Automation
   );
 }
 
-/** One rule: its three modes, or In app and At the table for the dice. */
+/** One rule: its three modes (two where Suggest has no meaning), or In app and At the table for the dice. */
 export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   ruleKey: AutomationKey; label: string; note: string; values: AutomationValues; onChange: (next: AutomationValues) => void;
 }) {
@@ -50,15 +51,13 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   const coming = !always && !AUTOMATION_LIVE.has(ruleKey);
   return (
     <div className={SEG_ROW}>
-      <RowLabel label={label} hint={note} tag={coming ? 'Coming' : undefined} />
-      {always ? (
-        // Nothing to choose: the table does it whatever a stored mode says (constants/automation.ts).
-        <span className="self-start md:self-center"><Tag>Always on</Tag></span>
-      ) : ruleKey === 'dice' ? (
+      {/* Nothing to choose where it is always on: the table does it whatever a stored mode says (constants/automation.ts), so the word starts the second line, as "Coming" does. */}
+      <RowLabel label={label} hint={note} tag={always ? 'Always on' : coming ? 'Coming' : undefined} />
+      {always ? null : ruleKey === 'dice' ? (
         <ChoiceSegments label={label} hideLabel value={values.dice} options={DICE_OPTIONS} className={RULE_SEG} onChange={(dice) => onChange({ ...values, dice })} />
       ) : (
         // The whole map each time: the server stores what it is sent.
-        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_MODES} className={RULE_SEG} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
+        <ChoiceSegments label={label} hideLabel value={values[ruleKey]} options={AUTOMATION_TWO_STATE.has(ruleKey) ? TWO_STATE_MODES : AUTOMATION_MODES} className={RULE_SEG} onChange={(mode) => onChange({ ...values, [ruleKey]: mode })} />
       )}
     </div>
   );
@@ -80,18 +79,15 @@ export function AutomationGroups({ values, onChange }: { values: AutomationValue
   return (
     <>
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
-        <div key={title} role="group" aria-label={title}>
-          {/* 24 px over the header, 12 px ink to ink under it: the row's 16 px padding and the 4 px of air over its label's capitals, less 8. */}
-          <BlockHeader tone="sub" className="mt-6 -mb-2">{title}</BlockHeader>
-          <div>
-            {rules.map(({ key, label, note }) => (
-              <Fragment key={key}>
-                <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />
-                {key === 'opportunityAttacks' && <ReactionTimeoutRow values={values} onChange={onChange} />}
-              </Fragment>
-            ))}
-          </div>
-        </div>
+        // The row list's group break (ui/Row RowGroup): a hairline, 16 px of ink to the sub-header, 16 to the first row.
+        <RowGroup key={title} as="div" headAs="h4" title={title} role="group" aria-label={title} className="row-group-ruled">
+          {rules.map(({ key, label, note }) => (
+            <Fragment key={key}>
+              <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />
+              {key === 'opportunityAttacks' && <ReactionTimeoutRow values={values} onChange={onChange} />}
+            </Fragment>
+          ))}
+        </RowGroup>
       ))}
     </>
   );

@@ -105,10 +105,57 @@ describe('CampaignImportDialog done screen', () => {
 
     expect(screen.getByText('Left out')).toBeTruthy();
     const leftOut = screen.getByRole('list', { name: 'Left out' });
-    expect(leftOut.textContent).toBe('Vast (map): Map width must be a whole number from 1 to 500 squares');
+    // The row: the name, its kind as the second line's tag, then the reason.
+    expect(leftOut.textContent).toBe('VastmapMap width must be a whole number from 1 to 500 squares');
     expect(screen.getByRole('list', { name: 'Changed to fit' }).textContent).toBe(
       'Map "Cellar": shortened the notes of 1 token to 5,000 characters.'
     );
+  });
+
+  describe('the preview', () => {
+    const preview = {
+      formatVersion: 1, exportedAt: '2026-12-01T18:30:00.000Z', exportedFrom: 'Mistwarden 1.2.0', campaignName: 'Lantern Road', gameSystem: 'FIFTH_EDITION',
+      mapCount: 3, tokenCount: 9, creatureCount: 4, tokenTemplateCount: 1, assetCount: 12, includesAudio: false, totalSizeBytes: 1024 * 1024,
+    };
+
+    it('shows what the archive holds at a glance, then asks for the name and the tokens', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const name = await screen.findByLabelText('Campaign Name');
+      const tokens = screen.getByRole('switch', { name: 'Import tokens' });
+      const scenes = screen.getByText('Scenes');
+      const totals = screen.getByText('Total tokens: 9');
+      expect(scenes.nextElementSibling?.textContent).toBe('3');
+      const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(before(scenes, totals) && before(totals, name) && before(name, tokens)).toBe(true);
+    });
+
+    it('keeps the same two buttons while it imports, Cancel off and the main one busy: the footer does not jump', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      importCampaign.mockReturnValue(new Promise(() => {}));
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const main = await screen.findByRole('button', { name: /Import Campaign/ });
+      const footer = main.parentElement;
+      fireEvent.click(main);
+      await screen.findByText('Importing campaign');
+      const again = screen.getByRole('button', { name: /Import Campaign/ });
+      expect(again.parentElement).toBe(footer);
+      expect(again.getAttribute('aria-busy')).toBe('true');
+      expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('gives the main button of every step the same width, so the footer stacks alike', async () => {
+      previewCampaignImport.mockResolvedValue(preview);
+      importCampaign.mockResolvedValue({ campaignId: 'c1', campaignName: 'Lantern Road', mapCount: 1, tokenCount: 1, creatureCount: 1, tokenTemplateCount: 1, skipped: [], warnings: [] });
+      render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
+      chooseArchive();
+      const classes: string[] = [(await screen.findByRole('button', { name: /Import Campaign/ })).className];
+      fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
+      classes.push((await screen.findByRole('button', { name: 'Open Campaign' })).className);
+      expect(classes.every((c) => c.includes('min-w-47!'))).toBe(true);
+    });
   });
 
   // It went to /campaign/<id>, which is no page, and the app sent that on to
@@ -122,7 +169,7 @@ describe('CampaignImportDialog done screen', () => {
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(screen.getByText('Maps:').nextElementSibling?.textContent).toBe('2');
+    expect(screen.getByText('Maps').nextElementSibling?.textContent).toBe('2');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });
@@ -199,7 +246,7 @@ describe('CampaignImportDialog while an import is running', () => {
     render(<CampaignImportDialog isOpen onClose={onClose} />);
     chooseArchive();
     fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText('Importing campaign...');
+    await screen.findByText('Importing campaign');
     return finish;
   }
 
@@ -214,7 +261,7 @@ describe('CampaignImportDialog while an import is running', () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
-    expect(screen.getByText('Importing campaign...')).toBeTruthy();
+    expect(screen.getByText('Importing campaign')).toBeTruthy();
   });
 
   it('can be closed again once the import has finished', async () => {
@@ -246,7 +293,8 @@ describe('CampaignImportDialog sends the archive once', () => {
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], 'keep.cozyvtt', { type: 'application/zip' })] } });
 
     expect(await screen.findByDisplayValue('The Sunken Keep')).toBeTruthy();
-    expect(screen.getByText('Total tokens: 14 | Assets: 4')).toBeTruthy();
+    expect(screen.getByText('Total tokens: 14')).toBeTruthy();
+    expect(screen.getByText('Assets: 4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
     await screen.findByText('Import Complete!');
 

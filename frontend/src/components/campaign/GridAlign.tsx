@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 import type { GridType } from '@/utils/tokenCentre';
 import { calibrate, nudgePitch, nudgePoints, type Calibration, type Point } from '@/utils/gridCalibration';
@@ -330,7 +331,8 @@ export default function GridAlign({
           <Cap>Clear points</Cap>
         </Button>
       </div>
-      <p className="min-h-5 text-sm text-ink-muted" aria-live="polite">{hint}</p>
+      {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
+      <div className="flow-root min-h-[1cap] text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
 
       <div ref={wrap} className="relative min-h-48 flex-1 overflow-hidden rounded-lg border border-ink/20 bg-ink/10">
         {!image && !failed && (
@@ -359,7 +361,7 @@ export default function GridAlign({
         />
       </div>
 
-      <div className="flex flex-col gap-1" role="group" aria-label="Fine tune">
+      <div className="flex flex-col gap-3" role="group" aria-label="Fine tune">
         <div className="flex items-center gap-3">
         <div className="flex items-center gap-1" role="group" aria-label="Move the grid">
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid left" onClick={() => nudgeOffset(-1, 0)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
@@ -367,17 +369,14 @@ export default function GridAlign({
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid down" onClick={() => nudgeOffset(0, 1)}><ArrowDown className="size-4" aria-hidden="true" /></button>
           <button type="button" className={NUDGE_BUTTON} disabled={!ready} aria-label="Grid right" onClick={() => nudgeOffset(1, 0)}><ArrowRight className="size-4" aria-hidden="true" /></button>
         </div>
-        <div className="grid grid-cols-2 gap-1" role="group" aria-label="Move by">
+        <div className={cn('grid grid-cols-2', SEGMENT_TRACK)} role="group" aria-label="Move by">
           {OFFSET_STEPS.map((v) => (
             <button
               key={v}
               type="button"
               aria-pressed={step === v}
               onClick={() => setStep(v)}
-              className={cn(
-                'inline-flex h-11 min-w-12 items-center justify-center rounded-lg border px-2 text-sm',
-                step === v ? 'border-brand bg-brand/15 font-semibold text-brand-ink' : 'border-ink/20 text-ink-muted',
-              )}
+              className={cn(SEGMENT_BUTTON, 'whitespace-nowrap', step === v ? SEGMENT_ON : SEGMENT_OFF)}
             >
               <Cap>{v} px</Cap>
             </button>
@@ -413,7 +412,7 @@ export default function GridAlign({
           ['Cells', calibration ? `${calibration.width} × ${calibration.height}` : '-'],
         ].map(([name, value]) => (
           <div key={name} className="flex min-w-0 flex-col">
-            <dt className="truncate text-xs text-ink-muted">{name}</dt>
+            <dt className="truncate text-sm text-ink-muted">{name}</dt>
             <dd className="whitespace-nowrap font-semibold tabular-nums text-ink">{value}</dd>
           </div>
         ))}

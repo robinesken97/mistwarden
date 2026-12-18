@@ -11,10 +11,9 @@
 // tone="sub": the sub-header one tier below (Robin 14.12.), a group label over
 // rows or controls inside a block: the same box in the accent (brand-ink), no icon.
 // Block: one block's parts (header, control, note), 12 px apart, ink to ink.
-// BlockStack: blocks 24 px apart (three-tier rhythm, Robin 14.12.: 12 inside a group, 24 before the next).
-// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: 13/18 muted text; it keeps its line
-// box and gives back the 4 px of air over its capitals and under its
-// baseline, so it sits 12 px from the control above it, ink to ink.
+// BlockStack: blocks 24 px apart (three-tier rhythm, 14.12.: 12 inside a group, 24 before the next; a field after a field 24, too).
+// A group set apart by a hairline splits the 24: 12 above the line, 12 under it. Hint: the one note under a control (.hint), 14/20 muted, cap-trimmed,
+// so it sits 12 px from the control above it, ink to ink.
 // ============================================
 
 import { isValidElement, type ReactNode } from 'react';
@@ -31,6 +30,8 @@ export interface BlockHeaderProps {
   icon?: LucideIcon | ReactNode;
   /** A quiet count or value at the header's end (muted, regular weight). */
   count?: ReactNode;
+  /** A value at the header's right end, 14/600; it wraps to a line of its own, as a whole, when the line is too short. */
+  end?: ReactNode;
   /** The heading element; a `label` names a field. */
   as?: 'h3' | 'h4' | 'div' | 'label' | 'p';
   /** 'sub': a group label over rows or controls, in the accent and without an icon. */
@@ -38,32 +39,64 @@ export interface BlockHeaderProps {
   htmlFor?: string;
   id?: string;
   className?: string;
+  /** Pilot (headings H): the words' size; its box is then exactly their capitals (1cap), so the gaps around it are ink at any size. */
+  size?: 16 | 18 | 20;
+  /** Pilot (headings H): the words bold (700) instead of semibold. */
+  bold?: boolean;
 }
 
-export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className }: BlockHeaderProps) {
+const SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
+
+export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className, size, bold = false, end }: BlockHeaderProps) {
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
+  // A sub-header's height is .row-sub's var(--row-sub) (index.css, outside the utilities layer), so a sized one sets that.
+  const box = size ? (tone === 'sub' ? '[--row-sub:1cap]' : 'h-[1cap]') : 'h-3';
+  // With `end` the box may grow to a second line (12 px between the lines): the unlayered .row-sub height is then replaced by its minimum.
+  const wrap = end !== undefined;
   return (
-    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('m-0 flex h-3 items-center gap-2 font-body text-base leading-5 font-semibold', tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
+    <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} style={wrap ? { height: 'auto', minHeight: tone === 'sub' ? 'var(--row-sub)' : undefined } : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', wrap && 'flex-wrap gap-y-3', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
       {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
-      {count !== undefined && <span className={cn('font-normal text-ink-muted', CAP)}>{count}</span>}
+      {count !== undefined && <span className={cn('font-normal text-ink-muted', wrap && 'whitespace-nowrap', CAP)}>{count}</span>}
+      {end !== undefined && <span className={cn('ml-auto whitespace-nowrap text-sm leading-5 font-semibold', CAP)}>{end}</span>}
     </Tag>
   );
 }
 
-/** One block: its parts 12 px apart, ink to ink. */
-export function Block({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-3', className)} {...rest}>{children}</div>;
+/** One block: its parts 12 px apart, ink to ink, 16 under a sub-header (index.css .block-col). `loose` (pilot, rules [C] field step): 16 px. */
+export function Block({ children, className, loose = false, ...rest }: React.HTMLAttributes<HTMLDivElement> & { loose?: boolean }) {
+  return <div className={cn('block-col flex flex-col', loose ? 'gap-4' : 'gap-3', className)} {...rest}>{children}</div>;
 }
 
-/** Blocks 24 px apart, ink to ink. */
+/** Blocks 24 px apart, ink to ink, a field after a field too (a field's last ink to the next label). */
 export function BlockStack({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-6', className)} {...rest}>{children}</div>;
+  return <div className={cn('block-stack flex flex-col gap-6', className)} {...rest}>{children}</div>;
 }
 
-/** A note under a control: 13/18 muted (in rem, so it scales with the app at 1920), its 4 px of air above and below given back, so the block's 12 px gap is measured from its ink. */
-export function Hint({ children, className, id, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
-  return <Tag id={id} className={cn('-my-1 text-[0.8125rem] leading-[1.125rem] text-ink-muted', className)}>{children}</Tag>;
+/** A note under a control: the one `.hint` (index.css: 14/20 muted, cap-trimmed), so the block's 12 px gap is measured from its ink. */
+export function Hint({ children, className, id, role, as: Tag = 'p' }: { children: ReactNode; className?: string; id?: string; /** A message that appears after an action: 'status' for what was done, 'alert' for what failed. */ role?: 'status' | 'alert'; /** 'div' for block content (a rendered description). */ as?: 'p' | 'div' }) {
+  return <Tag id={id} role={role} className={cn('hint text-sm text-ink-muted', className)}>{children}</Tag>;
+}
+
+/**
+ * One fact on the sheet tiles' surface (no frame, not a button's fill): a 20 px symbol, what it is, the value under it. Two or more stand in a `FactTiles` grid, for a few numbers
+ * that belong together and are read at a glance (what an archive holds). Labels stay on one line: keep them to one word.
+ */
+export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-ink/5 p-4">
+      <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
+      <div className="min-w-0">
+        <Hint>{label}</Hint>
+        <p className="row-title mt-3 text-base font-bold text-ink">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The grid of FactTiles: two columns, 12 px apart. */
+export function FactTiles({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3">{children}</div>;
 }
 
 // Mistwarden, 2026-12-14 (terrain mock, three-tier rhythm): the settings row inside a card.
@@ -78,8 +111,8 @@ export function BlockRow({ label, hint, hintId, children, className }: { label: 
 /**
  * Settings rows one after another (BlockRows) in a column with a 12 px gap (a Block, a BlockStack, a rail card's body):
  * the hairline rule of every row list (a line over every row after a row), and the first and last rows' air given back,
- * so the column's gap spaces the list like any other part (12 px of ink from a sub-header to the first row). `ruleFirst`:
- * a line above the first row too, as under a note or a control. `underTabs`: first in a card under its tab line.
+ * so the column's gap spaces the list like any other part; a sub-header above adds its own (index.css --sub-gap). `ruleFirst`:
+ * a line above the first row too, as under a control. A list straight after a Hint has no line and stands 24 px of ink from it (index.css .hint + .row-list). `underTabs`: first in a card under its tab line.
  */
 export function BlockRows({ children, ruleFirst = false, underTabs = false, className }: { children: ReactNode; ruleFirst?: boolean; underTabs?: boolean; className?: string }) {
   return (

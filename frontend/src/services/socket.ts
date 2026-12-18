@@ -5,15 +5,16 @@ import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
-  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
+  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
-import type { DifficultCellsUpdatedEvent, TeleportAck, TeleportRequest } from '@/types/movement';
+import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
   CampaignMap,
   TokenMoveStartEvent,
   TokenMoveEvent,
   TokenMoveEndEvent,
+  TokenMoveRefusedEvent,
   TokenMovedEvent,
   DiceRollEvent,
   DiceRolledEvent,
@@ -538,6 +539,11 @@ class SocketClient {
     this.addListener('token.moved', callback);
   }
 
+  /** The DM's drop went past the creature's speed (a player reads why through `error`). */
+  onTokenMoveRefused(callback: EventCallback<TokenMoveRefusedEvent>) {
+    this.addListener('token.move.refused', callback);
+  }
+
   // ============================================
   // Dice Rolling Events
   // ============================================
@@ -989,6 +995,11 @@ class SocketClient {
     return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
+  /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */
+  equipChange(request: EconomyEquipRequest): Promise<EconomyEquipAck> {
+    return this.askFor<EconomyEquipAck>('economy.equip', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
   /** Change a token's economy by hand (a chip tapped back). */
   setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
     return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
@@ -1038,6 +1049,16 @@ class SocketClient {
   /** Teleport a token by a spell; `preview: true` only checks range and line of sight. The map comes again as `map.changed`. */
   teleportToken(data: TeleportRequest): Promise<TeleportAck> {
     return this.askFor<TeleportAck>('token.teleport', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Push or pull a token (forced movement); `preview: true` only says where it would stop. The map comes again as `map.changed`. */
+  pushToken(data: ForcedMoveRequest): Promise<ForcedMoveAck> {
+    return this.askFor<ForcedMoveAck>('token.push', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Move an area its caster moves (Flaming Sphere); the areas come again as `areas:state`. */
+  moveArea(data: AreaMoveRequest): Promise<AreaMoveAck> {
+    return this.askFor<AreaMoveAck>('area.move', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
   /** The GM painted the map's difficult squares (PUT /maps/:id `difficultCells`). */

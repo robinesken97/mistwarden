@@ -8,6 +8,12 @@
  * file in which another kind is found brings no feats; each kind found can
  * also be switched off before the import. Classes come as JSON (POST /api/classes/import),
  * so no file here holds them.
+ *
+ * Added for Mistwarden on 2026-12-18: the check lists every warning the
+ * readers give (a text that stops mid-sentence or is empty, a word that looks
+ * split, stray characters, a field read from an entry's text or missing), and
+ * entries the tag already holds are kept as stored unless "Replace entries
+ * this tag already holds" is on, since they may have been corrected by hand.
  */
 
 import { useState } from 'react';
@@ -34,15 +40,19 @@ const IMPORTS: Record<FileKind, (body: BookImportBody) => Promise<BookImportRepo
 
 const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
-/** What a report brings: new, changed and unchanged rows; skipped and refused ones are not the book's. */
-const found = (r: BookImportReport) => r.counts.imported + r.counts.updated + (r.counts.unchanged ?? 0);
+/** What a report brings: new, changed, unchanged and kept rows; skipped and refused ones are not the book's. */
+const found = (r: BookImportReport) => r.counts.imported + r.counts.updated + (r.counts.unchanged ?? 0) + (r.counts.kept ?? 0);
+/** The most warnings the check shows; the rest are counted. */
+const MAX_WARNINGS_SHOWN = 300;
 
 interface Check {
   /** Per file, the kinds it holds. */
   files: Array<{ file: File; kinds: FileKind[] }>;
-  /** Per kind, what all files bring and refuse. */
-  totals: Array<{ kind: FileKind; found: number; refused: number }>;
+  /** Per kind, what all files bring and refuse, and how many entries the tag holds already are kept as stored. */
+  totals: Array<{ kind: FileKind; found: number; refused: number; kept: number }>;
   errors: string[];
+  /** Every warning of the rows read, as "file, line, name: warning". */
+  warnings: string[];
 }
 
 export default function ImportBookDialog({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: (summary: string) => void }) {
@@ -55,6 +65,8 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const [error, setError] = useState<string | null>(null);
   /** Kinds found that the admin switched off. */
   const [off, setOff] = useState<FileKind[]>([]);
+  /** Overwrite entries the tag already holds; off keeps them as stored. */
+  const [replace, setReplace] = useState(false);
 
   const sourceTag = tag.trim().toLowerCase();
   const ready = files.length > 0 && TAG.test(sourceTag) && edition !== '';
@@ -63,18 +75,19 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
 
   const close = () => {
     if (busy) return;
-    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null); setOff([]);
+    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null); setOff([]); setReplace(false);
     onClose();
   };
 
   const body = async (file: File, dryRun: boolean): Promise<BookImportBody> => ({
     markdown: await file.text(), sourceTag, edition: edition as LibraryEdition, name: name.trim() || undefined, dryRun,
+    ...(replace && { replaceExisting: true }),
   });
 
   const runCheck = async () => {
     setBusy('check');
     setError(null);
-    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0 })), errors: [] };
+    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0 })), errors: [], warnings: [] };
     for (const file of files) {
       const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
@@ -91,7 +104,12 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         const total = next.totals.find((t) => t.kind === kind)!;
         total.found += found(report);
         total.refused += report.counts.errors;
+        total.kept += report.counts.kept ?? 0;
         if (found(report) > 0) kinds.push(kind);
+        if (found(report) === 0 && report.counts.errors === 0) continue;
+        for (const row of report.rows ?? []) {
+          for (const w of row.warnings ?? []) next.warnings.push(`${file.name}${row.line ? `, line ${row.line}` : ''}, ${row.name}: ${w}`);
+        }
       }
       next.files.push({ file, kinds });
     }
@@ -112,7 +130,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         }
       }
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'The import stopped part way. Check the book and import again: what was stored is updated in place.');
+      setError(apiErrorMessage(err) ?? 'The import stopped part way. Check the book and import again: what was stored is kept, or replaced if Replace is on.');
       setBusy(null);
       onImported('');
       return;
@@ -190,6 +208,13 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             describedBy="import-book-edition-help"
           />
         </div>
+        <div className="flex min-h-11 items-center justify-between gap-3 text-sm text-ink-muted">
+          <span>
+            Replace entries this tag already holds
+            <span id="import-book-replace-help" className="block text-[13px]">Off: they stay as stored, with any corrections made by hand.</span>
+          </span>
+          <OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />
+        </div>
         {check && (
           <div role="status" className="text-sm text-ink">
             {brings.length === 0 ? (
@@ -200,6 +225,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                   <li key={t.kind} className="flex min-h-11 items-center justify-between gap-3 border-t border-ink/10 first:border-t-0">
                     <span>
                       <span className="font-semibold tabular-nums">{countOf(t.kind, t.found)}</span>
+                      {t.kept > 0 && <span className="text-ink-muted">, {t.kept} kept as stored</span>}
                       {t.refused > 0 && <span className="text-danger-ink">, {t.refused} refused</span>}
                     </span>
                     {t.found > 0 && (
@@ -214,6 +240,19 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
               </ul>
             )}
             {check.errors.map((e) => <p key={e} className="mt-1 text-danger-ink">{e}</p>)}
+            {check.warnings.length > 0 && (
+              <details className="mt-2 border-t border-ink/10">
+                <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                  {check.warnings.length === 1 ? '1 warning to check' : `${check.warnings.length} warnings to check`}
+                </summary>
+                <ul className="max-h-64 overflow-y-auto text-[13px] text-ink-muted">
+                  {check.warnings.slice(0, MAX_WARNINGS_SHOWN).map((w, i) => <li key={i} className="py-1 break-words">{w}</li>)}
+                </ul>
+                {check.warnings.length > MAX_WARNINGS_SHOWN && (
+                  <p className="mt-1 text-[13px] text-ink-muted">And {check.warnings.length - MAX_WARNINGS_SHOWN} more.</p>
+                )}
+              </details>
+            )}
           </div>
         )}
         {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
