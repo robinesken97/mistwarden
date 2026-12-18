@@ -36,6 +36,8 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { tokenSentTo } from '../utils/tokenMask';
+import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
@@ -52,6 +54,7 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
+import { emitToSheetHpReaders } from './sheetHp';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -128,7 +131,25 @@ export interface Seen {
   /** Tokens this player controls. */
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
-  raw: Map<string, { characterId?: string | null; controlledBy?: string | null }>;
+  raw: Map<string, Token>;
+}
+
+/** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
+const HP_PROBE = { current: 1, max: 1, temp: 0 };
+
+/**
+ * Whether a player is sent this token's hit points: they are sent the token
+ * (seenBy) and the token rule keeps its hit points for them (tokenSentTo: its
+ * controller, or everyone once the GM turns the bar on). Every token in
+ * `tokenIds` reaches them unmasked (theirs, not obscured, or revealed to
+ * them), so it is asked as revealed. The one rule for `token.damaged`
+ * (websocket/handlers/damage.ts) and for a sheet's hit points
+ * (services/sheetHp.ts).
+ */
+export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
+  const raw = seen?.raw.get(tokenId);
+  if (!seen || !raw || !seen.tokenIds.has(tokenId)) return false;
+  return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
 export interface Viewer {
@@ -324,7 +345,7 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
         const max = typeof after.maximum === 'number' ? after.maximum : 0;
         return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0 };
       });
-      if (hp) io.to(campaignId).emit('character.hp.updated', { characterId: id, hp });
+      if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
     }
   });
 }

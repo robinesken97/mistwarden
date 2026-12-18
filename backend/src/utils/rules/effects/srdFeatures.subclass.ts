@@ -48,6 +48,12 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:life domain:supreme healing': {
     effects: [{ name: 'Supreme Healing', source: { kind: 'feature', name: 'Supreme Healing' }, modifiers: [{ kind: 'spellMod', mod: { do: 'maximize', on: 'healing' } }] }],
   },
+  // Dragon Wings (Draconic Bloodline, 14th level): "a flying speed equal to your current speed" while the wings are out, which "you can't
+  // manifest ... while wearing armor unless the armor is made to accommodate them" (such armor is the player's to tell). Sprouting and
+  // dismissing them is a bonus action: the feature's effect switch.
+  'subclass:draconic bloodline:dragon wings': {
+    effects: [{ name: 'Dragon Wings', source: { kind: 'feature', name: 'Dragon Wings' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 0, asWalk: true, when: ['noBodyArmor'] }] }],
+  },
   // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
   // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The resistance it can buy with a sorcery point is the player's to add.
   'subclass:draconic bloodline:elemental affinity': {
@@ -114,10 +120,20 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:champion:survivor': {
     effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
   },
+  // Steel Will (Defensive Tactics, Hunter, 7th level): "advantage on saving throws against being frightened". Listed as "Defensive Tactics: Steel Will".
+  // Escape the Horde and Multiattack Defense have no entry: the model knows no opportunity attack nor an attacker's earlier hit.
+  'subclass:hunter:steel will': {
+    effects: [{ name: 'Steel Will', source: { kind: 'feature', name: 'Steel Will' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsFrightened'] }] }],
+  },
   // Colossus Slayer (Hunter's Prey, Hunter, 3rd level): 1d8 once a turn against a creature below its hit point maximum, which the player judges. Listed as "Hunter's Prey: Colossus Slayer", the way a Fighting Style is.
   'subclass:hunter:colossus slayer': { rider: { dice: { count: 1, sides: 8 }, oncePer: 'turn' } },
   // Wholeness of Body (Way of the Open Hand, 6th level): one use until a long rest; it heals three times the monk level, which the player rolls into hit points by hand.
   'subclass:way of the open hand:wholeness of body': { uses: { max: 1, recharge: 'long' } },
+  // Second-Story Work (Thief, 3rd level): "climbing no longer costs you extra movement", as a climbing speed equal to the walking speed.
+  // The running jump's extra feet (the Dexterity modifier) are the player's to add.
+  'subclass:thief:second-story work': {
+    effects: [{ name: 'Second-Story Work', source: { kind: 'feature', name: 'Second-Story Work' }, modifiers: [{ kind: 'set', target: 'speed.climb', value: 0, asWalk: true }] }],
+  },
   // Supreme Sneak (Thief, 9th level): advantage on a Stealth check if you move no more than half your speed.
   'subclass:thief:supreme sneak': {
     effects: [{ name: 'Supreme Sneak', source: { kind: 'feature', name: 'Supreme Sneak' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'stealth' }, mode: 'adv', when: ['movedHalfSpeed'] }] }],
