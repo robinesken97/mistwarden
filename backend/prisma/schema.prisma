@@ -675,6 +675,11 @@ model Character {
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
 
+  // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
+  // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.
+  // Null: not marked yet (a sheet from before the mark, or one in no campaign): read by its owner's role as before.
+  npc Boolean?
+
   deathSaveProposals DeathSaveProposal[]
   activeEffects      ActiveEffect[]
 
