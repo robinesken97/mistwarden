@@ -177,7 +177,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
-- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; the first time, a hint says "Press and hold for names".
+- With a mouse, point at a cell to see its name. On a touch screen, press and hold a cell for its name; the first time, a hint says "Press and hold for names.".
 - Your token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered.
 
 ### On a phone

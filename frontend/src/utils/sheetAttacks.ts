@@ -107,7 +107,7 @@ export function derivedAttackLines(attack: DerivedAttack): string[] {
     `To hit ${formatModifier(attack.attackBonus)} = ${terms(attack.toHit.terms)}`,
     `Damage ${attack.damageRoll} = ${dice ? `${dice} + ` : ''}${terms(attack.damage.terms)}`,
     ...(dice ? [`Dice from ${source}`] : []),
-    ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus']),
+    ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus.']),
     ...attack.toHitDice.map((d) => (d.dice.startsWith('-') ? `${d.label} takes ${d.dice.slice(1)} off the roll, not off this number` : `${d.label} adds ${d.dice} to the roll, not to this number`)),
     ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} ${r.on ? 'is added on a hit' : 'is not included'}` : `${r.name} is not included`)),
   ];

@@ -51,13 +51,13 @@ describe('damage typed by hand', () => {
 
   it('says where effects are kept by hand: the defenses, and the damage that went in as typed', () => {
     const kept = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
-    expect(hitResult(10, kept, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand']] });
+    expect(hitResult(10, kept, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand.']] });
   });
 
   it('shows the same lines before Apply', () => {
     const resisted = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
     expect(previewLines(resisted.parts)).toEqual(hitResult(5, resisted));
-    expect(previewLines(resisted.parts, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand']] });
+    expect(previewLines(resisted.parts, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand.']] });
     expect(previewLines(defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts)).toEqual({ rows: [], total: 10, reasons: [] });
   });
 });

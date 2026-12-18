@@ -91,7 +91,7 @@ export default function AssetLibraryPage() {
 
   useEffect(() => {
     if (assetsQuery.isError) {
-      setToast({ message: 'Failed to load assets', type: 'error' });
+      setToast({ message: 'Failed to load assets.', type: 'error' });
     }
   }, [assetsQuery.isError]);
 
@@ -171,7 +171,7 @@ export default function AssetLibraryPage() {
               </Button>
               <div>
                 <h1 className="text-3xl font-bold text-brand-ink mb-2">Asset Library</h1>
-                <p className="text-stone-gray">Manage your maps, tokens, audio, and avatars</p>
+                <p className="text-stone-gray">Manage your maps, tokens, audio, and avatars.</p>
               </div>
             </div>
 
@@ -363,10 +363,10 @@ export default function AssetLibraryPage() {
             <h2 className="text-xl font-semibold text-brand-ink mb-2">No assets found</h2>
             <p className="text-stone-gray mb-6">
               {searchQuery || selectedTags.length > 0
-                ? 'Try adjusting your search or filters'
+                ? 'Try adjusting your search or filters.'
                 : folderScope === 'global' && !canUploadGlobal
-                ? 'No global assets have been uploaded yet'
-                : 'Upload your first asset to get started'}
+                ? 'No global assets have been uploaded yet.'
+                : 'Upload your first asset to get started.'}
             </p>
             {!searchQuery && selectedTags.length === 0 && showUploadButton && (
               <Button onClick={() => setIsUploadModalOpen(true)}>

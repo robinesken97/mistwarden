@@ -427,7 +427,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       logger.debug('token.move.start', { tokenId, userId: socket.userId, mapId });
     } catch (error) {
       logger.error('token.move.start failed', { err: error });
-      socket.emit('error', { message: 'Failed to start token movement' });
+      socket.emit('error', { message: 'Failed to start token movement.' });
     } finally {
       done?.();
     }
@@ -849,7 +849,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     } catch (error) {
       releaseMove(reserved);
       logger.error('token.move.end failed', { err: error });
-      socket.emit('error', { message: 'Failed to finalize token movement' });
+      socket.emit('error', { message: 'Failed to finalize token movement.' });
     } finally {
       for (const free of done) free();
     }

@@ -109,7 +109,7 @@ it('marks a refused message Not sent, with the reason, and Retry sends it again 
 });
 
 it('removes a message that was not sent when it is discarded', async () => {
-  sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'No answer from the server' });
+  sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
   await openPanel();
   send('Lost words');
   await screen.findByText(/Not sent/);

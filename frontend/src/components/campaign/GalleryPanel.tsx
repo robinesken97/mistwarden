@@ -122,7 +122,7 @@ export default function GalleryPanel() {
       setOrder(list.folders);
       setError(null);
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'The gallery could not be loaded');
+      setError(apiErrorMessage(err) ?? 'The gallery could not be loaded.');
     }
   }, [campaignId]);
 
@@ -169,7 +169,7 @@ export default function GalleryPanel() {
       setPictures((all) => all.map((p) => (p.id === saved.id ? saved : p)));
       return null;
     } catch (err) {
-      const message = apiErrorMessage(err) ?? 'The picture could not be changed';
+      const message = apiErrorMessage(err) ?? 'The picture could not be changed.';
       setError(message);
       return message;
     }
@@ -195,7 +195,7 @@ export default function GalleryPanel() {
         added.push((await api.addGalleryPicture(campaignId, { assetId: asset.id, name: baseName(file), folder })).picture);
       }
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'The picture could not be added');
+      setError(apiErrorMessage(err) ?? 'The picture could not be added.');
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -215,7 +215,7 @@ export default function GalleryPanel() {
       await api.removeGalleryPicture(campaignId, removing.id);
       setPictures((all) => all.filter((p) => p.id !== removing.id));
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'The picture could not be removed');
+      setError(apiErrorMessage(err) ?? 'The picture could not be removed.');
     } finally {
       setRemoving(null);
     }
@@ -261,7 +261,7 @@ export default function GalleryPanel() {
       await load();
       return null;
     } catch (err) {
-      return apiErrorMessage(err) ?? 'The folder could not be renamed';
+      return apiErrorMessage(err) ?? 'The folder could not be renamed.';
     }
   };
 
@@ -472,7 +472,7 @@ export default function GalleryPanel() {
         onChange={setSearch}
         count={hits.length}
         lead={(
-          <Tooltip content={flat ? 'All pictures in one list: press for the folders' : 'Folders: press for all pictures in one list'}>
+          <Tooltip content={flat ? 'All pictures in one list: press for the folders.' : 'Folders: press for all pictures in one list.'}>
             <Button variant="soft" iconOnly icon={flat ? List : Folder} aria-label="All pictures" aria-pressed={flat} onClick={toggleFlat} className={LIBRARY_SQUARE} />
           </Tooltip>
         )}

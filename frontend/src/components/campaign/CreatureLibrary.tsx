@@ -222,7 +222,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setImportedSources(result.importedSources ?? []);
       setKinds(result.creatureKinds ?? []);
     } catch {
-      if (ask === asked.current) setError('Failed to load creature library');
+      if (ask === asked.current) setError('Failed to load creature library.');
     } finally {
       if (ask === asked.current) setIsLoading(false);
     }
@@ -293,7 +293,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setSeedResult(`Gave ${matched.length} imported creature${matched.length === 1 ? '' : 's'} the token picture of their name. ${withoutPicture} without one show their type's symbol.`);
       fetchCreatures(true);
     } catch (err) {
-      setSeedError(apiErrorMessage(err) || 'The pictures could not be matched');
+      setSeedError(apiErrorMessage(err) || 'The pictures could not be matched.');
     } finally {
       setIsSeeding(false);
     }
@@ -342,7 +342,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place creature on map');
+      setError(apiErrorMessage(err) || 'Failed to place creature on map.');
     } finally {
       setPlacingId(null);
     }
@@ -356,7 +356,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setCreatures((prev) => [duplicate, ...prev]);
       setTotal((prev) => prev + 1);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to duplicate creature');
+      setError(apiErrorMessage(err) || 'Failed to duplicate creature.');
     }
   }, [campaign]);
 
@@ -377,7 +377,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setTotal((prev) => prev - 1);
       if (expandedId === creatureId) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete creature');
+      setError(apiErrorMessage(err) || 'Failed to delete creature.');
     }
   }, [campaign, expandedId]);
 
@@ -435,7 +435,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         setFavoriteCreatures((prev) => prev.filter((c) => c.id !== creatureId));
       }
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Could not change your favourites');
+      setError(apiErrorMessage(err) || 'Could not change your favourites.');
     }
   }, [campaign, creatures]);
 
@@ -544,7 +544,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           {showFavorites && (
             <div className="bg-warning/2 pb-1">
               {/* The note explains the whole group, so it stands under the sub-header. */}
-              <div className="px-4 pb-3"><Hint>Favorites are per campaign</Hint></div>
+              <div className="px-4 pb-3"><Hint>Favorites are per campaign.</Hint></div>
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -1009,7 +1009,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      setFormError('Name is required');
+      setFormError('Name is required.');
       return;
     }
     setIsSubmitting(true);
@@ -1065,7 +1065,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         onCreated(creature);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update creature' : 'Failed to create creature'));
+      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update creature.' : 'Failed to create creature.'));
     } finally {
       setIsSubmitting(false);
     }

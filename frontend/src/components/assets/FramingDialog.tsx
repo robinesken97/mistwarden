@@ -88,7 +88,7 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
       rememberFraming(assetId, draft);
       close();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Could not save the framing');
+      setError(apiErrorMessage(err) || 'Could not save the framing.');
     } finally {
       setSaving(false);
     }

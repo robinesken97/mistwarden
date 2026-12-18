@@ -50,7 +50,7 @@ router.get('/:campaignId/moods', campaignGM, async (req: AuthenticatedRequest, r
     return res.json({ moods: moods.map(view) });
   } catch (error) {
     logger.error('Error listing moods', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load moods' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load moods.' });
   }
 });
 
@@ -78,7 +78,7 @@ router.post('/:campaignId/moods', campaignGM, gmActionLimiter, async (req: Authe
     return res.status(201).json({ mood: view(created) });
   } catch (error) {
     logger.error('Error creating a mood', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create mood' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create mood.' });
   }
 });
 
@@ -100,7 +100,7 @@ router.patch('/:campaignId/moods/:moodId', campaignGM, gmActionLimiter, async (r
     return res.json({ mood: view(updated) });
   } catch (error) {
     logger.error('Error updating a mood', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update mood' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update mood.' });
   }
 });
 
@@ -114,7 +114,7 @@ router.delete('/:campaignId/moods/:moodId', campaignGM, gmActionLimiter, async (
     return res.status(204).end();
   } catch (error) {
     logger.error('Error deleting a mood', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete mood' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete mood.' });
   }
 });
 

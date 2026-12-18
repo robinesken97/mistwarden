@@ -80,11 +80,11 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
     setError('');
     const address = newEmail.trim();
     if (!isValidEmail(address)) {
-      refuse('Enter a valid email address');
+      refuse('Enter a valid email address.');
       return;
     }
     if (address.toLowerCase() === currentEmail.toLowerCase()) {
-      refuse('That is already your email address');
+      refuse('That is already your email address.');
       return;
     }
 
@@ -97,7 +97,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
       if (successTimer.current) clearTimeout(successTimer.current);
       successTimer.current = setTimeout(() => setSuccess(''), 6000);
     } catch (err) {
-      refuse(apiErrorMessage(err) || 'Failed to change email');
+      refuse(apiErrorMessage(err) || 'Failed to change email.');
     } finally {
       setSaving(false);
     }

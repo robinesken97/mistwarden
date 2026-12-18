@@ -122,7 +122,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTemplates(result.templates);
       setTotal(result.total);
     } catch {
-      setError('Failed to load token templates');
+      setError('Failed to load token templates.');
     } finally {
       setIsLoading(false);
     }
@@ -194,7 +194,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place token on map');
+      setError(apiErrorMessage(err) || 'Failed to place token on map.');
     } finally {
       setPlacingId(null);
     }
@@ -210,7 +210,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal((prev) => prev - 1);
       if (expandedId === id) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete template');
+      setError(apiErrorMessage(err) || 'Failed to delete template.');
     }
   }, [campaign, expandedId]);
 
@@ -241,7 +241,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
       setNotice(`Copied "${template.name}" to ${target.name}.`);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to copy template');
+      setError(apiErrorMessage(err) || 'Failed to copy template.');
     } finally {
       setCopyingId(null);
       setCopyMenuId(null);
@@ -664,7 +664,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       const { asset } = await api.uploadAsset(formData);
       setImageUrl(asset.id);
     } catch (err) {
-      setFormError(apiErrorMessage(err) || 'Failed to upload image');
+      setFormError(apiErrorMessage(err) || 'Failed to upload image.');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -672,7 +672,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
   };
 
   const handleSubmit = async () => {
-    if (!name.trim()) { setFormError('Name is required'); return; }
+    if (!name.trim()) { setFormError('Name is required.'); return; }
     const hpMax = readTemplateHpMax(hpMaxText);
     if (hpMax === undefined) {
       setFormError(`Max HP must be a whole number from 1 to ${MAX_TEMPLATE_HP.toLocaleString()}, or empty for no hit points`);
@@ -709,7 +709,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         onCreated(created);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template' : 'Failed to create template'));
+      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template.' : 'Failed to create template.'));
     } finally {
       setIsSubmitting(false);
     }

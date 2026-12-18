@@ -131,7 +131,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
           <Swords className="w-12 h-12 mx-auto mb-2 opacity-50" />
           <p>No weapons equipped</p>
           {editable && (
-            <p className="text-sm mt-1">Click "Add Weapon" to add a weapon</p>
+            <p className="text-sm mt-1">Click "Add Weapon" to add a weapon.</p>
           )}
         </div>
       ) : (

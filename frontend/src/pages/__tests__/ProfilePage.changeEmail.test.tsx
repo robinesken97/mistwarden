@@ -187,7 +187,7 @@ describe('Change Email on the Profile page', () => {
     serve(() => ({}));
     renderPage();
     await fillAndSubmit(OLD.toUpperCase(), 'My-current-password1!');
-    expect(await screen.findByRole('alert')).toHaveTextContent('That is already your email address');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is already your email address.');
     expect(screen.getByLabelText('New Email Address')).toHaveFocus();
 
     const form = emailForm();
@@ -195,7 +195,7 @@ describe('Change Email on the Profile page', () => {
     await userEvent.clear(input);
     await userEvent.type(input, 'not-an-address');
     await userEvent.click(within(form).getByRole('button', { name: 'Change Email' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address.');
     expect(sent).toEqual([]);
   });
 

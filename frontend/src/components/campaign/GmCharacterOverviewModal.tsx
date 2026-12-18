@@ -198,7 +198,7 @@ export default function GmCharacterOverviewModal({
     } catch (error) {
       if (seq !== fetchSeq.current) return;
       setLoadFailed(true);
-      showToast(apiErrorMessage(error) || 'Could not load the party overview', 'error');
+      showToast(apiErrorMessage(error) || 'Could not load the party overview.', 'error');
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
@@ -265,9 +265,9 @@ export default function GmCharacterOverviewModal({
     } catch (error) {
       if (apiErrorStatus(error) === 409) {
         void fetchOverview(false);
-        showToast('Character changed on another screen — refreshed', 'info');
+        showToast('Character changed on another screen — refreshed.', 'info');
       } else {
-        showToast(apiErrorMessage(error) || 'Could not update inspiration', 'error');
+        showToast(apiErrorMessage(error) || 'Could not update inspiration.', 'error');
       }
     } finally {
       setBusyInspiration((prev) => ({ ...prev, [character.id]: false }));
@@ -293,7 +293,7 @@ export default function GmCharacterOverviewModal({
         'success',
       );
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Could not update level-up approval', 'error');
+      showToast(apiErrorMessage(error) || 'Could not update level-up approval.', 'error');
     } finally {
       setBusyApproval((prev) => ({ ...prev, [character.id]: false }));
     }

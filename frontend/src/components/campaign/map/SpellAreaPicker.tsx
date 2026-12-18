@@ -119,7 +119,7 @@ function SpellDialog({ campaignId, chosenId, anySpell, onPick, onClose }: { camp
       }))}
       onPick={(id) => {
         const spell = all.find((s) => s.id === id);
-        if (!spell) return 'That spell has no area';
+        if (!spell) return 'That spell has no area.';
         picked.current = spell.id;
         const aoe = spellAoE(anySpell && !placedArea(spell) ? { ...spell, area: { shape: 'cube', sizeFt: 5 } } : spell);
         // Not the SRD's: what its stored text says the area does, read once it is picked (utils/spellAreaPresets.ts).

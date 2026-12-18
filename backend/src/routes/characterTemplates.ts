@@ -273,7 +273,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error listing character templates', { err: error });
     return res
       .status(500)
-      .json({ error: 'Internal Server Error', message: 'Failed to list character templates' });
+      .json({ error: 'Internal Server Error', message: 'Failed to list character templates.' });
   }
 });
 
@@ -297,7 +297,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error getting character template', { err: error });
     return res
       .status(500)
-      .json({ error: 'Internal Server Error', message: 'Failed to get character template' });
+      .json({ error: 'Internal Server Error', message: 'Failed to get character template.' });
   }
 });
 
@@ -358,7 +358,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     logger.error('Error creating character template', { err: error });
     return res
       .status(500)
-      .json({ error: 'Internal Server Error', message: 'Failed to create character template' });
+      .json({ error: 'Internal Server Error', message: 'Failed to create character template.' });
   }
 });
 
@@ -447,7 +447,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error updating character template', { err: error });
     return res
       .status(500)
-      .json({ error: 'Internal Server Error', message: 'Failed to update character template' });
+      .json({ error: 'Internal Server Error', message: 'Failed to update character template.' });
   }
 });
 
@@ -476,7 +476,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
     logger.error('Error deleting character template', { err: error });
     return res
       .status(500)
-      .json({ error: 'Internal Server Error', message: 'Failed to delete character template' });
+      .json({ error: 'Internal Server Error', message: 'Failed to delete character template.' });
   }
 });
 

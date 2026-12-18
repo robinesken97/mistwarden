@@ -55,7 +55,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await addCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.add failed', { err: error });
-      socket.emit('error', { message: 'Failed to add to initiative' });
+      socket.emit('error', { message: 'Failed to add to initiative.' });
     }
   });
 
@@ -70,7 +70,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await removeCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
-      socket.emit('error', { message: 'Failed to remove from initiative' });
+      socket.emit('error', { message: 'Failed to remove from initiative.' });
     }
   });
 
@@ -85,7 +85,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await setInitiative(io, actor(), data));
     } catch (error) {
       logger.error('initiative.set failed', { err: error });
-      socket.emit('error', { message: 'Failed to set initiative value' });
+      socket.emit('error', { message: 'Failed to set initiative value.' });
     }
   });
 
@@ -153,7 +153,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       }));
     } catch (error) {
       logger.error('initiative.roll failed', { err: error });
-      socket.emit('error', { message: 'Failed to roll initiative' });
+      socket.emit('error', { message: 'Failed to roll initiative.' });
     }
   });
 
@@ -168,7 +168,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await reorderCombatants(io, actor(), data));
     } catch (error) {
       logger.error('initiative.reorder failed', { err: error });
-      socket.emit('error', { message: 'Failed to reorder initiative' });
+      socket.emit('error', { message: 'Failed to reorder initiative.' });
     }
   });
 
@@ -183,7 +183,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await startCombat(io, actor()));
     } catch (error) {
       logger.error('initiative.start failed', { err: error });
-      socket.emit('error', { message: 'Failed to start combat' });
+      socket.emit('error', { message: 'Failed to start combat.' });
     }
   });
 
@@ -198,7 +198,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await nextTurn(io, actor()));
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
-      socket.emit('error', { message: 'Failed to advance initiative' });
+      socket.emit('error', { message: 'Failed to advance initiative.' });
     }
   });
 
@@ -213,7 +213,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await endCombat(io, actor()));
     } catch (error) {
       logger.error('initiative.end failed', { err: error });
-      socket.emit('error', { message: 'Failed to end combat' });
+      socket.emit('error', { message: 'Failed to end combat.' });
     }
   });
 

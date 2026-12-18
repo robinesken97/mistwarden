@@ -2,7 +2,7 @@
  * The Token Manager says why the server refused.
  *
  * Every action but Move to Map reported a refusal as a fixed sentence, such
- * as "Failed to add token to map", so a GM who hit the limit of 1,000 tokens
+ * as "Failed to add token to map.", so a GM who hit the limit of 1,000 tokens
  * on a map, a rate limit or a picture the server would not take had nothing
  * to go on. Each now shows the server's reason, and the fixed sentence only
  * when there is none.

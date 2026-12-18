@@ -73,7 +73,7 @@ const ROOM_BELOW = '8rem';
 /** The stack is never cut shorter than this, wherever it is dropped. */
 const SHORTEST = '6rem';
 
-const HANDLE_TITLE = 'Drag to move the panels; double-click to put them back in the corner';
+const HANDLE_TITLE = 'Drag to move the panels; double-click to put them back in the corner.';
 const HANDLE_CLASSES = 'touch-none cursor-grab active:cursor-grabbing select-none';
 
 /** The drag handle's events, and Reset position once the stack is moved. */

@@ -220,7 +220,7 @@ describe('a refused or lost call', () => {
     equipChange.mockRejectedValue(new Error('timeout'));
     chooseOption(place('Main hand'), 'Longsword');
     await saved();
-    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('The change is saved, but the turn was not updated: No answer from the server', 'error'));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('The change is saved, but the turn was not updated: No answer from the server.', 'error'));
     expect(stored.inventory![0].equipped).toBe(true);
   });
 });

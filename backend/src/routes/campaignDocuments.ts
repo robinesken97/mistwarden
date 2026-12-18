@@ -111,7 +111,7 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
     return res.status(200).json({ documents });
   } catch (error) {
     logger.error('Error listing campaign documents', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list documents' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list documents.' });
   }
 });
 
@@ -180,7 +180,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
     return res.status(201).json({ link });
   } catch (error) {
     logger.error('Error linking document to campaign', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to share document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to share document.' });
   }
 });
 
@@ -217,7 +217,7 @@ router.patch('/:campaignId/documents/:assetId', campaignGM, async (req: Authenti
     return res.status(200).json({ link: { id: link.id, folder: link.folder ?? DEFAULT_FOLDER, hidden: link.hidden } });
   } catch (error) {
     logger.error('Error updating campaign document', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update document.' });
   }
 });
 
@@ -242,7 +242,7 @@ router.delete('/:campaignId/documents/:assetId', campaignGM, async (req: Authent
     return res.status(200).json({ message: 'Document unshared' });
   } catch (error) {
     logger.error('Error unlinking document from campaign', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to unshare document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to unshare document.' });
   }
 });
 

@@ -146,7 +146,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 type="button"
                 aria-pressed={editing ? undefined : on}
                 aria-label={editing ? `Edit ${mood.name}` : mood.name}
-                title={editing ? 'Edit this mood' : on ? 'Tap again to end its tint' : 'Tint, weather and music in one tap'}
+                title={editing ? 'Edit this mood' : on ? 'Tap again to end its tint.' : 'Tint, weather and music in one tap'}
                 onClick={() => tap(mood)}
                 className={cn(
                   'relative flex h-21 min-w-0 flex-col justify-end rounded-[14px] border p-2.5 text-left text-[#f3efe8] transition-shadow',

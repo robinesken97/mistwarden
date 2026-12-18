@@ -769,7 +769,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
-      socket.emit('error', { message: 'Failed to update character HP' });
+      socket.emit('error', { message: 'Failed to update character HP.' });
     }
   });
 
@@ -818,7 +818,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await emitToSheetHpReaders(io, socket.campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: outcome.hp }));
     } catch (error) {
       logger.error('character.hp.temporary failed', { err: error });
-      socket.emit('error', { message: 'Failed to update character HP' });
+      socket.emit('error', { message: 'Failed to update character HP.' });
     }
   });
 
@@ -1184,7 +1184,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }));
     } catch (error) {
       logger.error('deathSave.roll failed', { err: error });
-      socket.emit('error', { message: 'Failed to roll the death save' });
+      socket.emit('error', { message: 'Failed to roll the death save.' });
     }
   });
 
@@ -1225,7 +1225,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }));
     } catch (error) {
       logger.error('deathSave.accept failed', { err: error });
-      socket.emit('error', { message: 'Failed to apply the death save' });
+      socket.emit('error', { message: 'Failed to apply the death save.' });
     }
   });
   /**
@@ -1247,7 +1247,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       socket.emit('deathSave.proposals', { characterId, proposals: await openProposals(socket.campaignId, characterId) });
     } catch (error) {
       logger.error('deathSave.proposals.request failed', { err: error });
-      socket.emit('error', { message: 'Failed to read the death save proposals' });
+      socket.emit('error', { message: 'Failed to read the death save proposals.' });
     }
   });
 
@@ -1272,7 +1272,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (await dropProposal(socket.campaignId, characterId, proposalId)) await sendProposals(io, socket.campaignId, characterId);
     } catch (error) {
       logger.error('deathSave.dismiss failed', { err: error });
-      socket.emit('error', { message: 'Failed to dismiss the death save proposal' });
+      socket.emit('error', { message: 'Failed to dismiss the death save proposal.' });
     }
   });
 
@@ -1308,7 +1308,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sendProposals(io, socket.campaignId, characterId);
     } catch (error) {
       logger.error('deathSave.propose failed', { err: error });
-      socket.emit('error', { message: 'Failed to propose the death save' });
+      socket.emit('error', { message: 'Failed to propose the death save.' });
     }
   });
 
@@ -1370,7 +1370,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
     } catch (error) {
       logger.error('concentration.roll failed', { err: error });
-      socket.emit('error', { message: 'Failed to roll the concentration save' });
+      socket.emit('error', { message: 'Failed to roll the concentration save.' });
     }
   });
 
@@ -1397,7 +1397,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
     } catch (error) {
       logger.error('concentration.dismiss failed', { err: error });
-      socket.emit('error', { message: 'Failed to dismiss the concentration save' });
+      socket.emit('error', { message: 'Failed to dismiss the concentration save.' });
     }
   });
 }

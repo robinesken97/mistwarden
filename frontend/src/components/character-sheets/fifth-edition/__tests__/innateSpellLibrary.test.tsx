@@ -76,6 +76,6 @@ describe('a character with no spellcasting of their own', () => {
     expect(screen.getByText('Hellish Rebuke')).toBeInTheDocument();
     expect(screen.queryByText('Spell Save DC')).toBeNull();
     expect(screen.queryByText(/prepared/)).toBeNull();
-    expect(screen.queryByText('This character is not a spellcaster')).toBeNull();
+    expect(screen.queryByText('This character is not a spellcaster.')).toBeNull();
   });
 });

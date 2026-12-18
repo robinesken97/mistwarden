@@ -87,7 +87,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
 
   const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' } = {}) => {
     if (key === 'grapple' || key === 'shove') {
-      if (!target?.tokenId) { showToast('Select the creature on the map first', 'info'); return; }
+      if (!target?.tokenId) { showToast('Select the creature on the map first.', 'info'); return; }
       if (key === 'shove' && !extra.shove) { setOpen(open === 'shove' ? null : 'shove'); return; }
       setOpen(null);
       void socket.startContest({ tokenId, targetTokenId: target.tokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) }).then(said);
