@@ -1,0 +1,163 @@
+// Added for Mistwarden on 2026-12-18 (D2).
+/**
+ * Areas a caster's concentration holds (`MapArea.concentrationOf`): a wall,
+ * Spike Growth, Flaming Sphere. SRD 5.1, Spellcasting, Concentration: "If you
+ * lose concentration, such a spell ends."
+ *
+ * - Placing: the area names the character that cast it. The DM may name any
+ *   5E character of the campaign, a player only their own, and the sheet
+ *   must concentrate on that spell now (cast it from the sheet first): an
+ *   area held by nothing would end at the sheet's next change.
+ * - Ending: whenever a character's sheet is sent (onCharacterUpdated: the
+ *   sheet saved, a concentration save failed, a rest), each area it holds
+ *   whose spell the sheet no longer concentrates on ends, as a clock that ran
+ *   out ends one (areaZones.ts endAreas).
+ * - The other way round: an area that ends otherwise (dispelled by another
+ *   spell, erased by hand, its clock ran out) ends the caster's concentration
+ *   on that spell as a failed save ends it (endConcentrationOfAreas).
+ * - The spell: the sheet's `concentration.librarySpellId` against the area's
+ *   `spellId` where both are known, else its `concentration.spell` against the
+ *   spell's name (the library's, else the area's label, which a burning side
+ *   extends: "Wall of Fire (burning side)").
+ * - Wall of Stone: "If you maintain your concentration on this spell for its
+ *   whole duration, the wall becomes permanent". Its clock running out while
+ *   the caster still holds it lets go of both clock and caster: it stays
+ *   (permanentAtClockEnd).
+ */
+
+import type { MapArea, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { endSheetConcentration } from './sheetConcentration';
+import logger from '../utils/logger';
+import type { Server } from 'socket.io';
+
+/** The sheet's concentration as the 5E sheet keeps it (SpellcastingBlock's cast). */
+interface Held { spell?: unknown; librarySpellId?: unknown }
+
+const heldOf = (sheet: unknown): Held | null => {
+  const c = (sheet as { concentration?: unknown } | null)?.concentration;
+  return c && typeof c === 'object' ? (c as Held) : null;
+};
+
+const lower = (s: unknown) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+
+/**
+ * Whether this sheet concentrates on the area's spell. `spellName`: the
+ * library spell's name for the area's `spellId`, where there is one.
+ */
+export function holdsArea(sheet: unknown, area: Pick<MapArea, 'spellId' | 'label'>, spellName: string | null): boolean {
+  const held = heldOf(sheet);
+  if (!held) return false;
+  if (typeof held.librarySpellId === 'string' && held.librarySpellId && area.spellId) return held.librarySpellId === area.spellId;
+  const spell = lower(held.spell);
+  const name = lower(spellName ?? area.label);
+  // An area that names no spell is held by no concentration (erasing it must not end an unrelated one).
+  if (!name) return false;
+  // The sheet names no spell: it holds what the area names.
+  if (!spell) return true;
+  return name === spell || name.startsWith(`${spell} (`);
+}
+
+/** The library names of these spell ids. */
+async function spellNames(db: Pick<typeof prisma, 'spellTemplate'>, ids: ReadonlyArray<string | null>): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Map();
+  const rows = await db.spellTemplate.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true } });
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/** What `area:add` says when the concentration it names cannot hold the area; null when it can. */
+export async function concentrationRefusal(
+  tx: Prisma.TransactionClient,
+  actor: { campaignId: string; userId: string; role: string | undefined },
+  area: { concentrationOf?: string | null; spellId?: string | null; label?: string | null },
+): Promise<string | null> {
+  if (!area.concentrationOf) return null;
+  const character = await tx.character.findFirst({
+    where: { id: area.concentrationOf, campaignId: actor.campaignId },
+    select: { name: true, userId: true, gameSystem: true, data: true },
+  });
+  if (!character || character.gameSystem !== 'FIFTH_EDITION') return 'The caster is not a character of this campaign';
+  if (actor.role !== 'GM' && character.userId !== actor.userId) return 'An area can be held only by your own character\'s concentration';
+  const names = await spellNames(tx, [area.spellId ?? null]);
+  const name = area.spellId ? names.get(area.spellId) ?? null : null;
+  if (!holdsArea(sheetAsRead(character.gameSystem, character.data), { spellId: area.spellId ?? null, label: area.label ?? null }, name)) {
+    return `${character.name} is not concentrating on ${name ?? area.label ?? 'this spell'}: cast it from the sheet first, or place it without a caster`;
+  }
+  return null;
+}
+
+/** Spells whose area stays once their clock runs out while the caster still concentrates on them (SRD 5.1 Wall of Stone). */
+export const PERMANENT_AT_FULL_DURATION: ReadonlySet<string> = new Set(['wall of stone']);
+
+/**
+ * Of these areas whose clock ran out, the ones that stay for good: held by a
+ * concentration to the end, of a spell in PERMANENT_AT_FULL_DURATION (by its
+ * library name, else its label).
+ */
+export async function permanentAtClockEnd(rows: ReadonlyArray<Pick<MapArea, 'id' | 'spellId' | 'label' | 'concentrationOf'>>): Promise<Set<string>> {
+  const held = rows.filter((r) => r.concentrationOf);
+  if (held.length === 0) return new Set();
+  const names = await spellNames(prisma, held.map((r) => r.spellId));
+  return new Set(held.filter((r) => PERMANENT_AT_FULL_DURATION.has(lower((r.spellId && names.get(r.spellId)) ?? r.label))).map((r) => r.id));
+}
+
+/**
+ * The areas this character's concentration held that it no longer holds.
+ * Its sheet as just sent.
+ */
+export async function areasLetGo(campaignId: string, characterId: string, sheet: unknown): Promise<MapArea[]> {
+  const areas = await prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });
+  if (areas.length === 0) return [];
+  const names = await spellNames(prisma, areas.map((a) => a.spellId));
+  return areas.filter((a) => !holdsArea(sheet, a, a.spellId ? names.get(a.spellId) ?? null : null));
+}
+
+/**
+ * The parts a cast adds beside its main area (Faerie Fire's outlines, Wall of Fire's burning side, frontend map/spellLights.ts and
+ * spellWalls.ts): same spell and caster, labelled with these suffixes. They end with the main area but do not end the
+ * concentration themselves when erased.
+ * shortcut: told by the label suffix, since an area has no link to the cast it came with; upgrade with a cast id on MapArea.
+ */
+const COMPANION_SUFFIXES = [' (outline)', ' (burning side)'];
+export const isCompanionArea = (area: Pick<MapArea, 'label'>): boolean => COMPANION_SUFFIXES.some((s) => area.label?.endsWith(s));
+
+/**
+ * These areas have just ended (dispelled, erased, their clock ran out): each caster's concentration on that spell ends
+ * too, as a failed save ends it (sheetConcentration.ts): the sheet is sent and the effects it held end. A caster whose
+ * sheet no longer holds the spell is left alone. One that fails does not skip the others.
+ */
+export async function endConcentrationOfAreas(campaignId: string, areas: ReadonlyArray<Pick<MapArea, 'concentrationOf' | 'spellId' | 'label'>>): Promise<void> {
+  const held = areas.filter((a) => a.concentrationOf && !isCompanionArea(a));
+  if (held.length === 0) return;
+  const names = await spellNames(prisma, held.map((a) => a.spellId)).catch(() => new Map<string, string>());
+  for (const area of held) {
+    try {
+      const caster = await prisma.character.findFirst({ where: { id: area.concentrationOf!, campaignId }, select: { gameSystem: true } });
+      if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
+      const name = area.spellId ? names.get(area.spellId) ?? null : null;
+      const { character, ended } = await endSheetConcentration(campaignId, area.concentrationOf!, (sheet) => holdsArea(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue), area, name));
+      if (ended) await emitCharacterUpdated(campaignId, character, { characterId: character.id, tokensChanged: false });
+    } catch (error) {
+      logger.warn('A caster\'s concentration was not ended with its area; the change stands', { err: error, campaignId, characterId: area.concentrationOf });
+    }
+  }
+}
+
+type EndAreas = (io: Server, campaignId: string, rows: MapArea[]) => Promise<void>;
+
+let unhook: (() => void) | null = null;
+
+/** End the areas a character's concentration no longer holds whenever its sheet is sent, once per process. `end` is areaZones.ts endAreas. */
+export function registerAreaConcentrationHooks(end: EndAreas): void {
+  if (unhook) return;
+  unhook = onCharacterUpdated((event) => {
+    if (event.gameSystem !== 'FIFTH_EDITION') return;
+    void bestEffort('areas.concentration', async () => {
+      const gone = await areasLetGo(event.campaignId, event.characterId, sheetAsRead(event.gameSystem, event.data));
+      if (gone.length) await end(getSocketInstance(), event.campaignId, gone);
+    });
+  });
+}

@@ -54,7 +54,7 @@ interface Creature {
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
-interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; classes?: string[] }
+interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; projectiles?: number | null; projectilesPerSlot?: number | null; delayedDamage?: string | null; missEffect?: string | null; hpPool?: string | null; saveEffect?: string | null; classes?: string[] }
 interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
@@ -906,7 +906,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;
   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
-  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), healing (the hit points a healing spell gives back: "1d8+mod" is 1d8 plus the spellcasting ability modifier, "4d8+15", "70"), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
+  tool('list_spells', 'The spells this campaign may use (the SRD, the instance\'s imported ones, the campaign\'s own), filtered here by name and level: id, name, source, level, school, area ({ shape, sizeFt, widthFt } or null), element, concentration, and the mechanics read from its text: castingTimeKind (action, bonus, reaction, other), damage ("8d6 fire"), saveAbility, attackType (melee, ranged) and higherLevel (dice per slot level above the base, "1d8/2" per two, "cantrip:1d10" for a cantrip), healing (the hit points a healing spell gives back: "1d8+mod" is 1d8 plus the spellcasting ability modifier, "4d8+15", "70"), projectiles and projectilesPerSlot (darts or rays at the spell\'s level and more per slot level above it; each its own spell attack where attackType is set), delayedDamage (on a hit, at the end of the target\'s next turn, "2d4 acid"), missEffect and saveEffect (what a miss or a successful save leaves of the damage: half or none; a null saveEffect means half), hpPool (hit points of creatures affected, lowest first, "5d8"), each null where unknown, and classes (the class spell lists it is on, empty where none is known).', {
     campaignId: campaignIdArg,
     query: z.string().max(200).optional().describe('Part of the name.'),
     level: z.number().int().min(0).max(9).optional().describe('0 for cantrips.'),
@@ -919,7 +919,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       total: found.length,
       spells: found.slice(0, limit ?? 50).map((s) => ({
         id: s.id, name: s.name, source: s.source, level: s.level, school: s.school, area: s.area, element: s.element, concentration: s.concentration,
-        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, healing: s.healing ?? null, classes: s.classes ?? [],
+        castingTimeKind: s.castingTimeKind ?? null, damage: s.damage ?? null, saveAbility: s.saveAbility ?? null, attackType: s.attackType ?? null, higherLevel: s.higherLevel ?? null, healing: s.healing ?? null,
+        projectiles: s.projectiles ?? null, projectilesPerSlot: s.projectilesPerSlot ?? null, delayedDamage: s.delayedDamage ?? null, missEffect: s.missEffect ?? null, hpPool: s.hpPool ?? null, saveEffect: s.saveEffect ?? null, classes: s.classes ?? [],
       })),
     };
   }, true);
@@ -1042,7 +1043,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return areas.map((a) => ({ ...a, createdByThisServer: manifest.has('area', inMap(mapId, a.id)) }));
   }, true);
 
-  tool('remove_area', 'Erase one spell area: one this server placed, or with MISTWARDEN_MCP_COGM=1 any.', {
+  tool('remove_area', 'Erase one spell area: one this server placed, or with MISTWARDEN_MCP_COGM=1 any. An area held by a character\'s concentration (placed from the app) ends that character\'s concentration on the spell when erased.', {
     campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Area id (from list_areas).'),
   }, async ({ campaignId, mapId, areaId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
@@ -1053,7 +1054,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { removed: areaId };
   });
 
-  tool('clear_areas', 'Erase every spell area on a map, the players\' too. Needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_ALLOW_ANY_EDIT=1.', {
+  tool('clear_areas', 'Erase every spell area on a map, the players\' too. Areas held by a character\'s concentration end that character\'s concentration on the spell. Needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_ALLOW_ANY_EDIT=1.', {
     campaignId: campaignIdArg, mapId: mapIdArg,
   }, async ({ campaignId, mapId }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
@@ -1288,6 +1289,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   const INSTANCE = 'INSTANCE-WIDE (platform admins only): every campaign of the instance sees what is imported. create_backup does NOT cover it; the way back is the delete tool for the same sourceTag.';
   const edition = z.enum(['2014', '2024']).describe('The rules edition of the book: campaigns list a book of their own edition (and a 2024 campaign a 2014 book it allows).');
   const bookName = z.string().min(1).max(100).optional().describe('The book\'s display title, if it has none yet.');
+  // Added for Mistwarden on 2026-12-18: an entry the tag already holds is kept as stored unless this is true.
+  const replaceExisting = z.boolean().optional().describe('Overwrite entries already imported under this sourceTag (the same name). Default false: they are reported "kept" and left as stored, since an administrator may have corrected them by hand.');
   const importReport = (body: { rows?: unknown[] } & Record<string, unknown>) => ({ ...body, rows: body.rows?.slice(0, 100), rowsShown: Math.min(body.rows?.length ?? 0, 100) });
   const importBody = async (file: string) => {
     const read = await readTextFile(ctx.settings.fileRoot, file, 0, 900_000);
@@ -1295,25 +1298,25 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return read.text;
   };
 
-  tool('import_creatures_markdown', `Import stat blocks from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's creatures, under a sourceTag. DRY RUN by default (dryRun: true): answers what would be imported, updated and skipped; call again with dryRun: false to write. ${INSTANCE}`, {
+  tool('import_creatures_markdown', `Import stat blocks from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's creatures, under a sourceTag. DRY RUN by default (dryRun: true): answers what would be imported, updated, kept and skipped; call again with dryRun: false to write. ${INSTANCE}`, {
     path: z.string().max(1000), sourceTag, edition, name: bookName, onlyUnderHeading: z.string().max(200).optional().describe('Only the blocks under this heading.'),
-    dryRun: z.boolean().optional().describe('Default true.'),
+    dryRun: z.boolean().optional().describe('Default true.'), replaceExisting,
   }, async (a) => importReport(await ctx.api.json('POST', '/api/creatures/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true, replaceExisting: a.replaceExisting },
   })));
 
   tool('import_spells_markdown', `Import spells from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's spells, under a sourceTag. DRY RUN by default (dryRun: true); call again with dryRun: false to write. ${INSTANCE}`, {
-    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'),
+    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'), replaceExisting,
   }, async (a) => importReport(await ctx.api.json('POST', '/api/spells/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true, replaceExisting: a.replaceExisting },
   })));
 
-  tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
-    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'),
+  tool('import_items_markdown', `Import items from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's items, under a sourceTag: equipment tables (a name and a Cost column) and magic item entries (a heading, then a type line such as "Wondrous item, rare (requires attunement)"). DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, kept, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
+    path: z.string().max(1000), sourceTag, edition, name: bookName, dryRun: z.boolean().optional().describe('Default true.'), replaceExisting,
     stopAtHeadings: z.array(z.string().min(1).max(200)).max(50).optional()
       .describe('Headings (text, any case) where an item\'s text ends, e.g. the title of a section of rules that follows the last item of a list. Use it when the dry run warns that an item runs over headings.'),
   }, async (a) => importReport(await ctx.api.json('POST', '/api/items/import-markdown', {
-    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings },
+    json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, dryRun: a.dryRun ?? true, stopAtHeadings: a.stopAtHeadings, replaceExisting: a.replaceExisting },
   })));
 
   for (const [name, route, what, marker] of [
@@ -1321,12 +1324,12 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     ['import_backgrounds_markdown', '/api/character-options/backgrounds/import-markdown', 'backgrounds', 'a heading whose text holds a bold "**Skill Proficiencies:**" field, with Tool Proficiencies, Languages, Equipment and a "Feature: Name" field or heading'],
     ['import_feats_markdown', '/api/character-options/feats/import-markdown', 'feats', 'each heading at the level most headings have (pass onlyUnderHeading for a chapter\'s feat section), an optional "*Prerequisite: …*" line first; a heading holding only "- **Name:** text" items is one feat per item'],
   ] as const) {
-    tool(name, `Import ${what} from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's character options, under a sourceTag: ${marker}. DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
+    tool(name, `Import ${what} from a Markdown file under MISTWARDEN_MCP_FILE_ROOT into the instance's character options, under a sourceTag: ${marker}. DRY RUN by default (dryRun: true): answers what would be imported, updated, left unchanged, kept, skipped and refused; call again with dryRun: false to write. ${INSTANCE}`, {
       path: z.string().max(1000), sourceTag, edition, name: bookName,
       onlyUnderHeading: z.string().max(200).optional().describe('Only the entries under this heading.'),
-      dryRun: z.boolean().optional().describe('Default true.'),
+      dryRun: z.boolean().optional().describe('Default true.'), replaceExisting,
     }, async (a) => importReport(await ctx.api.json('POST', route, {
-      json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true },
+      json: { markdown: await importBody(a.path), sourceTag: a.sourceTag, edition: a.edition, name: a.name, onlyUnderHeading: a.onlyUnderHeading, dryRun: a.dryRun ?? true, replaceExisting: a.replaceExisting },
     })));
   }
 

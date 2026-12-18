@@ -25,16 +25,17 @@ import type { SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
-/** What the cast says of the spell: its level (the slot's, when cast higher), its school and the class lists it is on. */
-export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null }
+/** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on and its name. */
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; name?: string | null }
 
 const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Whether the modifier's school and class list name this spell; a spell that does not say what it is fits none that asks. */
-const fits = (mod: { school?: string; list?: string; cantrip?: true }, cast: SpellCastFacts): boolean =>
-  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)));
+/** Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks. */
+const fits = (mod: { school?: string; list?: string; cantrip?: true; spell?: string }, cast: SpellCastFacts): boolean =>
+  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)))
+  && (!mod.spell || (!!cast.name && same(cast.name, mod.spell)));
 
 /** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */
 export function draconicAncestryType(data: unknown): DamageType | undefined {

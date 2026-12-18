@@ -214,3 +214,20 @@ describe('titleCase', () => {
     expect(titleCase('THE GREY OWL')).toBe('The Grey Owl');
   });
 });
+
+// Added for Mistwarden on 2026-12-18.
+describe('what the dry run says of a description', () => {
+  it('says a description that stops mid-sentence and a word a space seems to split, changing neither, and joins a word split at a line end', () => {
+    const markdown = LEVELLED
+      .replace('Embers sweep out', 'Embers swe-\nep out')
+      .replace('**At Higher Levels.** When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for each slot level above 3rd.', 'A creature has dis advantage on the save if it stands in')
+      .replace('Dexterity saving throw', 'Dexterity saving throw with disadvantage');
+    const { spell, warnings } = spellOf(markdown);
+    expect(spell.description).toContain('Embers sweep out');
+    expect(spell.description?.endsWith('A creature has dis advantage on the save if it stands in')).toBe(true);
+    expect(warnings).toEqual([
+      'Text ends mid-sentence ("…is advantage on the save if it stands in"): check the book, nothing was added',
+      'Possible words split by a space, not changed: "dis advantage"',
+    ]);
+  });
+});

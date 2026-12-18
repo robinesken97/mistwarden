@@ -141,8 +141,8 @@ export type SyncOutcome = { ok: true; result: Omit<ResyncResult, 'sheet'>; chara
 
 const notHere: Refusal = { ok: false, status: 404, error: 'Character not found' };
 
-/** Whether `userId` may re-sync this character: its owner, or the GM of its campaign while the owner is in it; not a spectator; a 5E sheet. */
-export async function syncAccess(characterId: string, userId: string): Promise<{ ok: true; isGm: boolean } | Refusal> {
+/** Whether `userId` may re-sync this character (or change what `what` names): its owner, or the GM of its campaign while the owner is in it; not a spectator; a 5E sheet. */
+export async function syncAccess(characterId: string, userId: string, what = 'Feature re-sync'): Promise<{ ok: true; isGm: boolean } | Refusal> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
   const membership = character?.campaignId
     ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } }, select: { role: true } })
@@ -151,7 +151,7 @@ export async function syncAccess(characterId: string, userId: string): Promise<{
   const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
   // Anyone else is answered as if it were not there.
   if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') return notHere;
-  if (character.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: 'Feature re-sync is for 5E characters only' };
+  if (character.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: `${what} is for 5E characters only` };
   return { ok: true, isGm: membership?.role === 'GM' };
 }
 

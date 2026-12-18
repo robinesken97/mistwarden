@@ -110,6 +110,18 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'rest', hook: { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }, { level: 9, value: 8 }, { level: 13, value: 10 }, { level: 17, value: 12 }] } } } }],
     }],
   },
+  // Wild Shape, from 2nd level: twice per short or long rest, into a beast; the Beast Shapes table's limits by druid level, for hours equal to half the druid level (rules/transform.ts).
+  'class:druid:wild shape': {
+    level: 2,
+    uses: { max: 2, recharge: 'short' },
+    transform: {
+      class: 'druid',
+      types: ['beast'],
+      maxCr: [{ level: 2, cr: 0.25 }, { level: 4, cr: 0.5 }, { level: 8, cr: 1 }],
+      noSpeed: [{ speed: 'fly', below: 8 }, { speed: 'swim', below: 4 }],
+      hoursDivisor: 2,
+    },
+  },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   // Extra Attack: two attacks with the Attack action from 5th level, three from 11th, four from 20th.
   'class:fighter:extra attack': {
@@ -122,12 +134,12 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     die: { do: 'reroll', on: ['save'], whose: 'own' },
   },
   'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
-  // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
+  // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die; monk weapons use both too. Only without armor and shield (else the plain unarmed strike stands).
   'class:monk:martial arts': {
     effects: [{
       name: 'Martial Arts',
       source: { kind: 'feature', name: 'Martial Arts' },
-      modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning' } }],
+      modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning', monkWeapons: true, when: ['noBodyArmor', 'noShield'] } }],
     }],
   },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
@@ -203,6 +215,17 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Feral Senses, from 18th level: "When you attack a creature you can't see, your inability to see it doesn't impose disadvantage on your
+  // attack rolls against it": said with each weapon attack (a spell attack is the player's to tell). Knowing where an invisible creature
+  // within 30 feet is, unless it is hidden or the ranger is blinded or deafened, is the table's to tell: no sense the model has is it.
+  'class:ranger:feral senses': {
+    level: 18,
+    effects: [{
+      name: 'Feral Senses',
+      source: { kind: 'feature', name: 'Feral Senses' },
+      modifiers: (['melee', 'ranged'] as const).map((on) => ({ kind: 'attackNote' as const, on, text: "a target you can't see gives no disadvantage for not seeing it" })),
+    }],
+  },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
@@ -242,6 +265,22 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // Arcane Recovery: spent slots of 5th level or lower back in a short rest, their levels adding up to half the wizard level rounded up.
   'class:wizard:arcane recovery': {
     effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
+  // Spell Mastery: a chosen 1st-level and a chosen 2nd-level wizard spell, cast at will at their lowest level.
+  'class:wizard:spell mastery': {
+    level: 18,
+    effects: [{
+      name: 'Spell Mastery', source: { kind: 'feature', name: 'Spell Mastery' },
+      modifiers: [1, 2].map((level) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id: `${level}`, level, list: 'wizard' }, ability: 'int' as const })),
+    }],
+  },
+  // Signature Spell: two chosen 3rd-level wizard spells, each cast once without a slot, back on a short rest.
+  'class:wizard:signature spell': {
+    level: 20,
+    effects: [{
+      name: 'Signature Spell', source: { kind: 'feature', name: 'Signature Spell' },
+      modifiers: ['a', 'b'].map((id) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id, level: 3, list: 'wizard' }, uses: { max: 1, recharge: 'short' as const }, ability: 'int' as const })),
+    }],
   },
   // Each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
   'class:warlock:mystic arcanum': { uses: { max: 1, recharge: 'long', distinct: true } },

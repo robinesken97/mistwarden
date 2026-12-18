@@ -1,0 +1,68 @@
+// Added for Mistwarden on 2026-12-13. Duplicated directory: see model.ts.
+/**
+ * Spells a feature lets the sheet cast without a slot: the modifiers of kind
+ * `spell` (model.ts), read the way every other modifier is, from the SRD
+ * table, a listed feature's own effects or an instance mapping's copy.
+ *
+ * What the sheet stores is only what the player changes (`spellcasting.innate`,
+ * as rows keyed `${feature}|${spell or pick id}` lower case): the uses spent, and the
+ * spell picked for a `pick` (Signature Spell). Which spells there are, from
+ * which level, and how many uses, is read from the mapping every time.
+ */
+
+import { sheetModifiers, type SourcedModifier } from './evaluate';
+import { formulaValue } from './formula';
+import type { AbilityKey } from './model';
+import type { FeatureRecharge } from '../fifthEdition';
+
+export interface InnateState { used?: number; spell?: string }
+
+export interface InnateSpell {
+  /** Where its uses and its pick are stored. */
+  key: string;
+  /** The feature that gives it ("Infernal Legacy"). */
+  source: string;
+  /** The spell's name; null while a pick is not made. */
+  spell: string | null;
+  /** The level it is cast at; 0 for a cantrip. */
+  level: number;
+  concentration: boolean;
+  /** The casting ability of its DC and attack; the sheet's own where absent. */
+  ability?: AbilityKey;
+  /** Its own count; absent for a spell cast at will. */
+  uses?: { max: number; used: number; recharge: FeatureRecharge };
+  /** Set where the player chooses the spell. */
+  pick?: { id: string; level: number; list?: string };
+}
+
+const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** The stored uses and picks, read defensively. */
+export function innateState(sheet: unknown): Record<string, InnateState> {
+  const raw = rec(rec(sheet).spellcasting).innate;
+  return Object.fromEntries((Array.isArray(raw) ? raw : []).flatMap((row) => {
+    const { key, used, spell } = rec(row);
+    return typeof key === 'string' ? [[key, { ...(typeof used === 'number' && Number.isFinite(used) && used > 0 && { used: Math.floor(used) }), ...(typeof spell === 'string' && spell.trim() && { spell: spell.trim() }) }]] : [];
+  }));
+}
+
+export const innateKey = (source: string, id: string): string => `${source}|${id}`.toLowerCase();
+
+/** The sheet's innate spells, in the order its features give them, those whose minimum level the character has reached. */
+export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = sheetModifiers(sheet)): InnateSpell[] {
+  const stored = innateState(sheet);
+  const level = formulaValue({ totalLevel: true }, sheet);
+  return mods.flatMap(({ source, modifier: m }): InnateSpell[] => {
+    const id = m.kind === 'spell' ? m.spell ?? m.pick?.id : undefined;
+    if (m.kind !== 'spell' || !id || (m.minLevel !== undefined && level < m.minLevel)) return [];
+    const key = innateKey(source.name, id);
+    const max = m.uses ? Math.max(0, formulaValue(m.uses.max, sheet)) : 0;
+    if (m.uses && max < 1) return []; // a count of none casts nothing
+    return [{
+      key, source: source.name, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level ?? 0, concentration: m.concentration === true,
+      ...(m.ability && { ability: m.ability }),
+      ...(m.uses && { uses: { max, used: Math.min(max, stored[key]?.used ?? 0), recharge: m.uses.recharge } }),
+      ...(m.pick && { pick: m.pick }),
+    }];
+  });
+}

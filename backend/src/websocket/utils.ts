@@ -223,8 +223,8 @@ export async function emitToMapReaders(
 
 /**
  * emitToMapReaders, with the event and its data decided per reader from
- * their role: what a player may be sent of a map's walls and lights differs
- * from what the GM is. `sendFor` returns null for a reader who is told
+ * their role (and user id, for what depends on the tokens they are sent): what
+ * a player may be sent of a map's walls and lights differs from what the GM is. `sendFor` returns null for a reader who is told
  * nothing.
  */
 export async function emitToMapReadersAs(
@@ -232,15 +232,16 @@ export async function emitToMapReadersAs(
   campaignId: string,
   mapId: string,
   what: string,
-  sendFor: (role: string | undefined) => { event: string; data: unknown } | null
+  /** `userId`: the reader's, for what is sent per member (an area's caster, services/mapAreas.ts). */
+  sendFor: (role: string | undefined, userId: string | undefined) => { event: string; data: unknown } | null
 ): Promise<void> {
   try {
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
     const currentMapId = campaign?.currentMapId ?? null;
     for (const s of await campaignSockets(io, campaignId)) {
-      const role = (s as unknown as AuthenticatedFields).role;
+      const { role, userId } = s as unknown as AuthenticatedFields;
       if (!canReadMap(role, mapId, currentMapId)) continue;
-      const send = sendFor(role);
+      const send = sendFor(role, userId);
       if (!send) continue;
       // A whole list of the map's walls, lights or drawings: the newest is all a reader needs.
       if (WHOLE_LIST_EVENTS.has(send.event)) emitNewestState(s, send.event, send.data, mapId);
@@ -433,11 +434,15 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  * @param campaignId - Campaign ID
  * @param content - Message content
  * @param metadata - Optional metadata (e.g., { userId, action })
+ * @param gmContent - Optional fuller line for the GM: the GM's sockets and
+ *   the GM's history read it, every other member `content`. Stored in the
+ *   row's metadata as `gmContent` and never sent (gmLineFor).
  */
 export async function sendSystemMessage(
   campaignId: string,
   content: string,
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, unknown>,
+  gmContent?: string
 ): Promise<void> {
   try {
     // Save to database
@@ -452,18 +457,21 @@ export async function sendSystemMessage(
         // was only hiding that. Verified against Postgres that a bare `null`
         // stores the JSON `null` literal — the same thing `Prisma.JsonNull`
         // stores, and *not* SQL NULL — so this is the equivalent spelling.
-        metadata: jsonOrNull(metadata),
+        metadata: jsonOrNull(gmContent === undefined ? metadata : { ...metadata, gmContent }),
       },
     });
 
     // Broadcast to campaign
     const io = getSocketInstance();
-    io.to(campaignId).emit('chat.system', {
-      id: message.id,
-      content,
-      metadata: metadata || null,
-      timestamp: message.createdAt.toISOString(),
-    });
+    const sent = { id: message.id, content, metadata: metadata || null, timestamp: message.createdAt.toISOString() };
+    if (gmContent === undefined) {
+      io.to(campaignId).emit('chat.system', sent);
+    } else {
+      for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+        const gm = (s as unknown as AuthenticatedFields).role === 'GM';
+        s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
+      }
+    }
 
     logger.info(`📢 System message to campaign ${campaignId}: ${content}`);
   } catch (error) {
@@ -584,4 +592,16 @@ export async function clearDeletedCampaignFromLiveSockets(campaignId: string): P
     cleared += 1;
   }
   return cleared;
+}
+
+/**
+ * A stored message as one reader is sent it: a system line with a GM's
+ * version (sendSystemMessage's `gmContent`) reads that version to a GM and
+ * its plain one to everyone else, and `gmContent` itself is sent to nobody.
+ */
+export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean): M {
+  const meta = message.metadata;
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !('gmContent' in meta)) return message;
+  const { gmContent, ...rest } = meta as Record<string, unknown>;
+  return { ...message, content: isGm && typeof gmContent === 'string' ? gmContent : message.content, metadata: rest };
 }

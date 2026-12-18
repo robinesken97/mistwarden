@@ -15,3 +15,6 @@ export * from './revival';
 export * from './kill';
 export * from './chargedItems';
 export * from './damageParts';
+export * from './aura';
+export * from './choices';
+export * from './innate';

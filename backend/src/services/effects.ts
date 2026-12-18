@@ -41,7 +41,8 @@ import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
-import { withMagicalDarkness } from './areaZones';
+import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
+import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -132,6 +133,8 @@ export interface Seen {
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
   raw: Map<string, Token>;
+  /** Every token sent to this player at all, masked as obscured included (a creature they may attack unseen). */
+  sent: Set<string>;
 }
 
 /** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
@@ -221,7 +224,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     out.push({
       ...base, canEnd, canAccept: false,
-      effect: { ...shown, source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
+      // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
+      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
       ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
       ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
       ...(controlView && { control: controlView }),
@@ -253,8 +257,9 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
   for (const { userId, role } of players) {
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw };
+    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set() };
     for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
+      seen.sent.add(t.id);
       const own = role === 'PLAYER' && t.controlledBy === userId;
       if (t.obscured === true && !own) continue;
       seen.tokenIds.add(t.id);
@@ -552,6 +557,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   await resendEffects(member.campaignId, io);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
   if (outcome.ok) await setEffectConditions(io, member.campaignId, created);
+  // An effect that gives an aura (a generic aura from a spell) starts it at once: the map's zones are worked out again (services/areaZones.ts).
+  if (outcome.ok && created.length > 0 && effectGivesAura(effect)) {
+    await bestEffort('areas.auras', async () => aurasAfterEffects(io, member.campaignId, await prisma.activeEffect.findMany({ where: { id: { in: created } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } })));
+  }
   return outcome.ok ? { ok: true, applied, pending, created } : outcome;
 }
 

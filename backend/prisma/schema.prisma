@@ -272,6 +272,12 @@ model Campaign {
   // (websocket/handlers/characters.ts, sendHpUpdated).
   playersSeeDefenses Boolean @default(false)
 
+  // Mistwarden, 2026-12-18: whether players are told the Armor Class and save
+  // DC of a combat event's targets. Off, they see only the outcome, and the
+  // DC of their own saves and their own casts (services/combatEvents.ts
+  // projectCombatEvent).
+  playersSeeTargetNumbers Boolean @default(false)
+
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
   requireLevelUpApproval Boolean @default(false)
@@ -391,6 +397,7 @@ model Campaign {
   characters          Character[]
   messages            Message[]
   diceRolls           DiceRoll[]
+  combatEvents        CombatEvent[]
   assets              Asset[]
   sessions            Session[]
   creatureTemplates   CreatureTemplate[]
@@ -667,6 +674,11 @@ model Character {
   // Mistwarden, 2026-12-06: per-character GM approval flag for Campaign.requireLevelUpApproval.
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
+
+  // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
+  // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.
+  // Null: not marked yet (a sheet from before the mark, or one in no campaign): read by its owner's role as before.
+  npc Boolean?
 
   deathSaveProposals DeathSaveProposal[]
   activeEffects      ActiveEffect[]
@@ -970,6 +982,12 @@ model MapArea {
   blocksMovement      Boolean         @default(false)
   /// Its squares are difficult terrain while it lasts (Spike Growth, Web): a move into one whose centre is inside costs double (services/movement.ts)
   difficultTerrain    Boolean         @default(false)
+  /// Feet of movement each foot moved inside costs, in place of difficult terrain's 2 (Plant Growth, Wall of Thorns: 4); null: 1, or 2 where difficultTerrain
+  movementCost        Int?
+  /// When its dice are dealt (validators/areaLimits.ts AREA_DAMAGE_WHEN): enter (on entering and at the start of a turn inside), moved (per 5 feet travelled inside: Spike Growth) or turnEnd (ending a turn within its reach: Flaming Sphere)
+  damageWhen          String          @default("enter")
+  /// The character whose concentration holds it: it ends when that concentration does (services/areaConcentration.ts)
+  concentrationOf     String?
   /// area or trigger (p10); the trigger fields below are read by triggers only
   kind                String          @default("area")
   /// any or kind (a creature type, triggerCreatureType)
@@ -1158,10 +1176,38 @@ model DiceRoll {
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
 
+  // Mistwarden, 2026-12-18: the combat event the roll belongs to (an attack's
+  // d20, its damage, a target's save), so the log can fold them into one
+  // entry and the history sends them only to who is sent the event. Null for
+  // every other roll; kept (null) if the event is deleted.
+  combatEventId String?
+  combatEvent   CombatEvent? @relation(fields: [combatEventId], references: [id], onDelete: SetNull)
+
   // Metadata
   rolledAt DateTime @default(now())
 
   @@index([campaignId, rolledAt])
+  @@index([combatEventId])
+}
+
+// Mistwarden, 2026-12-18: one attack or one save of a fight, resolved on the
+// server (services/combatEvents.ts). `data` is the whole event
+// (utils/rules/effects/combatEvent.ts CombatEvent, read back through
+// validators/combatEvent.ts CombatEventSchema); it is never sent as stored,
+// only through projectCombatEvent. `groupId` joins the rays of one cast.
+model CombatEvent {
+  id         String     @id @default(uuid())
+  campaignId String
+  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  groupId    String?
+  data       Json
+  secret     Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  rolls      DiceRoll[]
+
+  @@index([campaignId, createdAt])
+  @@index([groupId])
 }
 
 // ============================================
@@ -1257,6 +1303,18 @@ model SpellTemplate {
   higherLevel     String?
   /// Hit points the spell gives back: dice, a flat bonus and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15", "70"); grown by higherLevel like damage
   healing         String?
+  /// Darts or rays the spell makes at its own level (Magic Missile 3); each is its own spell attack where attackType is set
+  projectiles        Int?
+  /// More of them per slot level above the spell's (1)
+  projectilesPerSlot Int?
+  /// Damage on a hit at the end of the target's next turn, as damage gives it ("2d4 acid"); not in damage; grown by higherLevel like damage
+  delayedDamage   String?
+  /// What a missed spell attack still deals: "half" of the damage on a hit, or "none"
+  missEffect      String?
+  /// Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel
+  hpPool          String?
+  /// What a successful saving throw leaves of the damage: "half" or "none"; null keeps half
+  saveEffect      String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
   castingTimeKind String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known

@@ -9,7 +9,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
@@ -46,7 +46,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
-import { membershipForReader, sheetReadRule } from '../services/sheetHp';
+import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -76,6 +76,8 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
+import { combatRollsKeptFrom } from '../services/combatEvents';
+import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
 
 /**
@@ -215,10 +217,11 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       },
     });
 
+    // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts): per campaign, the ids this member reads.
+    const readable = new Map(await Promise.all(memberships.map(async (m) => [m.campaignId, await readableSheetIds(m.campaignId, { userId, role: m.role })] as const)));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
-      // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts).
-      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role })),
+      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
@@ -470,11 +473,12 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
     const characters = owned.filter((c) => readable(reader, c));
+    const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({
       campaign: {
         ...campaignRest,
-        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader)),
+        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,
         activeSession: (_sessions && _sessions.length > 0) ? _sessions[0] : null,
@@ -761,7 +765,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -785,6 +789,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
     if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
     if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
+    if (playersSeeTargetNumbers !== undefined) updateData.playersSeeTargetNumbers = playersSeeTargetNumbers;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
     if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
@@ -1862,6 +1867,11 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { campaignId, role: 'GM' },
         select: { userId: true },
       });
+      // A player taking the seat keeps their characters the table's (Character.npc): marked before their role, by
+      // which an unmarked sheet is read, turns GM.
+      if (incoming.role === 'PLAYER') {
+        await tx.character.updateMany({ where: { campaignId, userId: incomingId, npc: null }, data: { npc: false } });
+      }
       if (sitting.length > 0) {
         await tx.campaignMembership.updateMany({ where: { campaignId, role: 'GM' }, data: { role: 'PLAYER' } });
       }
@@ -1869,7 +1879,22 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { userId_campaignId: { userId: incomingId, campaignId } },
         data: { role: 'GM' },
       });
-      return { ok: true, steppedDown: sitting.map((m) => m.userId) } as const;
+      // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
+      // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
+      // is one he kept as GM: an NPC. His marked player characters stay his.
+      // shortcut: the new GM may pass MAX_CHARACTERS_PER_USER this way; count it in if a table ever gets near.
+      const npcs = await tx.character.findMany({
+        where: { campaignId, userId: { in: sitting.map((m) => m.userId) }, OR: [{ npc: true }, { npc: null }] },
+        select: { id: true, userId: true },
+      });
+      if (npcs.length > 0) {
+        await tx.character.updateMany({ where: { id: { in: npcs.map((c) => c.id) } }, data: { userId: incomingId, npc: true } });
+        for (const c of npcs) {
+          await removeFromMemberCharacters(tx, c.userId, campaignId, c.id);
+          await addToMemberCharacters(tx, incomingId, campaignId, c.id);
+        }
+      }
+      return { ok: true, steppedDown: sitting.map((m) => m.userId), moved: npcs } as const;
     });
     if (!transfer.ok) {
       return res.status(transfer.refused.status).json({ error: transfer.refused.error, message: transfer.refused.message });
@@ -1894,6 +1919,12 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         await applyRoleToLiveSockets(previous, campaignId, 'PLAYER');
       }
       await applyRoleToLiveSockets(incomingId, campaignId, 'GM');
+      // The NPC sheets that went with the seat: the new GM's and the old GM's pages refetch their roster.
+      for (const c of transfer.moved) {
+        for (const to of new Set([incomingId, c.userId])) {
+          broadcastToUser(to, 'roster.updated', { action: 'character.assigned', characterId: c.id, userId: incomingId, campaignId });
+        }
+      }
 
       // Sent under the name and with the fields versions before 1.7.0 used
       // as well, for this release, so a tab or script made for one still
@@ -1922,9 +1953,12 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
       by: callerId,
     });
 
+    // The caller may be the old GM, a player now: another member's NPC sheet ids go to the GM alone.
+    const caller = { userId: callerId, role: memberships.find((m) => m.userId === callerId)?.role };
+    const callerReads = await readableSheetIds(campaignId, caller);
     return res.status(200).json({
       message: 'DM role transferred successfully',
-      memberships,
+      memberships: memberships.map((m) => membershipForReader(m, caller, callerReads)),
     });
   } catch (error) {
     logger.error('Error transferring DM role', { err: error });
@@ -2064,7 +2098,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((msg) => ({
+    const isGm = req.campaignMembership?.role === 'GM';
+    const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
         userName: msg.user?.displayName || null,
@@ -2230,6 +2265,9 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       }),
     ]);
 
+    // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
+    // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
+    const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
     // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
     // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
     const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
@@ -2247,7 +2285,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.map((roll) => ({
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
       id: roll.id,
       userId: roll.userId,
       userName: roll.user?.displayName ?? null,
@@ -2261,6 +2299,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       timestamp: roll.rolledAt.toISOString(),
       // The token's own name behind a placeholder is the GM's alone.
       ...(isGM ? { realName: roll.realName } : {}),
+      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
     }));
 
     return res.status(200).json({
