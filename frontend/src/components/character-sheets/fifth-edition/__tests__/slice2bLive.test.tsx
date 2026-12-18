@@ -122,7 +122,7 @@ describe('concentration', () => {
     const { rerender } = render(<FifthEditionCharacterView character={holding()} live={live({ concentrationCheck: check, rollConSave: roll })} />);
     const hint = document.querySelector('[data-concentration-hint]') as HTMLElement;
     expect(hint).toHaveTextContent('30 damage while concentrating on Fly');
-    expect(hint).toHaveTextContent('DC 15');
+    expect(hint).toHaveTextContent(/DC 15\s?CON save\./);
     await userEvent.click(screen.getByRole('button', { name: 'Roll CON save' }));
     expect(roll).toHaveBeenCalled();
     // a save rolled at the table: Dismiss closes the hint without rolling

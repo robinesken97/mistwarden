@@ -178,7 +178,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     try {
       setInvitations((await api.listCampaignInvitations(campaign.id)).invitations);
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Could not load the pending invitations', 'error');
+      showToast(apiErrorMessage(err) ?? 'Could not load the pending invitations.', 'error');
     }
   }, [campaign?.id, showToast]);
 
@@ -231,7 +231,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
       showToast(`Withdrew the invitation to ${invitation.user.displayName}`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to withdraw the invitation', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to withdraw the invitation.', 'error');
     } finally {
       setWithdrawingId(null);
     }
@@ -245,7 +245,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const patch: UpdateCampaignRequest = {};
     const trimmedName = name.trim();
     if (!trimmedName) {
-      showToast('Campaign name cannot be empty', 'error');
+      showToast('Campaign name cannot be empty.', 'error');
       setName(campaign.name);
     } else if (trimmedName !== campaign.name) {
       patch.name = trimmedName;
@@ -256,7 +256,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const key = JSON.stringify(patch);
     if (key === '{}' || key === lastSent.current) return;
     lastSent.current = key;
-    void save(patch, 'Failed to save settings', 'Campaign settings saved').then((saved) => {
+    void save(patch, 'Failed to save settings.', 'Campaign settings saved').then((saved) => {
       if (saved) return;
       lastSent.current = '';
       if (patch.name) setName(campaign.name);
@@ -279,7 +279,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const seconds = Math.max(1, Math.min(MAX_COOLDOWN, parsed));
     setSecondsText(String(seconds));
     if (seconds === campaign.chatCooldownSeconds) return;
-    void save({ chatCooldownSeconds: seconds }, 'Failed to save chat settings', 'Chat settings saved').then((saved) => {
+    void save({ chatCooldownSeconds: seconds }, 'Failed to save chat settings.', 'Chat settings saved').then((saved) => {
       if (!saved) setSecondsText(String(campaign.chatCooldownSeconds));
     });
   };
@@ -295,7 +295,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const drafts = Math.max(1, Math.min(100, parsed));
     setDraftsText(String(drafts));
     if (drafts === stored) return;
-    void save({ aiDraftsPerDay: drafts }, 'Failed to save the draft limit', 'Draft limit saved').then((saved) => {
+    void save({ aiDraftsPerDay: drafts }, 'Failed to save the draft limit.', 'Draft limit saved').then((saved) => {
       if (!saved) setDraftsText(String(stored));
     });
   };
@@ -317,7 +317,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       await refreshCampaign();
       showToast(`${ROLE_FULL[memberToRemove.role]} removed from campaign`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to remove member', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to remove member.', 'error');
     } finally {
       setRemovingMemberId(null);
     }
@@ -338,7 +338,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       await refreshCampaign();
       showToast(`${membership.user?.displayName ?? 'The member'} is now a ${ROLE_FULL[role].toLowerCase()}`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to change the role', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to change the role.', 'error');
     } finally {
       setPendingRoles((prev) => {
         const next = { ...prev };
@@ -379,7 +379,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       await campaignService.deleteCampaign(campaign.id);
       onDeleted({ campaignId: campaign.id, reason: 'campaign-deleted', message: `${campaign.name} was deleted.` });
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign.', 'error');
       setDeletingCampaign(false);
     }
   };
@@ -391,7 +391,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       await api.resetPracticeCampaign(campaign.id);
       window.location.reload();
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to reset the practice campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to reset the practice campaign.', 'error');
       setResettingPractice(false);
       setShowResetConfirm(false);
     }
@@ -408,7 +408,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to export campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to export campaign.', 'error');
     } finally {
       setExporting(false);
     }
@@ -507,7 +507,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       <OnOff
                         label="Message cooldown"
                         checked={chatCooldownEnabled}
-                        onChange={(on) => void save({ chatCooldownEnabled: on }, 'Failed to save chat settings', 'Chat settings saved')}
+                        onChange={(on) => void save({ chatCooldownEnabled: on }, 'Failed to save chat settings.', 'Chat settings saved')}
                       />
                     </SettingsRow>
                     {/* Depends on the switch: shown only while the cooldown is on, never a greyed box. */}
@@ -537,7 +537,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         label="Players may use AI writing help"
                         checked={playersMayUseAi}
                         disabled={!aiOnServer}
-                        onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting', 'AI setting saved')}
+                        onChange={(on) => void save({ playersMayUseAi: on }, 'Failed to save the AI setting.', 'AI setting saved')}
                       />
                     </SettingsRow>
                     {/* Depends on the switch: shown only while players may use the AI help. */}
@@ -659,7 +659,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       className="row row-lead w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                     >
                       <span className="row-ring"><span className="grid size-full place-items-center rounded-full bg-fill text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
-                      <RowText title="Invite player" line="They join once they accept" />
+                      <RowText title="Invite player" line="They join once they accept." />
                     </button>
                   </li>
                 )}

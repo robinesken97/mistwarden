@@ -224,8 +224,8 @@ export interface TableFlags { playersSeeTargetNumbers?: boolean; playersSeeDefen
 
 /**
  * The event as one viewer is sent it (services/combatEventView.ts, the part this fixture needs): the DC on the viewer's own save or own
- * cast, or for everyone with `playersSeeTargetNumbers`; amounts and defenses only once applied, then an amount on a target the viewer
- * controls, or on every target with `playersSeeDefenses` (with its defenses); a save roll only of a PC; no hidden consequences.
+ * cast, or for everyone with `playersSeeTargetNumbers`; amounts and defenses only once applied, then an amount on every player character (Robin 18.12.: the players may see each other's), never on an NPC, or on every target with
+ * `playersSeeDefenses` (with its defenses); a save roll only of a PC; no hidden consequences.
  */
 export function sentTo(event: CombatEvent, viewer: Viewer, flags: TableFlags = {}): CombatEventSent {
   if (viewer === 'gm') return event as unknown as CombatEventSent;
@@ -239,7 +239,7 @@ export function sentTo(event: CombatEvent, viewer: Viewer, flags: TableFlags = {
     const { amount, defenses, ...kept } = damage;
     if (!damage.applied) return { ...rest, damage: kept };
     if (flags.playersSeeDefenses) return { ...rest, damage: { ...kept, amount, defenses } };
-    return { ...rest, damage: controls(t.creature) ? { ...kept, amount } : kept };
+    return { ...rest, damage: tokenById(t.creature.tokenId).type === TokenType.PLAYER ? { ...kept, amount } : kept };
   });
   const against = event.against?.kind === 'dc' ? { kind: 'dc' as const, ability: event.against.ability, ...((own || flags.playersSeeTargetNumbers) && { dc: event.against.dc }) } : event.against;
   return { ...event, against, targets };

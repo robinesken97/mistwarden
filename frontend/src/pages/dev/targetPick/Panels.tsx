@@ -330,7 +330,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
   const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What><DcPart dc={s.dc} className="ml-3 text-ink-secondary" /><AbilityWord ability={ability} className="ml-3" /></>;
   const damageNote = rolled !== null && (
     <span className="inline-flex flex-wrap items-center gap-x-u4">
-      {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save' : 'none on a passed save'}
+      {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save.' : 'none on a passed save.'}
     </span>
   );
   return (
@@ -339,7 +339,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
       icon={WandSparkles}
       lead={lead}
       note={auto
-        ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
+        ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets.` : `, Paralyzed on ${conditions}.`}</span>
         : (damageNote || <>A fail leaves the target paralyzed.</>)}
       row={rows}
       ruled
