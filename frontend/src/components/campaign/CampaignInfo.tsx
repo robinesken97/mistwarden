@@ -121,8 +121,9 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
         {campaign.description && <Hint className="-my-[.3125rem] line-clamp-3 [text-box:normal]!">{campaign.description}</Hint>}
         {/* Status and Game System Badges */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* The game system badge's box (22 px), so the two pills on this line are one height. */}
           <span
-            className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${statusBadge.class}`}
           >
             {statusBadge.label}
           </span>
@@ -162,7 +163,7 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
               title="Your role"
               trailing={(
                 <span
-                  className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
