@@ -233,7 +233,7 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
   const flags = table?.map.campaign;
   const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
   return (m) => {
-    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, seeTargetNumbers: true, seeDefenses: true };
+    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true };
     const mine = m.userId ? seen.get(m.userId) ?? null : null;
     const reader = { userId: m.userId, role: m.role };
     const sheetOfTarget = (tokenId: string) => {
@@ -253,6 +253,10 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
       readsSave: (tokenId) => {
         const sheet = sheetOfTarget(tokenId);
         return sheet ? sheetRule.whole(reader, sheet) : mine?.controlled.has(tokenId) === true;
+      },
+      readByAll: (tokenId) => {
+        const sheet = sheetOfTarget(tokenId);
+        return !!sheet && sheetRule.whole({}, sheet);
       },
       seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
       seeDefenses: flags?.playersSeeDefenses === true,

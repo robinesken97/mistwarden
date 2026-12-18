@@ -128,6 +128,7 @@ beforeEach(async () => {
   await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc')) } });
   await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)), npc: null } });
   await prisma.character.update({ where: { id: pcId }, data: { npc: null } });
+  await prisma.character.update({ where: { id: bobPcId }, data: { npc: null } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {} } });
   await quiet();
   for (const who of WHO) heard[who] = [];
@@ -278,7 +279,8 @@ describe('a player\'s attack', () => {
     const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', damage: { expression: '1d1+4' } });
     await until(() => last('alice', eventId!)?.stage === 'resolved', 'Alice\'s resolved copy');
     expect(last('gm', eventId!)?.targets[0].damage?.amount).toBe(5);
-    expect(last('alice', eventId!)?.targets[0].damage).toEqual({ applied: false });
+    // Her character's defenses are the table's (none here), its amount not yet.
+    expect(last('alice', eventId!)?.targets[0].damage).toEqual({ applied: false, defenses: [] });
     expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
     await until(() => last('alice', eventId!)?.stage === 'applied', 'Alice\'s applied copy');
     expect(last('alice', eventId!)?.targets[0].damage).toMatchObject({ applied: true, amount: 5 });
@@ -464,6 +466,50 @@ describe('a save with an area', () => {
     expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'fail' });
+  });
+});
+
+describe('another player\'s character in a resolved event', () => {
+  const byId = (e: CombatEventSent | undefined, t: string) => e?.targets.find((x) => 'tokenId' in x.creature && x.creature.tokenId === t);
+  /** A GM's fire save on Brannoc (a PC sheet, fire resistance), the Orc (a plain creature, fire resistance) and the Warden (an NPC sheet), resolved and applied. */
+  async function appliedSave(): Promise<string> {
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), race: 'Tiefling', featuresAndTraits: [{ name: 'Hellish Resistance' }] }) } });
+    const { eventId } = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['bob', 'orc', 'warden'], ability: 'dex', dc: 39,
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] },
+    });
+    await until(() => !!last('gm', eventId!), 'the event');
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => PLAYERS.every((who) => last(who, eventId!)?.stage === 'applied'), 'every applied copy');
+    return eventId!;
+  }
+
+  it('shows every member a PC\'s amount and defense marks, and keeps the NPCs\' (switches off) as before', async () => {
+    const id = await appliedSave();
+    expect(byId(last('gm', id), 'bob')?.damage).toMatchObject({ amount: 10, defenses: ['resistance'] });
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(byId(last(who, id), 'bob')?.damage).toEqual({ applied: true, amount: 10, defenses: ['resistance'] });
+      expect(byId(last(who, id), 'orc')?.damage).toEqual({ applied: true });
+      expect(byId(last(who, id), 'warden')?.damage).toEqual({ applied: true });
+    }
+  });
+
+  it('treats a player\'s sheet marked an NPC as an NPC: no amount, no marks for the other members', async () => {
+    await prisma.character.update({ where: { id: bobPcId }, data: { npc: true } });
+    const id = await appliedSave();
+    for (const who of ['alice', 'carl', 'spec'] as const) expect(byId(last(who, id), 'bob')?.damage).toEqual({ applied: true });
+    expect(byId(last('bob', id), 'bob')?.damage).toMatchObject({ amount: 10 });
+  });
+
+  it('leaves out a PC whose token is hidden from the viewer, row and all', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'bob' ? { ...t, visible: false } : t))) } });
+    const id = await appliedSave();
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(last(who, id)).toBeDefined();
+      expect(byId(last(who, id), 'bob')).toBeUndefined();
+    }
   });
 });
 

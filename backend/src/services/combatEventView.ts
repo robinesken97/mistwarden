@@ -13,7 +13,8 @@
  *   controller included: an area that holds only creatures they are not sent must look like an empty one.
  * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
  *   viewer's own save and on their own cast.
- * - Defenses only where `playersSeeDefenses` is on and no GM-only effect is among their sources.
+ * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
+ *   handlers/characters.ts sendHpUpdated tells a PC's defenses to all), and never where a GM-only effect is among their sources.
  * - A target's save roll (total, face) as that roll itself is sent (`readsSave`): a sheet's only to who reads the sheet
  *   whole (services/sheetHp.ts sheetReadRule, as effectClock.ts rollRowSave makes an NPC sheet's roll secret), a plain
  *   creature's (stat block) only to its controller; the outcome to all.
@@ -48,6 +49,8 @@ export interface CombatViewer {
   readsHp: (tokenId: string) => boolean;
   /** The L3 rule: whether they are sent this target's save roll (a sheet's to who reads it whole, a plain creature's to its controller). */
   readsSave: (tokenId: string) => boolean;
+  /** Whether this target is a sheet every member reads whole (a PC, services/sheetHp.ts sheetReadByAll): its defenses are the table's. */
+  readByAll: (tokenId: string) => boolean;
   seeTargetNumbers: boolean;
   seeDefenses: boolean;
 }
@@ -86,7 +89,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
     };
   }
   const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ...rest } = target;
-  const showDefenses = viewer.seeDefenses && damage?.secret !== true;
+  const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
   const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }) };

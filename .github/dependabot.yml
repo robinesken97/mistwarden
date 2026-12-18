@@ -77,6 +77,11 @@ updates:
       # keepInStep.test.ts holds them together. This entry stays.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
+      # jsdom 31.2 breaks the pointer-capture and canvas picture tests
+      # (releasePointerCapture, RangeError out of memory). Held at ~31.0.1
+      # in package.json; remove once the tests run on a newer jsdom.
+      - dependency-name: jsdom
+        versions: [">=31.1.0"]
 
   # Mistwarden, 2026-11-27: the MCP server (mcp/), held back as the others are.
   - package-ecosystem: npm
