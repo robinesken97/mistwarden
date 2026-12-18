@@ -21,8 +21,9 @@ const heavySwing = {
     { kind: 'attackNote', on: 'melee', text: 'Bonus action: one melee weapon attack', after: 'critOrKill' },
   ] }],
 };
+// Every sheet lists an Unarmed Strike (deriveAttacks); a stored one keeps these tests to the weapons.
 const fighter = {
-  level: 5, proficiencyBonus: 3, stats: { strength: { score: 16 }, dexterity: { score: 12 } }, classes: [{ name: 'Fighter', level: 5 }],
+  attacks: [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], level: 5, proficiencyBonus: 3, stats: { strength: { score: 16 }, dexterity: { score: 12 } }, classes: [{ name: 'Fighter', level: 5 }],
   featuresAndTraits: [heavySwing], inventory: [{ name: 'Greatsword', equipped: true }],
 } as unknown as FifthEditionCharacterData;
 const list = (extra: Partial<React.ComponentProps<typeof AttacksList>> = {}) => (
