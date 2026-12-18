@@ -72,6 +72,8 @@ describe('projectCombatEvent', () => {
     expect(sent.roll).toEqual({ rollId: 'r1', total: 18, face: 12 });
     expect(sent.breakdown).toBeUndefined();
     expect(projectCombatEvent(attack(), player({ controlsActor: true }))!.breakdown).toHaveLength(1);
+    // Who sent it is the GM's to know only.
+    expect(projectCombatEvent({ ...attack(), byPlayer: true }, player({ controlsActor: true }))).not.toHaveProperty('byPlayer');
   });
 
   it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points', () => {

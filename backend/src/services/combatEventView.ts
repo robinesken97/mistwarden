@@ -112,7 +112,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, ...rest } = event;
+  const { breakdown, reactions, byPlayer: _byPlayer, ...rest } = event;
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability }
     : event.against;

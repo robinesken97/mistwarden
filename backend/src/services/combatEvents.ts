@@ -13,7 +13,7 @@
  *   by the server at once. The GM may resolve the event at once (`combat.resolve`), rolling what still waits.
  * - Once every outcome is in, the event is `resolved`. `automation.attackDamage` `manual` rolls no damage; the
  *   campaign's `automation.effects` decides applying it (#392): `auto` at once (`applied`), otherwise the GM's
- *   `combat.apply`. A player's event always waits for `combat.apply` (playerActs). A target whose outcome the server could not decide (null) is never applied: the GM's call.
+ *   `combat.apply`. A player's event always waits for `combat.apply` (`byPlayer`). A target whose outcome the server could not decide (null) is never applied: the GM's call.
  *   Damage goes through the existing hit point paths (handlers/damage.ts damageToken, handlers/characters.ts
  *   changeCharacterHitPoints), so defenses, temporary hit points, death saves and concentration saves act as always.
  * - Every event is stored (the CombatEvent table, its rolls by DiceRoll.combatEventId) and sent as `combat.event`,
@@ -401,6 +401,9 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     ...turnOf(campaignId, table.tokens, mapId),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),
     secret,
+    // A player has no other way to lower a creature's hit points (token.damage is the GM's, a token's `hp` a GM-only
+    // field): their event waits for the GM's `combat.apply`, as a zone a player placed does (areaZones.ts, owner 14.12.).
+    ...(member.role !== 'GM' && { byPlayer: true as const }),
     createdAt: new Date().toISOString(),
   };
 
@@ -543,22 +546,10 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   };
 }
 
-/**
- * Whether a player acts: the actor's token is controlled by a PLAYER member. A player has no other way to lower a
- * creature's hit points (token.damage is the GM's, a token's `hp` a GM-only field), so their event never applies
- * itself: it waits for the GM's `combat.apply`, as a zone a player placed does (areaZones.ts, owner 14.12.).
- * shortcut: judged by the actor's controller when the event closes, not stored with the request; a GM acting with a player's token waits too.
- */
-async function playerActs(campaignId: string, event: CombatEvent): Promise<boolean> {
-  if (!event.actor) return false;
-  const controller = (await tableMap(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === event.actor!.tokenId)?.controlledBy;
-  return !!controller && !!(await prisma.campaignMembership.findFirst({ where: { campaignId, userId: controller, role: 'PLAYER' }, select: { id: true } }));
-}
-
 /** Close an event whose outcomes are all in: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts. */
 async function finish(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   event.stage = 'resolved';
-  if ((await campaignEffectsMode(campaignId)) === 'auto' && !(await playerActs(campaignId, event))) await applyEvent(io, campaignId, event);
+  if (!event.byPlayer && (await campaignEffectsMode(campaignId)) === 'auto') await applyEvent(io, campaignId, event);
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }

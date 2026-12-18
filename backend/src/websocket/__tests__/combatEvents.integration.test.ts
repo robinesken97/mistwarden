@@ -195,7 +195,20 @@ describe('a player\'s attack', () => {
     expect(last('alice', eventId!)?.targets).toEqual([{ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' }]);
     expect(heard.alice.some(([e, p]) => e === 'dice.rolled' && (p as { id: string }).id === last('gm', eventId!)?.roll?.rollId)).toBe(true);
     // Nobody else who sees it only masked is sent the event.
+    await quiet();
     expect(last('carl', eventId!)).toBeUndefined();
+  });
+
+  it('still waits for the GM when the player\'s creature is gone by the time the last save is answered', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['bob', 'orc'], ability: 'dex' });
+    await until(() => last('gm', eventId!)?.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.pending === true, 'Brannoc\'s waiting save');
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== 'pc')) } });
+    expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    await quiet();
+    expect(last('gm', eventId!)?.stage).toBe('resolved');
+    expect((await tokenOnMap('orc')).hp?.current).toBe(9887);
   });
 
   it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
@@ -240,6 +253,9 @@ describe('refusals', () => {
     // Only the actor token's controller acts with it: not another player's character, not the GM's creature.
     expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'bob' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can act with it' });
     expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can act with it' });
+    // Owning the sheet is not enough: a token of Alice's character that she does not control.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, controlledBy: null } : t))) } });
+    expect(await ask('alice', 'combat.request', { ...attack, mapId })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can act with it' });
     expect(await ask('spec', 'combat.request', { ...attack, mapId })).toMatchObject({ ok: false });
   });
 

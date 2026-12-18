@@ -216,6 +216,8 @@ export interface CombatEvent {
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
   secret: boolean;
+  /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
+  byPlayer?: true;
   createdAt: string;
 }
 
@@ -242,7 +244,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
