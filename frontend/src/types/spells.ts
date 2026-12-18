@@ -109,9 +109,9 @@ export interface SpellImportReport {
   dryRun: boolean;
   /** The bold Casting Time lines read: each is in one row that was imported, updated, refused or not read. */
   castingTimeLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;

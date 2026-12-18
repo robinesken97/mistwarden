@@ -11,6 +11,8 @@
  * punctuation aside, are: importing a file twice updates the spells in
  * place, keeping their ids. One of an SRD spell's name is another spell:
  * both are kept, and a name means the imported one (resolveSpellByName).
+ * Since 2026-12-18 (Mistwarden) a stored spell whose content differs is only
+ * overwritten with replaceExisting; without it, it is reported kept.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -29,7 +31,7 @@ const ImportSpellMarkdownSchema = ImportMarkdownSchema.omit({ onlyUnderHeading: 
 const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged' | 'kept'; warnings: string[] }
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -39,7 +41,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportSpellMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, dryRun = false, replaceExisting = false } = parsed.data;
   const read = readSpellMarkdown(markdown);
   const source = importSource(sourceTag);
 
@@ -49,7 +51,7 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
     const seen = new Set<string>();
     const rows: ReportRow[] = [];
     const toCreate: Prisma.SpellTemplateCreateManyInput[] = [];
-    for (const row of read.rows) rows.push(await place(db, row, source, byName, seen, dryRun, toCreate));
+    for (const row of read.rows) rows.push(await place(db, row, source, byName, seen, dryRun, replaceExisting, toCreate));
     if (!dryRun && toCreate.length) await db.spellTemplate.createMany({ data: toCreate });
     return rows;
   };
@@ -72,7 +74,8 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
       edition,
       dryRun,
       castingTimeLines: read.castingTimeLines,
-      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting,
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };
@@ -86,6 +89,7 @@ async function place(
   byName: Map<string, Record<string, unknown> & { id: string }>,
   seen: Set<string>,
   dryRun: boolean,
+  replaceExisting: boolean,
   toCreate: Prisma.SpellTemplateCreateManyInput[],
 ): Promise<ReportRow> {
   if (row.status === 'skipped') return { line: row.line, name: row.name, status: 'skipped', reason: row.reason };
@@ -100,6 +104,8 @@ async function place(
   if (stored) {
     // Left alone when nothing changed, so its updatedAt says when the library last did.
     if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
+    // Stored entries may have been corrected by hand: overwritten only when asked (Mistwarden, 2026-12-18).
+    if (!replaceExisting) return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
     if (!dryRun) await db.spellTemplate.update({ where: { id: stored.id }, data: fields });
     return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
   }

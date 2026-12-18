@@ -13,7 +13,12 @@
  * in the report and the others are still stored. A class is the same one
  * again where its tag and name, case and punctuation aside, are (so are a
  * species, background and feat); a subclass where its tag, class name and
- * name are. Importing again updates in place.
+ * name are. Importing again updates in place when asked to
+ * (replaceExisting); without it an entry stored under the tag whose content
+ * differs is reported kept and left as stored (Mistwarden, 2026-12-18: stored
+ * entries may have been corrected by hand). A class's and a subclass's texts
+ * are cleaned as the Markdown readers clean theirs (markdownText.ts: page
+ * comments, line-end hyphens, a paragraph printed twice).
  */
 
 import type { Prisma } from '@prisma/client';
@@ -23,7 +28,8 @@ import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
 import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
-import { ImportSourceFields, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { ImportSourceFields, ReplaceExistingField, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
+import { cleanText, docWords } from './markdownText';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
@@ -38,6 +44,7 @@ const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 const ImportClassesSchema = z.object({
   ...ImportSourceFields,
   dryRun: z.boolean().optional(),
+  ...ReplaceExistingField,
   classes: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   subclasses: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
   species: z.array(z.unknown()).max(MAX_ENTRIES).default([]),
@@ -54,8 +61,9 @@ const OPTION_KINDS = [
 ] as const satisfies ReadonlyArray<{ kind: string; field: string; table: OptionTable; schema: unknown }>;
 
 type Kind = 'class' | 'subclass' | 'species' | 'background' | 'feat';
+type Stored = 'imported' | 'updated' | 'unchanged' | 'kept';
 type ReportRow =
-  | { kind: Kind; index: number; name: string; className?: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
+  | { kind: Kind; index: number; name: string; className?: string; status: Stored; warnings: string[] }
   | { kind: Kind; index: number; name: string; className?: string; status: 'skipped'; reason: string }
   | { kind: Kind; index: number; name: string; className?: string; status: 'error'; errors: string[] };
 
@@ -65,13 +73,32 @@ const nameOf = (entry: unknown, key = 'name'): string =>
 // Through JSON, as the column stores it: an undefined key is no key, so a second import finds it unchanged.
 const stored = (value: unknown) => toJson(JSON.parse(JSON.stringify(value)));
 
+/** A class's or subclass's texts cleaned (markdownText.ts) by the words of every text in the request; what was dropped goes to `warnings`. Added for Mistwarden on 2026-12-18. */
+function cleanTexts<T extends { description: string; featureTexts: Record<string, string> }>(entry: T, words: Set<string>, warnings: string[]): T {
+  const clean = (label: string | null, text: string) => {
+    const out = cleanText(text, words);
+    warnings.push(...out.warnings.map((w) => (label ? `"${label}": ${w}` : w)));
+    return out.text;
+  };
+  return {
+    ...entry,
+    description: clean(null, entry.description),
+    featureTexts: Object.fromEntries(Object.entries(entry.featureTexts).map(([k, v]) => [k, clean(k, v)])),
+  };
+}
+
+/** What an entry found under the tag becomes: unchanged when the same, else overwritten only when asked. */
+const storedStatus = (found: unknown, same: boolean, replaceExisting: boolean): Stored =>
+  !found ? 'imported' : same ? 'unchanged' : replaceExisting ? 'updated' : 'kept';
+
 /** Check every entry and, unless it is a dry run, store those that fit under the tag. */
 export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { sourceTag, edition, name, dryRun = false, classes, subclasses } = parsed.data;
+  const { sourceTag, edition, name, dryRun = false, replaceExisting = false, classes, subclasses } = parsed.data;
   const lists = parsed.data;
   const source = importSource(sourceTag);
+  const textWords = docWords(JSON.stringify([classes, subclasses]).replace(/\\n/g, '\n')).words;
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
     const rows: ReportRow[] = [];
@@ -85,18 +112,18 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
     for (const [index, entry] of classes.entries()) {
       const check = CreateClassSchema.safeParse(entry);
       if (!check.success) { rows.push({ kind: 'class', index, name: nameOf(entry), status: 'error', errors: issueMessages(check.error).split('; ') }); continue; }
-      const d = check.data;
+      const warnings: string[] = [];
+      const d = cleanTexts(check.data, textWords, warnings);
       const key = normaliseName(d.name);
       if (seen.has(key)) { rows.push({ kind: 'class', index, name: d.name, status: 'skipped', reason: 'Same name as a class earlier in the request' }); continue; }
       seen.add(key);
       knownClasses.add(key);
       const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts) };
       const found = storedClasses.get(key);
-      let status: 'imported' | 'updated' | 'unchanged' = 'imported';
-      if (found && sameFields(found, data)) status = 'unchanged';
-      else if (found) { status = 'updated'; if (!dryRun) await db.classTemplate.update({ where: { id: found.id }, data }); }
-      else if (!dryRun) await db.classTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
-      rows.push({ kind: 'class', index, name: d.name, status, warnings: [] });
+      const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
+      if (status === 'updated' && !dryRun) await db.classTemplate.update({ where: { id: found!.id }, data });
+      else if (status === 'imported' && !dryRun) await db.classTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+      rows.push({ kind: 'class', index, name: d.name, status, warnings });
     }
 
     for (const [index, entry] of subclasses.entries()) {
@@ -105,17 +132,17 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
         rows.push({ kind: 'subclass', index, name: nameOf(entry), className: nameOf(entry, 'className'), status: 'error', errors: issueMessages(check.error).split('; ') });
         continue;
       }
-      const d = check.data;
+      const cleaned: string[] = [];
+      const d = cleanTexts(check.data, textWords, cleaned);
       const key = `${normaliseName(d.className)}\n${normaliseName(d.name)}`;
       if (seen.has(key)) { rows.push({ kind: 'subclass', index, name: d.name, className: d.className, status: 'skipped', reason: 'Same class and name as a subclass earlier in the request' }); continue; }
       seen.add(key);
-      const warnings = knownClasses.has(normaliseName(d.className)) ? [] : [`No class "${d.className}" in the library yet: the subclass is stored, and shows once the class is`];
+      const warnings = [...cleaned, ...(knownClasses.has(normaliseName(d.className)) ? [] : [`No class "${d.className}" in the library yet: the subclass is stored, and shows once the class is`])];
       const data = { name: d.name, className: d.className, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts) };
       const found = storedSubclasses.get(key);
-      let status: 'imported' | 'updated' | 'unchanged' = 'imported';
-      if (found && sameFields(found, data)) status = 'unchanged';
-      else if (found) { status = 'updated'; if (!dryRun) await db.subclassTemplate.update({ where: { id: found.id }, data }); }
-      else if (!dryRun) await db.subclassTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+      const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
+      if (status === 'updated' && !dryRun) await db.subclassTemplate.update({ where: { id: found!.id }, data });
+      else if (status === 'imported' && !dryRun) await db.subclassTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
       rows.push({ kind: 'subclass', index, name: d.name, className: d.className, status, warnings });
     }
 
@@ -137,10 +164,9 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
         seenHere.add(key);
         const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, data: stored(d.data), featureTexts: stored(d.featureTexts) };
         const found = storedRows.get(key);
-        let status: 'imported' | 'updated' | 'unchanged' = 'imported';
-        if (found && sameFields(found, data)) status = 'unchanged';
-        else if (found) { status = 'updated'; if (!dryRun) await delegate.update({ where: { id: found.id }, data }); }
-        else if (!dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+        const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
+        if (status === 'updated' && !dryRun) await delegate.update({ where: { id: found!.id }, data });
+        else if (status === 'imported' && !dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
         rows.push({ kind, index, name: d.name, status, warnings: [] });
       }
     }
@@ -165,7 +191,8 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       sourceTag,
       edition,
       dryRun,
-      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting,
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };

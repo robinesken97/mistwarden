@@ -101,20 +101,23 @@ describe('POST /api/character-options/feats/import-markdown', () => {
     expect(await prisma.librarySource.count({ where: { tag: source } })).toBe(0);
   });
 
-  it('stores, records the source, and updates in place on a second import', async () => {
+  it('stores, records the source, keeps it on a second import, and updates in place when asked', async () => {
     expect((await send(admin, {})).body.counts).toMatchObject({ imported: 1 });
     const [first] = await feats();
     expect(first).toMatchObject({ name: `Lantern Ward ${run}`, campaignId: null, description: 'You keep a lamp lit.', data: { prerequisite: 'Wisdom 13 or higher' } });
     expect(await prisma.librarySource.findUnique({ where: { tag: source } })).toMatchObject({ edition: '2024' });
 
     expect((await send(admin, {})).body.counts).toMatchObject({ unchanged: 1 });
-    const res = await agentSend(FEATS('You keep two lamps lit.'));
+    const kept = await agentSend(FEATS('You keep two lamps lit.'));
+    expect(kept.body.counts).toMatchObject({ updated: 0, kept: 1 });
+    expect(await feats()).toEqual([expect.objectContaining({ id: first.id, description: 'You keep a lamp lit.' })]);
+    const res = await agentSend(FEATS('You keep two lamps lit.'), true);
     expect(res.body.counts).toMatchObject({ updated: 1 });
     expect(await feats()).toEqual([expect.objectContaining({ id: first.id, description: 'You keep two lamps lit.' })]);
   });
 
-  const agentSend = (markdown: string) =>
-    admin.post('/api/character-options/feats/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', onlyUnderHeading: 'Feats' });
+  const agentSend = (markdown: string, replaceExisting?: boolean) =>
+    admin.post('/api/character-options/feats/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', onlyUnderHeading: 'Feats', replaceExisting });
 });
 
 describe('species and backgrounds', () => {
