@@ -34,6 +34,7 @@ import { registerEffectHandlers } from './handlers/effects';
 import { registerEconomyHandlers } from './handlers/economy';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
+import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
@@ -358,6 +359,7 @@ export function registerEventHandlers(io: Server): void {
     registerEffectHandlers(io, socket);
     registerEconomyHandlers(io, socket);
     registerDamageHandlers(io, socket);
+    registerTransformHandlers(io, socket);
 
     // ============================================
     // DISCONNECT EVENT

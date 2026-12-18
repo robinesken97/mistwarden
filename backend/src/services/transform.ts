@@ -1,0 +1,449 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * A character takes a creature's shape from the Creature Library: a feature
+ * use (Wild Shape) or a spell (Polymorph, True Polymorph). The rules are
+ * rules/transform.ts; this keeps the form and its consequences.
+ *
+ * Where the form lives:
+ * - On the sheet, `hp.form` (validators/game-systems/fifthEdition.schema.ts):
+ *   its hit points on top of the character's own, which it leaves alone, and
+ *   what ends it. Inside the existing hit point structure, so it goes out
+ *   with the hit points (`character.hp.updated`, the sheet) to exactly whom
+ *   they go. Damage and healing meet it in websocket/handlers/characters.ts
+ *   applyHpDelta: the form first, what goes past 0 to the character's own,
+ *   and the form ends.
+ * - On the character's tokens: the creature's picture and size, the old ones
+ *   kept in `hp.form.looks` and put back as it ends.
+ * - A row of the table's effects (ActiveEffect, `effect.form: true`) that
+ *   times it: its rounds (the feature's hours, the spell's hour), and for a
+ *   spell the caster's concentration (`concentrationOf`). The row shows the
+ *   time left in the effects list like any other. Whatever ends the row (its
+ *   rounds, `time.pass`, a rest, the concentration, End by hand, Dispel)
+ *   ends the form (endFormsOfRows, called from clearEffectConditions, which
+ *   every end path reaches); a True Polymorph whose row ran its whole
+ *   duration stays until dispelled: the form is then `permanent`, kept by a
+ *   new row with no clock and no concentration, with the spell's level, which
+ *   Dispel Magic, End by hand and Revert end.
+ *
+ * Sends: `character.form.started { characterId, name, source, permanent? }`
+ * and `character.form.ended { characterId, name, reason }` to the campaign, the
+ * hit points again as `character.hp.updated`, the sheet as `character:updated`,
+ * the maps whose tokens changed and the initiative order.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Character, Prisma } from '@prisma/client';
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import logger from '../utils/logger';
+import { readTokens, toJson } from '../utils/prisma-json';
+import { withMapsLocked } from '../utils/mapTokens';
+import { sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
+import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
+import { readFeatureUses } from '../utils/featureEntries';
+import {
+  SRD_TRANSFORM_SPELLS, featureRule, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
+  type FormCreature, type FormView, type LimitsAtLevel, type TransformRule,
+} from '../utils/rules/transform';
+import type { Effect } from '../utils/rules/effects/model';
+import { TokenSizeSchema } from '../validators/tokens';
+import { broadcastMapData } from '../websocket/shared';
+import { emitCharacterUpdated } from '../websocket/utils';
+import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
+import { resendInitiativeState } from './initiative';
+import { mappingRows } from './featureMappings';
+// A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
+import { resendEffects } from './effects';
+
+/** A form as the sheet keeps it in `hp.form`. */
+export interface StoredForm {
+  creatureId: string;
+  name: string;
+  current: number;
+  maximum: number;
+  source: { kind: 'feature' | 'spell'; name: string };
+  mind: 'own' | 'form';
+  effectId?: string;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  /** A spell's level, for the row a lasting form keeps (Dispel Magic checks it). */
+  spellLevel?: number;
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
+}
+
+/** A character row as sent again. */
+type SentCharacter = Pick<Character, 'id' | 'gameSystem' | 'data'>;
+
+/** Why a form ended, as `character.form.ended` says it. */
+export type FormEndReason = 'revert' | 'zero' | 'duration' | 'ended';
+
+export type FormOutcome<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+export interface FormMember { campaignId: string; userId: string; role: string | undefined }
+
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** The form on a sheet, or null. */
+export function formOf(sheet: unknown): StoredForm | null {
+  const form = rec(rec(sheet).hp).form;
+  return form && typeof form === 'object' && typeof (form as StoredForm).current === 'number' ? (form as StoredForm) : null;
+}
+
+/** `sheet` without its form; its own hit points as they are. */
+export function withoutForm<T>(sheet: T): T {
+  const s = rec(sheet);
+  const { form: _gone, ...hp } = rec(s.hp);
+  return { ...s, hp } as T;
+}
+
+/** `next`, a whole sheet saved, with the form `stored` holds, or none where it holds none: a form changes only through this service and the hit points. */
+export function withStoredForm<T>(stored: unknown, next: T): T {
+  const kept = formOf(stored);
+  const sent = rec(rec(next).hp);
+  if (!kept && sent.form === undefined) return next;
+  if (!rec(next).hp) return next;
+  const { form: _sent, ...hp } = sent;
+  return { ...rec(next), hp: kept ? { ...hp, form: kept } : hp } as T;
+}
+
+// ── A feature's limits ──
+
+/** The mappings that apply to the sheet with a `transform` block: the instance's rows over the SRD table's of the same key. */
+function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Array<{ name: string; mapping: FeatureMapping }> {
+  const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
+  for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
+  const s = rec(sheet);
+  const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
+  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
+    typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
+  return [...all.entries()].flatMap(([key, mapping]) => {
+    if (!mapping.transform) return [];
+    const { kind, owner, name } = mappingKeyParts(key);
+    const from = mapping.level ?? 1;
+    const applies = kind === 'class' && owner !== '*'
+      ? sheetClassLevel(sheet, owner) >= from
+      : kind === 'subclass' && owner !== '*'
+        ? subclasses.some((c) => c.subclass === owner && c.level >= from)
+        : listed.has(name);
+    return applies ? [{ name, mapping }] : [];
+  });
+}
+
+/** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
+export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null } | null {
+  const found = transformingMappings(sheet, rows);
+  const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
+  if (!limits) return null;
+  return { limits, spends: found.find(({ mapping }) => mapping.uses)?.name ?? null };
+}
+
+/** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
+function spendUse(sheet: unknown, name: string): Record<string, unknown> | string {
+  const s = rec(sheet);
+  const list = Array.isArray(s.featuresAndTraits) ? [...s.featuresAndTraits] : [];
+  const index = list.findIndex((e) => typeof e !== 'string' && mappingName(String(rec(e).name ?? '')) === name);
+  if (index === -1) return `The sheet lists no ${name} to spend a use of`;
+  const entry = rec(list[index]);
+  const uses = readFeatureUses(entry.uses);
+  if (!uses) return `${entry.name} has no count of uses`;
+  if (uses.used >= uses.max) return `No uses of ${entry.name} left`;
+  list[index] = { ...entry, uses: { ...uses, used: uses.used + 1 } };
+  return { ...s, featuresAndTraits: list };
+}
+
+// ── Start ──
+
+export interface FormStart {
+  characterId: string;
+  creatureId: string;
+  source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
+}
+
+/** The creature `creatureId` as the campaign may use it: the instance's own or the campaign's. */
+async function libraryCreature(campaignId: string, creatureId: string) {
+  return prisma.creatureTemplate.findFirst({
+    where: { id: creatureId, AND: [{ OR: [{ campaignId: null }, { campaignId }] }, { OR: [{ gameSystem: 'FIFTH_EDITION' }, { gameSystem: null }] }] },
+    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
+  });
+}
+
+/**
+ * Turn the character into the creature. The character's owner or the GM; a
+ * player names only a character of their own as the caster. Refused where it
+ * is in a form already, the creature is not one the rule allows, or a
+ * feature use has none left.
+ */
+export async function startForm(io: Server, member: FormMember, data: FormStart): Promise<FormOutcome<{ form: StoredForm; view: FormView }>> {
+  const { campaignId } = member;
+  const gm = member.role === 'GM';
+  const character = await prisma.character.findFirst({ where: { id: data.characterId, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
+  if (!character) return refuse('Character not found');
+  if (!gm && character.userId !== member.userId) return refuse('You can only transform your own character');
+  if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Only a 5E character can take a creature\'s shape');
+  const creature = await libraryCreature(campaignId, data.creatureId);
+  if (!creature) return refuse('Creature not found');
+
+  let rule: TransformRule;
+  let spends: string | null = null;
+  let caster: string | null = null;
+  let spellLevel: number | undefined;
+  if (data.source.kind === 'spell') {
+    const spell = SRD_TRANSFORM_SPELLS[data.source.name.trim().toLowerCase()];
+    if (!spell) return refuse(`${data.source.name} is not a spell that transforms`);
+    caster = data.source.casterCharacterId ?? null;
+    if (caster) {
+      const cast = await prisma.character.findFirst({ where: { id: caster, campaignId }, select: { userId: true } });
+      if (!cast || (!gm && cast.userId !== member.userId)) return refuse('Caster not found');
+    } else if (!gm) return refuse('Name the character casting the spell (casterCharacterId)');
+    const level = rec(character.data).level;
+    const own = rec(rec(character.data).hp).current;
+    if (spell.noEffectAtZero && typeof own === 'number' && own <= 0) return refuse(`${titleOf(data.source.name)} has no effect on a creature with 0 hit points`);
+    rule = spellRule(spell, typeof level === 'number' ? level : 1);
+    spellLevel = spell.level;
+  } else {
+    const found = featureLimits(character.data, await mappingRows());
+    if (!found) return refuse('The character has no feature that transforms');
+    rule = featureRule(found.limits);
+    spends = found.spends;
+  }
+  const chosen: FormCreature = { name: creature.name, challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock };
+  const refusal = formRefusal(chosen, rule);
+  if (refusal) return refuse(refusal);
+  const block = rec(creature.statBlock);
+  const maximum = Math.trunc(block.hpMax as number);
+  const sourceName = data.source.kind === 'spell' ? titleOf(data.source.name) : titleOf(spends ?? 'Wild Shape');
+  const size = TokenSizeSchema.safeParse(creature.size);
+
+  // The character's tokens, on every map of the campaign.
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === character.id)).map((m) => m.id);
+
+  const outcome = await withMapsLocked(mapIds, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
+    if (!fresh) return refuse('Character not found');
+    if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
+    let sheet: unknown = fresh.data;
+    if (spends) {
+      const spent = spendUse(sheet, spends);
+      if (typeof spent === 'string') return refuse(spent);
+      sheet = spent;
+    }
+    const looks: StoredForm['looks'] = [];
+    const changed: string[] = [];
+    for (const mapId of mapIds) {
+      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+      if (!map) continue;
+      let touched = false;
+      const tokens = readTokens(map.tokens).map((t) => {
+        if (t.characterId !== character.id || looks.length >= 20) return t;
+        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        touched = true;
+        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
+      });
+      if (touched) {
+        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+        changed.push(mapId);
+      }
+    }
+    const effectId = rule.rounds !== null || rule.concentration ? randomUUID() : undefined;
+    if (effectId) {
+      const effect: Effect = {
+        name: `${sourceName}: ${creature.name}`,
+        source: { kind: data.source.kind, name: sourceName },
+        modifiers: [],
+        ...(rule.rounds !== null && { duration: { rounds: rule.rounds } }),
+        ...(rule.concentration && { concentration: true }),
+        ...(spellLevel !== undefined && { spellLevel }),
+        form: true,
+      };
+      const combatants = getCombatState(campaignId).combatants;
+      const clock = combatants.find((c) => c.characterId === (caster ?? character.id))?.tokenId ?? null;
+      await tx.activeEffect.create({
+        data: {
+          id: effectId, campaignId, targetCharacterId: character.id, sourceCharacterId: caster ?? character.id, appliedById: member.userId,
+          concentrationOf: rule.concentration ? caster : null, clockTokenId: clock, remainingRounds: rule.rounds, effect: effect as unknown as Prisma.InputJsonValue,
+        },
+      });
+    }
+    const form: StoredForm = {
+      creatureId: creature.id, name: creature.name, current: maximum, maximum, source: { kind: data.source.kind, name: sourceName }, mind: rule.mind,
+      ...(effectId && { effectId }), ...(rule.permanentAfterFull && { permanentAfterFull: true }), ...(spellLevel !== undefined && { spellLevel }), looks,
+    };
+    const s = rec(sheet);
+    const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form } }) } });
+    return { ok: true as const, form, updated, changed };
+  });
+  if (!outcome.ok) return outcome;
+
+  const view = formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
+  await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
+  io.to(campaignId).emit('character.form.started', { characterId: character.id, name: creature.name, source: outcome.form.source });
+  return { ok: true, form: outcome.form, view };
+}
+
+const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
+// ── End ──
+
+/**
+ * Revert: the character's owner or the GM ends its form, by choice (Wild
+ * Shape: a bonus action; a spell: its caster ending it by hand). Its own hit
+ * points are as they were before.
+ */
+export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true } });
+  if (!character) return refuse('Character not found');
+  if (member.role !== 'GM' && character.userId !== member.userId) return refuse('You can only revert your own character');
+  const ended = await endForm(io, member.campaignId, characterId, 'revert');
+  return ended ? { ok: true } : refuse('The character is in no form');
+}
+
+/**
+ * End the character's form: off the sheet, its row ended, its tokens as they
+ * looked, the table told. `onlyRow`: only the form that row times (the row
+ * ended; a True Polymorph's that ran its whole duration makes the form
+ * permanent instead). False where there was nothing to end.
+ */
+export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string): Promise<boolean> {
+  const done = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
+    const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
+    const form = fresh ? formOf(fresh.data) : null;
+    if (!form || (onlyRow !== undefined && form.effectId !== onlyRow)) return null;
+    if (onlyRow !== undefined && reason === 'duration' && form.permanentAfterFull && !form.permanent) {
+      // Held its whole duration: it lasts until dispelled. A row with no clock and no concentration keeps it, for Dispel Magic and End to reach.
+      const effectId = randomUUID();
+      const effect: Effect = {
+        name: `${form.source.name}: ${form.name}`, source: form.source, modifiers: [],
+        ...(form.spellLevel !== undefined && { spellLevel: form.spellLevel }), form: true,
+      };
+      await tx.activeEffect.create({ data: { id: effectId, campaignId, targetCharacterId: characterId, effect: effect as unknown as Prisma.InputJsonValue } });
+      const s = rec(fresh!.data);
+      const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form: { ...form, effectId, permanent: true } } }) } });
+      return { form, updated, permanent: true as const };
+    }
+    const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutForm(fresh!.data)) } });
+    if (form.effectId && onlyRow === undefined) await tx.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+    return { form, updated, permanent: false as const };
+  });
+  if (!done) return false;
+  if (done.permanent) {
+    await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
+    await resendEffects(campaignId, io);
+    io.to(campaignId).emit('character.form.started', { characterId, name: done.form.name, source: done.form.source, permanent: true });
+    return true;
+  }
+  await formEnded(io, campaignId, characterId, done.form, reason, done.updated);
+  if (done.form.effectId && onlyRow === undefined) await resendEffects(campaignId, io);
+  return true;
+}
+
+/**
+ * What follows a form gone from the sheet, by any path (endForm, or damage
+ * that took the form's hit points to 0, websocket/handlers/characters.ts):
+ * the tokens look as before, the row that timed it ends, the table is told.
+ * The sheet and its hit points are sent by the caller where it changed them,
+ * else here (`updated`). Never throws.
+ */
+export async function formEnded(
+  io: Server, campaignId: string, characterId: string, form: StoredForm, reason: FormEndReason,
+  updated?: SentCharacter,
+): Promise<void> {
+  try {
+    if (reason === 'zero' && form.effectId) {
+      await prisma.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+      await resendEffects(campaignId, io);
+    }
+    const back = new Map(form.looks.map((l) => [l.tokenId, l]));
+    const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+    const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id))).map((m) => m.id);
+    const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
+      const out: string[] = [];
+      for (const mapId of mapIds) {
+        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+        if (!map) continue;
+        const tokens = readTokens(map.tokens).map((t) => {
+          const look = back.get(t.id);
+          return look ? { ...t, imageUrl: look.imageUrl, size: look.size } : t;
+        });
+        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+        out.push(mapId);
+      }
+      return out;
+    }) : [];
+    // At 0 the hit point change that ended it has sent the hit points already.
+    if (updated && reason !== 'zero') {
+      const hp = rec(rec(updated.data).hp);
+      io.to(campaignId).emit('character.hp.updated', { characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } });
+    }
+    await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
+    io.to(campaignId).emit('character.form.ended', { characterId, name: form.name, reason });
+  } catch (err) {
+    logger.warn('a form\'s end was not carried through', { err, campaignId, characterId });
+  }
+}
+
+/** The sheet, the maps and the order sent again after a form changed. `imageUrl`: the order's pictures (null: as each token's look was). */
+async function afterChange(
+  io: Server, campaignId: string,
+  updated: SentCharacter | null,
+  mapIds: string[], looks: StoredForm['looks'], imageUrl: string | null,
+): Promise<void> {
+  if (updated) await emitCharacterUpdated(campaignId, updated, { characterId: updated.id, tokensChanged: mapIds.length > 0 });
+  const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  if (current?.currentMapId && mapIds.includes(current.currentMapId)) {
+    const map = await prisma.map.findUnique({ where: { id: current.currentMapId } });
+    if (map) await broadcastMapData(io, campaignId, map);
+  }
+  // The order keeps a picture of each combatant: the form's, or its own again.
+  const state = getCombatState(campaignId);
+  const byToken = new Map(looks.map((l) => [l.tokenId, l]));
+  let moved = false;
+  const combatants = state.combatants.map((c) => {
+    const look = byToken.get(c.tokenId);
+    if (!look) return c;
+    moved = true;
+    return { ...c, imageUrl: imageUrl ?? look.imageUrl };
+  });
+  if (moved) {
+    setCombatState(campaignId, { ...state, combatants });
+    await resendInitiativeState(io, campaignId);
+  }
+}
+
+/**
+ * Rows of the table's effects that have ended, by any path: a form one of them
+ * timed ends with it. Its rounds run out (`remainingRounds` at 0) is the
+ * duration's end, which a True Polymorph outlasts. Called from
+ * clearEffectConditions; never throws.
+ */
+export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: string; campaignId: string; targetCharacterId: string | null; effect: unknown; remainingRounds?: number | null }>): Promise<void> {
+  for (const row of rows) {
+    if (!isFormRow(row) || !row.targetCharacterId) continue;
+    try {
+      const reason: FormEndReason = typeof row.remainingRounds === 'number' && row.remainingRounds <= 0 ? 'duration' : 'ended';
+      await endForm(io, row.campaignId, row.targetCharacterId, reason, row.id);
+    } catch (err) {
+      logger.warn('a form did not end with its effect', { err, campaignId: row.campaignId, effectId: row.id });
+    }
+  }
+}
+
+/** Whether a row of the table's effects times a form. */
+export const isFormRow = (row: { effect: unknown }): boolean => rec(row.effect).form === true;
+
+/** The form's values over the sheet, for the owner and the GM: null without a form or its creature. */
+export async function viewForm(member: FormMember, characterId: string): Promise<FormOutcome<{ form: StoredForm | null; view: FormView | null; remainingRounds: number | null }>> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, data: true } });
+  if (!character) return refuse('Character not found');
+  if (member.role !== 'GM' && character.userId !== member.userId) return refuse('You can only read your own character\'s form');
+  const form = formOf(character.data);
+  if (!form) return { ok: true, form: null, view: null, remainingRounds: null };
+  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
+  const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
+  const view = creature ? formView(character.data, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(character.data)) : null;
+  return { ok: true, form, view, remainingRounds: row?.remainingRounds ?? null };
+}

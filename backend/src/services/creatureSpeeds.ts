@@ -8,7 +8,8 @@
  *   the campaign's exhaustion rule) or as typed, and the speeds its features
  *   give (rules/fifthEdition.ts fifthEditionOtherSpeeds).
  * - A Fantasy d20 character: the sheet's speeds.
- * - Any other token: its stat block's line ("30 ft., fly 60 ft.").
+ * - Any other token: its stat block's line ("30 ft., fly 60 ft."); a
+ *   character in a form, its form's (services/transform.ts).
  * - On top of each, the table's effects in force on it (Haste, Slow,
  *   Longstrider), and 0 for every speed while grappled or restrained.
  *
@@ -87,10 +88,19 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
     })
     : [];
   const byId = new Map(characters.map((c) => [c.id, c]));
+  // A character in a form (services/transform.ts) moves at the form's printed speeds, the table's effects on top.
+  const formIds = [...new Set(characters.flatMap((c) => {
+    const id = (c.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
+    return typeof id === 'string' ? [id] : [];
+  }))];
+  const forms = formIds.length ? new Map((await db.creatureTemplate.findMany({ where: { id: { in: formIds } }, select: { id: true, statBlock: true } })).map((f) => [f.id, f.statBlock])) : new Map();
   return new Map(tokens.map((token) => {
     const character = token.characterId ? byId.get(token.characterId) ?? null : null;
     const on = rows.filter((r) => r.targetTokenId === token.id || (!!token.characterId && r.targetCharacterId === token.characterId));
-    return [token.id, speedsOf(token, character, on.flatMap((r) => readEffects([r.effect]) ?? []), rules)];
+    const formId = (character?.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
+    const form = typeof formId === 'string' ? forms.get(formId) : undefined;
+    const effects = on.flatMap((r) => readEffects([r.effect]) ?? []);
+    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules) : speedsOf(token, character, effects, rules)];
   }));
 }
 

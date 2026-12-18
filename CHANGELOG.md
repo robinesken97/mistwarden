@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (5E: a character takes a creature's shape, server only)
+- `character.form.start` turns a 5E character into a creature of the Creature Library: a use of its transforming feature (the SRD's Wild Shape) or a spell (Polymorph, True Polymorph). The form's hit points sit on top of the character's own as `hp.form`, which damage takes first; past 0 the rest carries over and the form ends. Its tokens take the creature's picture and size and get their own back as it ends. A row of the table's effects times it (the feature's hours, the spell's hour of concentration); it ends with that row, at 0 hit points, or on `character.form.revert`. A True Polymorph held its whole hour lasts until dispelled. `character.form.view` gives the values in the form. No screen yet.
+- A feature mapping takes a `transform` block: the challenge rating by class level, the creature types, the speeds not allowed below a level, the hours. An instance's mapping of another feature can widen them.
+
 ### Changed (movement on a turn: a limit, or nothing)
 - New automation rule "Movement" (`automation.movement`, Combat): on, the creature whose turn it is cannot be moved farther than its speed, with Dash twice that; off, the table moves by feel and the app shows no feet, no Dash, Climb or Swim on the token card, no "Move" on the turn card and no budget on the ruler. Digital and Hybrid have it on, Table off. A campaign stored before it keeps its preset: off where every rule it stored is by hand, else on.
 - The server judges the drop under the map's lock, before it is written (`services/movement.ts` `reserveMove`), with the cost it counts. A move past the speed goes back for everyone. A player reads why ("That is 45 ft, 20 ft left this turn"), the DM gets a card with "Place anyway" (`token.move.refused`, then `token.move.end` with `placeAnyway`), which is not counted and gives no opportunity attack.
