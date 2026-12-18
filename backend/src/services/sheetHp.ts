@@ -31,6 +31,8 @@ import { seenBy, sentTokenHp, type Seen } from './effects';
 import { extractCharacterHp } from '../utils/characterHp';
 import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { tokenSentTo } from '../utils/tokenMask';
+import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 
 /** Who reads: a socket's or a request's user and campaign role. */
 export interface HpReader { userId?: string; role?: string }
@@ -110,6 +112,32 @@ export async function sheetReadByAll(campaignId: string, sheet: HpSheet): Promis
 }
 
 /**
+ * The name of a token bound to the sheet `characterId` as each of `readers` is sent it (tokenSentTo), under the reader's
+ * user id; "Unknown creature" where they are sent none. What a reader who may not read the sheet whole is called the
+ * creature by, in place of the sheet's name. `tokenId` names the token (a roll made for it); otherwise the first bound
+ * token sent to them, with its hit points where `withHp`.
+ */
+export async function tokenNamesSentTo(
+  campaignId: string,
+  readers: readonly HpReader[],
+  characterId: string,
+  opts: { tokenId?: string; withHp?: boolean } = {},
+): Promise<Map<string, string>> {
+  const asking = new Map(readers.flatMap((r) => (r.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
+  const seen = await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
+  const names = new Map<string, string>();
+  for (const userId of asking.keys()) {
+    const s = seen.get(userId);
+    const id = s && (opts.tokenId
+      ? s.tokenIds.has(opts.tokenId) ? opts.tokenId : undefined
+      : [...s.tokenIds].find((t) => s.raw.get(t)?.characterId === characterId && (!opts.withHp || sentTokenHp(s, t))));
+    const raw = s && id ? s.raw.get(id) : undefined;
+    names.set(userId, raw && s ? tokenDisplayName(tokenSentTo(raw, s.controlled.has(raw.id), false, true)) : UNKNOWN_CREATURE);
+  }
+  return names;
+}
+
+/**
  * A membership row as `reader` is sent it: the sheets it lists only where the
  * rule above lets them read them whole (a PLAYER member's are PCs, their own
  * are theirs). Another member's NPC sheet ids go to the GM alone.
@@ -120,30 +148,31 @@ export function membershipForReader<M extends { userId: string; role: string; ch
 }
 
 /** A socket's user and campaign role, as the rule reads a reader. */
-const readerOf = (s: unknown): HpReader => {
+export const readerOf = (s: unknown): HpReader => {
   const { userId, role } = s as AuthenticatedFields;
   return { userId, role };
 };
 
 /**
  * Send `event` about a character's hit points to each socket of the campaign
- * that may read them, as `payloadFor` builds it for that reader; nothing to
- * any other.
+ * that may read them, as `payloadFor` builds it for that reader (`whole`:
+ * they also read the sheet whole, so it may carry more of it than its hit
+ * points); nothing to any other.
  */
 export async function emitToSheetHpReaders(
   io: Server,
   campaignId: string,
   characterId: string,
   event: string,
-  payloadFor: (reader: HpReader) => unknown,
+  payloadFor: (reader: HpReader, whole: boolean) => unknown,
 ): Promise<void> {
   const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
   if (!sheet) return;
   const sockets = await campaignSockets(io, campaignId);
-  const may = await sheetHpRule(campaignId, [sheet], sockets.map(readerOf));
+  const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (may(reader, sheet)) s.emit(event, payloadFor(reader));
+    if (rule.hp(reader, sheet)) s.emit(event, payloadFor(reader, rule.whole(reader, sheet)));
   }
 }
 

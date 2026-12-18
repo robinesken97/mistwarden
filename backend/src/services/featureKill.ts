@@ -25,7 +25,8 @@ import { grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
-import { sheetHpRule } from './sheetHp';
+import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
+import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -64,10 +65,13 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     // own): the attacker's owner is told the kill only then (services/sheetHp.ts). A token's own drop shows as `down`
     // to whoever is sent it. The kill hooks below act either way: they are the attacker's own feature.
     const sheet = target.characterId ? await prisma.character.findFirst({ where: { id: target.characterId, campaignId }, select: { id: true, userId: true } }) : null;
-    const mayKnow = sheet ? await sheetHpRule(campaignId, [sheet], told.map((s) => s as unknown as AuthenticatedFields)) : null;
+    const rule = sheet ? await sheetReadRule(campaignId, [sheet], told.map((s) => s as unknown as AuthenticatedFields)) : null;
     for (const s of told) {
       const reader = s as unknown as AuthenticatedFields;
-      if (!sheet || !mayKnow || mayKnow(reader, sheet)) s.emit('creature.reducedToZero', event);
+      if (!sheet || !rule) { s.emit('creature.reducedToZero', event); continue; }
+      if (!rule.hp(reader, sheet)) continue;
+      // A reader who reads the sheet whole knows its name. Any other is sent the name of the token they are sent, never the sheet's.
+      s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? event : { ...event, targetName: (await tokenNamesSentTo(campaignId, [reader], sheet.id, { withHp: true })).get(reader.userId ?? '') ?? UNKNOWN_CREATURE });
     }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });

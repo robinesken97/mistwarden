@@ -47,6 +47,18 @@ export interface SpellSummary {
   higherLevel?: string | null;
   /** The hit points a healing spell gives back: "1d8+mod" (plus the spellcasting ability modifier), "4d8+15", or a flat "70". Grown by higherLevel (utils/spellDice.ts spellHealing). */
   healing?: string | null;
+  /** Darts or rays at the spell's own level (Magic Missile 3); each is its own spell attack where attackType is set. */
+  projectiles?: number | null;
+  /** More of them per slot level above the spell's (1). */
+  projectilesPerSlot?: number | null;
+  /** Damage on a hit at the end of the target's next turn ("2d4 acid"), not counted in damage; grown by higherLevel like it. */
+  delayedDamage?: string | null;
+  /** What a missed spell attack still deals: half of the damage on a hit, or none. */
+  missEffect?: 'half' | 'none' | null;
+  /** Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel. */
+  hpPool?: string | null;
+  /** What a successful saving throw leaves of the damage: half or none; null keeps half. */
+  saveEffect?: 'half' | 'none' | null;
   /** What casting it costs on a turn, from castingTime (utils/rules/fifthEdition.ts spellCostKind). */
   castingTimeKind?: SpellCostKind | null;
   /** The class spell lists it is on ("Wizard"), for a class filter; empty where none is known. */
@@ -82,6 +94,12 @@ export interface SpellInput {
   attackType?: SpellSummary['attackType'];
   higherLevel?: string | null;
   healing?: string | null;
+  projectiles?: number | null;
+  projectilesPerSlot?: number | null;
+  delayedDamage?: string | null;
+  missEffect?: SpellSummary['missEffect'];
+  hpPool?: string | null;
+  saveEffect?: SpellSummary['saveEffect'];
   classes?: string[];
 }
 

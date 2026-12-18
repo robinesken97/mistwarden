@@ -383,6 +383,27 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // Combat events (Mistwarden, 2026-12-18): one request per attack or save, one answer per pending save; each rolls dice.
+  'combat.request': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'combat.save': gmEvent('saves'),
+  'combat.resolve': gmEvent('events resolved'),
+  'combat.apply': gmEvent('events applied'),
+  // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
+  'character.form.start': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.revert': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.view': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many requests for a form at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
@@ -394,6 +415,9 @@ export const SOCKET_CEILINGS = {
   'ready.fire': gmEvent('readied triggers'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
+  // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.
+  'token.push': gmEvent('pushes'),
+  'area.move': gmEvent('areas moved'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {

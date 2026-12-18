@@ -3,7 +3,7 @@
  * The combat event: one entry of a fight's log (an attack, a save, a cast,
  * damage, healing, an effect put on), with who made it, against whom, what
  * each target's outcome was, the damage each took after its defenses and what
- * followed from it. Types only; nothing reads or writes them yet (phase 1).
+ * followed from it. Types only here.
  *
  * Three shapes, because three parties hold it:
  * - `CombatRequest`, what a client asks for: who acts on whom, with which roll
@@ -19,6 +19,12 @@
  * Creatures are named by their token: a creature without a sheet has its
  * Armor Class only in its token's stat block. `characterId` is there where
  * the token has a sheet. Hit points are never part of an event.
+ *
+ * Phase 2 (2026-12-18): the server resolves requests (services/combatEvents.ts),
+ * stores events (the CombatEvent table) and sends each viewer its copy
+ * (projectCombatEvent). A save asked of a player's creature waits for them:
+ * the target is `pending` until they roll it, enter a d20 rolled at the table,
+ * or let it fail (`CombatSaveAnswer`), or the GM resolves the event at once.
  */
 
 import type { DamageRollPart } from './damageParts';
@@ -63,6 +69,8 @@ export interface CombatDamageRolled {
   rollId: string | null;
   parts: HitPart[];
   total: number;
+  /** What it was made with, for the defenses (a magical, silvered or adamantine weapon; a spell is magical). */
+  traits?: HitTraits;
 }
 
 /**
@@ -83,6 +91,8 @@ export interface CombatDamageTaken {
   parts?: PartDefense[];
   /** GMs only: the stat block's defense text the rules could not read. */
   unread?: string[];
+  /** GMs only: a GM-only effect is among the defenses' sources, so they are told to nobody else. */
+  secret?: true;
 }
 
 /** Hit points given back. `amount` withheld as `CombatDamageTaken.amount` is (a capped heal tells the hit points). */
@@ -150,6 +160,13 @@ export interface CombatTarget {
   consequences?: CombatConsequence[];
   /** Reactions that changed this target's result (its AC, its damage). */
   reactions?: CombatReaction[];
+  /**
+   * A save asked for and not rolled yet: its controller has the prompt (`combat.save.prompt`) and answers it
+   * (CombatSaveAnswer), or the GM resolves the event. No `outcome` while it waits (`outcome: null` is the GM's call).
+   */
+  pending?: true;
+  /** GMs only: the server added this target from the request's area; the caster did not name it. */
+  added?: true;
 }
 
 /**
@@ -199,6 +216,8 @@ export interface CombatEvent {
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
   secret: boolean;
+  /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
+  byPlayer?: true;
   createdAt: string;
 }
 
@@ -213,20 +232,24 @@ export interface CombatMaskedCreature {
  * the token of is left out of `targets`, except for the actor's controller, who made the roll: they get it masked
  * (CombatMaskedCreature), with its outcome and without its AC, damage taken or defenses.
  */
-export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'> & {
+export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature' | 'added'> & {
   creature: CombatCreature | CombatMaskedCreature;
-  damage?: Omit<CombatDamageTaken, 'amount' | 'defenses'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
+  damage?: Omit<CombatDamageTaken, 'amount' | 'defenses' | 'secret'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
   heal?: Omit<CombatHealTaken, 'amount'> & { amount?: number };
 };
 
 /**
  * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
- * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all;
- * the GM and the actor's controller always get their event and its rolls (an unseen target then masked).
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
+ * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
   targets: CombatTargetSent[];
+  /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
+  actor: CombatCreature | CombatMaskedCreature | null;
+  turn: CombatCreature | CombatMaskedCreature | null;
 };
 
 /** A client asks the server to resolve an attack: one roll against one target. */
@@ -248,6 +271,8 @@ export interface CombatAttackRequest {
    */
   cover?: 'half' | 'threeQuarters';
   autoCrit?: boolean;
+  /** A melee hit that drops the target to 0 hit points knocks it out (`down`) instead of killing it. Trusted as `autoCrit` is. */
+  knockOut?: boolean;
   spell?: { id?: string; name: string; slotLevel?: number };
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
   groupId?: string;
@@ -261,7 +286,10 @@ export interface CombatSaveRequest {
   mapId: string;
   /** Null for the GM's save with no actor (a trap). */
   actorTokenId: string | null;
+  /** The creatures the caster picked (edge tokens included); may be empty where `area` names them. */
   targetTokenIds: string[];
+  /** Where the spell's area lies: the server adds every token whose centre is inside it, those the caster is not sent included. */
+  area?: CombatArea;
   ability: AbilityKey;
   /** GM only; a player's DC is their sheet's spell save DC, read by the server. */
   dc?: number;
@@ -273,6 +301,41 @@ export interface CombatSaveRequest {
 }
 
 export type CombatRequest = CombatAttackRequest | CombatSaveRequest;
+
+/** A spell's area as a save request places it: the fields a placed area stores (utils/areaGeometry.ts AreaSpec), map pixels, radians. */
+export interface CombatArea {
+  shape: 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
+  anchorX: number;
+  anchorY: number;
+  angle?: number;
+  sizeFt: number;
+  /** A line's width only. */
+  widthFt?: number;
+  exact?: boolean;
+}
+
+/**
+ * A pending save answered (`combat.save`): by its creature's controller or the GM. `roll`: the server rolls it with the
+ * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `fail`: the
+ * creature lets it fail.
+ */
+export type CombatSaveAnswer =
+  | { eventId: string; tokenId: string; choice: 'roll' }
+  | { eventId: string; tokenId: string; choice: 'face'; face: number }
+  | { eventId: string; tokenId: string; choice: 'fail' };
+
+/** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
+export interface CombatSavePrompt {
+  eventId: string;
+  tokenId: string;
+  mapId: string;
+  name: string;
+  ability: AbilityKey;
+  dc: number | null;
+  /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what. */
+  by: string | null;
+  spell: string | null;
+}
 
 /**
  * A spell's effects keyed by the outcome they follow (Hold Person: `fail`; an effect on a hit: `hit`), beside the

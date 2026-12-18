@@ -9,7 +9,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
@@ -76,6 +76,7 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
+import { combatRollsKeptFrom } from '../services/combatEvents';
 const router = Router();
 
 /**
@@ -761,7 +762,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -785,6 +786,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
     if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
     if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
+    if (playersSeeTargetNumbers !== undefined) updateData.playersSeeTargetNumbers = playersSeeTargetNumbers;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
     if (inspirationEffect !== undefined) updateData.inspirationEffect = inspirationEffect;
@@ -2064,7 +2066,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((msg) => ({
+    const isGm = req.campaignMembership?.role === 'GM';
+    const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
         userName: msg.user?.displayName || null,
@@ -2230,16 +2233,33 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       }),
     ]);
 
+    // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
+    // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
+    const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+    // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
+    // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
+    const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
+    const sheetIds = [...new Set(rolls.flatMap((r) => sheetOf(r.breakdown)?.characterId ?? []))];
+    const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
+    const reader = { userId, role: req.campaignMembership?.role };
+    const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
+    const shown = (breakdown: unknown, characterName: string | null) => {
+      const sheet = sheetOf(breakdown);
+      if (!sheet) return { breakdown, characterName };
+      const { sheet: _kept, ...rest } = breakdown as Record<string, unknown>;
+      const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
+      return { breakdown: rest, characterName: whole ? sheet.name : characterName };
+    };
+
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.map((roll) => ({
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
       id: roll.id,
       userId: roll.userId,
       userName: roll.user?.displayName ?? null,
-      characterName: roll.characterName,
+      ...shown(roll.breakdown, roll.characterName),
       expression: roll.expression,
       result: roll.result,
-      breakdown: roll.breakdown,
       purpose: roll.purpose,
       kind: roll.kind,
       label: roll.label,
@@ -2247,6 +2267,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       timestamp: roll.rolledAt.toISOString(),
       // The token's own name behind a placeholder is the GM's alone.
       ...(isGM ? { realName: roll.realName } : {}),
+      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
     }));
 
     return res.status(200).json({

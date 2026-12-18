@@ -7,7 +7,7 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn } from '@/constants/areaLimits';
+import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import type { DamageType } from '@/utils/rules/effects/model';
 
@@ -46,6 +46,12 @@ export interface MapArea {
   blocksMovement: boolean;
   /** Its squares are difficult terrain: a move into one costs double. */
   difficultTerrain: boolean;
+  /** Feet of movement a foot inside costs (Plant Growth: 4); null: difficultTerrain decides. */
+  movementCost: number | null;
+  /** When its dice are dealt: `enter`, `moved` (per 5 feet travelled inside) or `turnEnd` (areaLimits.ts AREA_DAMAGE_WHEN). */
+  damageWhen: string;
+  /** The character whose concentration holds it; it ends with that concentration. */
+  concentrationOf: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (backend services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -87,6 +93,12 @@ export interface NewArea {
   blocksMovement?: boolean;
   /** Its squares are difficult terrain (Spike Growth, Web), whatever `effect` says. */
   difficultTerrain?: boolean;
+  /** Feet of movement a foot inside costs, 2 to 4 (Plant Growth, Wall of Thorns: 4); null: difficultTerrain decides. */
+  movementCost?: number | null;
+  /** When its dice are dealt (constants/areaLimits.ts AREA_DAMAGE_WHEN); `enter` by default. */
+  damageWhen?: AreaDamageWhen;
+  /** The character whose concentration holds it: the server ends it with that concentration. */
+  concentrationOf?: string | null;
   /** `trigger`: the DM's alone; no follow, wall or zone effect. */
   kind?: AreaKind;
   /** A trigger's: `any` (the default) or `kind`, which needs `triggerCreatureType` (SRD creature types, lower case). */
