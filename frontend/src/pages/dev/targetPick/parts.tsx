@@ -29,6 +29,11 @@ const MARK: Record<MarkKind, { word: string; letter: string }> = {
   vulnerability: { word: 'Vulnerable', letter: 'V' },
 };
 
+/** A save not yet rolled, worded like OutcomeWord (16 px bold on its capitals) in the muted ink: no pill, no fill, no border (Robin 18.12., step 4). */
+export function WaitingWord() {
+  return <span data-outcome="waiting" className={cn('text-base leading-5 font-bold whitespace-nowrap text-ink-muted', CAP)}>Waiting</span>;
+}
+
 /** The placeholder symbol of a consequence: 16 px, dashed, neutral. */
 export function ConsequenceMark({ kind }: { kind: MarkKind }) {
   const { word, letter } = MARK[kind];

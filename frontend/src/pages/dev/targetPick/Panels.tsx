@@ -8,7 +8,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, Shirt, Sparkles, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, Shirt, Sparkles, WandSparkles } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -30,7 +30,8 @@ import { cn } from '@/utils/cn';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing } from './parts';
+import { OutcomeWord } from '@/components/campaign/DiceResult';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord } from './parts';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -203,15 +204,9 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
 const STATUS_SLOT = 96;
 const ACTION_SLOT = 44;
 
-/** The save's outcome pill: the same look in the GM's list and in the result (a check, a cross, an hourglass), one slot width. */
+/** The save's outcome in the GM's list and in the result: the log's outcome word (Success, Fail) or the muted "Waiting", centred in one slot. No pill (Robin 18.12., step 4). */
 function OutcomePill({ outcome }: { outcome: 'success' | 'fail' | null | undefined }) {
-  return (
-    <span className="flex justify-center" style={{ width: STATUS_SLOT }}>
-      <StatusPill size="md" tone={outcome === 'success' ? 'ok' : outcome === 'fail' ? 'danger' : 'muted'} icon={outcome === 'success' ? Check : outcome === 'fail' ? X : Hourglass} className="w-full justify-center">
-        {outcome === 'success' ? 'Success' : outcome === 'fail' ? 'Fail' : 'Waiting'}
-      </StatusPill>
-    </span>
-  );
+  return <span className="flex justify-center" style={{ width: STATUS_SLOT }}>{outcome ? <OutcomeWord outcome={outcome} /> : <WaitingWord />}</span>;
 }
 
 export function SavesCard({ spell, event, waiting, left, opened = false, open: openFirst = [] }: { spell: SpellKey; event: CombatEvent; waiting: readonly string[]; left: number; /** The result card is open over the map: the buttons have nothing left to do. */ opened?: boolean; /** Rows whose breakdown is open (the picture's). */ open?: readonly string[] }) {

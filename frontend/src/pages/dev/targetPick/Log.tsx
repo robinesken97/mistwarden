@@ -19,17 +19,16 @@
 // ============================================
 
 import type { CSSProperties, ReactNode } from 'react';
-import { Dices, Hourglass, WandSparkles } from 'lucide-react';
+import { Dices, WandSparkles } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
-import StatusPill from '@/components/ui/StatusPill';
 import { What } from '@/components/ui/FeedLine';
 import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord } from '@/components/campaign/DiceResult';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_16, Parts } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_16, Parts, WaitingWord } from './parts';
 import { damageLines, FACTS, SPELLS, sentTo, tokenById, type SpellKey, type TableFlags, type Viewer } from './data';
 
 export type LogForm = 'narrow' | 'wide';
@@ -58,8 +57,6 @@ const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whi
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 /** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
 const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
-/** Variant "schadenspalte" of the narrow list (?amounts=column, Robin 18.12., 03b): the damage in a column of its own before the result column. */
-const DAMAGE_COLUMN = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'column';
 
 /**
  * What followed for a target. A damage line reads [symbol] amount first, then the struck rolled sum (grey), then the marks of half and
@@ -103,9 +100,10 @@ function ConsequenceItem({ c }: { c: CombatConsequence }) {
 }
 
 /**
- * The narrow list's damage column (?amounts=column): one fixed width per list (--dmg-col), left-aligned so the symbols and amounts stand on
- * one vertical line, the amount on the row's middle line; what changed it (the struck rolled sum, the marks of half and a defense) hangs
- * under it, 8 px of air. A target the viewer is sent no amount for leaves the cell empty (no lone symbol).
+ * The narrow list's damage column (Robin 18.12., "looks great, centre the column fully again"): one fixed width per list (--dmg-col),
+ * every line centred on the column's own vertical line, in every row alike (rules 2): the amount with its symbol on the row's middle
+ * line; what changed it (the struck rolled sum, the marks of half and a defense) hangs under it, 8 px of air, as one centred group.
+ * A target the viewer is sent no amount for leaves the cell empty (no lone symbol).
  */
 function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled?: number; type: DamageType }) {
   const hit = target.damage;
@@ -113,12 +111,12 @@ function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled
   const marks = [...(hit.half ? ['half' as const] : []), ...(hit.defenses ?? []).filter((level) => level !== 'both')];
   return (
     <div className="grid w-(--dmg-col) grid-rows-[1fr_auto_1fr] self-stretch" data-damage-column="">
-      <span className="col-start-1 row-start-2 inline-flex items-center gap-u8 whitespace-nowrap">
+      <span className="col-start-1 row-start-2 inline-flex items-center justify-self-center gap-u8 whitespace-nowrap">
         <DamageTypeIcon type={type} size={16} />
         <span className={cn('text-base leading-5 lining-nums tabular-nums', hit.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={hit.applied ? '' : undefined}>{hit.amount}</span>
       </span>
       {(isStruck(target, rolled) || marks.length > 0) && (
-        <span className="col-start-1 row-start-3 mt-2 inline-flex items-center gap-u4 self-start whitespace-nowrap">
+        <span className="col-start-1 row-start-3 mt-2 inline-flex items-center gap-u4 self-start justify-self-center whitespace-nowrap">
           {isStruck(target, rolled) && <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{rolled}</span>}
           {marks.length > 0 && <span className="inline-flex items-center gap-u4">{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>}
         </span>
@@ -142,7 +140,7 @@ const RING = (children: ReactNode, down = false) => (
   </span>
 );
 const ENTRY = 'group/entry overflow-clip';
-/** How far a save is indented under its cast (Z1): to the cast's text column, as opened row details (rules 2), from the row tokens. */
+/** How far a save is indented under its cast in the wide form (Z1): to the cast's text column, as opened row details (rules 2), from the row tokens. The narrow list keeps its saves on the cast's line. */
 const INDENT = 'pl-[calc(var(--row-ring)+var(--row-lead-gap))]';
 /** The cast's line through its group: down the whole entry (to the ring's middle in the last one), an arm to the save's ring. */
 const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
@@ -244,24 +242,14 @@ function SaveKind({ ability }: { ability: 'dex' | 'wis' }) {
   );
 }
 
-/** The narrow form's right side: beside the total from 24 rem of list, under it on a narrower list, the outcome always on the result column's middle line. */
-function Result({ outcome, total, pending = false, stack = false }: { outcome?: 'success' | 'fail' | null; total?: number; pending?: boolean; /** Always under the total (the damage-column variant: no room beside it). */ stack?: boolean }) {
-  const word = pending ? <StatusPill size="md" tone="muted" icon={Hourglass}>Waiting</StatusPill> : <OutcomeWord outcome={outcome} />;
-  const sum = total !== undefined ? <TotalLine><span className={TOTAL}>{total}</span></TotalLine> : null;
+/** The narrow form's right side: the total over the outcome word, both on the result column's own line (the damage column leaves no room beside it). */
+function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fail' | null; total?: number; pending?: boolean }) {
+  const word = pending ? <WaitingWord /> : <OutcomeWord outcome={outcome} />;
   return (
-    <>
-      <span className={stack ? 'hidden' : 'flex items-center @max-[24rem]:hidden'}>
-        <span className={RESULT_COLUMN}>{word}</span>
-        {/* The same width with or without a number (a bold "11" is wider than 2ch), so every row's outcome word stands on one line. */}
-        <span className={RIGHT_COLUMN} style={{ '--roll-total': '2.25rem' } as CSSProperties}>{sum}</span>
-      </span>
-      <span className={stack ? 'block' : 'hidden @max-[24rem]:block'}>
-        <span className={RESULT_COLUMN}>
-          {total !== undefined && <span className="text-2xl"><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine></span>}
-          {word}
-        </span>
-      </span>
-    </>
+    <span className={RESULT_COLUMN}>
+      {total !== undefined && <span className="text-2xl"><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine></span>}
+      {word}
+    </span>
   );
 }
 
@@ -283,7 +271,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
     </div>
   );
   const ring = RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />);
-  const entry = cn('row row-lead relative', ENTRY, !(DAMAGE_COLUMN && !wide) && INDENT);
+  const entry = cn('row row-lead relative', ENTRY, wide && INDENT);
   if (wide) {
     return (
       <li data-log-entry="save" data-target={id} className={entry} style={{ gridTemplateColumns: wideGrid(true), columnGap: '1rem' }}>
@@ -298,20 +286,19 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
       </li>
     );
   }
-  const column = DAMAGE_COLUMN;
   return (
-    <li data-log-entry="save" data-target={id} className={entry} style={column ? COLUMN_GRID : undefined}>
-      <GroupSpine flush={column} />
+    <li data-log-entry="save" data-target={id} className={entry} style={COLUMN_GRID}>
+      <GroupSpine flush />
       {ring}
-      <div className={cn('row-text', column && 'ml-1.5')}>
+      <div className="row-text ml-1.5">
         {name}
         <SaveKind ability={ability} />
         {dice && <div className={NEXT_LINE}>{dice}</div>}
-        {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). With the damage column, a condition only. */}
-        {(column ? !!target.consequences?.length : hasConsequence(target)) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}>{column ? target.consequences!.map((c) => <ConsequenceItem key={c.kind} c={c} />) : <Consequences target={target} rolled={rolled} type={type} />}</div>}
+        {/* A condition on a line of its own, so every entry breaks the same way (Robin 18.12., 06e); the damage has its column. */}
+        {!!target.consequences?.length && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}>{target.consequences.map((c) => <ConsequenceItem key={c.kind} c={c} />)}</div>}
       </div>
-      {column && <DamageCell target={target} rolled={rolled} type={type} />}
-      <span className="row-trail"><Result outcome={target.outcome as 'success' | 'fail'} total={roll?.total} stack={column} /></span>
+      <DamageCell target={target} rolled={rolled} type={type} />
+      <span className="row-trail"><Result outcome={target.outcome as 'success' | 'fail'} total={roll?.total} /></span>
     </li>
   );
 }
@@ -320,15 +307,15 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
 export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId: string }) {
   const s = SPELLS[spell];
   return (
-    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY, !DAMAGE_COLUMN && INDENT)} style={DAMAGE_COLUMN ? COLUMN_GRID : undefined}>
-      <GroupSpine flush={DAMAGE_COLUMN} />
+    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY)} style={COLUMN_GRID}>
+      <GroupSpine flush />
       {RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />)}
-      <div className={cn('row-text', DAMAGE_COLUMN && 'ml-1.5')}>
+      <div className="row-text ml-1.5">
         <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{tokenById(tokenId).name}</span></span></div>
         <SaveKind ability={s.ability as 'dex' | 'wis'} />
       </div>
-      {DAMAGE_COLUMN && <div aria-hidden="true" />}
-      <span className="row-trail"><Result pending stack={DAMAGE_COLUMN} /></span>
+      <div aria-hidden="true" />
+      <span className="row-trail"><Result pending /></span>
     </li>
   );
 }
@@ -342,7 +329,7 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   const changed = sent.targets.some((t) => t.damage?.amount !== undefined && (t.damage.half || (t.damage.defenses ?? []).some((l) => l !== 'both') || (event.damage?.total !== undefined && event.damage.total !== t.damage.amount)));
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
-    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--roll-slot': 1, ...(DAMAGE_COLUMN && form === 'narrow' ? { '--dmg-col': changed ? '3.75rem' : '3rem', '--roll-result': '4.75rem' } : {}) } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
+    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--roll-slot': 1, ...(form === 'narrow' ? { '--dmg-col': changed ? '3.75rem' : '3rem', '--roll-result': '4.75rem' } : {}) } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />
