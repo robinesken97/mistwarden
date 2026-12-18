@@ -260,7 +260,7 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(tiles)).toContain('grid-cols-6');
     followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');
     expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
-    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('div.min-h-24, button.min-h-24')).find((c) => /^col-span-\d$/.test(c)));
+    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('[class*="col-span-"]')).find((c) => /^col-span-\d$/.test(c)));
     expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
   });
 
@@ -280,7 +280,7 @@ describe('the 5E sheet on a phone', () => {
 
   it('lists the skills in one column, two once their box has room, a row 44 px on a touch screen', async () => {
     await viewOn();
-    const row = screen.getByText('Acrobatics').parentElement!;
+    const row = screen.getByText('Acrobatics').closest('[data-skill-row]')!;
     expect(classes(row)).toContain('pointer-coarse:min-h-11');
     followsItsContainer(row.parentElement!, '@min-[28rem]:columns-2');
     expect(classes(row.parentElement)).toContain('columns-1');
@@ -306,11 +306,11 @@ describe('the 5E sheet on a phone', () => {
 
   it('lists the coins five to a row, and an item row with its count in a column of its own at every width', async () => {
     await viewOn();
-    expect(classes(above(screen.getByText('PP'), ['grid']))).toContain('grid-cols-5');
+    expect(classes(above(screen.getByText('PP'), ['grid', 'gap-2']))).toContain('grid-cols-5');
     const count = document.querySelector('[data-item-qty]')!;
-    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity 64 px, the switch 44 px), no width-dependent track list.
+    // The same slots on a phone as on a desktop (StaticLibraryRow slots: the quantity alone, 40 px under 100), no width-dependent track list.
     const row = count.closest('.library-row-slots') as HTMLElement;
-    expect(row.style.getPropertyValue('--slots')).toBe('4rem 2.75rem');
+    expect(row.style.getPropertyValue('--slots')).toBe('2.5rem');
     expect(classes(row).some((c) => c.startsWith('@min-['))).toBe(false);
   });
 });

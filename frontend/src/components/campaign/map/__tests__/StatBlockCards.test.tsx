@@ -30,7 +30,7 @@ describe('StatBlockCards', () => {
     act(() => { useStatBlockCards.getState().open('wolf'); useStatBlockCards.getState().open('skel'); });
 
     const wolf = screen.getByRole('region', { name: 'Wolf stat block' });
-    expect(within(wolf).getByText('Square 12 · 4')).toBeInTheDocument();
+    expect(within(wolf).getByText('Square 12, 4')).toBeInTheDocument();
     expect(within(wolf).queryByRole('heading', { name: 'Wolf', level: 3 })).toBeInTheDocument();
     fireEvent.click(within(wolf).getByRole('button', { name: 'Pin' }));
     expect(within(wolf).getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');

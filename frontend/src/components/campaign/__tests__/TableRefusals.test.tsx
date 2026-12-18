@@ -18,6 +18,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
     socket: {
       onServerRefusal: (fn: (data: { message?: string }) => void) => { onRefusal = fn; },
+      onTokenMoveRefused: () => {},
       off: vi.fn(),
       hasJoined: () => joined,
     },

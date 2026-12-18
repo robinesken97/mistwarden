@@ -1,14 +1,13 @@
 // Added for Mistwarden on 2026-12-14 (page p05b).
 // ============================================
 // Damage typed by hand (approved ride mock, cards 8 to 12): what a hit is
-// made with, the request the server is sent for it, and the result line at
-// the target in words ("Wight resists piercing from non-magical weapons: 10
-// becomes 5"). The form is HitPointsForm.tsx; this file holds no React.
+// made with, the request the server is sent for it, and the result at
+// the target as lines (a row per damage type, the old value struck). The form is HitPointsForm.tsx; this file holds no React.
 // ============================================
 
 import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import { fallingDamage } from '@/utils/movementCost';
-import { defenseLines, type HitTraits, type PartDefense } from '@/utils/rules/effects/res';
+import { type HitTraits, type PartDefense } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import type { TokenDamageRequest, TokenDefense } from '@/types/effects';
 import type { CharacterHpUpdateEvent, CombatState, Token } from '@/types';
@@ -75,78 +74,57 @@ export function rememberDamageType(type: DamageType): void {
 }
 
 /** One piece of a result line: muted words, an amount in full ink (What), or a damage type with its symbol. */
-export type Piece = string | { what: string } | { type: DamageType; capital?: true };
+export type Piece = string | { what: string } | { type: DamageType };
 
-const madeWith = (n: NonNullable<PartDefense['nonmagical']>) => ` from non-magical${n.except ? `, non-${n.except === 'silvered' ? 'silvered' : 'adamantine'}` : ''} weapons`;
+/** One damage type of a hit the defenses changed: what was rolled (`from`) and what arrives (`amount`). */
+export interface HitRow { type: DamageType; level: PartDefense['level']; from: number; amount: number }
 
-/** The sentence of one part the defenses changed, after the target's name. */
-function changed(p: PartDefense): Piece[] {
+/** A hit with defenses, as lines: a row per type, the sum that arrives, and the reasons in words, muted. No rows: one short line. */
+export interface HitLines { rows: HitRow[]; total: number; reasons: Piece[][] }
+
+/** What a result line shows: words (a heal, a fall, a plain hit) or the lines of a hit the defenses met. */
+export type HitResult = Piece[] | HitLines;
+
+/** Why a type was changed: "Resists non-magical, non-silvered weapons", "Immune to fire". */
+function reason(p: PartDefense): Piece[] {
   const type = { type: p.type as DamageType };
-  const sum: Piece[] = [': ', { what: String(p.from) }, ' becomes ', { what: String(p.amount) }];
   switch (p.level) {
-    case 'immunity': return [' is immune to ', type, ', takes ', { what: '0' }];
-    case 'vulnerability': return [' is vulnerable to ', type, ...sum];
-    case 'both': return [' resists and is vulnerable to ', type, ...sum];
-    default: return [' resists ', type, ...(p.nonmagical ? [madeWith(p.nonmagical)] : []), ...sum];
+    case 'immunity': return ['Immune to ', type];
+    case 'vulnerability': return ['Vulnerable to ', type];
+    case 'both': return ['Resists and is vulnerable to ', type];
+    default: return p.nonmagical ? [`Resists non-magical${p.nonmagical.except ? `, non-${p.nonmagical.except}` : ''} weapons`] : ['Resists ', type];
   }
 }
 
 /**
- * The result line at the target, after its name (mock ride 6, 7 and 12): "takes 15, no resistance";
- * "resists piercing from non-magical weapons: 11 becomes 5. Radiant 3 in full"; "is immune to fire,
- * takes 0"; "takes 10, the resistance does not apply, magical weapon". Without `defense` (a player the
- * campaign shows no defenses) only the damage taken. Where effects are kept by hand (`applied`
- * false) the defenses are said and the damage went in as typed.
+ * The lines of a hit by its parts (mock "resisted look"): with a defense met, a row per type (the old value
+ * struck, the new in bold), the sum `total`, and a muted reason; without, no rows. A defense that did not
+ * hold against this weapon says "Full damage, magical weapon". Where effects are kept by hand (`applied`
+ * false) the defenses are said and `total` is what went in.
  */
-export function hitPieces(amount: number, defense: Pick<TokenDefense, 'parts'> | undefined, applied = true): Piece[] {
-  if (!defense) return [' takes ', { what: String(amount) }];
-  const parts = defense.parts.filter((p) => p.type);
-  const hit = parts.filter((p) => p.level);
-  if (hit.length === 0) {
-    const through = parts.find((p) => p.bypassed);
-    return through?.bypassed
-      ? [' takes ', { what: String(amount) }, `, the resistance does not apply, ${through.bypassed.by} weapon`]
-      : [' takes ', { what: String(amount) }, ', no resistance'];
-  }
-  const out: Piece[] = [];
-  hit.forEach((p, i) => out.push(...(i > 0 ? ['. Also'] : []), ...changed(p)));
-  for (const p of parts.filter((q) => !q.level)) out.push('. ', { type: p.type as DamageType, capital: true }, ' ', { what: String(p.from) }, ' in full');
-  if (!applied) out.push('. Not applied, effects are kept by hand: takes ', { what: String(amount) });
-  else if (parts.length > 1) out.push('. Takes ', { what: String(amount) });
-  return out;
-}
-
-/** Why the defense changed the part, after the line: "The Wight resists non-magical, non-silvered piercing". */
-function reason(name: string, p: PartDefense): Piece[] {
-  const type = { type: p.type as DamageType };
-  switch (p.level) {
-    case 'immunity': return [` The ${name} is immune to `, type];
-    case 'vulnerability': return [` The ${name} is vulnerable to `, type];
-    case 'both': return [` The ${name} resists and is vulnerable to `, type];
-    default: return [` The ${name} resists ${p.nonmagical ? `non-magical${p.nonmagical.except ? `, non-${p.nonmagical.except}` : ''} ` : ''}`, type];
-  }
-}
-
-/**
- * The line before Apply (mock ride 12): "Resisted: piercing ×½ (10 → 5). The Wight resists non-magical,
- * non-silvered piercing"; "Full damage, the resistance does not apply, magical weapon"; "Full damage, no
- * resistance". Where effects are kept by hand it says the damage goes in as typed.
- */
-export function previewPieces(name: string, parts: readonly PartDefense[], applied = true): Piece[] {
+function hitLines(parts: readonly PartDefense[], total: number, applied: boolean): HitLines {
   const typed = parts.filter((p) => p.type);
   const hit = typed.filter((p) => p.level);
-  const out: Piece[] = [];
+  const reasons = hit.map(reason);
   if (hit.length === 0) {
     const through = typed.find((p) => p.bypassed)?.bypassed;
-    out.push({ what: 'Full damage' }, through ? `, the resistance does not apply, ${through.by} weapon` : ', no resistance');
-  } else {
-    hit.forEach((p, i) => {
-      const [mark, rest] = defenseLines([p])[0].split(': ');
-      out.push(...(i > 0 ? [' '] : []), { what: `${mark}:` }, ` ${rest}.`, ...reason(name, p));
-    });
-  }
-  if (!applied) out.push('. Not applied, effects are kept by hand');
-  return out;
+    if (through) reasons.push([`Full damage, ${through.by} weapon`]);
+  } else if (!applied) reasons.push(['Not applied, effects are kept by hand']);
+  return { rows: hit.length ? typed.map((p) => ({ type: p.type as DamageType, level: p.level, from: p.from, amount: p.amount })) : [], total, reasons };
+}
+
+/**
+ * The result at the target, after its name: "takes 5" for a plain hit or for a player the campaign shows
+ * no defenses, else the lines of the hit (`hitLines`). `amount` is what the target took.
+ */
+export function hitResult(amount: number, defense: Pick<TokenDefense, 'parts'> | undefined, applied = true): HitResult {
+  const lines = defense && hitLines(defense.parts, amount, applied);
+  return !lines || (lines.rows.length === 0 && lines.reasons.length === 0) ? [' takes ', { what: String(amount) }] : lines;
+}
+
+/** The lines before Apply: the same form as the result, for the parts the client worked out. */
+export function previewLines(parts: readonly PartDefense[], applied = true): HitLines {
+  return hitLines(parts, parts.reduce((sum, p) => sum + (applied ? p.amount : p.from), 0), applied);
 }
 
 /**

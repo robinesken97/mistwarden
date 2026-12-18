@@ -14,11 +14,11 @@ vi.mock('@/services/socket', () => ({ default: socketMock }));
 
 const ogre = (conditions: string[] = []) => ({
   id: 'tok-ogre', name: 'Ogre', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
-  type: TokenType.NPC, conditions, rotation: 0, controlledBy: null, characterId: null, statBlock: { speed: '40 ft.' },
+  type: TokenType.NPC, conditions, rotation: 0, controlledBy: null, characterId: null
 }) as unknown as Token;
 
-const fight = (economy: { movementFt: number; moving?: 'climb' | 'swim' } | null, surprised = false) => useGameStore.setState({
-  combat: { active: economy !== null, round: 1, currentTokenId: 'tok-ogre', combatants: economy ? [{ tokenId: 'tok-ogre', mapId: 'm', initiative: 12, ...(surprised && { surprised: true }), economy: { action: false, bonus: false, reaction: false, ...economy } }] : [] },
+const fight = (economy: { movementFt: number; budgetFt?: number; moving?: 'climb' | 'swim' } | null, surprised = false) => useGameStore.setState({
+  combat: { active: economy !== null, round: 1, currentTokenId: 'tok-ogre', combatants: economy ? [{ tokenId: 'tok-ogre', mapId: 'm', initiative: 12, ...(surprised && { surprised: true }), economy: { action: false, bonus: false, reaction: false, budgetFt: 40, ...economy } }] : [] },
 } as never);
 
 describe('the movement block\'s rule rows', () => {
@@ -42,7 +42,7 @@ describe('the movement block\'s rule rows', () => {
     expect(screen.getByText(/Standing up takes 20 ft/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stand' })).toBeDisabled();
     cleanup();
-    fight({ movementFt: 0 });
+    fight({ movementFt: 0, budgetFt: 0 });
     render(<MovementSlot token={ogre(['Prone', 'Grappled'])} gmView interactive docked={false} />);
     expect(screen.getByText(/Speed 0/)).toBeInTheDocument();
   });

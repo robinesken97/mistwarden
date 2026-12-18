@@ -5,7 +5,7 @@ import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
-  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomySetRequest, EconomyUseRequest,
+  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
 import type { DifficultCellsUpdatedEvent, TeleportAck, TeleportRequest } from '@/types/movement';
@@ -14,6 +14,7 @@ import type {
   TokenMoveStartEvent,
   TokenMoveEvent,
   TokenMoveEndEvent,
+  TokenMoveRefusedEvent,
   TokenMovedEvent,
   DiceRollEvent,
   DiceRolledEvent,
@@ -538,6 +539,11 @@ class SocketClient {
     this.addListener('token.moved', callback);
   }
 
+  /** The DM's drop went past the creature's speed (a player reads why through `error`). */
+  onTokenMoveRefused(callback: EventCallback<TokenMoveRefusedEvent>) {
+    this.addListener('token.move.refused', callback);
+  }
+
   // ============================================
   // Dice Rolling Events
   // ============================================
@@ -987,6 +993,11 @@ class SocketClient {
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
   takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
     return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */
+  equipChange(request: EconomyEquipRequest): Promise<EconomyEquipAck> {
+    return this.askFor<EconomyEquipAck>('economy.equip', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
   /** Change a token's economy by hand (a chip tapped back). */

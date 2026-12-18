@@ -94,7 +94,7 @@ const INVENTORY: FifthEditionInventoryItem[] = [
 ];
 
 const noop = () => {};
-const LIVE = { toggleItemStatus: noop, setItemQuantity: noop, setItemHands: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop } as unknown as SheetLive;
+const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop } as unknown as SheetLive;
 
 // A state is a kept sort, as a visit before would have left it (the sheet's own key).
 const WANT = STATE.get('sort');

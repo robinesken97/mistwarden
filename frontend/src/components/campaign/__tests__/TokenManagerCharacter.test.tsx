@@ -72,7 +72,7 @@ async function choosePlayer() {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   await waitForDialogFocus();
-  await userEvent.click(screen.getByRole('button', { name: 'Player' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'Player' }));
 }
 
 const sent = () => api.addToken.mock.calls[0][2];
@@ -107,7 +107,7 @@ it('keeps a name already typed, and leaves a DM\'s character with nobody control
 it('sends no character for an NPC token', async () => {
   await choosePlayer();
   chooseOption(screen.getByLabelText('Character'), 'char-aldra');
-  await userEvent.click(screen.getByRole('button', { name: 'NPC' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'NPC' }));
   await userEvent.click(screen.getByRole('button', { name: 'Place on Map' }));
 
   await waitFor(() => expect(api.addToken).toHaveBeenCalled());

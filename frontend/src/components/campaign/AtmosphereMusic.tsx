@@ -761,7 +761,7 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
       </div>
       {own.playlists && own.playlists.length > 0 && (
         <section aria-label="Your own playlists" className="mt-4">
-          <BlockHeader as="h4" tone="sub" className="mb-3">Yours, in every campaign</BlockHeader>
+          <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">Yours, in every campaign</BlockHeader>
           <div className={FLAT_LIST}>
             {own.playlists.map((p, i) => row(p, i, 'own'))}
           </div>
@@ -893,7 +893,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </Field>
 
         <div>
-          <BlockHeader tone="sub" className="mb-3">In this playlist, in order</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">In this playlist, in order</BlockHeader>
           {tracks.length === 0 && <p className="text-sm text-ink-secondary">Pick tracks from your audio below.</p>}
           <ol className="flex flex-col gap-1">
             {tracks.map((t, i) => (
@@ -914,7 +914,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
         </div>
 
         <div className="min-h-0">
-          <BlockHeader tone="sub" className="mb-3">Your audio</BlockHeader>
+          <BlockHeader tone="sub" className="mb-(--sub-gap)">Your audio</BlockHeader>
           {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
           {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
           <div className="flex flex-wrap gap-1.5">

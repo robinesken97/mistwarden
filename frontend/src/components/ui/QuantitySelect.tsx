@@ -2,8 +2,8 @@
 // ============================================
 // QuantitySelect: an item's quantity at the end of an inventory row (mock
 // itemvar 18): its own small ghost select, the number and a chevron at the
-// standard size (20 px chevron, so the left inset is 8 to fit two figures), 64 px wide: room for the largest quantity a row
-// holds (two figures), never stretched (Robin 14.12., round 7). The slot is 64. The menu lists 1 to `max` (and the quantity held, if more) and
+// standard size, 64 px wide, never stretched (Robin 14.12., round 7). The number is right-aligned, so its last figure always
+// stands at the same place beside the chevron and more figures grow to the left; 8 px before the first one, so from three on the box grows too (Robin 15.12.). The slot is 64. The menu lists 1 to `max` (and the quantity held, if more) and
 // "More", which turns the slot into a number box for any amount; leaving the
 // box turns it back.
 // ============================================
@@ -45,7 +45,7 @@ export default function QuantitySelect({ value, onChange, max = 10, 'aria-label'
       onChange={(e) => (e.target.value === MORE ? setTyping(true) : onChange(Number(e.target.value)))}
       aria-label={label}
       disabled={disabled}
-      className="min-h-11! w-16 pl-2! text-base [font-variant-numeric:lining-nums_tabular-nums]"
+      className="min-h-11! w-auto min-w-16 gap-x-1! pl-2! text-right! whitespace-nowrap text-base [font-variant-numeric:lining-nums_tabular-nums]"
     >
       {numbers.map((n) => <option key={n} value={n}>{n}</option>)}
       <option value={MORE}>More</option>

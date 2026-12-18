@@ -20,6 +20,8 @@
 import {
   ABILITY_LABELS,
   breakdown,
+  equipPlaces,
+  itemRowData,
   riderDamage,
   sheetProficiencyBonus,
   type AbilityKey,
@@ -106,6 +108,12 @@ export function magicNameBonus(name: string): number {
   if ((name.match(/\+\d/g) ?? []).length !== 1) return 0;
   const m = /^\s*\+([1-3])\s+\S|\S,?\s+\+([1-3])\s*$/.exec(name);
   return m ? Number(m[1] ?? m[2]) : 0;
+}
+
+/** A magic item's name as it is shown: the bonus after the name, "+2 Longsword" is "Longsword +2". Stored names stay as they are; the rules read those. */
+export function itemDisplayName(name: string): string {
+  const m = /^\s*\+([1-3])\s+(.+?)\s*$/.exec(name);
+  return m && magicNameBonus(name) ? `${m[2]} +${m[1]}` : name;
 }
 
 /** The name as the SRD table lists it: no article, no bonus, singular, "Crossbow, light" → "light crossbow". */
@@ -346,7 +354,7 @@ export function damageExpression(dice: string, flat: number): string {
  */
 export function critExpression(damage: string, extra = 0): string {
   let first = true;
-  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/g, (_m, before: string, count: string, sides: string) => {
+  return damage.replace(/(^|[^\dA-Za-z])(\d*)d(\d+)/gi, (_m, before: string, count: string, sides: string) => {
     const more = first ? Math.max(0, Math.trunc(extra)) : 0;
     first = false;
     return `${before}${(count === '' ? 1 : Number(count)) * 2 + more}d${sides}`;
@@ -619,7 +627,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
-  const magicTerm = b.magic ? [{ label: b.name, amount: b.magic }] : [];
+  const magicTerm = b.magic ? [{ label: itemDisplayName(b.name), amount: b.magic }] : [];
   const toHit = breakdown([
     abilityTerm(data, b.ability),
     ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data) }] : []),
@@ -670,6 +678,8 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
  * isCriticalHit), and each row made with the Attack action the number of
  * attacks it allows (`attacksPerAction`). An unarmed strike a feature makes
  * magical lists "magical (<feature>)" among its properties.
+ * With a light melee weapon in each hand (fifthEdition.ts equipPlaces) the
+ * one in the off hand also gives the bonus-action attack, two of one row too.
  */
 export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], library?: ReadonlyArray<LibraryWeapon | null | undefined>, options: DeriveOptions = {}): DerivedAttack[] {
   const data = rec(sheet);
@@ -677,23 +687,32 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   const riders = ridersOf(mods, sheet, options.target);
   const out: DerivedAttack[] = [];
 
-  // The inventory marks no hand, so the first two equipped light melee weapons are taken for one in each hand,
-  // and a shield in use (worn as the Armor Class reads it, or a library shield) takes one of them.
+  // A shield in use (worn as the Armor Class reads it, or a library shield) leaves no hand for a second weapon.
   const shield = !sheetTags(sheet).noShield || list(data.inventory).some((raw, i) => {
     const row = rec(raw);
     return row.equipped && !(row.requiresAttunement && !row.attuned) && library?.[i]?.kind === 'shield';
   });
   const twoWeapon = mods.some(({ modifier: m }) => m.kind === 'offhandAbility');
-  let lightMelee = 0;
-  list(data.inventory).forEach((raw, index) => {
+  const weapons = list(data.inventory).map((raw, index) => {
     const row = rec(raw);
     const name = named(row.name);
-    if (!name || !row.equipped || (row.requiresAttunement && !row.attuned)) return;
+    if (!name || !row.equipped || (row.requiresAttunement && !row.attuned)) return null;
     const item = library?.[index];
     // The library item first, then the weapon data the row was given with (rowWeaponStats), then the SRD table by name.
     const fromLibrary = (item ? libraryWeaponStats(item) : undefined) ?? rowWeaponStats(row);
     const stats = fromLibrary ?? srdWeaponByName(name);
-    if (!stats) return;
+    return stats ? { row, name, item, fromLibrary, stats } : null;
+  });
+  // A linked weapon whose row keeps no data of its own (from before rows did) takes its hand as its library item says.
+  const { main, off: inOff } = equipPlaces(list(data.inventory).map((raw, i) => (library?.[i]?.kind === 'weapon' ? { ...itemRowData(library[i]), ...rec(raw) } : raw)));
+  const light = (index: number | null) => {
+    const stats = index === null ? undefined : weapons[index]?.stats;
+    return !!stats && !stats.ranged && stats.properties.includes('light');
+  };
+  const offHand = !shield && light(main) && light(inOff) ? inOff : null;
+  weapons.forEach((weapon, index) => {
+    if (!weapon) return;
+    const { row, name, item, fromLibrary, stats } = weapon;
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
     const bothHands = row.hands === 2 && !!stats.versatile;
@@ -717,8 +736,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       ...more,
     });
     if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
-    // The second light melee weapon also gives the bonus-action attack.
-    if (shield || stats.ranged || !stats.properties.includes('light') || ++lightMelee !== 2) return;
+    if (index !== offHand) return;
     const offName = `${name} (${OFF_HAND})`;
     const offOrigin: AttackOrigin = { ...origin, feature: OFF_HAND };
     if (storedFor(stored, offName, offOrigin)) return;

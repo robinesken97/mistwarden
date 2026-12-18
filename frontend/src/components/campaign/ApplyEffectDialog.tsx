@@ -34,6 +34,7 @@ import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import LibraryField from '@/components/ui/LibraryField';
+import { Row } from '@/components/ui/Row';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
 import { CAP, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -268,7 +269,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <BlockHeader as="label" htmlFor={ids.slot}>Slot level</BlockHeader>
+            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
@@ -277,7 +278,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         <Block>
-          <BlockHeader tone="sub" as="div" count={targets.length} className="justify-between">Targets</BlockHeader>
+          <BlockHeader tone="sub" as="div" count={targets.length}>Targets</BlockHeader>
           <ul aria-label="Targets" className="flex flex-wrap gap-2">
             {targets.map((t) => (
               <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
@@ -300,18 +301,23 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         </Block>
 
         <Block>
-          <BlockHeader as="label" htmlFor={ids.duration}>Duration</BlockHeader>
+          <FieldLabel htmlFor={ids.duration}>Duration</FieldLabel>
           <SpanField id={ids.duration} label="Duration" span={duration} onChange={setDuration} none="Until ended" />
           {durationHint && <Hint>{durationHint}</Hint>}
         </Block>
 
         <BlockRows>
-          <SettingsRow label="Concentration" hint={`Ends when ${sourceName}'s concentration breaks`}>
-            <OnOff label="Concentration" checked={concentration} onChange={setConcentration} />
-          </SettingsRow>
-          <SettingsRow label="Hidden" hint="Players do not see the effect">
-            <OnOff label="Hidden" checked={hidden} onChange={setHidden} />
-          </SettingsRow>
+          <Row
+            lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="concentrating" size={20} /></SymbolDisc>}
+            title="Concentration" line={`Ends when ${sourceName}'s concentration breaks`}
+            trailing={<OnOff label="Concentration" checked={concentration} onChange={setConcentration} />}
+          />
+          {/* A ring too, so the two rows of the list read alike [C]: the symbol the map uses for hidden. */}
+          <Row
+            lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="eyeoff" size={20} /></SymbolDisc>}
+            title="Hidden" line="Players do not see the effect"
+            trailing={<OnOff label="Hidden" checked={hidden} onChange={setHidden} />}
+          />
         </BlockRows>
 
         {condition && (
@@ -325,7 +331,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         )}
 
         {/* Control: a group of its own, set apart by a hairline (mock 8). */}
-        <Block className="-mt-3 border-t border-ink/12 pt-6">
+        <Block className="block-group">
           <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
           <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" bare>
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
@@ -347,8 +353,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
                 </Select>
               </Block>
             </div>
-            {/* A field group of its own: 16 px from the selects above, as between blocks. */}
-            <Block className="mt-1">
+            {/* A field group of its own: 24 px of ink from the selects above, as between blocks (the column's 12 and this 12). */}
+            <Block className="mt-3">
               <FieldLabel htmlFor={`${ids.control}-for`}>For</FieldLabel>
               <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
               <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>

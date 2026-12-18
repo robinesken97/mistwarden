@@ -4,6 +4,44 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (movement on a turn: a limit, or nothing)
+- New automation rule "Movement" (`automation.movement`, Combat): on, the creature whose turn it is cannot be moved farther than its speed, with Dash twice that; off, the table moves by feel and the app shows no feet, no Dash, Climb or Swim on the token card, no "Move" on the turn card and no budget on the ruler. Digital and Hybrid have it on, Table off. A campaign stored before it keeps its preset: off where every rule it stored is by hand, else on.
+- The server judges the drop under the map's lock, before it is written (`services/movement.ts` `reserveMove`), with the cost it counts. A move past the speed goes back for everyone. A player reads why ("That is 45 ft, 20 ft left this turn"), the DM gets a card with "Place anyway" (`token.move.refused`, then `token.move.end` with `placeAnyway`), which is not counted and gives no opportunity attack.
+- Several tokens dropped together are one `token.move.end` with `with`, moved all or none.
+- The turn's budget comes from the server (`economy.budgetFt`, to the DM and the token's player): the best of walking, flying and burrowing, effects and conditions counted. The token card, the turn card, the ruler and the distance of a carried token read it. An unknown speed is no limit.
+- Dash cannot be taken back once its feet are used. While the rule is on, only the DM sets the feet moved by hand. A token the DM moves over REST is not counted.
+
+### Changed (dice log: formula and damage by type)
+- Every entry of the dice panel and of the sheet's roll log writes its formula after the dice ("2d8 + 1d6 + 4": dice terms first, flat parts added), and a damage roll shows its damage type's symbol directly behind each dice term of that type. The right column holds the total and, for a damage roll of several types, one line per type (symbol and sum); the numbers are centred on one line down the log. A roll whose types are not known shows the total alone and keeps the types in its label line. Casts and charges in the sheet's log use the same formula line.
+
+### Changed (5E sheet: one rhythm)
+- The sheet's sections stand 40 px apart without lines, in both columns and where they stack; groups inside a section have 16 px on both sides of their line. A note on a card or a group stands 24 px over the first row.
+- The buttons in the sheet's headings are plain symbols without a frame (the pencil for Edit), so every heading is as tall as its words. The inventory's Sort field shows a symbol and its value. "Class" and "Species" carry an arrow that shows they open.
+
+### Changed (symbols on the sheet and in the libraries)
+- The six abilities and Hit Dice carry their symbol on the 5E sheet, Concentration and Hidden theirs in "Apply effect". The library tabs and the phone's library tiles show one set of symbols.
+- A tab strip too narrow for its tabs (Character Options) scrolls the chosen tab into sight.
+
+### Added (5E: which part of a damage roll is which type)
+- `dice.roll` takes `damageParts: [{ expression, type }]`, a damage roll's parts in the order of its expression (`type` null where it is not known). Sound parts (at most 8, known types, joined with `+` the expression rolled) are stored as `breakdown.parts` and come with the roll live and in the history; any others are dropped and the roll is made all the same. The 5E sheet and the Roll... picker send them with weapon damage (riders, two-handed, off-hand, critical) and spell damage. Nothing shows them yet.
+- A further damage line whose label names a damage type ("Fire") and has none of its own is of that type, not the weapon's. A critical hit doubles dice typed with a capital D ("1D12+2"). A damage roll of a weapon named like "Power Strike (Greatsword)" is logged as damage, not as an attack.
+
+### Changed (groups under a sub-header: one rhythm)
+- A sub-header stands 16 px over its first row or control and 16 px under its line, its note 12 px under it.
+- Campaign settings, Rules: "Optional rules" and "Ability scores" are groups of their own at the end of their section. On the profile page "Change Password", "Color Theme" and "Font Family" are sub-headers too.
+
+### Added (action symbols)
+- Game actions, movement kinds and turn situations get a 40 px symbol in the neutral ring, from a map of their own (`map/actionIconData.ts`, drawn by `ui/ActionIcon`; Dodge and Fly reuse the Dodging and wing glyphs): the ten standard actions on the turn card, and Dash, Stand up, Climb, Swim, Surprised and Fall on the token card. Condition names do not look them up.
+
+### Changed (settings pages: one rhythm)
+- Campaign settings, its Rules tab and the profile page space their sections alike: 60 px from section to section without a line, 12 px from a heading to its note, 24 px to the first content. Chat and Players are one section, "Chat and players".
+
+### Added (equipment: slots, costs in combat, symbols)
+- The 5E sheet's equipment is places: armor, main hand, off-hand, attuned items, worn items, each a menu that lists what fits. An inventory row's `hand` (`main`, `off`, `each`) says where a held item is; a stack of two one-handed items can be one in each hand. A two-handed weapon takes both hands and a versatile one is held in one or two. Auto takes off what is in the way and says so, Suggest asks first, By hand warns. Nothing is ever refused: the table decides.
+- What changing equipment costs in a fight is the campaign's choice (Rules tab, "Changing equipment in combat"): `equipCostWeapon`, `equipCostShield` and `equipCostWorn` (none, bonus action or action), `freeWeaponChanges` (0, 1 or 2 a turn, the SRD 5.1 object interaction) and `armorInCombat` (on: an action; off: a warning). By default one weapon change a turn is free and every other change takes an action. They are house settings: picking a ruleset leaves them alone.
+- `economy.equip` (`{ tokenId, change: 'weapon' | 'shield' | 'worn' | 'armor', spend? }`) works out the cost on the server from the settings and the turn's `weaponChanges` counter (cleared when the creature's turn starts, `economy.set` takes it), marks the action or bonus action, and answers the cost with a warning where there is one. Only the GM and the token's controller see the counter.
+- New symbols for damage types, abilities and five classes; thunder is dark pink, force dark red. The equipment menus show an item's symbol and its value (damage dice, AC, what it gives). Prices from 1000 gp are short in lists (1.5k gp).
+
 ### Added (5E 2014: small core rules)
 - Critical hits: feature modifier `critDice` (`{ count, on }`) adds weapon damage dice to a critical hit. SRD 5.1 Brutal Critical (Barbarian: 1 die at 9th level, 2 at 13th, 3 at 17th) and Savage Attacks (Half-Orc: 1) are mapped, on melee attacks; the sheet's crit damage line and roll carry them. A melee attack that hits a paralyzed or unconscious creature from within 5 ft (the selected token, its conditions and effects as this client is sent them) is a critical hit.
 - Prone: `economy.use` takes `standUp`: half the speed from the turn's movement (refused without enough left, or at speed 0), and Prone comes off the creature with any effect that gave it. The token card's movement block has a Stand up row while the token is prone. Attacks against a prone target already had advantage within 5 ft and disadvantage beyond.

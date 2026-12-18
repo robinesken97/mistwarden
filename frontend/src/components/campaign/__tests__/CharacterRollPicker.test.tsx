@@ -184,7 +184,7 @@ describe('a 5E character\'s worked-out attacks', () => {
     render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     expect(screen.getByRole('button', { name: /^Shortsword \(Attack \+6\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
-    expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage (piercing)', 'Brann');
+    expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage (piercing)', 'Brann', [{ expression: '1d4', type: 'piercing' }]);
   });
 });
 

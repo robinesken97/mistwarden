@@ -5,7 +5,7 @@
  * that spend it, and the Grapple and Shove contests.
  *
  * - `economy.use` takes a standard action. Its state follows in every mode:
- *   Dash doubles the movement budget, Disengage asks for no opportunity
+ *   Dash gives the creature its speed again to move, Disengage asks for no opportunity
  *   attack this turn, Dodge puts a "Dodging" effect on the creature until its
  *   next turn starts (attacks against it at disadvantage, Dexterity saves at
  *   advantage), Ready stores the trigger for the DM to fire (services/reactions.ts).
@@ -14,6 +14,16 @@
  *   the client says `spend: false` (the card asked the player), `manual`
  *   never does; the player marks it by hand (`economy.set`).
  * - `economy.set` changes the economy by hand (a yellow chip tapped back).
+ *   While the campaign's movement rule is on (utils/movementCost.ts
+ *   movementRule) Dash is not taken back once the feet moved need it, and the
+ *   feet moved are the GM's alone to put right.
+ * - `economy.equip` is a change of equipment, at the cost the campaign's rules set
+ *   (utils/rules/equipCosts.ts: free weapon changes a turn, then a bonus
+ *   action, an action or nothing by kind). The server reads the rules and the
+ *   turn's count; the client sends no cost. It never refuses a spent slot, a
+ *   surprised creature or another creature's turn: the answer says nothing
+ *   was marked, with a warning, and the table decides. Marks and counts follow
+ *   `automation.standardActions` as a standard action's do.
  * - `contest.start` / `contest.roll`: Grapple and Shove as the 2014 contest,
  *   the attacker's Athletics against the target's Athletics or Acrobatics,
  *   the target choosing; a tie keeps the target free. The winner's result is
@@ -28,6 +38,7 @@
  *   added to the feet it moved (refused without enough left, or at speed 0;
  *   utils/movementCost.ts standUpRefusal), and prone comes off it, with any
  *   effect that gave it (a shove's Prone; effectConditions.ts takeOffCondition).
+ *   With the movement rule off it costs nothing and is not refused.
  * - `economy.set` `moving` climbs or swims (services/movement.ts counts the
  *   cost); `surprised`, the DM's alone, marks a combatant surprised.
  * - Surprise (the campaign's `rules.surprise` 2014-skip-turn, its default): a
@@ -47,8 +58,8 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
 import { applyEffect, sendEffectsState, type EffectMember } from './effects';
 import { takeOffCondition } from './effectConditions';
-import { creatureSpeeds } from './movement';
-import { standUpCostFt, standUpRefusal } from '../utils/movementCost';
+import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
+import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TurnEconomy } from '../websocket/initiativeState';
@@ -57,7 +68,8 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import type { EffectApply } from '../validators/effects';
-import type { ContestRoll, ContestStart, EconomySet, EconomyUse } from '../validators/economy';
+import type { ContestRoll, ContestStart, EconomyEquip, EconomySet, EconomyUse } from '../validators/economy';
+import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -68,8 +80,10 @@ export interface EconomyActor { campaignId: string; userId: string; role: string
 
 // ── The campaign's settings ──
 
+export interface CampaignSettings { automation: Record<string, unknown>; rules: Record<string, unknown> }
+
 /** The campaign's stored automation and rule parameters, as raw objects. */
-export async function campaignSettings(campaignId: string): Promise<{ automation: Record<string, unknown>; rules: Record<string, unknown> }> {
+export async function campaignSettings(campaignId: string): Promise<CampaignSettings> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } });
   const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
   return { automation: obj(campaign?.automation), rules: obj(campaign?.rules) };
@@ -126,15 +140,18 @@ export async function emitToTokenPeople(io: Server, campaignId: string, controll
 
 /**
  * Change one combatant's economy in the fight now: `change` answers the new
- * economy, or a refusal. Synchronous between the read and the write, so two
- * requests at once cannot both spend one slot.
+ * economy, a refusal, or null for no change (nothing is written then).
+ * Synchronous between the read and the write, so two requests at once cannot
+ * both spend one slot.
  */
-export function changeEconomy(campaignId: string, tokenId: string, change: (economy: TurnEconomy) => TurnEconomy | string): Outcome<{ economy: TurnEconomy }> {
+export function changeEconomy(campaignId: string, tokenId: string, change: (economy: TurnEconomy) => TurnEconomy | string | null): Outcome<{ economy: TurnEconomy }> {
   const state = getState(campaignId);
   const entry = state.active ? state.combatants.find((c) => c.tokenId === tokenId) : undefined;
   if (!entry) return refuse('Only a creature in the fight has a turn to spend');
-  const next = change({ ...economyOf(entry) });
+  const current = economyOf(entry);
+  const next = change({ ...current });
   if (typeof next === 'string') return refuse(next);
+  if (next === null) return { ok: true, economy: current };
   entry.economy = next;
   setState(campaignId, state);
   return { ok: true, economy: next };
@@ -172,7 +189,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
-  if (data.action === 'standUp') return standUp(io, actor, found.token, settings.rules);
+  if (data.action === 'standUp') return standUp(io, actor, found.token, settings);
   const mode = modeOf(settings.automation, 'standardActions');
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
@@ -198,17 +215,66 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   return changed;
 }
 
+/** What `economy.equip` answers besides the economy. */
+export interface EquipAnswer { economy: TurnEconomy; cost: EquipCost; spent: boolean; warning?: string }
+
+/**
+ * Change equipment: the cost from the campaign's rules, marked on the creature's own turn as `automation.standardActions`
+ * says. `spent` is true only when an action or bonus action was marked; a free weapon change is counted (`weaponChanges`)
+ * and is not `spent`. Read and written in one synchronous step, so two changes at once cannot take one free change.
+ */
+export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEquip): Promise<Outcome<EquipAnswer>> {
+  const found = await controlledCombatant(actor, data.tokenId);
+  if (!found.ok) return found;
+  const settings = await campaignSettings(actor.campaignId);
+  const rules = equipRulesOf(settings.rules);
+  const mode = modeOf(settings.automation, 'standardActions');
+  const spend = spendsSlot(mode, data.spend);
+  let answer: Omit<EquipAnswer, 'economy'> = { cost: 'none', spent: false };
+  let changed = false;
+  const done = changeEconomy(actor.campaignId, data.tokenId, (e) => {
+    const ownTurn = getState(actor.campaignId).currentTokenId === data.tokenId;
+    // Off its own turn the count is last turn's, and the next turn starts fresh anyway.
+    const { cost, warning } = equipCost(rules, data.change, ownTurn ? e.weaponChanges ?? 0 : 0);
+    const warnings: string[] = [];
+    answer = { cost, spent: false };
+    const finish = (next: TurnEconomy | null) => {
+      if (warning) warnings.push(warning);
+      if (warnings.length) answer.warning = warnings.join(' ');
+      changed = next !== null;
+      return next;
+    };
+    if (cost === 'none') return finish(null);
+    if (!ownTurn) { warnings.push("It is not this creature's turn, so nothing is marked"); return finish(null); }
+    const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
+    if (surprised) { warnings.push(surprised); return finish(null); }
+    if (cost === 'free') return finish(mode === 'manual' ? null : { ...e, weaponChanges: (e.weaponChanges ?? 0) + 1 });
+    if (!spend) return finish(null);
+    if (e[cost]) { warnings.push(cost === 'bonus' ? 'The bonus action is already used this turn' : 'The action is already used this turn'); return finish(null); }
+    answer.spent = true;
+    return finish({ ...e, [cost]: true });
+  });
+  if (!done.ok) return done;
+  if (changed) await resendInitiativeState(io, actor.campaignId);
+  return { ok: true, economy: done.economy, ...answer };
+}
+
 /** Whether a token is prone: its own conditions (a 5E sheet's follow onto its tokens, an effect's are set there). */
 function isProne(token: Token): boolean {
   return (token.conditions ?? []).some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone');
 }
 
-/** Stand a prone combatant up: half its speed from its movement, then prone off it (the head of this file). */
-async function standUp(io: Server, actor: EconomyActor, token: Token, rules: Record<string, unknown>): Promise<Outcome<{ economy: TurnEconomy }>> {
+/** Stand a prone combatant up: half its speed from its movement while the movement rule is on, then prone off it (the head of this file). */
+async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
   if (!isProne(token)) return refuse('The creature is not prone');
-  const speed = (await creatureSpeeds(actor.campaignId, token, rules)).walk;
-  if (speed === null) return refuse('The creature\'s speed is not known: stand it up by hand');
-  const changed = changeEconomy(actor.campaignId, token.id, (e) => standUpRefusal(speed, e) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) });
+  const counted = movementRule(settings.automation) === 'auto';
+  const speeds = counted ? (await speedsOfTokens(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
+  const changed = changeEconomy(actor.campaignId, token.id, (e) => {
+    if (!speeds) return null;
+    const speed = turnSpeed(speeds, e.moving);
+    if (speed === null) return 'The creature\'s speed is not known: stand it up by hand';
+    return standUpRefusal(speed, e) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+  });
   if (!changed.ok) return changed;
   await resendInitiativeState(io, actor.campaignId);
   const ended = await takeOffCondition(actor.campaignId, { characterId: token.characterId ?? null, tokenId: token.id }, 'prone');
@@ -229,8 +295,16 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
     return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
   }
+  const settings = patch.movementFt !== undefined || patch.dashed !== undefined ? await campaignSettings(actor.campaignId) : null;
+  const counted = !!settings && movementRule(settings.automation) === 'auto';
+  if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
+  // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
+  if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
+  const speeds = counted && patch.dashed === false ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     const next: TurnEconomy = { ...e, ...patch };
+    const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
+    if (speed !== null && next.movementFt > movementBudgetFt(speed, {})) return 'Already moved with it';
     if (readied === null) delete next.readied;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;

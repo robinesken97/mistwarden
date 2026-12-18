@@ -21,7 +21,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (con
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
   concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), setCharges: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
-  toggleItemStatus: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
+  pickEquipment: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(), drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), ...over,
 });
 const caster = (className: string, prepared: boolean) => fifthEditionCharacter({
   level: 5,
@@ -87,7 +87,7 @@ describe('a double click on a button that spends', () => {
   it('Spend one hit die asks once while the first spend is on its way', () => {
     const spend = vi.fn();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ hp: { current: 3, maximum: 12, temporary: 0 } })} live={live()} onRoll={vi.fn()} onSpendHitDie={spend} />);
-    const button = screen.getByTitle(/^Spend one hit die/);
+    const button = screen.getByRole('button', { name: /Spend one hit die/ });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(spend).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ describe('a double click on a button that spends', () => {
       effect: { name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } },
     };
     useGameStore.setState({ effects: [shield] });
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+    render(<FifthEditionCharacterView character={fifthEditionCharacter({ spellcasting: { ability: 'intelligence', spellSaveDC: 15, spellAttackBonus: 7, slots: { '3': { total: 1, expended: 0 } }, spells: [{ level: 3, name: 'Dispel Magic', prepared: true }] } })} />);
     const button = screen.getByRole('button', { name: 'Dispel Shield of Faith' });
     fireEvent.click(button);
     fireEvent.click(button);

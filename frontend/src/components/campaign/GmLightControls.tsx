@@ -11,9 +11,9 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { LightSource } from '@/types/walls';
-import { BlockRow, BlockRows } from '@/components/ui/Block';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { CardButton, CardSelect, ColourGrid, GroupHeading, Help, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { CardButton, CardSelect, ColourGrid, GroupHeading, Seg, Sep, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
 
 export type LightToolMode = 'light-place' | 'light-select' | null;
@@ -197,18 +197,18 @@ export default function GmLightControls({
         </BlockRows>
       </>)}
       {lightingEnabled && lightsDecideBy && (
-        <Help>Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. The scene&apos;s own setting applies again after it.</Help>
+        <Hint>Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. The scene&apos;s own setting applies again after it.</Hint>
       )}
       {!lightingEnabled && (
-        <Help>Dynamic lighting is off. Turn it on in the scene&apos;s settings for lights to change what players see.</Help>
+        <Hint>Dynamic lighting is off. Turn it on in the scene&apos;s settings for lights to change what players see.</Hint>
       )}
       {lightingEnabled && !globalIllumination && lightCount === 0 && (
-        <Help>No lights placed and Global light is off: players see only their darkvision.</Help>
+        <Hint>No lights placed and Global light is off: players see only their darkvision.</Hint>
       )}
       <Sep />
       <Seg label="Mode" options={MODES} value={lightMode} onChange={onLightModeChange} deselect />
       {lightMode && (
-        <Help>{lightMode === 'light-place' ? 'Click the map to place a light.' : 'Click a light to change it; drag it to move it.'}</Help>
+        <Hint>{lightMode === 'light-place' ? 'Click the map to place a light.' : 'Click a light to change it; drag it to move it.'}</Hint>
       )}
 
       {/* The light's settings: the chosen one's in Select, the next one's in Place. */}

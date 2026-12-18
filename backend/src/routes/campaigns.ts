@@ -46,6 +46,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
+import { membershipForReader, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -216,6 +217,8 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts).
+      memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role })),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
@@ -462,11 +465,16 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     // A character is the campaign's while its owner is a member. One a
     // removal left naming the campaign (removals now take it out) is not.
     const memberIds = new Set(campaignRest.memberships.map((m) => m.userId));
-    const characters = campaignRest.characters.filter((c) => memberIds.has(c.userId));
+    // And an NPC sheet, or its id, only to whom may read it whole (services/sheetHp.ts).
+    const reader = { userId: req.session.userId!, role };
+    const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
+    const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
+    const characters = owned.filter((c) => readable(reader, c));
 
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader)),
         maps,
         characters,
         activeSession: (_sessions && _sessions.length > 0) ? _sessions[0] : null,
@@ -525,10 +533,13 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
       },
     });
 
-    // Build response — extract HP from character data, never expose raw data
+    // Build response — extract HP from character data, never expose raw data,
+    // and only where this reader may have it (services/sheetHp.ts).
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    const rule = await sheetReadRule(campaignId, characters, [reader]);
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
-        .filter((c) => membership.characterIds.includes(c.id))
+        .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
         .map(({ data, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
@@ -546,7 +557,13 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
       };
     });
 
-    return res.status(200).json({ roster });
+    // An NPC sheet this reader may not read whole, but whose hit points a
+    // token sent to them carries: its id and those alone, for the map's bar.
+    const tokenSheets = characters
+      .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
+      .map((c) => ({ id: c.id, hp: extractCharacterHp(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
+
+    return res.status(200).json({ roster, tokenSheets });
   } catch (error) {
     logger.error('Error fetching campaign characters', { err: error });
     return res.status(500).json({
@@ -842,6 +859,9 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         logger.error('Campaign settings saved but not sent to the table', { err: error, campaignId });
       }
     }
+
+    // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
+    if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
 
     return res.status(200).json({
       message: 'Campaign updated successfully',
@@ -2210,16 +2230,30 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       }),
     ]);
 
+    // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
+    // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
+    const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
+    const sheetIds = [...new Set(rolls.flatMap((r) => sheetOf(r.breakdown)?.characterId ?? []))];
+    const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
+    const reader = { userId, role: req.campaignMembership?.role };
+    const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
+    const shown = (breakdown: unknown, characterName: string | null) => {
+      const sheet = sheetOf(breakdown);
+      if (!sheet) return { breakdown, characterName };
+      const { sheet: _kept, ...rest } = breakdown as Record<string, unknown>;
+      const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
+      return { breakdown: rest, characterName: whole ? sheet.name : characterName };
+    };
+
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
     const formattedRolls = rolls.map((roll) => ({
       id: roll.id,
       userId: roll.userId,
       userName: roll.user?.displayName ?? null,
-      characterName: roll.characterName,
+      ...shown(roll.breakdown, roll.characterName),
       expression: roll.expression,
       result: roll.result,
-      breakdown: roll.breakdown,
       purpose: roll.purpose,
       kind: roll.kind,
       label: roll.label,

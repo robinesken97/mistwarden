@@ -18,6 +18,7 @@
 import { useEffect, useId, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { Block, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types';
 import { senseSquares, sheetSenseFeet, type TokenSense } from '@/utils/senses';
@@ -88,12 +89,6 @@ interface TokenVisionFieldProps {
    * it on their own sheet, and only the GM may put it on the token.
    */
   sheetFeet?: number;
-  /**
-   * In a form of small grey labels (the Token Manager's place form): the
-   * label, its gap and the note in that form's style. Otherwise a block under
-   * a section header (round 7b): the label muted 14, subordinate to the header.
-   */
-  form?: boolean;
 }
 
 /** A whole number of squares within the bounds, or null for nonsense. */
@@ -105,10 +100,8 @@ function squaresFrom(raw: string): number | null {
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-/** A field label: cap top to the bottom of its hanging letters (as SettingsField), so the 12 px to the row are measured from its ink. */
-const LABEL = '[text-box:trim-both_cap_text]';
 
-export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet, form = false }: TokenVisionFieldProps) {
+export default function TokenVisionField({ sense = 'darkvision', value, feetPerSquare, onChange, onCommit, disabled, sheetFeet }: TokenVisionFieldProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
   const id = useId();
@@ -177,19 +170,9 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
     </div>
   );
 
-  if (form) {
-    return (
-      <div>
-        <label htmlFor={id} className="text-xs text-stone-gray font-medium block mb-u4">{text.label} (squares)</label>
-        {row}
-        <p className="text-xs text-stone-gray mt-1">{note}</p>
-      </div>
-    );
-  }
   return (
     <Block>
-      {/* Round 7b (as aura-zone): a field label under a section header is muted 14, the header stays 16/600. */}
-      <label htmlFor={id} className="flex items-center text-sm text-ink-muted"><span className={LABEL}>{text.label} (squares)</span></label>
+      <FieldLabel htmlFor={id}>{text.label} (squares)</FieldLabel>
       {row}
       <Hint>{note}</Hint>
     </Block>

@@ -15,12 +15,13 @@
  * root font's growth from 2200 px scales them.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRight, Award, BicepsFlexed, BookOpen, Box, Brain, Check, ChevronsUp, Dices, Eye, Feather, Heart, HeartPlus, Library, Loader2,
-  MessageCircle, Minus, Mountain, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X, type LucideIcon,
+  ArrowLeft, ArrowRight, Award, BookOpen, Box, Check, ChevronsUp, Dices, Heart, HeartPlus, Library, Loader2,
+  Minus, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X,
 } from 'lucide-react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import api from '@/services/api';
@@ -64,9 +65,13 @@ import '@/styles/note-markdown.css';
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A label's symbol: a line icon, or an ability's own. */
+type LabelIcon = ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>;
+const abilityIcon = (ability: Ability): LabelIcon => function Icon({ className }) { return <AbilityIcon ability={ability} className={className} />; };
 /** One symbol per ability, shared with the character builder. */
-export const ABILITY_ICONS: Record<Ability, LucideIcon> = {
-  strength: BicepsFlexed, dexterity: Feather, constitution: Mountain, intelligence: Brain, wisdom: Eye, charisma: MessageCircle,
+export const ABILITY_ICONS: Record<Ability, LabelIcon> = {
+  strength: abilityIcon('strength'), dexterity: abilityIcon('dexterity'), constitution: abilityIcon('constitution'),
+  intelligence: abilityIcon('intelligence'), wisdom: abilityIcon('wisdom'), charisma: abilityIcon('charisma'),
 };
 /** A label's decorative symbol: 14 px, muted. */
 const LABEL_ICON = 'size-3.5 shrink-0 text-ink-muted';
@@ -165,7 +170,7 @@ export function Stepper({ label, value, min, max, onChange, note }: {
 
 /** A 110-px stat card: its label, a big serif value (before → after when given), a note. */
 function Stat({ label, icon: Icon, before, value, note, dim = false, className }: {
-  label: string; icon?: LucideIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
+  label: string; icon?: LabelIcon; before?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode; dim?: boolean; className?: string;
 }) {
   // Three-digit pairs ("100 → 112") would overflow a phone tile at full size.
   const long = `${typeof before === 'object' ? '' : before ?? ''}${typeof value === 'object' ? '' : value}`.length > 5;
@@ -1039,7 +1044,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
   const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
   const hdBefore = hitDice(sheet);
   const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
-  const tiles: Array<{ key: string; label: string; icon: LucideIcon; was: React.ReactNode; now: React.ReactNode }> = [
+  const tiles: Array<{ key: string; label: string; icon: LabelIcon; was: React.ReactNode; now: React.ReactNode }> = [
     { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
     ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: Dices, was: hdBefore, now: hdAfter }] : []),

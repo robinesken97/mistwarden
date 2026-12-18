@@ -19,6 +19,8 @@ import type { ReactNode } from 'react';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import Button from './Button';
+import Tooltip from './Tooltip';
+import { cn } from '@/utils/cn';
 
 /** One action in a slot: a soft button, 64 px wide. */
 export interface EffectRowAction {
@@ -30,6 +32,8 @@ export interface EffectRowAction {
   /** A toggle's state (Hide): the word in the accent while it is on. */
   pressed?: boolean;
   disabled?: boolean;
+  /** Why it cannot be used now: greyed out, the reason in a tooltip on hover, focus and tap; it stays focusable (aria-disabled), so the reason is reachable. */
+  reason?: string;
 }
 
 export interface EffectRowProps {
@@ -60,18 +64,22 @@ export default function EffectRow({ icon, ring, name, parts, chips, actions, slo
       // A row with no control at all lets its name and meta run into the empty slots (mock d02e3236, `.erow:has(>.slot:empty)`).
       slots={(actions?.some(Boolean) ? actions : []).map((action, i) => ({
         width: Array.isArray(slotWidth) ? slotWidth[i] ?? 64 : slotWidth,
-        node: action && (
-          <Button
-            variant="soft"
-            className="w-full px-0! aria-pressed:text-brand-ink"
-            aria-label={action.ariaLabel ?? `${action.label} ${name}`}
-            aria-pressed={action.pressed}
-            disabled={action.disabled}
-            onClick={action.onClick}
-          >
-            {action.label}
-          </Button>
-        ),
+        node: action && (() => {
+          const button = (
+            <Button
+              variant="soft"
+              className={cn('w-full px-0! aria-pressed:text-brand-ink', action.reason && 'opacity-50 cursor-not-allowed')}
+              aria-label={action.ariaLabel ?? `${action.label} ${name}`}
+              aria-pressed={action.pressed}
+              aria-disabled={action.reason ? true : undefined}
+              disabled={action.disabled}
+              onClick={action.reason ? undefined : action.onClick}
+            >
+              {action.label}
+            </Button>
+          );
+          return action.reason ? <Tooltip content={action.reason} tap className="w-full">{button}</Tooltip> : button;
+        })(),
       }))}
     />
   );

@@ -33,6 +33,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { inspirationCount } from '@/utils/inspiration';
 import { listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { itemDisplayName } from '@/utils/libraryRowContent';
 import type { DerivedAttack } from '@/utils/rules/effects';
 
 const ABILITIES = [
@@ -183,7 +184,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                   {attacks.map((attack, idx) => (
                     <tr key={idx}>
                       <td>
-                        {attack.name}
+                        {itemDisplayName(attack.name)}
                         {attack.properties && attack.properties.length > 0 && <div className="pp-muted">{attack.properties.join(', ')}</div>}
                         {attack.notes && <div className="pp-muted">{attack.notes}</div>}
                       </td>
@@ -249,7 +250,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                 <tr key={idx}>
                   <td>{item.quantity ?? 1}</td>
                   <td>
-                    {item.name}
+                    {itemDisplayName(item.name)}
                     {item.equipped && <span className="pp-tag">equipped</span>}
                     {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
                   </td>

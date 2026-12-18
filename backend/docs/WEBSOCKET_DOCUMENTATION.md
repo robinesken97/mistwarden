@@ -721,13 +721,20 @@ socket.on('token.moved', (data) => {
   mapId: string;
   x: number;        // Final grid column, in squares
   y: number;        // Final grid row, in squares
+  with?: Array<{ tokenId: string; x: number; y: number }>;  // The other tokens dropped in the same action, at most 200
+  placeAnyway?: true;                                       // GM only: past the creature's speed, and not counted
 }
 ```
 
 **Permission:**
-- Same as `token.move.start`
+- Same as `token.move.start`, for every token of the drop
 - GM can move any token
 - Player can only move assigned tokens
+- `placeAnyway` from anyone but the GM answers `error` ("Only the DM can place a token past its speed")
+
+**All or none:** the tokens in `with` are written together with the first, or, where any one of them is refused, none is and all are put back. One that was deleted meanwhile is left out.
+
+**The creature's speed:** while the campaign's `automation.movement` is on, the creature whose turn it is cannot be moved farther than the feet it has left (`services/movement.ts`): its speed, the same again with Dash, less `movementFt`. The drop is judged under the map's lock before it is written, so a refused one sets nothing off, and the tokens are put back as below. A player is answered `error` with the reason ("That is 45 ft, 20 ft left this turn"), the GM `token.move.refused` (`{ tokenId, mapId, x, y, with?, reason }`, to that socket only), and may send the same drop again with `placeAnyway`. Not judged: a creature whose turn it is not, one carried by its mount, a teleport, a creature with no known speed (its feet are counted). A player's position change over REST is held to the same limit (409).
 
 **Validation:**
 - `tokenId` and `mapId` must be non-empty strings, and the coordinates finite numbers (`error` "Invalid token move data" otherwise)
@@ -814,7 +821,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.hitdice.spend` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `character.die.grant` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `economy.use`, `economy.set`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire`, `token.teleport` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `reaction.resolve`, `ready.fire`, `token.teleport` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
@@ -861,6 +868,8 @@ An `initiative.request_state` while nothing is in the order is answered from mem
 **A character's hit points and hit dice.** `character.hp.update` takes `characterId` and `delta`, a whole number from -100000 to 100000 (anything else answers `error` with `delta must be a whole number of hit points from -100000 to 100000`); `character.hitdice.spend` takes `characterId` and the pool's `index`, and answers an acknowledgement when one is passed (`{ ok: true }` once the sheet is sent, or `{ ok: false, error }`). With `heal: true` the die is taken under the row's lock before it is rolled, so of two spends of the last die only one rolls; a roll that fails gives it back. Both act only on a character of the socket's campaign, as the REST routes judge it: the character names the campaign and its owner is still a member (otherwise `Character is not in this campaign`). For 5E and Fantasy d20 a negative `delta` is damage and takes temporary hit points first; the `character.hp.updated` it sends carries the new `temp`, and the hit points stop at 0 and at the maximum. A Horror d100 character's stop at the maximum alone: damage greater than what is left takes them below 0, and `hp.current` is then a negative number. `character.hp.temporary` takes `characterId` and `temporary`, a whole number from 1 to 99,999 (otherwise `temporary must be a whole number of hit points from 1 to 99,999`), and gives a 5E or Fantasy d20 character that many temporary hit points in place of any it has: they never add together, and keeping the ones it has is sending nothing. It acts on the same characters, for the same people, as `character.hp.update`, and sends `character.hp.updated` the same way. A Horror d100 character, whose sheet keeps no temporary hit points a grant could add to, answers `Horror d100 sheets keep no temporary hit points`, a character of any other system `Temporary hit points are not tracked for this game system`, and a sheet with no maximum hit points `Character does not have HP tracking`.
 
 **What a dice roll may carry.** `dice.roll` takes `expression` (text; the dice parser allows up to 200 characters), `characterName` (up to 200 characters), `purpose` (up to 300, since the sheets build it from a name, as in "<attack name> Damage (Versatile)") `secret` (true or false), and `tokenId` and `mapId` (up to 100 characters each), the token the roll is made for; all after the expression may be left out. `foretold` (`{ characterId, value }`, `value` a whole number from 1 to 20) spends one of that 5E character's foretold d20s as the roll's first d20: the expression must start with a single plain `1d20` (no keep-highest or keep-lowest), the sender must be the character's owner or the GM, and the character's stored list must hold the value, which the server takes out of it in the same locked step, so a value held once is spent once. The roll is logged with "(Foretold 17)" after its purpose, and a refusal (a value not held, another player's character, advantage) logs nothing and spends nothing. The list itself (`foretoldRolls` on the sheet) is sent to the character's owner and the GM only. One of these fields of the wrong type or over its length is answered with `error` naming it, and nothing is stored or sent; any other field is ignored. `initiative.roll` refuses an `expression` that is not text the same way.
+
+**A damage roll's typed parts.** `dice.roll` also takes `damageParts`, a list of `{ expression, type }` in the order of the roll's expression: `1d8+4+1d4` with `[{ "expression": "1d8+4", "type": "piercing" }, { "expression": "1d4", "type": "radiant" }]`. `type` is a damage type, or null for a part of no known type. At most 8 parts, which joined with `+` are the expression; they are then stored and sent as `breakdown.parts`. Parts that do not fit, and those of a roll with `grantedDie`, `extraD20` or `dieAction`, are dropped and the roll is made without them, never refused. `damageByType` (utils/rules/effects/damageParts.ts) reads a roll back as amounts by type, or null where only the total is known.
 
 **A 5E sheet's feature building blocks in a roll** (rules/fifthEdition.ts, utils/featureSpend.ts). `dice.roll` also takes `characterId`, the 5E character the roll is made for, with `weapon` (true or false) on a weapon's damage roll: the server applies the `reroll` rules of that character's features to the dice it rolls. A rule rolls a die showing `atMost` or less once more and the new roll stands (the d20 of an `attack`, `check` or `save`; every die of a `damage` roll, only a weapon's where the rule says `weaponOnly`); a foretold d20 is never rolled again. Each die rolled again is listed in its term of the breakdown as `rerolls: [{ index, from, to, reason }]`, and the purpose ends with the rule's name and the dice, as in "Longsword Attack (Lucky: 1 → 14)". `grantedDie` (`{ characterId, index, die, from, featureName }`) adds a die granted to the character (its sheet's `grantedDice[index]`) to the expression as `+1d<die>` and takes it off the sheet; the purpose ends "(+d8 Bardic Inspiration from Lia)". `extraD20` (`{ characterId, featureIndex, featureName }`) spends one use of a feature with an `extraD20` rule for the roll's `kind`, and the roll is one more d20 with the expression's modifiers (`2d20kh1+5` rolls `1d20+5`); it does not go with `foretold`. Each character named is checked as `foretold`'s is: the owner or the GM, in this campaign, a 5E sheet, else `Character not found` or a refusal in words. The die or the use is taken under the character's row lock, read afresh, in the transaction that stores the roll: a die the sheet does not hold at that index, a second request for a die held once, and a feature with no use left are refused, and a roll that fails to store leaves the sheet as it was. The changed sheets go out as `character.updated`.
 
@@ -1430,7 +1439,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `drawing:preview` | GM, or a player while **Players may draw** is on and the session is live | One frame of a stroke on its way, or of the laser pointer, from someone who may draw there now; nothing is stored. |
 | `drawing:remove` | GM, or the drawing's player | Erase one drawing: the GM any, a player their own, at any time. |
 | `drawings:request` | Any member | Any campaign member asks for a map's drawings, on (re)join and on opening a map. |
-| `economy.set` | GM and players | change a token's economy by hand, climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
+| `economy.equip` | GM and players | change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. |
+| `economy.set` | GM and players | change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. |
 | `economy.use` | GM and players | take a standard action for a token in the fight, or stand it up from prone (validators/economy.ts EconomyUseSchema); answered with the new economy. |
 | `effect.accept` | GM only | the GM puts a player's proposed effect in force. |
 | `effect.apply` | Any member | put an effect on characters or tokens. |
@@ -1471,7 +1481,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `time.pass` | GM only | the GM lets time pass outside a fight. |
 | `token.damage` | GM only | the GM deals typed damage to a token without a sheet. |
 | `token.move` | GM, or the token's player while the session is live | — |
-| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign |
+| `token.move.end` | GM, or the token's player while the session is live | User finishes dragging (final position) Updates database and broadcasts to campaign  `with` names the other tokens dropped in the same action (several selected), each with its own square: they are written with it or, where any one is refused, none is. |
 | `token.move.start` | GM, or the token's player while the session is live | User begins dragging a token Validates permission and broadcasts to campaign |
 | `token.teleport` | GM and players | move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. |
 | `trigger.resolve` | Any member | The DM answers a fired trigger's card: `resolve` deals its dice and save by the Attack and damage automation, `skip` lets it pass. |
@@ -1504,8 +1514,8 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.role.changed` | The campaign | `campaigns.ts` |
 | `campaign.settings.updated` | The campaign | `campaigns.ts` |
-| `character.hp.updated` | Members the handler picks; the campaign | `characters.ts` |
-| `character.updated` | Members the handler picks; the campaign | `utils.ts` |
+| `character.hp.updated` | Members the handler picks | `characters.ts` |
+| `character.updated` | Members the handler picks | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | The campaign | `utils.ts` |
 | `concentration.result` | Members the handler picks | `characters.ts` |
@@ -1514,7 +1524,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `creature.reducedToZero` | Members the handler picks | `featureKill.ts` |
 | `deathSave.prompt` | Members the handler picks | `deathSavePrompt.ts` |
 | `deathSave.proposals` | Members the handler picks; the sender | `characters.ts` |
-| `deathSave.result` | The campaign | `characters.ts` |
+| `deathSave.result` | Members the handler picks | `characters.ts` |
 | `dice.historyCleared` | The campaign | `dice.ts` |
 | `dice.rolled` | Members the handler picks; the campaign | `dice.ts` |
 | `dice.rolled.secret` | Members the handler picks | `dice.ts` |
@@ -1546,7 +1556,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `presence.state` | The campaign; the sender | `events.ts` |
 | `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
 | `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
-| `roster.updated` | The campaign | `utils.ts` |
+| `roster.updated` | Members the handler picks; the campaign | `utils.ts` |
 | `session.ended` | The campaign | `campaigns.ts` |
 | `session.paused` | The campaign | `campaigns.ts` |
 | `session.resumed` | The campaign | `campaigns.ts` |
@@ -1555,6 +1565,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `spirit_layer.toggled` | The campaign | `spirit.ts` |
 | `spirit_layer.token.toggled` | Members the handler picks | `spirit.ts` |
 | `token.damaged` | Members the handler picks | `damage.ts` |
+| `token.move.refused` | The sender | `tokens.ts` |
 | `token.move.start` | Members the handler picks | `tokens.ts` |
 | `token.moved` | Map readers sent the token; members the handler picks | `tokens.ts` |
 | `token:appeared` | Members the handler picks | `tokens.ts` |

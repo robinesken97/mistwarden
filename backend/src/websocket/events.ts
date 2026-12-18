@@ -59,7 +59,7 @@ export function registerEventHandlers(io: Server): void {
   registerAreaZoneHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
-  // Feet moved on a turn count into its economy (services/movement.ts).
+  // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {

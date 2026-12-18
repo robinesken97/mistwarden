@@ -14,6 +14,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import { Block } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
@@ -117,58 +118,60 @@ export default function NewCharacterTemplateModal({
           of their own; only you can edit or remove it.
         </p>
 
-        <Field label="Template name" required error={error}>
-          {(props) => (
-            <Input
-              {...props}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Novice Fighter"
-              maxLength={200}
-            />
-          )}
-        </Field>
+        <Block>
+          <Field label="Template name" required error={error}>
+            {(props) => (
+              <Input
+                {...props}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Novice Fighter"
+                maxLength={200}
+              />
+            )}
+          </Field>
 
-        <Field
-          label="Description"
-          hint="What this template is for, and who it suits — shown on the card."
-        >
-          {(props) => (
-            <Textarea
-              {...props}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              maxLength={2000}
-              placeholder="A straightforward melee character, good for a first session."
-            />
-          )}
-        </Field>
+          <Field
+            label="Description"
+            hint="What this template is for, and who it suits — shown on the card."
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                maxLength={2000}
+                placeholder="A straightforward melee character, good for a first session."
+              />
+            )}
+          </Field>
 
-        <Field
-          label="Game system"
-          hint={
-            systemLocked
-              ? 'Taken from the sheet this template was made from.'
-              : 'Fixed once published, the same way a character works.'
-          }
-        >
-          {(props) => (
-            <Select
-              {...props}
-              value={gameSystem ?? ''}
-              disabled={systemLocked}
-              onChange={(e) => setGameSystem(e.target.value)}
-            >
-              <option value="">Flexible (No System)</option>
-              {GAME_SYSTEM_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+          <Field
+            label="Game system"
+            hint={
+              systemLocked
+                ? 'Taken from the sheet this template was made from.'
+                : 'Fixed once published, the same way a character works.'
+            }
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={gameSystem ?? ''}
+                disabled={systemLocked}
+                onChange={(e) => setGameSystem(e.target.value)}
+              >
+                <option value="">Flexible (No System)</option>
+                {GAME_SYSTEM_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </Block>
       </div>
     </Modal>
   );

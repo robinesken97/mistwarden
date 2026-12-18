@@ -26,6 +26,7 @@ describe('sheet tags', () => {
     expect(tag([on('Longsword'), on('Shortbow')])).toBe(false);
     expect(tag([on('Greatsword')])).toBe(false);
     expect(tag([on('Longbow')])).toBe(false);
+    expect(tag([{ name: 'Dagger', quantity: 2, hand: 'each', equipped: true }])).toBe(false);
     expect(tag([on('Longsword'), { name: 'Dagger', equipped: false }])).toBe(true);
     expect(tag([])).toBe(false);
   });

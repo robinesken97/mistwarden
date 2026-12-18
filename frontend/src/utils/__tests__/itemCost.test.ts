@@ -34,9 +34,14 @@ describe("an item's cost in gold, silver and copper", () => {
 });
 
 describe("a Library row's price slot", () => {
-  it('is full below 10.000 gp (a point from five digits on), thousands with k from there, millions with M from 1,000,000 gp', () => {
-    expect(priceForRow(400_000)).toBe('4000 gp');
-    expect(priceForRow(999_900)).toBe('9999 gp');
+  it('is full below 1000 gp, thousands with k from there (two decimals below 10k, one above), millions with M from 1,000,000 gp', () => {
+    expect(priceForRow(400_000)).toBe('4k gp');
+    expect(priceForRow(99_900)).toBe('999 gp');
+    expect(priceForRow(99_950)).toBe('9995 sp');
+    expect(priceForRow(100_000)).toBe('1k gp');
+    expect(priceForRow(125_000)).toBe('1.25k gp');
+    expect(priceForRow(150_000)).toBe('1.5k gp');
+    expect(priceForRow(999_900)).toBe('10k gp');
     expect(priceForRow(1_000_000)).toBe('10k gp');
     expect(priceForRow(1_250_000)).toBe('12.5k gp');
     expect(priceForRow(16_000_000)).toBe('160k gp');

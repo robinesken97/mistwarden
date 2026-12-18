@@ -102,7 +102,7 @@ export default function SessionPanels() {
         {...panel('initiative')}
         className={cn(
           // scroll-py: a control focused at the edge scrolls in with its focus ring.
-          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8',
+          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8',
           activeTab === 'initiative' ? 'animate-fade-in' : 'invisible'
         )}
       >
@@ -134,7 +134,7 @@ export default function SessionPanels() {
         data-tour="panel-session"
         {...panel('session')}
         className={cn(
-          'absolute inset-0', pad, 'overflow-y-auto scroll-py-u8 space-y-4',
+          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8 space-y-4',
           activeTab === 'session' ? 'animate-fade-in' : 'invisible'
         )}
       >

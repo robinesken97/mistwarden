@@ -36,6 +36,19 @@
  * and "reduce", the log names what it is added to or taken from, and the
  * `kind` says which roll that is), or rolls the d20 test with its d20 counted
  * as 20 ("set20", a plain d20 test as for a foretold d20), or rolls the d20 test again ("reroll", the new roll counts).
+ *
+ * A roll made from a sheet some member may not read whole (an NPC's, L3c,
+ * Mistwarden, 2026-12-18; services/sheetHp.ts) goes under the sheet's name
+ * only to who may read it whole: any other is sent the name of the token
+ * bound to it as they are sent it, or "Unknown creature". The row keeps the
+ * token's public name as `characterName` (the history and the players' AI
+ * summary read it), and the sheet's name in the breakdown's `sheet`, which
+ * the history route reads and never sends.
+ *
+ * `damageParts` (Mistwarden, 2026-12-16) says which part of a damage roll is
+ * of which type: kept in the breakdown as `parts` where they are sound for
+ * the expression rolled, dropped without a word otherwise and for a roll
+ * whose dice a feature or granted die changes (rules/effects/damageParts.ts).
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -48,10 +61,12 @@ import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
-import { characterRollPublicName } from '../utils/tokenDisplayName';
+import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
+import { withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
@@ -68,7 +83,7 @@ export interface RollSent {
   characterName: string | null;
   expression: string;
   result: number;
-  breakdown: RollResult;
+  breakdown: RollResult & { parts?: DamageRollPart[] };
   purpose: string | null;
   kind: string | null;
   label: string | null;
@@ -185,6 +200,11 @@ export async function rollForMember(
     ...(action ? [action.do === 'set20' ? `The d20 counts as 20: ${action.name}` : action.do === 'reroll' ? `Rerolled: ${action.name}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides} ${action.name}`] : []),
   ];
   const label = redact(parsed.data.label);
+  const sheetRow = !masked && characterName && (token?.characterId ?? parsed.data.characterId)
+    ? await prisma.character.findFirst({ where: { id: (token?.characterId ?? parsed.data.characterId)!, campaignId: roller.campaignId }, select: { id: true, userId: true } })
+    : null;
+  const sheet = sheetRow && !(await sheetReadByAll(roller.campaignId, sheetRow)) ? sheetRow : null;
+  const storedName = sheet ? (token ? tokenPublicName(token) : UNKNOWN_CREATURE) : characterName;
   // A hidden token's roll would tell the table something hidden acts: secret
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
   const secret = parsed.data.secret ?? token?.visible === false;
@@ -219,6 +239,8 @@ export async function rollForMember(
   if (rerolled.length) spentText.push(rerollLogText(rerolled));
   const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
 
+  const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
@@ -227,8 +249,8 @@ export async function rollForMember(
       userId: roller.userId,
       expression,
       result: rollResult.total,
-      breakdown: toJson(rollResult), // Store full RollResult
-      characterName: characterName || null,
+      breakdown: toJson(sheet ? { ...breakdown, sheet: { characterId: sheet.id, name: characterName } } : breakdown), // Store full RollResult
+      characterName: storedName || null,
       realName,
       purpose: purpose || null,
       kind,
@@ -292,10 +314,10 @@ export async function rollForMember(
     id: diceRoll.id,
     userId: roller.userId,
     userName: user.displayName,
-    characterName: characterName || null,
+    characterName: storedName || null,
     expression,
     result: rollResult.total,
-    breakdown: rollResult,
+    breakdown,
     purpose: purpose || null,
     kind,
     label,
@@ -304,37 +326,50 @@ export async function rollForMember(
   };
   // Everyone else's copy goes without the key at all.
   const gmData: RollSent = realName ? { ...rollData, realName } : rollData;
-  const copyFor = (role: string | undefined) => (role === 'GM' ? gmData : rollData);
+  const sockets = sheet ? await campaignSockets(io, roller.campaignId) : undefined;
+  // The name each reader is sent for a roll from a sheet they may not read whole.
+  let nameFor: ((reader: HpReader) => string | null) | undefined;
+  if (sheet && sockets) {
+    const readers = [...sockets.map(readerOf), { userId: roller.userId, role: roller.role }];
+    const rule = await sheetReadRule(roller.campaignId, [sheet], readers);
+    const names = await tokenNamesSentTo(roller.campaignId, readers.filter((r) => !rule.whole(r, sheet)), sheet.id, { tokenId: token?.id });
+    nameFor = (reader) => (rule.whole(reader, sheet) ? characterName : names.get(reader.userId ?? '') ?? UNKNOWN_CREATURE);
+  }
+  const copyFor = (reader: HpReader): RollSent => {
+    const copy = reader.role === 'GM' ? gmData : rollData;
+    return nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+  };
+  const rollerReader = { userId: roller.userId, role: roller.role };
 
   if (secret) {
     // Secret roll - send to roller (always)
-    rollerSocket?.emit('dice.rolled', copyFor(roller.role));
+    rollerSocket?.emit('dice.rolled', copyFor(rollerReader));
 
     // SECURITY: Also send to GM(s) for audit/oversight
     // Follows Spirit Layer pattern: GMs see everything, players see filtered
-    for (const s of await campaignSockets(io, roller.campaignId)) {
+    for (const s of sockets ?? await campaignSockets(io, roller.campaignId)) {
       const authedSocket = s as unknown as AuthenticatedSocket;
       if (authedSocket.userId === roller.userId) {
         // Without a rolling socket (REST), the roller's own pages here.
-        if (!rollerSocket) s.emit('dice.rolled', copyFor(authedSocket.role));
+        if (!rollerSocket) s.emit('dice.rolled', copyFor(readerOf(s)));
       } else if (authedSocket.role === 'GM') {
         // Send to GMs only (excluding the original roller if they're GM)
         s.emit('dice.rolled.secret', {
-          ...gmData,
+          ...copyFor(readerOf(s)),
           originalRoller: roller.userId,
           isAuditView: true, // Flag so DM UI can style differently
         });
       }
     }
-  } else if (!realName) {
+  } else if (!realName && !nameFor) {
     // Normal roll - broadcast to all campaign members
     io.to(roller.campaignId).emit('dice.rolled', rollData);
   } else {
-    for (const s of await campaignSockets(io, roller.campaignId)) {
-      s.emit('dice.rolled', copyFor((s as unknown as AuthenticatedSocket).role));
+    for (const s of sockets ?? await campaignSockets(io, roller.campaignId)) {
+      s.emit('dice.rolled', copyFor(readerOf(s)));
     }
   }
   // The sheets open on it show the spent value gone.
   for (const character of spent.values()) await emitCharacterUpdated(roller.campaignId, character, { characterId: character.id, userId: roller.userId, tokensChanged: false });
-  return { ok: true, roll: copyFor(roller.role) };
+  return { ok: true, roll: copyFor(rollerReader) };
 }

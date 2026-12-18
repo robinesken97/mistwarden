@@ -17,12 +17,13 @@ import type { Contest, ReactionOffer } from '@/types/economy';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { ContestCard, ReactionCard, turnSheetKey } from '@/components/campaign/TurnPrompts';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
 import { SettingsCard } from '@/components/ui/SettingsBlocks';
 import { AUTOMATION_DEFAULTS } from '@/constants/automation';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { CampaignContext } from '@/contexts/CampaignContext';
 
 const ok = async () => ({ ok: true as const });
 /** A socket that answers yes and sends nothing, so the cards show what a connected table has. */
@@ -87,20 +88,23 @@ export default function ActTurn() {
         active: true, round: 2, currentTokenId: 'brann',
         combatants: [{
           tokenId: 'brann', mapId: 'm1', name: 'Brann', imageUrl: '', initiative: 15, hp: null, type: 'player', disposition: 'friendly', characterId: 'char-brann',
-          economy: { action: false, bonus: true, reaction: false, movementFt: 0 },
+          economy: { action: false, bonus: true, reaction: false, movementFt: 0, budgetFt: 30 },
         }],
       },
     });
     queryClient.setQueryData(turnSheetKey('char-brann'), SHEET);
     return null;
   });
-  const [automation, setAutomation] = useState(AUTOMATION_DEFAULTS);
+  const [automation, setAutomation] = useState({ ...AUTOMATION_DEFAULTS, ...(new URLSearchParams(window.location.search).has('off') && { movement: 'manual' as const }) });
   return (
     <WebSocketContext.Provider value={FAKE_SOCKET}>
+      {/* The turn card reads the tiles below: Movement By hand takes its feet away. */}
+      <CampaignContext.Provider value={{ campaign: { id: 'dev', automation }, userRole: 'GM' } as unknown as React.ContextType<typeof CampaignContext>}>
       <main className="min-h-page bg-canvas p-4 text-ink" style={sheetAccentVariables(undefined)}>
         <h1 className="mb-4 text-xl font-semibold">Act (dev): turn card, contest, reaction, automation</h1>
         <div className="grid items-start gap-6 min-[820px]:grid-cols-2 min-[1440px]:grid-cols-3">
-          <div className={card} data-act="turn">
+          {/* The sheet's column (SHEET_COLUMN) */}
+          <div className={`${card} ${SHEET_COLUMN}`} data-act="turn">
             <AttacksList attacks={SHEET.attacks ?? []} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />
           </div>
           <div className="flex flex-col gap-6">
@@ -116,6 +120,7 @@ export default function ActTurn() {
           </div>
         </div>
       </main>
+      </CampaignContext.Provider>
     </WebSocketContext.Provider>
   );
 }

@@ -36,6 +36,8 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { tokenSentTo } from '../utils/tokenMask';
+import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
@@ -46,11 +48,13 @@ import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tem
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
+import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
+import { emitToSheetHpReaders } from './sheetHp';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -127,7 +131,25 @@ export interface Seen {
   /** Tokens this player controls. */
   controlled: Set<string>;
   /** The map's raw tokens by id, for who a token is (server side only). */
-  raw: Map<string, { characterId?: string | null; controlledBy?: string | null }>;
+  raw: Map<string, Token>;
+}
+
+/** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
+const HP_PROBE = { current: 1, max: 1, temp: 0 };
+
+/**
+ * Whether a player is sent this token's hit points: they are sent the token
+ * (seenBy) and the token rule keeps its hit points for them (tokenSentTo: its
+ * controller, or everyone once the GM turns the bar on). Every token in
+ * `tokenIds` reaches them unmasked (theirs, not obscured, or revealed to
+ * them), so it is asked as revealed. The one rule for `token.damaged`
+ * (websocket/handlers/damage.ts) and for a sheet's hit points
+ * (services/sheetHp.ts).
+ */
+export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
+  const raw = seen?.raw.get(tokenId);
+  if (!seen || !raw || !seen.tokenIds.has(tokenId)) return false;
+  return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
 export interface Viewer {
@@ -273,6 +295,8 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
+  // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts).
+  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) return;
   // Dropping expired proposals changes what everyone sees, not only the one asking.
@@ -321,7 +345,7 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
         const max = typeof after.maximum === 'number' ? after.maximum : 0;
         return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0 };
       });
-      if (hp) io.to(campaignId).emit('character.hp.updated', { characterId: id, hp });
+      if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
     }
   });
 }

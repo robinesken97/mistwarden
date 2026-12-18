@@ -124,7 +124,7 @@ type PictureKey = keyof typeof PICTURES;
 const PICTURE_KEYS = Object.keys(PICTURES) as PictureKey[];
 
 const NOTE_TEXT = [
-  'This campaign is for trying things out. Nothing here matters, and Reset practice campaign in Campaign Settings puts it back as it was.',
+  'This campaign is for trying things out. Nothing here matters, and Reset campaign in Campaign Settings puts it back as it was.',
   '',
   'Try these:',
   '- Invite a player, then give them the Warden: open the token and set who controls it.',

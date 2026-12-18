@@ -24,7 +24,8 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
@@ -384,7 +385,8 @@ export default function EditMapModal({
               />
 
               <AssetPicker
-                label="Spirit Layer Image (optional)"
+                label="Spirit Layer Image"
+                optional
                 type={AssetType.MAP}
                 allowUpload={false}
                 searchPlaceholder="Search maps..."
@@ -395,7 +397,8 @@ export default function EditMapModal({
 
               <div>
                 <AssetPicker
-                  label="Night Picture (optional)"
+                  label="Night Picture"
+                  optional
                   type={AssetType.MAP}
                   allowUpload={false}
                   searchPlaceholder="Search maps..."
@@ -406,11 +409,10 @@ export default function EditMapModal({
                 <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-stone-gray mb-1.5">
-                  Map Name <span className="text-danger-ink">*</span>
-                </label>
+              <Block>
+                <FieldLabel htmlFor="map-name">Map Name <span className="text-danger-ink">*</span></FieldLabel>
                 <input
+                  id="map-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -418,18 +420,18 @@ export default function EditMapModal({
                   className="input-field"
                   maxLength={100}
                 />
-              </div>
+              </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
 
                   {/* Map Dimensions */}
                   <div>
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink mb-4">Map Dimensions</h3>
-                    <div className="space-y-3">
+                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
+                    <div className="space-y-6">
                       <MapDimensionField
                         label="Width (grid squares)"
                         value={width}
@@ -453,14 +455,14 @@ export default function EditMapModal({
                         decimals
                       />
                     </div>
-                    <p className="text-xs text-stone-gray mt-2">
+                    <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                       Canvas will be {Math.round(width * gridSize)}×{Math.round(height * gridSize)}px
                     </p>
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="space-y-4">
-                    <h3 className="font-body text-base font-semibold leading-6 text-ink">Grid Settings</h3>
+                  <div ref={gridSection} className="mt-10 flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
 
                     <div>
                       <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
@@ -485,8 +487,8 @@ export default function EditMapModal({
                     </div>
 
                     {/* Grid Scale */}
-                    <div>
-                      <label className="block text-sm font-medium text-stone-gray mb-1.5">Grid Scale</label>
+                    <Block>
+                      <FieldLabel as="div">Grid Scale</FieldLabel>
                       <div className="flex gap-2 items-center">
                         <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
                           {(['5', '10', 'custom'] as const).map((v) => (
@@ -513,12 +515,12 @@ export default function EditMapModal({
                           />
                         )}
                       </div>
-                      <p className="text-xs text-stone-gray mt-1">How many feet each grid square represents.</p>
-                    </div>
+                      <Hint>How many feet each grid square represents.</Hint>
+                    </Block>
 
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {gridType === 'square' && (
-                    <div>
+                    <Block>
                       {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
                       <ChoiceSegments
                         label="Diagonal Movement"
@@ -527,10 +529,10 @@ export default function EditMapModal({
                         onChange={setDiagonalRule}
                         describedBy="diagonal-note-edit"
                       />
-                      <p id="diagonal-note-edit" className="text-xs text-stone-gray mt-1">
+                      <Hint id="diagonal-note-edit">
                         Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
-                      </p>
-                    </div>
+                      </Hint>
+                    </Block>
                     )}
 
                     {/* Tokens snap to grid: a hex map always snaps */}
@@ -549,8 +551,8 @@ export default function EditMapModal({
 
                 {/* ── Right: Grid Preview + Zoom ── */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-stone-gray">Grid Preview</label>
+                  <div className="row-sub flex items-center justify-between">
+                    <FieldLabel as="div">Grid Preview</FieldLabel>
                     <div className="flex items-center gap-2">
                       {isDetecting && (
                         <span className="flex items-center gap-1 text-xs text-stone-gray">
@@ -635,14 +637,13 @@ export default function EditMapModal({
 
               {/* Lighting and fog: their own section under the grid and its
                   preview, so the preview stays beside the grid's settings. */}
-              <div role="group" aria-labelledby="edit-map-lighting-fog" className="border-t border-stone-gray/20 pt-6">
-                <h3 id="edit-map-lighting-fog" className="font-body text-base font-semibold leading-6 text-ink">Lighting and Fog</h3>
-                <div className="mt-4 flex flex-col gap-4">
-                  <SettingsRow bare label="Dynamic lighting" hint="Raycasting visibility — players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
+              <Block role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
+                <BlockHeader tone="sub" id="edit-map-lighting-fog">Lighting and Fog</BlockHeader>
+                <BlockRows>
+                  <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
                     <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
-                  </SettingsRow>
-                  <SettingsRow
-                    bare
+                  </BlockRow>
+                  <BlockRow
                     label="Global light"
                     hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
                       <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
@@ -650,15 +651,15 @@ export default function EditMapModal({
                     hintId="edit-map-global-light-help"
                   >
                     <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
-                  </SettingsRow>
-                  <SettingsRow bare label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
+                  </BlockRow>
+                  <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
                     <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
-                  </SettingsRow>
-                  <SettingsRow bare label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
+                  </BlockRow>
+                  <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
                     <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
-                  </SettingsRow>
-                </div>
-              </div>
+                  </BlockRow>
+                </BlockRows>
+              </Block>
             </div>
 
     </Modal>

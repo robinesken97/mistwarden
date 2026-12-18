@@ -5,14 +5,15 @@
 
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { DIALOG_ACTIONS, Modal, Select } from '@/components/ui';
-import { cn } from '@/utils/cn';
+import { Block, Hint, Modal, Select } from '@/components/ui';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { RowGroup } from '@/components/ui/Row';
+import RadioRow, { RadioList } from './RadioRow';
 import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
-import { RADIO_MARK } from '@/components/ui/CheckChip';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
 
 /** Set when the character was made and publishing it as a template was not. */
@@ -81,6 +82,8 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     },
   ],
 };
+
+const FORM_ID = 'new-character-form';
 
 export default function NewCharacterModal({
   isOpen,
@@ -172,19 +175,26 @@ export default function NewCharacterModal({
 
   /**
    * When true, the sheet is also published as a shared template after the
-   * character is created. Held in a ref rather than state because the second
-   * submit button sets it immediately before the form submits, and a state
-   * update would not have landed by the time handleSubmit reads it.
+   * character is created. Set only while the publish button's requestSubmit
+   * runs the submit handler (synchronously), so a submit the form blocks
+   * cannot leave it set for the next one.
    */
   const alsoPublishTemplate = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const publishAndCreate = () => {
+    alsoPublishTemplate.current = true;
+    try {
+      formRef.current?.requestSubmit();
+    } finally {
+      alsoPublishTemplate.current = false;
+    }
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
-    // Read once and cleared for every way this submit ends, so a create that
-    // fails or is stopped here does not publish on the next plain Create.
     const publishTemplate = alsoPublishTemplate.current;
-    alsoPublishTemplate.current = false;
 
     // Validation
     if (name.trim().length < 2) {
@@ -284,7 +294,45 @@ export default function NewCharacterModal({
   const isFormValid = name.trim().length >= 2;
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Create New Character" icon={User} size="lg" closeDisabled={loading}>
+    <Modal
+      open={isOpen}
+      onClose={handleClose}
+      title="Create New Character"
+      icon={User}
+      size="lg"
+      closeDisabled={loading}
+      footer={
+        <>
+          <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
+            Cancel
+          </Button>
+          <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid} className="disabled:opacity-50 disabled:cursor-not-allowed">
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />
+                Creating...
+              </>
+            ) : (
+              <>
+                <User className="w-4 h-4 inline-block mr-2" />
+                Create Character
+              </>
+            )}
+          </Button>
+          {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. */}
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={loading || !isFormValid}
+            onClick={publishAndCreate}
+            title="Create this character and also publish it as a template others can copy"
+            className="disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Create &amp; Publish as Template
+          </Button>
+        </>
+      }
+    >
       {/* Error Alert */}
       {error && (
                 <div className="mb-4 bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4 max-h-60 overflow-y-auto">
@@ -295,15 +343,10 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
                 {/* Character Name */}
-                <div>
-                  <label
-                    htmlFor="characterName"
-                    className="block text-sm font-semibold text-ink mb-2"
-                  >
-                    Character Name <span className="text-danger-ink">*</span>
-                  </label>
+                <Block>
+                  <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
                   <input
                     type="text"
                     id="characterName"
@@ -316,20 +359,13 @@ export default function NewCharacterModal({
                     data-autofocus
                     required
                   />
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Give your character a memorable name (2-{SHEET_NAME_MAX} characters)
-                  </p>
-                </div>
+                  <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters)</Hint>
+                </Block>
 
                 {/* Campaign Selection (if not from campaign context) */}
                 {!campaign && (
-                  <div>
-                    <label
-                      htmlFor="campaign"
-                      className="block text-sm font-semibold text-ink mb-2"
-                    >
-                      Campaign <span className="text-ink-muted">(optional)</span>
-                    </label>
+                  <Block>
+                    <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                     <Select
                       id="campaign"
                       value={selectedCampaignId || ''}
@@ -345,25 +381,16 @@ export default function NewCharacterModal({
                         </option>
                       ))}
                     </Select>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Assign to a campaign now, or leave unassigned for later
-                    </p>
-                  </div>
+                    <Hint>Assign to a campaign now, or leave unassigned for later</Hint>
+                  </Block>
                 )}
 
                 {/* Game System Selection */}
-                <div>
-                  <label
-                    htmlFor="gameSystem"
-                    className="block text-sm font-semibold text-ink mb-2"
-                  >
+                <Block>
+                  <FieldLabel htmlFor="gameSystem">
                     Game System{' '}
-                    {isGameSystemLocked() ? (
-                      <span className="text-ink-muted">(from campaign)</span>
-                    ) : (
-                      <span className="text-ink-muted">(optional)</span>
-                    )}
-                  </label>
+                    <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
+                  </FieldLabel>
                   <Select
                     id="gameSystem"
                     value={gameSystem || ''}
@@ -381,117 +408,38 @@ export default function NewCharacterModal({
                       </option>
                     ))}
                   </Select>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {isGameSystemLocked()
+                  <Hint>{isGameSystemLocked()
                       ? 'Game system is inherited from the selected campaign'
-                      : 'Select a game system to use pre-built templates'}
-                  </p>
-                </div>
+                      : 'Select a game system to use pre-built templates'}</Hint>
+                </Block>
 
                 {/* Template Selection (only if game system is selected) */}
                 {gameSystem && (
-                  <div>
-                    <label
-                      htmlFor="template"
-                      className="block text-sm font-semibold text-ink mb-2"
-                    >
-                      Character Template
-                    </label>
-                    <div className="space-y-3">
+                  <RowGroup title="Character Template" className="row-group-ruled" note="Templates pre-fill the character sheet with example data">
+                    <RadioList label="Character Template">
                       {getTemplateOptions().map((template) => (
-                        <label
+                        <RadioRow
                           key={template.value}
-                          className={`group/mark flex items-start p-4 rounded-lg border-2 cursor-pointer transition-all ${
-                            selectedTemplate === template.value
-                              ? 'border-moss-green bg-moss-green/5'
-                              : 'border-ink/10 hover:border-moss-green/50'
-                          } ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        >
-                          <input
-                            type="radio"
-                            name="template"
-                            value={template.value}
-                            checked={selectedTemplate === template.value}
-                            onChange={(e) => setSelectedTemplate(e.target.value)}
-                            disabled={loading}
-                            className="sr-only"
-                          />
-                          <span aria-hidden="true" className={`mt-1 mr-3 ${RADIO_MARK}`} />
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-ink">
-                                {template.label}
-                              </span>
-                              {template.value !== 'blank' && (
-                                <Sparkles className="w-4 h-4 text-accent-ink" />
-                              )}
-                            </div>
-                            <p className="text-sm text-ink-muted mt-1">
-                              {template.description}
-                            </p>
-                          </div>
-                        </label>
+                          name="template"
+                          value={template.value}
+                          checked={selectedTemplate === template.value}
+                          onChange={() => setSelectedTemplate(template.value)}
+                          disabled={loading}
+                          title={template.label}
+                          line={template.description}
+                          trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
+                        />
                       ))}
-                    </div>
-                    <p className="mt-2 text-xs text-ink-muted">
-                      Templates pre-fill the character sheet with example data
-                    </p>
-                  </div>
+                    </RadioList>
+                  </RowGroup>
                 )}
 
-                {/* Info Box */}
-                <div className="rounded-lg p-4 bg-moss-green/10 border border-moss-green/30">
-                  <p className="text-sm text-ink">
-                    <strong className="text-brand-ink">Note:</strong> After
-                    creation, the character appears in your list. Choose Edit
-                    Character from its card&apos;s menu to fill in the rest of
-                    its sheet.
-                  </p>
-                </div>
-
-                {/* Actions */}
-                <div className={cn(DIALOG_ACTIONS, 'pt-2')}>
-                  <Button
-                    type="button"
-                    onClick={handleClose}
-                    disabled={loading}
-                    variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Cancel
-                  </Button>
-
-                  <Button
-                    type="submit"
-                    disabled={loading || !isFormValid}
-                    className="disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />
-                        Creating...
-                      </>
-                    ) : (
-                      <>
-                        <User className="w-4 h-4 inline-block mr-2" />
-                        Create Character
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Publish the same sheet for others to copy, in one step. */}
-                <div className="pt-1">
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    disabled={loading || !isFormValid}
-                    onClick={() => { alsoPublishTemplate.current = true; }}
-                    title="Create this character and also publish it as a template others can copy"
-                    className="w-full disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Create &amp; Publish as Template
-                  </Button>
-                </div>
+                <Hint>
+                  <strong className="text-brand-ink">Note:</strong> After
+                  creation, the character appears in your list. Choose Edit
+                  Character from its card&apos;s menu to fill in the rest of
+                  its sheet.
+                </Hint>
               </form>
     </Modal>
   );

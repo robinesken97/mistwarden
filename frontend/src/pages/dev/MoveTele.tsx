@@ -11,6 +11,11 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { TableNotice, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { useToast } from '@/contexts/ToastContext';
+import { MoveRefusedCard } from '@/components/campaign/TurnPrompts';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { TeleportCheck } from '@/types/movement';
 import { useGameStore } from '@/stores/gameStore';
@@ -26,6 +31,7 @@ import { drawMapTip } from '@/components/campaign/map/mapTip';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { difficultCellSet } from '@/utils/movementCost';
 import { cellCentre } from '@/utils/tokenCentre';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 
 const CELL = 50;
 const W = 12;
@@ -36,7 +42,31 @@ const token = (id: string, name: string, x: number, y: number, type = TokenType.
 }) as unknown as Token;
 
 // Grid cells, y from the bottom of the 12 by 9 stage (the mock's rows from the top, turned over).
-const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY, { statBlock: { speed: '30 ft.' } as Token['statBlock'] });
+const QUERY = new URLSearchParams(window.location.search);
+// ?speed=N (ft, none with ?nospeed), ?moved=N, ?dash (taken: the action is used) and ?action or ?bonus (used): the movement block's states.
+// ?off: the campaign's Movement rule off; ?player: the card as Ilse's player sees it; ?refused: the refused drop in its place at the table,
+// the DM's card or, with ?player, the message.
+const SPEED = Number(QUERY.get('speed') ?? 30);
+const BUDGET = QUERY.has('nospeed') ? null : SPEED * (QUERY.has('dash') ? 2 : 1);
+const OFF = QUERY.has('off');
+const REASON = QUERY.has('terrain')
+  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it'
+  : 'That is 45 ft, 20 ft left this turn';
+const GM = !QUERY.has('player');
+const REFUSED = <MoveRefusedCard move={{ tokenId: 'ilse', mapId: 'dev', x: 10, y: 4, reason: REASON }} onClose={() => undefined} />;
+const TABLE = { campaign: { id: 'dev', automation: { movement: OFF ? 'manual' : 'auto' } }, userRole: GM ? 'GM' : 'PLAYER' } as unknown as React.ContextType<typeof CampaignContext>;
+const MOVED = Number(QUERY.get('moved') ?? 20);
+const ILSE = token('ilse', 'Ilse', 1, 4, TokenType.PLAYER, TokenDisposition.FRIENDLY);
+// ?prone: the card's Stand up row.
+const PRONE = QUERY.has('prone');
+// ?conds: three conditions; ?fx: and two effects (F14 states); ?nofight: no condition.
+const CONDS = QUERY.has('conds') || QUERY.has('fx');
+const FX = QUERY.has('fx');
+const CARD_TOKEN = PRONE ? { ...ILSE, conditions: ['Prone'] } : CONDS ? { ...ILSE, conditions: ['Prone', 'Poisoned', 'Frightened'] } : ILSE;
+const SAMPLE_EFFECTS = [
+  { id: 'e1', targetTokenId: 'ilse', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [], tone: 'beneficial' } },
+  { id: 'e2', targetTokenId: 'ilse', remainingRounds: 3, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Slowed', source: { kind: 'spell', name: 'Slow' }, modifiers: [], tone: 'harmful' } },
+];
 const SKELETON = token('skeleton', 'Skeleton', 7, 6, TokenType.NPC, TokenDisposition.HOSTILE);
 const DIFFICULT = [{ x: 4, y: 5 }, { x: 5, y: 5 }, { x: 4, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 3 }];
 const ILSE_T = { ...ILSE, position: { x: 2, y: 4 } } as Token;
@@ -68,7 +98,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, { width: W, height: H, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgb(48, 48, 46)';
+        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
@@ -86,7 +116,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
 
 const measure = (ctx: CanvasRenderingContext2D, viewport: Viewport) => {
   drawDifficult(ctx, DIFFICULT, viewport);
-  drawMovePath(ctx, { from: ILSE.position, to: { x: 4, y: 4 }, rules: { feetPerSquare: 5, difficult: difficultCellSet(DIFFICULT) }, movedFt: 20, budgetFt: 30 }, viewport);
+  drawMovePath(ctx, { from: ILSE.position, to: { x: 4, y: 4 }, rules: { feetPerSquare: 5, difficult: difficultCellSet(DIFFICULT) }, movedFt: OFF ? 0 : 20, budgetFt: OFF ? null : 30 }, viewport);
 };
 
 const SEEN: TeleportCheck = { rangeFt: 30, distanceFt: 15, inRange: true, lineOfSight: true, takeAlongMax: 0 };
@@ -113,17 +143,22 @@ const sample = (over: Partial<Teleport>): Teleport => ({
 });
 
 export default function MoveTele() {
+  const { showToast } = useToast();
+  useEffect(() => { if (QUERY.has('refused') && !GM) showToast(REASON, 'error'); }, [showToast]);
   // Seeded once, before the first render: the fight the movement block and Vanishes read.
   useState(() => {
     useGameStore.setState({
       tokens: Object.fromEntries([ILSE, SKELETON, ODO].map((t) => [t.id, t])),
-      combat: { active: true, round: 2, currentTokenId: 'ilse', combatants: [{ tokenId: 'ilse', mapId: 'dev', initiative: 18, economy: { action: false, bonus: false, reaction: false, movementFt: 20 } }] },
+      combat: { active: true, round: 2, currentTokenId: 'ilse', combatants: [{ tokenId: 'ilse', mapId: 'dev', initiative: 18, economy: { action: QUERY.has('action') || QUERY.has('dash'), bonus: QUERY.has('bonus'), reaction: false, movementFt: OFF ? 0 : MOVED, ...(!OFF && { budgetFt: BUDGET }), dashed: QUERY.has('dash') } }] },
+      effects: FX ? SAMPLE_EFFECTS : [],
     } as never);
     return null;
   });
   const misty = sample({ dest: { x: 4, y: 6 }, check: SEEN });
   const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there' });
   return (
+    <CampaignContext.Provider value={TABLE}>
+    {QUERY.has('refused') && GM && <><TableNoticeHost /><TableNotice>{REFUSED}</TableNotice></>}
     <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Movement and teleport (dev)</h1>
       <div className="grid max-w-[76rem] gap-6 min-[1100px]:grid-cols-2">
@@ -132,10 +167,16 @@ export default function MoveTele() {
             <h2 className="text-sm text-ink-muted">Scene map, Measure from Ilse</h2>
             <Stage label="Ilse's move through difficult terrain" tokens={[ILSE, SKELETON]} draw={measure} />
           </section>
+          {!QUERY.has('refused') && (
+          <section className="flex flex-col gap-2" data-move-refused>
+            <h2 className="text-sm text-ink-muted">The DM&apos;s drop past the speed</h2>
+            {REFUSED}
+          </section>
+          )}
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
-            <div className="relative h-[24rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={ILSE} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
+            <div className="relative h-[90rem] rounded-xl bg-[#14161b]">
+              <TokenDetailsCard token={CARD_TOKEN} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView={GM} onClose={noop} />
             </div>
           </section>
         </div>
@@ -159,5 +200,6 @@ export default function MoveTele() {
         </div>
       </div>
     </main>
+    </CampaignContext.Provider>
   );
 }

@@ -167,14 +167,7 @@ describe('formatDuration', () => {
 
   it('gives hours and minutes to the nearest minute, as the session history does', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'hoursMinutes'))).toEqual(
-      ['<1m', '<1m', '1m', '1m', '2m', '1h 0m', '1h 1m', '2h 2m', '24h 0m'],
+      ['<1m', '<1m', '1m', '1m', '2m', '1h', '1h 1m', '2h 2m', '24h'],
     );
-  });
-
-  it('writes whole minutes in words, as ending a session does', () => {
-    expect([-5000, ...lengths].map((ms) => formatDuration(ms, 'words'))).toEqual([
-      '0 minutes', '0 minutes', '0 minutes', '0 minutes', '1 minute', '1 minute',
-      '1 hour 0 minutes', '1 hour 1 minute', '2 hours 1 minute', '24 hours 0 minutes',
-    ]);
   });
 });

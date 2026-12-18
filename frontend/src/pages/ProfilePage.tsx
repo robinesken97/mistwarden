@@ -1,6 +1,7 @@
 // ============================================
 // Profile Page
 // Protected route - requires authentication
+// Modified for Mistwarden on 2026-12-15: the sections stand in the shared BLOCKS rhythm, their rows are the app's row.
 // Modified for Mistwarden on 2026-11-24: Mistwarden is the fallback theme.
 // ============================================
 
@@ -39,7 +40,9 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { SettingsCard } from '@/components/ui/SettingsBlocks';
+import { Block, BlockStack } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { BLOCK_ROW, BLOCKS, CAP, FieldLabel, SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
 const PREFS_SAVE_DELAY_MS = 400;
@@ -715,7 +718,7 @@ export default function ProfilePage() {
         </div>
       </header>
 
-      <main id="main-content" className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <main id="main-content" className={cn('max-w-4xl mx-auto px-4 py-8', BLOCKS)}>
 
         {/* ── Profile Information ── */}
         <SettingsCard
@@ -726,7 +729,7 @@ export default function ProfilePage() {
             </Button>
           )}
         >
-          <div className="mt-3 flex items-start gap-6">
+          <div className="flex items-start gap-6">
             {/* Avatar */}
             <div className="shrink-0">
               {/* A button, so Tab reaches it and the focus comes back to it
@@ -782,10 +785,10 @@ export default function ProfilePage() {
             </div>
 
             {/* Fields */}
-            <div className="flex-1 space-y-4">
+            <BlockStack className="flex-1">
               {/* Display name */}
-              <div>
-                <label htmlFor="profile-display-name" className="block text-xs font-medium text-stone-gray mb-1">Display Name</label>
+              <Block>
+                <FieldLabel htmlFor="profile-display-name">Display Name</FieldLabel>
                 {editingProfile ? (
                   <>
                     <input
@@ -797,17 +800,17 @@ export default function ProfilePage() {
                       className="input-field w-full"
                       autoFocus
                     />
-                    <p className="text-xs text-warm-gray mt-0.5 text-right">{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
+                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
                   </>
                 ) : (
-                  <p className="text-brand-ink font-medium">{user?.displayName}</p>
+                  <p className={cn('text-brand-ink font-medium', CAP)}>{user?.displayName}</p>
                 )}
-              </div>
+              </Block>
 
               {/* Email */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Email</label>
-                <p className="text-brand-ink break-all">{user?.email}</p>
+              <Block>
+                <FieldLabel>Email</FieldLabel>
+                <p className={cn('text-brand-ink break-all', CAP)}>{user?.email}</p>
                 {user && (
                   <ChangeEmailForm
                     userId={user.id}
@@ -816,21 +819,19 @@ export default function ProfilePage() {
                     onChanged={refreshUser}
                   />
                 )}
-              </div>
+              </Block>
 
               {/* Role (read-only) */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Platform Role</label>
-                <span className="inline-block px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
+              <Block>
+                <FieldLabel>Platform Role</FieldLabel>
+                <span className="self-start px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
                   {user?.platformRole}
                 </span>
-              </div>
+              </Block>
 
               {/* Bio */}
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">
-                  Bio <span className="font-normal text-warm-gray">(optional)</span>
-                </label>
+              <Block>
+                <FieldLabel>Bio <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
                 {editingProfile ? (
                   <>
                     <textarea
@@ -841,14 +842,14 @@ export default function ProfilePage() {
                       placeholder="Tell the table a bit about yourself..."
                       className="input-field w-full resize-none text-sm"
                     />
-                    <p className="text-xs text-warm-gray mt-0.5 text-right">{bio.length}/500</p>
+                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{bio.length}/500</p>
                   </>
                 ) : (
-                  <p className="text-sm text-warm-gray">
+                  <p className={cn('text-sm text-warm-gray', CAP)}>
                     {user?.bio || <span className="italic">No bio yet.</span>}
                   </p>
                 )}
-              </div>
+              </Block>
 
               {/* Save bar */}
               {editingProfile && (
@@ -860,20 +861,19 @@ export default function ProfilePage() {
                   error={profileError}
                 />
               )}
-            </div>
+            </BlockStack>
           </div>
         </SettingsCard>
 
         {/* ── Security ── */}
         <SettingsCard title="Security">
           {/* MFA */}
-          <div className="py-4">
+          <div className={BLOCK_ROW}>
             <MFASection />
           </div>
 
-          <div className="border-t border-ink/10 py-4">
-            <h3 className="font-body text-[1rem] leading-5 text-ink mb-3">Change Password</h3>
-            <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
+          <RowGroup title="Change Password" className="row-group-ruled">
+            <form onSubmit={handleChangePassword} className="space-y-6 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
               )}
@@ -883,8 +883,8 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+              <Block>
+                <FieldLabel>Current Password</FieldLabel>
                 <div className="relative">
                   <input
                     type={showPwCurrent ? 'text' : 'password'}
@@ -903,10 +903,10 @@ export default function ProfilePage() {
                     {showPwCurrent ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
-              </div>
+              </Block>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">New Password</label>
+              <Block>
+                <FieldLabel>New Password</FieldLabel>
                 <div className="relative">
                   <input
                     type={showPwNew ? 'text' : 'password'}
@@ -925,10 +925,10 @@ export default function ProfilePage() {
                     {showPwNew ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
-              </div>
+              </Block>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Confirm New Password</label>
+              <Block>
+                <FieldLabel>Confirm New Password</FieldLabel>
                 <input
                   type="password"
                   value={pwConfirm}
@@ -938,9 +938,9 @@ export default function ProfilePage() {
                   autoComplete="new-password"
                 />
                 {pwConfirm && pwNew !== pwConfirm && (
-                  <p className="text-xs text-danger-ink mt-0.5">Passwords do not match</p>
+                  <p className={cn('text-xs text-danger-ink', CAP)}>Passwords do not match</p>
                 )}
-              </div>
+              </Block>
 
               <Button
                 type="submit"
@@ -951,7 +951,7 @@ export default function ProfilePage() {
                 {pwSaving ? 'Changing...' : 'Change Password'}
               </Button>
             </form>
-          </div>
+          </RowGroup>
         </SettingsCard>
 
         {/* ── Appearance + Preferences ── */}
@@ -969,7 +969,7 @@ export default function ProfilePage() {
             </div>
           )}
         >
-          <div className="mt-2 space-y-6">
+          <div className="space-y-6">
 
           {prefsError && (
             <div className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-3 text-sm">
@@ -1013,33 +1013,29 @@ export default function ProfilePage() {
         <SettingsCard title="Danger Zone" tone="danger">
           <div>
             {/* Logout */}
-            <div className="flex items-center justify-between gap-4 py-4">
-              <div>
-                <h3 className="font-body text-[1rem] leading-5 text-ink">Sign Out</h3>
-                <p className="mt-1 text-sm leading-5 text-ink-muted">End your current session.</p>
-              </div>
-              <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
-                Sign Out
-              </Button>
-            </div>
+            <Row
+              title={<span role="heading" aria-level={3}>Sign Out</span>}
+              line="End your current session."
+              trailing={(
+                <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
+                  Sign Out
+                </Button>
+              )}
+            />
 
             {/* Delete account */}
-            <div className="flex items-center justify-between gap-4 border-t border-ink/10 py-4">
-              <div>
-                <h3 className="font-body text-[1rem] leading-5 text-danger-ink">Delete Account</h3>
-                <p className="mt-1 text-sm leading-5 text-ink-muted">
-                  Permanently delete your account, characters, personal notes and personal files. This cannot be undone.
-                </p>
-              </div>
-              {!deleteConfirmOpen && (
+            <Row
+              title={<span role="heading" aria-level={3} className="text-danger-ink">Delete Account</span>}
+              line="Permanently delete your account, characters, personal notes and personal files. This cannot be undone."
+              trailing={!deleteConfirmOpen && (
                 <button
                   onClick={() => setDeleteConfirmOpen(true)}
-                  className="touch-target ml-4 shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
+                  className="touch-target shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
                 >
                   Delete Account
                 </button>
               )}
-            </div>
+            />
 
             {deleteConfirmOpen && (
               <form onSubmit={handleDeleteAccount} className="space-y-3 p-4 rounded-lg bg-danger/10 border border-danger/30">
@@ -1070,10 +1066,10 @@ export default function ProfilePage() {
                   <p className="text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-sm p-2">{deleteError}</p>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-danger-ink mb-1">
+                <Block>
+                  <FieldLabel>
                     Type <strong>DELETE</strong> to confirm
-                  </label>
+                  </FieldLabel>
                   <input
                     type="text"
                     value={deleteConfirmText}
@@ -1082,10 +1078,10 @@ export default function ProfilePage() {
                     placeholder="DELETE"
                     autoComplete="off"
                   />
-                </div>
+                </Block>
 
-                <div>
-                  <label className="block text-xs font-medium text-danger-ink mb-1">Your Password</label>
+                <Block>
+                  <FieldLabel>Your Password</FieldLabel>
                   <input
                     type="password"
                     value={deletePassword}
@@ -1094,7 +1090,7 @@ export default function ProfilePage() {
                     placeholder="Enter your password"
                     autoComplete="current-password"
                   />
-                </div>
+                </Block>
 
                 <div className="flex gap-2 pt-1">
                   <Button

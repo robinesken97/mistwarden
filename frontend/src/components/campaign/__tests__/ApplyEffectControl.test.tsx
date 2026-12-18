@@ -124,6 +124,8 @@ describe('the Apply effect dialog', () => {
     io.emitEffectApply.mockResolvedValue({ ok: true, applied: ['x'], pending: [] });
     const SMITE = { id: 'bs', name: 'Branding Smite', level: 2, school: 'Evocation', duration: 'Concentration, up to 1 minute', concentration: true } as unknown as SpellSummary;
     render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={SMITE} initialTargetIds={['ilse']} />);
+    // The focus trap focuses its first field a frame after opening; a click before that loses the menu to the blur.
+    await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
     await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
     await userEvent.click(screen.getByRole('option', { name: 'Level 4' }));
     await userEvent.click(screen.getByRole('button', { name: /^Apply Branding Smite/ }));

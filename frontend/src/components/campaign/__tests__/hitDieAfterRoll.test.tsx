@@ -48,7 +48,7 @@ it('the 5E sheet hands the spend its roll and rolls nothing itself', async () =>
   const onSpendHitDie = vi.fn();
   const onRoll = vi.fn();
   render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
-  fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2'));
+  fireEvent.click(screen.getByRole('button', { name: /Spend one hit die: roll 1d10\+2/ }));
   expect(onSpendHitDie).toHaveBeenCalledWith(0, { expression: '1d10+2', purpose: 'Spend a Hit Die (Fighter)' });
   expect(onRoll).not.toHaveBeenCalled();
 });

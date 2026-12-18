@@ -55,8 +55,10 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
+import { resendSheetHp, sentBoundToken, sheetControlChanged } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
 import { withAreaWalls } from '../services/areaZones';
 import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
@@ -1898,6 +1900,9 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
       });
     }
 
+    // The map the table leaves: its controlled tokens of NPC sheets stop opening the sheet (services/sheetHp.ts).
+    const leftMapId = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }))?.currentMapId ?? null;
+
     // Under the campaign's row lock, which a delete also takes, and only
     // while the map is still there: one deleted meanwhile answers 404, as an
     // unknown map does, where the foreign key's refusal was a 500.
@@ -1939,6 +1944,16 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     // Which plane each player is on is decided by the current map, and with
     // it which combatants they are sent.
     await resendInitiative(campaignId);
+
+    // A player reads an NPC sheet whole while a token of it they control is on the map shown: the controllers on the map
+    // left and on this one refetch the campaign's sheets (services/sheetHp.ts).
+    if (leftMapId !== id) {
+      const left = leftMapId ? await prisma.map.findUnique({ where: { id: leftMapId }, select: { tokens: true } }) : null;
+      const played = [...readTokens(map.tokens), ...(left ? readTokens(left.tokens) : [])].filter((t) => t.characterId && t.controlledBy);
+      for (const t of played) {
+        await bestEffort('sheet readers after a map switch', () => sheetControlChanged(getSocketInstance(), campaignId, t.characterId!, t.controlledBy));
+      }
+    }
 
     return res.status(200).json({
       message: 'Current map updated successfully',
@@ -2207,6 +2222,13 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // order. Skipped while nothing is in it.
     await resendInitiative(campaignId);
 
+    // A bound token placed hands its readers the sheet's hit points, and tells the rest to drop any they kept (services/sheetHp.ts).
+    if (addedToken.characterId) {
+      const boundTo = addedToken.characterId;
+      await bestEffort('sheet hit points after a token was added', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
+      if (addedToken.controlledBy) await bestEffort('sheet readers after a token was added', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, null));
+    }
+
     return res.status(201).json({
       message: 'Token added successfully',
       token: addedToken,
@@ -2470,6 +2492,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Conditions sent for a token coupled to its character's sheet are the
     // sheet's to keep (utils/sheetConditions.ts).
     const coupled = shapes.value.conditions ? await coupledCharacter(existingToken.characterId, campaignId) : null;
+    // A player's move here is a move on the creature's turn as a drop is, getting on a mount included: counted and held
+    // to its speed (services/movement.ts). The GM's puts the token there and counts nothing.
+    let reserved: ReservedMove | null = null;
+    // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
+    const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
+    const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
+      ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
+      : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
@@ -2560,9 +2590,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // puts the rider on its square, whatever position came with it.
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
+      if (!isGM) {
+        const speed = await reserveMove(tx, campaignId, mapId, before, next);
+        // Thrown, so the conditions written to a sheet above go back with it.
+        if ('refused' in speed) throw new PastSpeed(speed.refused);
+        reserved = speed.reserved;
+      }
+
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       return { done: { token, map, sheet, moves: changedPositions(before, next) } };
+    }).catch((err: unknown) => {
+      if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
+      releaseMove(reserved);
+      throw err;
     });
     if (!('done' in written)) return sendRefusal(res, written);
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
@@ -2578,6 +2619,18 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiativeFor(campaignId, tokenId);
     }
 
+    // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
+    const reach = (t: Token) => JSON.stringify([t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
+    if (updatedToken.characterId && reach(existingToken) !== reach(updatedToken)) {
+      const boundTo = updatedToken.characterId;
+      await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, boundTo === existingToken.characterId ? sentBefore : undefined));
+    }
+    // Its controller reads the sheet whole: a new one, and the one it was taken from, refetch the campaign's sheets.
+    if (updatedToken.characterId && (updatedToken.controlledBy ?? null) !== (existingToken.controlledBy ?? null)) {
+      const boundTo = updatedToken.characterId;
+      await bestEffort('sheet readers after a controller change', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, existingToken.controlledBy));
+    }
+
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
     const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
     const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
@@ -2586,7 +2639,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
     for (const { token: t, from } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: 'put', group });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: userId, kind: isGM ? 'put' : 'move', group });
     }
 
     // Answered as the map fetch answers, never with the stored row: that row
@@ -2634,6 +2687,13 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
       return res.status(400).json({ error: 'Validation Error', message: 'The target must be another map' });
     }
     const wanted = new Set(tokenIds);
+    // Who is sent a bound token now, told to drop the sheet's hit points if the move takes them (services/sheetHp.ts).
+    const boundBefore = new Map<string, Set<string>>();
+    const sourceNow = await prisma.map.findFirst({ where: { id: sourceId, campaignId }, select: { tokens: true } });
+    for (const t of sourceNow ? readTokens(sourceNow.tokens) : []) {
+      if (!wanted.has(t.id) || !t.characterId || boundBefore.has(t.characterId)) continue;
+      boundBefore.set(t.characterId, await sentBoundToken(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
+    }
 
     const outcome = await withMapsLocked([sourceId, targetMapId], async (tx) => {
       const source = await tx.map.findUnique({ where: { id: sourceId } });
@@ -2703,6 +2763,12 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     } catch (error) {
       logger.warn('Table not told of a token move', { err: error });
     }
+    // A bound token onto or off the map shown changes who reads its sheet's hit points, and a controlled one who reads it whole.
+    for (const [characterId, sentBefore] of boundBefore) {
+      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore));
+      const playedBy = moved.find((t) => t.characterId === characterId && t.controlledBy)?.controlledBy;
+      if (playedBy) await bestEffort('sheet readers after a token move', () => sheetControlChanged(getSocketInstance(), campaignId, characterId, playedBy));
+    }
 
     return res.status(200).json({ message: `${moved.length} token(s) moved`, moved });
   } catch (error) {
@@ -2752,6 +2818,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       });
     }
 
+    // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
+    const boundTo = tokensArray[tokenIndex]?.characterId;
+    const sentBefore = boundTo ? await sentBoundToken(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
+
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.
     await withMapsLocked([mapId], async (tx) => {
@@ -2774,6 +2844,11 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     } else {
       await resendInitiative(campaignId);
     }
+
+    // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));
+    const playedBy = tokensArray[tokenIndex]?.controlledBy;
+    if (boundTo && playedBy) await bestEffort('sheet readers after a token was removed', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, playedBy));
 
     return res.status(200).json({
       message: 'Token removed successfully',
@@ -2831,6 +2906,9 @@ async function findMapInCampaign(
  * later one writing the earlier one's change away. A refusal found under the
  * lock comes back as its answer.
  */
+/** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
+class PastSpeed extends Error {}
+
 type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;

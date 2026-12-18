@@ -1,0 +1,107 @@
+// Added for Mistwarden on 2026-12-16.
+/**
+ * A creature's speeds as the table reads them, for the feet it may move on
+ * its turn (services/movement.ts) and what standing up costs
+ * (services/turnEconomy.ts).
+ *
+ * - A 5E character: the sheet's walking speed, worked out (armor, features,
+ *   the campaign's exhaustion rule) or as typed, and the speeds its features
+ *   give (rules/fifthEdition.ts fifthEditionOtherSpeeds).
+ * - A Fantasy d20 character: the sheet's speeds.
+ * - Any other token: its stat block's line ("30 ft., fly 60 ft.").
+ * - On top of each, the table's effects in force on it (Haste, Slow,
+ *   Longstrider), and 0 for every speed while grappled or restrained.
+ *
+ * null is a speed nobody entered: an empty or 0 typed on a sheet is no
+ * speed of 0, which would pin the token of a sheet nobody filled in.
+ */
+
+import type { Character, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import type { Token } from '../websocket/shared';
+import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed } from '../utils/rules/fifthEdition';
+import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
+
+export type SpeedKind = 'walk' | 'fly' | 'burrow' | 'climb' | 'swim';
+export type CreatureSpeeds = Record<SpeedKind, number | null>;
+const OTHER_KINDS = ['fly', 'burrow', 'climb', 'swim'] as const;
+
+type SpeedToken = Pick<Token, 'id' | 'characterId' | 'conditions' | 'statBlock'>;
+type Db = Prisma.TransactionClient | typeof prisma;
+
+const feetOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+
+/** A printed or typed walking speed with the table's effects on it, as the sheet works out its own. */
+const withEffects = (walk: number, applied: readonly SourcedModifier[]): number =>
+  fifthEditionSpeed({ baseSpeed: walk, speedMode: 'computed' }, undefined, applied).value ?? walk;
+
+/** The speeds from what is stored, `applied` the table's effects on the creature. */
+export function speedsOf(
+  token: Pick<SpeedToken, 'conditions' | 'statBlock'>,
+  character: Pick<Character, 'gameSystem' | 'data'> | null,
+  applied: readonly Effect[],
+  rules: unknown,
+): CreatureSpeeds {
+  const speeds: CreatureSpeeds = { walk: null, fly: null, burrow: null, climb: null, swim: null };
+  const onTop = collectModifiers({ applied });
+  if (character?.gameSystem === 'FIFTH_EDITION') {
+    const sheet = sheetAsRead(character.gameSystem, character.data);
+    const mods = collectModifiers({ sheet, applied });
+    const exhaustion = exhaustionRuleOf(rules);
+    const walk = fifthEditionSpeed(sheet, exhaustion, mods);
+    const typed = feetOf(walk.value ?? (sheet as { speed?: unknown } | null)?.speed);
+    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : withEffects(typed, onTop);
+    for (const { kind, feet } of fifthEditionOtherSpeeds(sheet, exhaustion, mods)) speeds[kind] = feet;
+  } else {
+    // A Fantasy d20 sheet: the land speed, and the others as a list of words ("fly 30 feet").
+    const d20 = character?.gameSystem === 'FANTASY_D20' ? (character.data as unknown as { speed?: { land?: unknown; other?: unknown } } | null)?.speed ?? {} : null;
+    const line = d20 ? (Array.isArray(d20.other) ? d20.other.join(', ') : null) : (token.statBlock as { speed?: unknown } | null | undefined)?.speed;
+    const walk = d20 ? feetOf(d20.land) : npcWalkSpeed(line);
+    speeds.walk = walk === null ? null : withEffects(walk, onTop);
+    // The printed speeds as bases beside the effects', so a bonus, Haste and Slow act on them too.
+    const printed = OTHER_KINDS.flatMap((kind): SourcedModifier[] => {
+      const feet = npcSpeedOf(line, kind);
+      const source = { kind: 'manual' as const, name: 'Stat block' };
+      return feet === null ? [] : [{ source, effectName: source.name, modifier: { kind: 'set', target: `speed.${kind}`, value: feet } }];
+    });
+    for (const { kind, feet } of fifthEditionOtherSpeeds({ baseSpeed: walk ?? 0, speedMode: 'computed' }, undefined, [...printed, ...onTop])) speeds[kind] = feet;
+  }
+  for (const kind of Object.keys(speeds) as SpeedKind[]) {
+    const feet = speeds[kind];
+    if (feet !== null) speeds[kind] = conditionSpeed(feet, token.conditions);
+  }
+  return speeds;
+}
+
+/** The speeds of these tokens, by token id: two reads however many there are. */
+export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, CreatureSpeeds>> {
+  const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+  const characters = characterIds.length
+    ? await db.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } })
+    : [];
+  const rows = tokens.length
+    ? await db.activeEffect.findMany({
+      where: { campaignId, pending: false, OR: [{ targetTokenId: { in: tokens.map((t) => t.id) } }, { targetCharacterId: { in: characterIds } }] },
+      select: { effect: true, targetTokenId: true, targetCharacterId: true },
+    })
+    : [];
+  const byId = new Map(characters.map((c) => [c.id, c]));
+  return new Map(tokens.map((token) => {
+    const character = token.characterId ? byId.get(token.characterId) ?? null : null;
+    const on = rows.filter((r) => r.targetTokenId === token.id || (!!token.characterId && r.targetCharacterId === token.characterId));
+    return [token.id, speedsOf(token, character, on.flatMap((r) => readEffects([r.effect]) ?? []), rules)];
+  }));
+}
+
+/**
+ * The speed a turn's budget is made of: the best of walking, flying and
+ * burrowing; while climbing or swimming that speed where the creature has
+ * one, else the walking speed (each foot then costs one more,
+ * utils/movementCost.ts moveIsSlowed). null: unknown, no limit.
+ */
+export function turnSpeed(speeds: CreatureSpeeds, moving: 'climb' | 'swim' | undefined): number | null {
+  if (moving) return speeds[moving] ?? speeds.walk;
+  const known = [speeds.walk, speeds.fly, speeds.burrow].filter((feet): feet is number => feet !== null);
+  return known.length ? Math.max(...known) : null;
+}

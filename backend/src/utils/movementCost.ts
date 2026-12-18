@@ -6,8 +6,10 @@
 //
 // The same file, byte for byte, in backend/src/utils and frontend/src/utils
 // (visionParity.test.ts). The server counts the feet a combatant moved on its
-// turn with it (services/movement.ts); the measure tool draws the same costs
-// square by square, so the two never disagree.
+// turn with it and refuses a move past the speed (services/movement.ts); the
+// measure tool draws the same costs square by square, so the two never
+// disagree. Both only while the campaign's `automation.movement` is on
+// (movementRule).
 //
 // Cells are grid squares as token positions count them: x from the left, y
 // from the bottom. A token's footprint is its size in squares from there.
@@ -119,19 +121,32 @@ export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRu
   return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });
 }
 
-/** The feet a combatant may move this turn: its speed, doubled while it has taken Dash. */
+/**
+ * The campaign's movement rule (`automation.movement`): `auto` counts the feet moved on a turn and stops the creature at
+ * its speed, `manual` counts nothing and says nothing. Two states: a stored `suggest` reads as `auto`. A campaign from
+ * before the rule has no value: `manual` where every rule it stored is by hand (the Table preset), else `auto`.
+ */
+export function movementRule(automation: unknown): 'auto' | 'manual' {
+  const stored = automation && typeof automation === 'object' ? (automation as Record<string, unknown>) : {};
+  if (stored.movement !== undefined) return stored.movement === 'manual' ? 'manual' : 'auto';
+  // `dice` and `reactionTimeout` are no rules with a mode.
+  const modes = Object.entries(stored).filter(([key, mode]) => key !== 'dice' && key !== 'reactionTimeout' && mode !== undefined).map(([, mode]) => mode);
+  return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
+}
+
+/** The feet a combatant may move this turn: its speed for how it moves, the same again once it has taken Dash. */
 export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
   return speedFt * (economy.dashed ? 2 : 1);
 }
 
-/** The feet left this turn; below 0 once a move went past the budget (allowed, and shown as over). */
+/** The feet left this turn; below 0 where the speed dropped after the move. */
 export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
   return movementBudgetFt(speedFt, economy) - economy.movementFt;
 }
 
 /**
  * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
- * The speed is the walking speed as the budget reads it, before Dash.
+ * The speed is the one the budget is made of, before Dash.
  */
 export function standUpCostFt(speedFt: number): number {
   return Math.max(0, Math.floor(speedFt / 2));

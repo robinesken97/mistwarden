@@ -16,7 +16,12 @@ export const RULES_2024: RuleParams = {
   exhaustion: '2024-stacking', surprise: '2024-disadvantage-initiative', grapple: '2024-save', oneSlotPerTurn: true, heroicInspiration: true, bloodied: true,
 };
 
-/** What picking a ruleset saves: its edition, its rule parameters and its content policy (2024 keeps 2014 books as the fallback). */
+/**
+ * What picking a ruleset saves: its edition, its rule parameters and its content policy (2024 keeps 2014 books as the fallback).
+ * The five equipment cost settings (utils/rules/equipCosts.ts) are house settings, no part of an edition, and are left
+ * out of the presets on purpose: the server merges the rules one level deep, so a preset that carried them would put
+ * their defaults over what the table set when it is picked.
+ */
 export const RULESET_PRESETS: Record<LibraryEdition, { edition: LibraryEdition; rules: RuleParams; contentPolicy: ContentPolicy }> = {
   '2014': { edition: '2014', rules: RULES_2014, contentPolicy: '2014-only' },
   '2024': { edition: '2024', rules: RULES_2024, contentPolicy: '2024-legacy-fallback' },
@@ -26,9 +31,10 @@ export const RULESET_PRESETS: Record<LibraryEdition, { edition: LibraryEdition; 
 /** A campaign's parameters as stored: one left out has its 2014 value. */
 export const withDefaults = (rules?: Partial<RuleParams>): RuleParams => ({ ...RULES_2014, ...rules });
 
-const same = (a: RuleParams, b: RuleParams) => (Object.keys(a) as (keyof RuleParams)[]).every((k) => a[k] === b[k]);
+// The preset's own keys: a stored house setting is not compared.
+const same = (a: RuleParams, b: RuleParams) => (Object.keys(b) as (keyof RuleParams)[]).every((k) => a[k] === b[k]);
 
-/** The ruleset the values make: a preset when edition and every parameter match it, else Custom. */
+/** The ruleset the values make: a preset when edition and every edition parameter match it, else Custom. */
 export function derivePreset(edition: LibraryEdition, rules?: Partial<RuleParams>): Ruleset {
   return same(withDefaults(rules), RULESET_PRESETS[edition].rules) ? edition : 'custom';
 }

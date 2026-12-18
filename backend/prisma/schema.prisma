@@ -293,7 +293,7 @@ model Campaign {
   // Mistwarden, 2026-12-11: how far the table automates each rule, a map of
   // attackDamage, conditionsOnRolls, concentration, deathSaves, slotsOnCast,
   // ammoCharges, effectClock, damageDefenses, opportunityAttacks, reactions,
-  // effects, equipSlots to "auto", "suggest" or "manual", and dice to "app" or "table"
+  // effects, equipSlots, movement to "auto", "suggest" or "manual", and dice to "app" or "table"
   // (validators/campaigns.ts). A key left out has its default (the Rules tab's
   // constants/automation.ts), so no migration was needed for the new keys.
   // Read: slotsOnCast and concentration (the 5E sheet, utils/sheetMechanics.ts),
@@ -301,7 +301,10 @@ model Campaign {
   // conditionsOnRolls (utils/rules/fifthEdition.ts, utils/rollModes.ts) and
   // effects (a player's effect on a creature they do not control,
   // services/effects.ts) and equipSlots (the 5E sheet's Equipped switch, and
-  // one body armor on a save, routes/characters.ts). The rest are stored and
+  // one body armor on a save, routes/characters.ts) and movement (the feet
+  // moved on a turn and the limit, services/movement.ts; left out, it is
+  // manual where every stored rule is and else auto, utils/movementCost.ts
+  // movementRule). The rest are stored and
   // shown only so far.
   automation Json @default("{}")
 
@@ -320,6 +323,11 @@ model Campaign {
   // (validators/campaigns.ts). A parameter left out has its 2014 value.
   // `exhaustion` is read by the roll rules (utils/rules/fifthEdition.ts);
   // the others are stored and shown only so far.
+  // Mistwarden, 2026-12-15: five house settings for changing equipment in a
+  // fight sit in the same map, flat and outside the ruleset presets:
+  // equipCostWeapon, equipCostShield, equipCostWorn ("none", "bonus" or
+  // "action"), freeWeaponChanges (0, 1 or 2) and armorInCombat (true or false).
+  // A key left out has its default (utils/rules/equipCosts.ts equipRulesOf).
   rules Json @default("{}")
 
   // Mistwarden, 2026-12-14: the optional and variant rules a campaign plays

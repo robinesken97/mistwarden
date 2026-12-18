@@ -52,6 +52,7 @@ import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
 import { defenseLines } from '../../utils/rules/effects/res';
 import { hitByItem, withTraits } from './damage';
+import { emitToSheetHpReaders, sheetReadByAll } from '../../services/sheetHp';
 
 /** The largest change of hit points one event may make, either way. */
 const MAX_HP_DELTA = 100_000;
@@ -393,27 +394,25 @@ async function defendHit(
 }
 
 /**
- * `character.hp.updated`. What a typed hit met (`defense`: resistance, immunity,
- * vulnerability, "11 becomes 5") goes to every member when the character has a
- * player owner (a PC: players see each other's), else to the GM alone, and to
- * everyone only where the campaign's `playersSeeDefenses` is on (off by
- * default); every other socket is sent the hit points alone. A sheet with no
- * player owner (an NPC or creature) is thus the GM's to read.
+ * `character.hp.updated`, to those who may read the sheet's hit points
+ * (services/sheetHp.ts) and to no one else. What a typed hit met (`defense`:
+ * resistance, immunity, vulnerability, "11 becomes 5") goes with it to every
+ * one of them when the character has a player owner (a PC: players see each
+ * other's), else to the GM alone, and to everyone only where the campaign's
+ * `playersSeeDefenses` is on (off by default); the others are sent the hit
+ * points alone.
  */
 async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, payload: { characterId: string; hp: unknown; [key: string]: unknown }, defense: HitDefense | null | undefined): Promise<void> {
   // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
   void notifyCharacterChanged(campaignId, payload.characterId);
   if (!defense) {
-    io.to(campaignId).emit('character.hp.updated', payload);
+    await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', () => payload);
     return;
   }
   const isPc = ownerId !== null && (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: ownerId }, select: { role: true } }))?.role === 'PLAYER';
   const open = isPc || (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
   const withDefense = { ...payload, defense };
-  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
-    const { role } = s as unknown as AuthenticatedFields;
-    s.emit('character.hp.updated', open || role === 'GM' ? withDefense : payload);
-  }
+  await emitToSheetHpReaders(io, campaignId, payload.characterId, 'character.hp.updated', ({ role }) => (open || role === 'GM' ? withDefense : payload));
 }
 
 /**
@@ -508,7 +507,7 @@ export async function grantCharacterTemporaryHp(io: Server, campaignId: string, 
     return { hp: taken.hp, kept };
   });
   if (!outcome) return null;
-  io.to(campaignId).emit('character.hp.updated', { characterId, hp: outcome.hp });
+  await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: outcome.hp }));
   return { temp: outcome.hp.temp, kept: outcome.kept };
 }
 
@@ -770,7 +769,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
 
-      io.to(socket.campaignId).emit('character.hp.updated', { characterId, hp: outcome.hp });
+      await emitToSheetHpReaders(io, socket.campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: outcome.hp }));
     } catch (error) {
       logger.error('character.hp.temporary failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP' });
@@ -921,7 +920,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     try {
       const roller = { campaignId, userId: socket.userId!, role: socket.role };
       // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
-      const filed = { characterName: character.name, ...context };
+      // An NPC sheet's roll is the GM's alone: its name and dice are the sheet's (services/sheetHp.ts).
+      const filed = { characterName: character.name, ...context, ...(!(await sheetReadByAll(campaignId, character)) && { secret: true }) };
       const rolled = await rollForMember(io, roller, {
         ...filed, expression: die.expression,
         purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
@@ -962,11 +962,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     }
     const { applied } = outcome;
     void notifyCharacterChanged(campaignId, character.id);
-    io.to(campaignId).emit('character.hp.updated', {
+    await emitToSheetHpReaders(io, campaignId, character.id, 'character.hp.updated', () => ({
       characterId: character.id,
       hp: applied.hp,
       ...(applied.deathSave && { deathSaves: applied.data.deathSaves, deathSave: { ...applied.deathSave, mode } }),
-    });
+    }));
     if (applied.deathSave && mode === 'suggest' && !applied.deathSave.applied) {
       await propose(campaignId, character.id, { kind: 'hp', reason: applied.deathSave.reason as 'damage' | 'critical' | 'healed' }, applied.deathSave);
       await sendProposals(io, campaignId, character.id);
@@ -1097,6 +1097,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
           expression: bonus ? `1d20${formatModifier(bonus)}` : '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          // An NPC's death save, that it is dying at all, is the GM's alone (services/sheetHp.ts).
+          ...(!(await sheetReadByAll(socket.campaignId, character)) && { secret: true }),
         }, socket);
         if (!rolled.ok) {
           if (turn === 'marked') unmarkDeathSaveRolled(socket.campaignId);
@@ -1114,7 +1116,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // mark. Suggest: the outcome is proposed, and deathSave.accept applies
         // it; the proposal goes to the owner and the GM alone.
         const deathSave = { ...deathSaveRoll((character.data as CharacterHpData).deathSaves, d20, bonus), applied: false };
-        io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...deathSave });
+        await emitToSheetHpReaders(io, socket.campaignId, characterId, 'deathSave.result', () => ({ characterId, d20, byHand: byHandRoll, mode, ...deathSave }));
         if (mode === 'suggest') {
           await propose(socket.campaignId, characterId, { kind: 'roll', d20, ...(bonus && { bonus }) }, deathSave);
           await sendProposals(io, socket.campaignId, characterId);
@@ -1126,14 +1128,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: outcome.error });
         return;
       }
-      io.to(socket.campaignId).emit('deathSave.result', { characterId, d20, byHand: byHandRoll, mode, ...outcome.deathSave });
+      await emitToSheetHpReaders(io, socket.campaignId, characterId, 'deathSave.result', () => ({ characterId, d20, byHand: byHandRoll, mode, ...outcome.deathSave }));
       void notifyCharacterChanged(socket.campaignId, characterId);
-      io.to(socket.campaignId).emit('character.hp.updated', {
+      await emitToSheetHpReaders(io, socket.campaignId, characterId, 'character.hp.updated', () => ({
         characterId,
         hp: outcome.hp,
         deathSaves: outcome.deathSave.proposed,
         deathSave: { ...outcome.deathSave, d20, byHand: byHandRoll },
-      });
+      }));
     } catch (error) {
       logger.error('deathSave.roll failed', { err: error });
       socket.emit('error', { message: 'Failed to roll the death save' });
@@ -1169,12 +1171,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const proposal = outcome.step;
-      io.to(socket.campaignId).emit('character.hp.updated', {
+      await emitToSheetHpReaders(io, socket.campaignId, characterId, 'character.hp.updated', () => ({
         characterId,
         hp: outcome.hp,
         deathSaves: outcome.deathSave.proposed,
         deathSave: { ...outcome.deathSave, ...(proposal.kind === 'roll' && { d20: proposal.d20 }) },
-      });
+      }));
     } catch (error) {
       logger.error('deathSave.accept failed', { err: error });
       socket.emit('error', { message: 'Failed to apply the death save' });
@@ -1300,8 +1302,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
-        // Checked by the roll's own schema (validators/dice.ts), as any roll's are.
-        tokenId: data.tokenId, mapId: data.mapId, secret: data.secret,
+        // Checked by the roll's own schema (validators/dice.ts), as any roll's are. An NPC sheet's save, its name and
+        // the DC its damage set, is the GM's alone (services/sheetHp.ts).
+        tokenId: data.tokenId, mapId: data.mapId, secret: (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true,
       }, socket);
       if (!rolled.ok) {
         await takeConcentrationSave(characterId, taken.save);

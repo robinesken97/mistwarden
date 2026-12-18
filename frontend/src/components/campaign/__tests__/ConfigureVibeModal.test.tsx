@@ -48,26 +48,30 @@ describe('ConfigureVibeModal', () => {
     mockState.campaign = { id: 'c1', vibeSettings: { enabled: false, periods: [day] } };
   });
 
-  it('keeps the footer buttons outside the scrolling period list', async () => {
+  it('keeps the footer buttons outside the scrolling period list, and Restore Defaults at the very end of it', async () => {
     render(<ConfigureVibeModal onClose={vi.fn()} />);
-    const scrollRegions = ['Save Periods', 'Cancel', 'Restore Defaults'].map(
+    const scrollRegions = ['Save Periods', 'Cancel'].map(
       (label) => screen.getByRole('button', { name: label }).closest('.overflow-y-auto'),
     );
-    expect(scrollRegions).toEqual([null, null, null]);
+    expect(scrollRegions).toEqual([null, null]);
+    const list = screen.getByDisplayValue('Day').closest('.overflow-y-auto');
+    const restore = screen.getByRole('button', { name: 'Restore Defaults' });
+    expect(list?.contains(restore)).toBe(true);
+    const inList = screen.getAllByRole('button').filter((b) => list?.contains(b));
+    expect(inList[inList.length - 1]).toBe(restore);
   });
 
-  // On a phone the three buttons need about 400 px and the window has about
-  // 310 for them: Cancel and Save Periods go onto a line of their own, at the
-  // right, below Restore Defaults. From sm up the row stays on one line.
-  it('puts Cancel and Save Periods on a line of their own where the row does not fit', async () => {
+  // The footer is the dialog's own row of buttons (DIALOG_ACTIONS): Cancel, then the main one, which shares the row
+  // below sm and keeps its own width, at the right, from sm up.
+  it('puts Cancel and Save Periods in the dialog footer, the main button last', async () => {
     render(<ConfigureVibeModal onClose={vi.fn()} />);
     const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/);
-    const group = screen.getByRole('button', { name: 'Save Periods' }).parentElement;
-    const row = screen.getByRole('button', { name: 'Restore Defaults' }).parentElement;
+    const save = screen.getByRole('button', { name: 'Save Periods' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
 
-    expect(group?.parentElement).toBe(row);
-    expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap', 'justify-between']));
-    expect(classes(group)).toEqual(expect.arrayContaining(['sm:ml-auto', 'sm:justify-end']));
+    expect(save.parentElement).toBe(cancel.parentElement);
+    expect(cancel.nextElementSibling).toBe(save);
+    expect(classes(save.parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:justify-end']));
   });
 
   it('puts the period cards inside a scrollable region', async () => {
@@ -131,5 +135,67 @@ describe('ConfigureVibeModal', () => {
     render(<ConfigureVibeModal onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Save Periods' }));
     await waitFor(() => expect(updateVibeSettings).toHaveBeenCalledWith({ enabled: true, periods: [{ ...day, name: 'Noon' }] }, null));
+  });
+  it('names each period\'s trash button after the period', () => {
+    mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day, { ...day, name: 'Night' }] } };
+    render(<ConfigureVibeModal onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Remove Day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Night' })).toBeTruthy();
+  });
+
+  it('keeps Restore Defaults at the end of the list, a block gap (24 px) under Add Period and not in its block', () => {
+    render(<ConfigureVibeModal onClose={vi.fn()} />);
+    const add = screen.getByRole('button', { name: 'Add Period' });
+    const restore = screen.getByRole('button', { name: 'Restore Defaults' });
+    expect(add.parentElement).toBe(restore.parentElement);
+    expect(add.parentElement?.className).toMatch(/\bblock-stack\b/);
+    expect(add.nextElementSibling).toBe(restore);
+    expect(restore.nextElementSibling).toBeNull();
+  });
+
+  describe('Restore Defaults', () => {
+    const names = () => screen.getAllByLabelText('Period Name').map((e) => (e as HTMLInputElement).value);
+
+    it('asks first when the periods are the person\'s own: Cancel keeps them, the confirm restores the four defaults', async () => {
+      mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day, { ...day, name: 'Twilight' }] } };
+      render(<ConfigureVibeModal onClose={vi.fn()} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Restore Defaults' }));
+      const ask = await screen.findByRole('dialog', { name: 'Restore the default periods?' });
+      expect(names()).toEqual(['Day', 'Twilight']);
+
+      await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Restore the default periods?' })).toBeNull());
+      expect(names()).toEqual(['Day', 'Twilight']);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Restore Defaults' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: 'Restore the default periods?' })).getByRole('button', { name: 'Restore Defaults' }));
+      await waitFor(() => expect(names()).toEqual(['dawn', 'day', 'dusk', 'night']));
+      expect(putVibe).not.toHaveBeenCalled();
+    });
+
+    it('closes only the question on Escape: the dialog stays open and the periods stay', async () => {
+      mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [day, { ...day, name: 'Twilight' }] } };
+      const onClose = vi.fn();
+      render(<ConfigureVibeModal onClose={onClose} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Restore Defaults' }));
+      await screen.findByRole('dialog', { name: 'Restore the default periods?' });
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Restore the default periods?' })).toBeNull());
+      expect(onClose).not.toHaveBeenCalled();
+      expect(names()).toEqual(['Day', 'Twilight']);
+    });
+
+    it('restores at once when the periods already are the defaults: nothing to lose', async () => {
+      mockState.campaign = { id: 'c1', vibeSettings: { enabled: true, periods: [
+        { name: 'dawn', hue: '#E8B4C8', filter: 'brightness(0.92) saturate(0.95) hue-rotate(-5deg)', audio: null, picture: 'day' },
+        { name: 'day', hue: '#FFFFFF', filter: 'brightness(1.0) saturate(1.0)', audio: null, picture: 'day' },
+        { name: 'dusk', hue: '#FF9966', filter: 'brightness(0.85) saturate(1.1)', audio: null, picture: 'day' },
+        { name: 'night', hue: '#1A1A2E', filter: 'brightness(0.6) saturate(0.7) contrast(1.1)', audio: null, picture: 'night' },
+      ] } };
+      render(<ConfigureVibeModal onClose={vi.fn()} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Restore Defaults' }));
+      expect(screen.queryByRole('dialog', { name: 'Restore the default periods?' })).toBeNull();
+      expect(names()).toEqual(['dawn', 'day', 'dusk', 'night']);
+    });
   });
 });

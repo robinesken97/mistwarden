@@ -16,6 +16,7 @@ import type { FeatureUses } from '@/utils/featureEntries';
 import { chargedUseRoll, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { formatFormula } from '@/utils/rollFormula';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -62,7 +63,7 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
 
   return (<>
     <Block data-charge-spend>
-      <BlockHeader as="div">Spend charges</BlockHeader>
+      <FieldLabel as="div">Spend charges</FieldLabel>
       <ChoiceSegments
         label={`Charges of ${item.name} to spend`}
         hideLabel
