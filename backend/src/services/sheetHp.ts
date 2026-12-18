@@ -155,23 +155,24 @@ export const readerOf = (s: unknown): HpReader => {
 
 /**
  * Send `event` about a character's hit points to each socket of the campaign
- * that may read them, as `payloadFor` builds it for that reader; nothing to
- * any other.
+ * that may read them, as `payloadFor` builds it for that reader (`whole`:
+ * they also read the sheet whole, so it may carry more of it than its hit
+ * points); nothing to any other.
  */
 export async function emitToSheetHpReaders(
   io: Server,
   campaignId: string,
   characterId: string,
   event: string,
-  payloadFor: (reader: HpReader) => unknown,
+  payloadFor: (reader: HpReader, whole: boolean) => unknown,
 ): Promise<void> {
   const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
   if (!sheet) return;
   const sockets = await campaignSockets(io, campaignId);
-  const may = await sheetHpRule(campaignId, [sheet], sockets.map(readerOf));
+  const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (may(reader, sheet)) s.emit(event, payloadFor(reader));
+    if (rule.hp(reader, sheet)) s.emit(event, payloadFor(reader, rule.whole(reader, sheet)));
   }
 }
 

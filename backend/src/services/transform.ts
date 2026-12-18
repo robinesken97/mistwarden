@@ -283,7 +283,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
 
   const view = formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
-  await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', () => ({ characterId: character.id, name: creature.name, source: outcome.form.source }));
+  await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: outcome.form, view };
 }
 
@@ -336,7 +336,7 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
   if (done.permanent) {
     await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
     await resendEffects(campaignId, io);
-    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.started', () => ({ characterId, name: done.form.name, source: done.form.source, permanent: true }));
+    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.started', (_r, whole) => (whole ? { characterId, name: done.form.name, source: done.form.source, permanent: true } : { characterId, permanent: true }));
     return true;
   }
   await formEnded(io, campaignId, characterId, done.form, reason, done.updated);
@@ -383,7 +383,7 @@ export async function formEnded(
       await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
     }
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
-    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', () => ({ characterId, name: form.name, reason }));
+    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', (_r, whole) => (whole ? { characterId, name: form.name, reason } : { characterId }));
   } catch (err) {
     logger.warn('a form\'s end was not carried through', { err, campaignId, characterId });
   }

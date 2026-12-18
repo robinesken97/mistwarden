@@ -293,6 +293,25 @@ describe('who is told', () => {
     }
   });
 
+  it('a polymorphed NPC whose hit points a player is shown on its token: they hear only that it changed, never the form or its source', async () => {
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Shown', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Shown', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'shown', name: 'Shade', characterId: npc, controlledBy: null, type: 'npc', showHpBar: true, hp: { current: 30, max: 30, temp: 0 } }]) } });
+      const toOther = waitForEvent<Record<string, unknown>>(other, 'character.form.started');
+      const toGm = waitForEvent<Record<string, unknown>>(gm, 'character.form.started');
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect(await toOther).toEqual({ characterId: npc });
+      expect(await toGm).toMatchObject({ characterId: npc, name: expect.any(String), source: { kind: 'spell' } });
+      const endedOther = waitForEvent<Record<string, unknown>>(other, 'character.form.ended');
+      expect((await call(gm, 'character.form.revert', { characterId: npc })).ok).toBe(true);
+      expect(await endedOther).toEqual({ characterId: npc });
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
+  });
+
   it('a player\'s character: every member is told, as they read its hit points', async () => {
     await reset();
     const toOther = waitForEvent<{ characterId: string }>(other, 'character.form.started');
