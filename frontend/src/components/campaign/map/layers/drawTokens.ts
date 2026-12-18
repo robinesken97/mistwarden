@@ -186,9 +186,9 @@ const TURN_RING_EDGE = 1;
 const turnReach = (w: RingWeight): number => RING_WEIGHTS[w].turnGap + RING_WEIGHTS[w].turn + TURN_RING_EDGE;
 
 // ── Pointed-at highlight ────────────────────────────────────────────────────
-// The token the mouse is over, or the one the initiative tracker points at: a light wash over its art, not a
-// ring. The tracker's pointer adds a small mark at the token's upper left (stateBadges.ts). So a token shows at
-// most two rings: lilac when selected, gold when it is acting.
+// The token the initiative tracker points at: a light wash over its art and a small pointer mark at its upper left
+// (stateBadges.ts), not a ring. The mouse hover keeps its thin blue outline (it never shows on a touch screen).
+// Ring count: lilac when selected, gold when acting, and the hover outline while a mouse is over it.
 const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 /** The map's dark colour, behind every ring so it reads on a light map image. */
@@ -667,7 +667,7 @@ export function drawTokens(
 
     // Tracker-hover wash — lifts the token art itself. Filled on the token's
     // own outline, so it never bleeds onto the map or a neighbouring token.
-    if (isPeeked || state.hoverTokenId === token.id) {
+    if (isPeeked) {
       traceTokenOutline(ctx, displayMode, 0, zoom, geom);
       ctx.fillStyle = PEEK_WASH;
       ctx.fill();
@@ -679,7 +679,7 @@ export function drawTokens(
     // inherits the visibility guards above: a token hidden or fogged from
     // this viewer is skipped before reaching here, so the ring can never
     // betray the position of an NPC the players cannot see.
-    // Two rings only (Robin 18.12., round 2): lilac when selected, gold when acting, outside the token's own border
+    // Two state rings only (Robin 18.12., round 2): lilac when selected, gold when acting, outside the token's own border
     // (its disposition ring), each only as wide as it is, so a token with neither stays tight.
     const selected = isSelected(token.id);
     const active = state.currentTurnTokenId === token.id;
@@ -746,7 +746,7 @@ export function drawTokens(
     const box = Math.min(tokenWidth, tokenHeight) * zoom;
     // Badges and marks hang over the rim: the HP bar and the name plate stand clear of them (screen px).
     const hang = compact ? { above: 0, below: 0 } : badgeReach(box, radius * zoom, scale, badges, square);
-    const markAbove = marks.length === 0 ? 0 : markReach(box, radius * zoom, square);
+    const markAbove = marks.length === 0 ? 0 : markReach(box, radius * zoom, scale, square);
 
     // HP bar — NPC tokens use token.hp (GM-controlled visibility); player
     // tokens follow the character sheet. Shared with the hover panel so the
@@ -775,6 +775,24 @@ export function drawTokens(
     // A Tiny token's compact display keeps its own dot for the states (drawCompact) and still shows its marks.
     if (compact) drawCompact(ctx, centerX, centerY, radius, zoom, scale, hpSource, hpFill, badges);
     if (marks.length > 0 || (!compact && badges.length > 0)) badgeRows.push({ x: centerX, y: centerY, box, radius: radius * zoom, square, badges: compact ? [] : badges, marks });
+
+    // Hover border: the mouse is over the token (a wash alone did not show on a pale picture, so the outline stays).
+    if (state.hoverTokenId === token.id) {
+      ctx.strokeStyle = '#4a90e2';
+      ctx.lineWidth = 3 / zoom;
+      ctx.beginPath();
+      if (displayMode === 'full-art') {
+        const cornerRadius = Math.max(3, 3 / zoom);
+        if (ctx.roundRect) {
+          ctx.roundRect(tokenX - 2 / zoom, tokenY - 2 / zoom, tokenWidth + 4 / zoom, tokenHeight + 4 / zoom, cornerRadius);
+        } else {
+          ctx.rect(tokenX - 2 / zoom, tokenY - 2 / zoom, tokenWidth + 4 / zoom, tokenHeight + 4 / zoom);
+        }
+      } else {
+        ctx.arc(centerX, centerY, radius + 2 / zoom, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+    }
 
     // Name plate. A masked token's name arrives blank: it gets a question
     // mark. A name the GM hides arrives blank too, and gets none; the GM sees
@@ -808,7 +826,7 @@ export function drawTokens(
     ctx.scale(1 / zoom, 1 / zoom);
     const layout = badgeLayout(row.box, row.radius, scale, row.square);
     for (const badge of row.badges) drawStateBadge(ctx, badge, layout.at[badge.kind].x, layout.at[badge.kind].y, layout.size, scale);
-    drawTokenMarks(ctx, row.marks, row.box, row.radius, state.spiritAccentColor, row.square);
+    drawTokenMarks(ctx, row.marks, row.box, row.radius, scale, state.spiritAccentColor, row.square);
     ctx.restore();
   }
   bars.length = 0;

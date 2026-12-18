@@ -783,13 +783,13 @@ describe('drawTokens', () => {
       expect(count(peeked, 'fill')).toBe(count(plain, 'fill') + 1 + 3);
     });
 
-    it('does the same for the token the mouse is over', () => {
+    it('leaves the mouse hover as its own thin outline: one stroke, no wash, no mark', () => {
       const hovered = makeMockCtx();
       drawTokens(hovered, baseTokenState({ tokens: [makeToken('a')], hoverTokenId: 'a', isGM: false }), viewport3x3);
       const plain = makeMockCtx();
       drawTokens(plain, baseTokenState({ tokens: [makeToken('a')], isGM: false }), viewport3x3);
-      expect(count(hovered, 'stroke')).toBe(0);
-      expect(count(hovered, 'fill')).toBe(count(plain, 'fill') + 1);
+      expect(count(hovered, 'stroke')).toBe(1);
+      expect(count(hovered, 'fill')).toBe(count(plain, 'fill'));
     });
 
     it('draws nothing when no row is hovered', () => {

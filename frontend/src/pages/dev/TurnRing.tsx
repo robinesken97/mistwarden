@@ -18,6 +18,10 @@ const CELL_PX = Number(query.get('cell')) || 64;
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
 const ACTING_SELECTED = query.get('sel') === 'acting';
+// ?act=ghoul lets the hostile NPC act, ?peek=<id|none> and ?hover=<id> pick the token the tracker and the mouse point at.
+const ACTING_ID = query.get('act') === 'ghoul' ? 'ghoul' : 'maren';
+const PEEK_ID = query.get('peek') === 'none' ? null : (query.get('peek') ?? 'goblin');
+const HOVER_ID = query.get('hover');
 
 /** A token on a cell (column, row counted from the top). */
 const token = (id: string, name: string, disposition: TokenDisposition, type: TokenType, col: number, row: number, extra: Partial<Token> = {}): Token => ({
@@ -27,7 +31,6 @@ const token = (id: string, name: string, disposition: TokenDisposition, type: To
 
 const hp = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, showHpBar: true });
 
-const ACTING_ID = 'maren';
 const col = (f: number) => Math.round(f * (COLS - 1));
 const row = (f: number) => Math.round(f * (ROWS - 1));
 const ACTING_AT = { col: col(0.1), row: row(0.2) };
@@ -36,7 +39,10 @@ const TOKENS: Token[] = [
   token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.2), { conditions: ['Prone', 'Poisoned', 'Blessed', 'Hasted', 'Concentrating'], ...hp(14, 22) }),
   token('ambusher', 'Ambusher', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.2), { visible: false, ...hp(11, 11) }),
-  token('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.35), row(0.7), hp(9, 9)),
+  token('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.35), row(0.7), { conditions: ['Concentrating'], ...hp(9, 9) }),
+  // Hidden, on the spirit layer and masked for the table at once, beside a neighbour on its left.
+  token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8) - 1, row(0.7), hp(8, 8)),
+  token('wraith', 'Wraith', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.7), { visible: false, layer: TokenLayer.SPIRIT, obscured: true, ...hp(20, 20) }),
   token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.35) + 1, row(0.7), hp(5, 7)),
 ];
 
@@ -47,6 +53,8 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   ghoul: ['#6c8a4a', '#2c3a20', '#aab2a0', '#161a14'],
   ambusher: ['#3a3d44', '#15161a', '#8d8f98', '#0e0f12'],
   odo: ['#efe6d2', '#c8bb9c', '#e9c9a8', '#3f7d4f'],
+  cultist: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
+  wraith: ['#9fb4c9', '#4c5d73', '#dfe8f0', '#26303d'],
   goblin: ['#d8553a', '#7a2517', '#7fa84a', '#2b1a10'],
 };
 /** A 256 px portrait drawn on a canvas, which drawImage takes like a picture. */
@@ -107,9 +115,9 @@ export default function TurnRing() {
       const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: GRID, mapWidth: COLS, mapHeight: ROWS };
       const state: TokenDrawState = {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
-        heldDrawnAt: null, hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
+        heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: ACTING_ID, pulsePhase: 0,
-        peekTokenId: 'goblin', selectedTokenId: 'tamsin', selectedTokenIds: ACTING_SELECTED ? new Set(['tamsin', ACTING_ID]) : null,
+        peekTokenId: PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
         symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: true, ringWeight: WEIGHT,
       };
       drawTokens(ctx, state, viewport);
@@ -120,7 +128,7 @@ export default function TurnRing() {
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Token rings, variant {WEIGHT} ({BG} map, cell {CELL_PX} px)</h1>
-      <canvas ref={ref} aria-label="Map scene" data-cell={CELL_PX} data-acting-col={ACTING_AT.col} data-acting-row={ACTING_AT.row} data-ghoul-col={col(0.55)} data-pair-col={col(0.35)} data-pair-row={row(0.7)} className="block rounded-[10px]" style={{ width: COLS * CELL_PX, height: ROWS * CELL_PX }} />
+      <canvas ref={ref} aria-label="Map scene" data-cell={CELL_PX} data-acting-col={ACTING_AT.col} data-acting-row={ACTING_AT.row} data-ghoul-col={col(0.55)} data-wraith-col={col(0.8)} data-pair-col={col(0.35)} data-pair-row={row(0.7)} className="block rounded-[10px]" style={{ width: COLS * CELL_PX, height: ROWS * CELL_PX }} />
     </main>
   );
 }
