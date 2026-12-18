@@ -55,6 +55,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
+import { resendSheetHp } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
@@ -2208,6 +2209,12 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // order. Skipped while nothing is in it.
     await resendInitiative(campaignId);
 
+    // A bound token placed with its bar on, or given to a player, hands them the sheet's hit points (services/sheetHp.ts).
+    if (addedToken.characterId && (addedToken.showHpBar === true || addedToken.controlledBy)) {
+      const boundTo = addedToken.characterId;
+      await bestEffort('sheet hit points after a token was added', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
+    }
+
     return res.status(201).json({
       message: 'Token added successfully',
       token: addedToken,
@@ -2591,6 +2598,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiative(campaignId);
     } else {
       await resendInitiativeFor(campaignId, tokenId);
+    }
+
+    // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
+    const reach = (t: Token) => JSON.stringify([t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
+    if (updatedToken.characterId && reach(existingToken) !== reach(updatedToken)) {
+      const boundTo = updatedToken.characterId;
+      await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
     }
 
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).

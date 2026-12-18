@@ -7,6 +7,7 @@ import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
 import { hiddenLinkFilter } from '../services/itemLinks';
+import { sheetHpRule, sheetWithoutHp } from '../services/sheetHp';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -98,18 +99,22 @@ export async function notifyCharacterChanged(campaignId: string, characterId: st
   }
 }
 
-export async function emitCharacterUpdated<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
+export async function emitCharacterUpdated<C extends { id: string; userId: string; gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   campaignId: string,
   character: C,
   fields: Record<string, unknown>
 ): Promise<void> {
   const io = getSocketInstance();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
-  for (const s of await campaignSockets(io, campaignId)) {
+  const sockets = await campaignSockets(io, campaignId);
+  // Its hit points, death saves and hit dice only to whom they may go (services/sheetHp.ts).
+  const mayReadHp = await sheetHpRule(campaignId, [character], sockets.map((s) => s as unknown as AuthenticatedFields));
+  for (const s of sockets) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     const isGm = role === 'GM';
     const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
-    s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
+    const read = characterForReader(sent, isGm, userId ?? '');
+    s.emit('character.updated', { ...fields, character: mayReadHp({ userId, role }, character) ? read : sheetWithoutHp(read) });
   }
   const characterId = (character as { id?: unknown }).id;
   if (typeof characterId !== 'string') return;
