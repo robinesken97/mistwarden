@@ -145,10 +145,10 @@ const ENTRY = 'group/entry overflow-clip';
 /** How far a save is indented under its cast (Z1): to the cast's text column, as opened row details (rules 2), from the row tokens. */
 const INDENT = 'pl-[calc(var(--row-ring)+var(--row-lead-gap))]';
 /** The cast's line through its group: down the whole entry (to the ring's middle in the last one), an arm to the save's ring. */
-const GroupSpine = () => (
+const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
   <>
     <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-0 h-full w-px bg-ink/20 group-last/entry:h-1/2" />
-    <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-1/2 h-px w-[calc(var(--row-ring)/2+var(--row-lead-gap))] bg-ink/20" />
+    {!flush && <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-1/2 h-px w-[calc(var(--row-ring)/2+var(--row-lead-gap))] bg-ink/20" />}
   </>
 );
 
@@ -283,7 +283,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
     </div>
   );
   const ring = RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />);
-  const entry = cn('row row-lead relative', ENTRY, INDENT);
+  const entry = cn('row row-lead relative', ENTRY, !(DAMAGE_COLUMN && !wide) && INDENT);
   if (wide) {
     return (
       <li data-log-entry="save" data-target={id} className={entry} style={{ gridTemplateColumns: wideGrid(true), columnGap: '1rem' }}>
@@ -301,7 +301,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
   const column = DAMAGE_COLUMN;
   return (
     <li data-log-entry="save" data-target={id} className={entry} style={column ? COLUMN_GRID : undefined}>
-      <GroupSpine />
+      <GroupSpine flush={column} />
       {ring}
       <div className={cn('row-text', column && 'ml-1.5')}>
         {name}
@@ -320,8 +320,8 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
 export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId: string }) {
   const s = SPELLS[spell];
   return (
-    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY, INDENT)} style={DAMAGE_COLUMN ? COLUMN_GRID : undefined}>
-      <GroupSpine />
+    <li data-log-entry="pending" data-target={tokenId} className={cn('row row-lead relative', ENTRY, !DAMAGE_COLUMN && INDENT)} style={DAMAGE_COLUMN ? COLUMN_GRID : undefined}>
+      <GroupSpine flush={DAMAGE_COLUMN} />
       {RING(<Dices className="size-5 text-accent-ink" aria-hidden="true" />)}
       <div className={cn('row-text', DAMAGE_COLUMN && 'ml-1.5')}>
         <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{tokenById(tokenId).name}</span></span></div>
