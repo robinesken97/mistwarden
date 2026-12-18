@@ -25,6 +25,7 @@ import { grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
+import { sheetHpRule } from './sheetHp';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -59,7 +60,15 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
       const { role, userId } = s as unknown as AuthenticatedFields;
       return role === 'GM' || (role !== 'SPECTATOR' && userId === attacker.userId);
     });
-    for (const s of told) s.emit('creature.reducedToZero', event);
+    // A sheet that dropped is down on the map only for who may read its hit points (a bound token keeps none of its
+    // own): the attacker's owner is told the kill only then (services/sheetHp.ts). A token's own drop shows as `down`
+    // to whoever is sent it. The kill hooks below act either way: they are the attacker's own feature.
+    const sheet = target.characterId ? await prisma.character.findFirst({ where: { id: target.characterId, campaignId }, select: { id: true, userId: true } }) : null;
+    const mayKnow = sheet ? await sheetHpRule(campaignId, [sheet], told.map((s) => s as unknown as AuthenticatedFields)) : null;
+    for (const s of told) {
+      const reader = s as unknown as AuthenticatedFields;
+      if (!sheet || !mayKnow || mayKnow(reader, sheet)) s.emit('creature.reducedToZero', event);
+    }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });
     if (!grants.length) return;

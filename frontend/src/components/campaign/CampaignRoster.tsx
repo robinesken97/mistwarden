@@ -93,10 +93,12 @@ export default function CampaignRoster() {
       setRoster(response.roster);
       setLoadFailed(false);
 
-      // Seed the HP cache so MapCanvas can render player HP bars
-      const hpEntries = response.roster.flatMap((m) =>
-        m.characters.map((c) => ({ id: c.id, hp: c.hp }))
-      );
+      // Seed the HP cache so MapCanvas can render HP bars: the sheets listed,
+      // and NPC sheets whose hit points a token sent to this member carries.
+      const hpEntries = [
+        ...response.roster.flatMap((m) => m.characters.map((c) => ({ id: c.id, hp: c.hp }))),
+        ...(response.tokenSheets ?? []),
+      ];
       useGameStore.getState().seedCharacterHp(hpEntries);
       useGameStore.getState().seedCharacterIcons(response.roster.flatMap((m) => m.characters));
     } catch (error) {
