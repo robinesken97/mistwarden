@@ -16,3 +16,4 @@ export * from './kill';
 export * from './chargedItems';
 export * from './damageParts';
 export * from './choices';
+export * from './innate';
