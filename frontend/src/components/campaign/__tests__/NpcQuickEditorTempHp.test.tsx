@@ -16,7 +16,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
-import { applyHitPointChange } from '@/utils/rules/hitPoints';
+import { applyTokenHpChange } from '@/utils/rules/hitPoints';
 
 const showToast = vi.fn();
 const updateToken = vi.fn();
@@ -60,9 +60,8 @@ function open(token: Token = goblin) {
 
 const sent = () => updateToken.mock.calls.map((call) => (call[3] as { hp?: unknown; hpChange?: unknown }));
 type Change = { delta: number } | { temp: number } | { current: number };
-/** The server's rule (backend applyTokenHpChange): the change made on the hit points stored. */
-const applied = (hp: NonNullable<Token['hp']>, change: Change) =>
-  'delta' in change ? applyHitPointChange(hp, change.delta) : 'temp' in change ? { ...hp, temp: change.temp } : { ...hp, current: Math.min(hp.max, change.current) };
+/** The server's rule (rules/hitPoints.ts, the same file on both sides): the change made on the hit points stored. */
+const applied = (hp: NonNullable<Token['hp']>, change: Change) => applyTokenHpChange(hp, change);
 
 beforeEach(() => {
   showToast.mockClear();
