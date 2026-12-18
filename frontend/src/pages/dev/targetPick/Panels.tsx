@@ -46,7 +46,16 @@ function SaveLine({ face, bonus }: { face: number; bonus: number }) {
 
 /** "[target] DC 15 [DEX] save": the DC and the save once, in a card's head, the DC first as everywhere (Robin 18.12., 04/05, 06c). */
 function SaveHead({ ability, dc }: { ability: Ab; dc: number }) {
-  return <span className="whitespace-nowrap"><DcPart dc={dc} /><AbilityWord ability={ability} className="ml-3" /> save</span>;
+  return <span className="whitespace-nowrap"><DcPart dc={dc} ability={ability} /> save</span>;
+}
+
+/**
+ * The cast's DC and ability at the end of a card's lead line (Robin 18.12., 04: "in the same line as Maren casts"), after the words, not
+ * flush right (rules 6: no left and right halves). The gap is a space widened to 12 px, so a line too short for the pair starts it at
+ * the left edge with no indent (a margin would stay); the pair itself never breaks.
+ */
+function LeadDc({ dc, ability }: { dc: number; ability: Ab }) {
+  return <><span className="[word-spacing:.5rem]">{' '}</span><DcPart dc={dc} ability={ability} className="text-ink-secondary" /></>;
 }
 
 /** A term's symbol in the breakdown. shortcut: lucide placeholders for items and spells (Shirt, Sparkles) until Robin has picked them. */
@@ -183,8 +192,8 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       title="Saving throw"
       icon={ShieldCheck}
       countdown={{ left, total: 60 }}
-      lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</>}
-      note={<><DcPart dc={dc} /><AbilityWord ability={ability} className="ml-3" /> save. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
+      lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you<LeadDc dc={dc} ability={ability} /></>}
+      note={s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}
       row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: STATUS_SLOT, node: <span className="flex justify-center"><YourSaveWord /></span> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
       secondary={{ label: 'Let it fail', onClick: () => {} }}
@@ -269,8 +278,8 @@ const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify
 /** The whole consequence column: the slots' widths and gaps. A condition or "No effect" is centred in the same width. */
 const FOLGE_W = 'w-[8.5rem]';
 
-/** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. */
-function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
+/** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `column`: in the column, the condition's word is centred on the column's line, its symbol hanging left (Robin 18.12., 05c). */
+function Folge({ t, rolled, column = false }: { t: CombatTarget; rolled: number | null; column?: boolean }) {
   const hit = t.damage;
   const condition = t.consequences?.find((c) => c.kind === 'condition');
   if (hit) {
@@ -284,6 +293,16 @@ function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
         <span className={cn('text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>
         <DamageTypeIcon type="fire" size={16} />
         <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
+      </span>
+    );
+  }
+  if (condition && condition.kind === 'condition' && column) {
+    return (
+      <span className={cn('inline-flex justify-center whitespace-nowrap', FOLGE_W)} data-folge="condition">
+        <span className="relative inline-flex">
+          <span aria-hidden="true" className="absolute inset-y-0 right-full mr-2 flex items-center"><StateIcon name={condition.condition} size={16} trim className="text-warning-ink" /></span>
+          <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{condition.condition}</span>
+        </span>
       </span>
     );
   }
@@ -320,14 +339,14 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         trailing={(
           <>
             <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
-            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} /></span>
+            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} column /></span>
           </>
         )} />
     );
   });
   // The reaction card's frame (PromptCard): head, lead and note, the rows, the buttons, the hints. Wider than a prompt: the rows carry two columns.
   // The DC once, in the head, with the save's ability (Robin 18.12., 05): no row repeats it.
-  const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What><DcPart dc={s.dc} className="ml-3 text-ink-secondary" /><AbilityWord ability={ability} className="ml-3" /></>;
+  const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What><LeadDc dc={s.dc} ability={ability} /></>;
   const damageNote = rolled !== null && (
     <span className="inline-flex flex-wrap items-center gap-x-u4">
       {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save.' : 'none on a passed save.'}

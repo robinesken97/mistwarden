@@ -18,13 +18,14 @@
 // dice and formula on one line, a line per damage type (06, 06-gross); before Apply the GM sees the amounts muted (06f, 06g).
 // ============================================
 
-import type { CSSProperties, ReactNode } from 'react';
-import { Dices, WandSparkles } from 'lucide-react';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronDown, Dices, WandSparkles } from 'lucide-react';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
-import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord, SYMBOL_GAP } from '@/components/campaign/DiceResult';
+import IconButton from '@/components/ui/IconButton';
+import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord, SlotSymbol, SYMBOL_GAP } from '@/components/campaign/DiceResult';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
@@ -62,6 +63,15 @@ function SymbolAmount({ type, children }: { type: DamageType; children: ReactNod
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 /** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
 const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
+/** Question picture 03b (Robin 18.12., 05c "centre on the text without the icon"): ?centre=text centres the narrow list's amount and total on their figures, the symbol hanging left. Default: symbol and figure centred as one group. */
+const CENTRE_TEXT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('centre') === 'text';
+/** Variant of a giant spell's head (Robin 18.12., 06i): ?dice=sums shows a sum per type in the right column and folds the boxes behind a chevron. */
+const DICE_SUMS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dice') === 'sums';
+
+/** A figure centred on its own, its symbol hanging left of it at SYMBOL_GAP (the slot form of TotalLine for a figure without a fixed width). */
+function Hanging({ symbol, gap, children }: { symbol: ReactNode; gap: string; children: ReactNode }) {
+  return <span className="relative flex"><span aria-hidden="true" className={cn('absolute inset-y-0 right-full flex items-center', gap)}>{symbol}</span>{children}</span>;
+}
 
 /**
  * What followed for a target. A damage line reads [symbol] amount first, then the struck rolled sum (grey), then the marks of half and
@@ -89,12 +99,22 @@ function Consequences({ target, rolled, type, centred = false }: { target: Comba
       </span>,
     );
   }
-  for (const c of target.consequences ?? []) items.push(<ConsequenceItem key={c.kind} c={c} />);
+  for (const c of target.consequences ?? []) items.push(<ConsequenceItem key={c.kind} c={c} hang />);
   return <>{items}</>;
 }
 
-function ConsequenceItem({ c }: { c: CombatConsequence }) {
+/** `hang`: in a value column, the word centred on the column's line and its symbol hanging left of it (Robin 18.12., 05c/06c). */
+function ConsequenceItem({ c, hang = false }: { c: CombatConsequence; hang?: boolean }) {
   if (c.kind !== 'condition') return null;
+  if (hang) {
+    return (
+      <span className="whitespace-nowrap" data-consequence="condition">
+        <Hanging symbol={<StateIcon name={c.condition} size={16} trim className="text-warning-ink" />} gap="mr-2">
+          <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{c.condition}</span>
+        </Hanging>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="condition">
       <StateIcon name={c.condition} size={16} trim className="text-warning-ink" />
@@ -116,9 +136,10 @@ function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled
   const marks = [...(hit.half ? ['half' as const] : []), ...(hit.defenses ?? []).filter((level) => level !== 'both')];
   return (
     <div className="flex w-(--dmg-col) flex-col items-center justify-center gap-2 self-stretch whitespace-nowrap" data-damage-column="">
-      <SymbolAmount type={type}>
-        <span className={cn('text-base leading-5 lining-nums tabular-nums', hit.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={hit.applied ? '' : undefined}>{hit.amount}</span>
-      </SymbolAmount>
+      {(() => {
+        const figure = <span className={cn('text-base leading-5 lining-nums tabular-nums', hit.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={hit.applied ? '' : undefined}>{hit.amount}</span>;
+        return CENTRE_TEXT ? <Hanging symbol={<DamageTypeIcon type={type} size={16} />} gap={SYMBOL_GAP.typed.mr}>{figure}</Hanging> : <SymbolAmount type={type}>{figure}</SymbolAmount>;
+      })()}
       {(isStruck(target, rolled) || marks.length > 0) && (
         <span className="inline-flex items-center gap-u4">
           {isStruck(target, rolled) && <span className={cn('text-base leading-5 lining-nums tabular-nums text-ink-muted line-through', CAP)}>{rolled}</span>}
@@ -212,20 +233,48 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   const lines = (
     <>
       <div className="row-title text-base"><span className={CAP}><span className="font-semibold text-brand-ink">{s.caster}</span></span></div>
-      <div className={cn('row-line [overflow-wrap:anywhere]', 'text-base')}>
-        casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />
-        <What>{s.name}</What>
-      </div>
-      {/* One order wherever the DC stands (Robin 18.12., 06c): level, DC, ability, then the formula of the roll. */}
-      <div className="row-line text-sm"><Parts parts={[`${LEVEL_WORD[s.slot]} level`, dc !== undefined && <DcPart key="dc" dc={dc} />, <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />, ...damageTerms(spell)]} /></div>
+      {/* Robin 18.12. (03): the spell and its level on one line, what the save asks and the roll's dice on the line below. */}
+      <div className="row-line text-base"><Parts parts={[
+        <span key="c">casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>{s.name}</What></span>,
+        `${LEVEL_WORD[s.slot]} level`,
+      ]} /></div>
+      <div className="row-line text-sm"><Parts parts={[
+        dc !== undefined ? <DcPart key="dc" dc={dc} ability={s.ability as 'dex' | 'wis'} /> : <AbilityWord key="a" ability={s.ability as 'dex' | 'wis'} />,
+        ...damageTerms(spell),
+      ]} /></div>
       {pending && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
     </>
   );
-  const dice = types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />;
+  // Variant ?dice=sums (06i): a giant spell's boxes fold behind a chevron, the right column carries a sum per type over the total.
+  const folded = DICE_SUMS && types.length > 1;
+  const sums = folded ? (event.damage?.parts ?? []) : [];
+  const [diceOpen, setDiceOpen] = useState(false);
+  const dice = folded ? (
+    <>
+      <div className="flex items-center gap-u4">
+        <span className={cn('text-sm leading-5 text-ink-muted', CAP)}>{types.reduce((n, line) => n + line.dice.length, 0)} dice</span>
+        <IconButton icon={ChevronDown} label={diceOpen ? 'Hide the dice' : 'Show the dice'} aria-expanded={diceOpen} ghost size="hit"
+          className={cn('-my-1.5 [&_svg]:transition-transform', diceOpen && '[&_svg]:rotate-180')} onClick={() => setDiceOpen((o) => !o)} />
+      </div>
+      {diceOpen && <div className={NEXT_LINE}><DiceLines spell={spell} /></div>}
+    </>
+  ) : types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />;
   const totalType = types.length === 1 ? s.damage?.type : undefined;
-  const totalNode = total !== undefined ? <TotalLine type={totalType}><span className={TOTAL}>{total}</span></TotalLine> : null;
-  // The wide form's column is centred as one group, symbol and figure (06c); the narrow list keeps the slot, its column has its own width.
-  const wideTotal = total !== undefined ? <TotalLine flow type={totalType}><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine> : null;
+  const totalNode = total === undefined ? null : folded ? (
+    <>
+      {/* DiceResult's typed sums: the symbol in the slot at the column's left, the sum centred in the number column, the total under them. */}
+      {sums.map(({ type, amount }) => (
+        <span key={type ?? 'none'} data-dice-type={type ?? undefined} className="relative flex h-[1cap] items-center justify-center text-base">
+          {type && <span className="sr-only">{damageTypeName(type)}</span>}
+          <SlotSymbol type={type} />
+          <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
+        </span>
+      ))}
+      <TotalLine><span className={TOTAL}>{total}</span></TotalLine>
+    </>
+  ) : <TotalLine type={totalType}><span className={TOTAL}>{total}</span></TotalLine>;
+  // The wide form's column: the figure centred on the column's line, its symbol hanging left in the slot (Robin 18.12., 06c "centre on the text without the icon").
+  const wideTotal = total !== undefined ? <TotalLine type={totalType}><span className={TOTAL}>{total}</span></TotalLine> : null;
   if (wide) {
     return (
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
@@ -266,7 +315,9 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
   const word = pending ? <WaitingWord /> : <OutcomeWord outcome={outcome} />;
   return (
     <span className={RESULT_COLUMN}>
-      {total !== undefined && <span className="text-2xl"><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine></span>}
+      {total !== undefined && <span className="text-2xl">{CENTRE_TEXT
+        ? <Hanging symbol={<Dices className="size-4 text-ink-secondary" />} gap={SYMBOL_GAP.plain.mr}><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></Hanging>
+        : <TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine>}</span>}
       {word}
     </span>
   );
@@ -302,7 +353,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
         {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)', AMOUNTS_LEAD && target.damage?.amount !== undefined && 'items-start')}><Consequences target={target} rolled={rolled} type={type} centred={!AMOUNTS_LEAD} /></div>
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
-        {roll ? <div className={cn(VALUE, 'text-2xl')}><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{roll.total}</span></TotalLine></div> : <div aria-hidden="true" />}
+        {roll ? <div className={cn(VALUE, 'text-2xl')}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></div> : <div aria-hidden="true" />}
       </li>
     );
   }
@@ -349,7 +400,7 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   const changed = sent.targets.some((t) => t.damage?.amount !== undefined && (t.damage.half || (t.damage.defenses ?? []).some((l) => l !== 'both') || (event.damage?.total !== undefined && event.damage.total !== t.damage.amount)));
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
-    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--roll-slot': 1, ...(form === 'narrow' ? { '--dmg-col': changed ? '3.75rem' : '3rem', '--roll-result': '4.75rem' } : {}) } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
+    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--roll-slot': 1, ...(DICE_SUMS && (event.damage?.parts.length ?? 0) > 1 ? { '--roll-group': (2 / 3) * Math.max(...event.damage!.parts.map((p) => String(p.amount).length)) } : {}), ...(form === 'narrow' ? { '--dmg-col': changed ? '3.75rem' : '3rem', '--roll-result': '4.75rem' } : {}) } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />

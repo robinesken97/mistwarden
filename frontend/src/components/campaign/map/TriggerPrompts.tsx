@@ -49,28 +49,31 @@ export interface TriggerCardState {
   outcome: AreaDamageEvent | null;
 }
 
-/** The save as the log says it, DC first: "[target] DC 14 [DEX] save [d20] 9 fails", or the one to roll. Its parts are the save card's (DcPart, AbilityWord) and the log's d20. */
-function SaveWords({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
+/**
+ * The save as a line of parts, as the cast's second line in the log (Robin 18.12., trap card: "format it properly"): "[target] DC 14 [DEX]"
+ * (or the ability alone), "[d20] 9", the outcome word in its colour (rules 6: no pill). The rows' line of parts (index.css .library-row-parts):
+ * a short hairline between two, whole parts wrap.
+ */
+function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(save.ability)];
   const rolled = save.total !== undefined && save.total !== null;
-  return (
-    <>
-      {save.dc !== null && <DcPart dc={save.dc} />}<AbilityWord ability={ability} className={save.dc !== null ? 'ml-3' : undefined} /> save
-      {rolled && <> <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total} {save.passed ? 'succeeds' : 'fails'}</span></>}
-    </>
-  );
+  const parts = [
+    save.dc !== null ? <DcPart dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
+    rolled && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
+    rolled && <span className={cn('font-bold', save.passed ? 'text-success-ink' : 'text-danger-ink')}>{save.passed ? 'Success' : 'Fail'}</span>,
+  ].filter(Boolean);
+  return <span className="library-row-parts" data-save-parts="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 }
 
-/** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. */
+/** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
   const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
-  const save = outcome.save ? <SaveWords save={outcome.save} /> : null;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
-    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>{save && <>, {save}</>}.</>;
+    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
   }
   return (
     <>
-      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>{save && <>, {save}</>}.
+      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>.
     </>
   );
 }
@@ -110,7 +113,8 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       icon={Bomb}
         aria-label={`Trigger ${fired.name}, resolved`}
         lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</>}
-        note={gone}
+        // The save's line first, then the once-only sentence 12 px of ink under it (the line's own spacing).
+        note={outcome?.save ? <><SaveParts save={outcome.save} />{gone && <span className="mt-(--row-l2) block [text-box:trim-both_cap_alphabetic]">{gone}</span>}</> : gone}
         primary={toApply !== null ? { label: 'Apply', onClick: apply } : { label: 'Done', onClick: onClose }}
         secondary={toApply !== null ? { label: 'Skip', onClick: onClose } : undefined}
       >

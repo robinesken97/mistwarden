@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
 import SharedAbilityWord from '@/components/ui/AbilityWord';
+import SharedDcPart from '@/components/ui/DcPart';
 import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { tokenIcon, tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
@@ -88,7 +89,10 @@ export { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 /** The same for a 14 px symbol (a damage or die symbol in a second line). */
 export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
 
-export { default as DcPart } from '@/components/ui/DcPart';
+/** "[target] DC 15", with `ability` the pair "DC 15 [symbol] DEX" (components/ui/DcPart), by the fixture's short keys. */
+export function DcPart({ dc, ability, className }: { dc: number; ability?: 'dex' | 'wis'; className?: string }) {
+  return <SharedDcPart dc={dc} ability={ability && ABILITY_NAME[ability]} className={className} />;
+}
 
 /** The second line of a row as parts with the short hairlines between them (the library rows' own line 2). */
 export function Parts({ parts }: { parts: ReactNode[] }) {

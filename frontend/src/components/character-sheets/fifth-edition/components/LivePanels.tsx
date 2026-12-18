@@ -12,6 +12,7 @@ import { Minus, Plus } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
+import { DC_ABILITY_GAP } from '@/components/ui/DcPart';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
 import type { ConcentrationCheck, DeathSaveLive, PendingHeal, SheetLive } from '../sheetLive';
 import type { Breakdown, EffectiveStat } from '@/utils/rules/fifthEdition';
@@ -171,7 +172,7 @@ export function ConcentrationHint({ check, live, holding }: {
             <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total} against DC {check.dc}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">DC {check.dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is the ml-3. */}<span className="sr-only">{' '}</span><AbilityWord ability="constitution" className="ml-3" /> save.</span>}
+          : <span className="text-ink-secondary">DC {check.dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span><AbilityWord ability="constitution" className={DC_ABILITY_GAP} /> save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
