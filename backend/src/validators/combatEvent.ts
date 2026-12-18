@@ -1,0 +1,186 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * The combat event's two checks (rules/effects/combatEvent.ts):
+ * - `CombatRequestSchema`, what a client may ask for. Strict: a field it does
+ *   not know is refused, so a client cannot slip in an Armor Class, a DC it
+ *   may not set or an outcome. Whether the asker may act with the actor and
+ *   name the targets, and whether a player's `dc` or `onSuccess` counts, is
+ *   the server's check, not this one (phase 2).
+ * - `CombatEventSchema`, a stored event read back (a JSON column, so nothing
+ *   in it is taken for granted). A consequence of a kind this server does not
+ *   know is dropped on reading, never sent on unfiltered.
+ * The compile-time checks at the end keep both in step with the types.
+ */
+
+import { z } from 'zod';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
+import {
+  COMBAT_CONSEQUENCE_KINDS,
+  COMBAT_EVENT_KINDS,
+  COMBAT_EVENT_STAGES,
+  COMBAT_OUTCOMES,
+  type CombatConsequence,
+  type CombatEvent,
+  type CombatRequest,
+} from '../utils/rules/effects/combatEvent';
+import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
+import { DAMAGE_AMOUNT_MAX, EFFECT_TARGETS_MAX } from './effects';
+
+const id = z.string().min(1).max(100);
+const name = z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH);
+/** The dice parser's limit (utils/dice-parser.ts); the parser checks the rest. */
+const expression = z.string().min(1).max(200);
+const whole = (min: number, max: number) => z.number().int().min(min).max(max);
+const ability = z.enum(ABILITY_KEYS);
+const damageType = z.enum(DAMAGE_TYPES);
+/** A stored part's type: JSON drops an undefined one, so an absent type reads as null (unknown). */
+const storedType = damageType.nullable().optional().transform((t) => t ?? null);
+/** At most rules/effects/damageParts.ts MAX_PARTS; the dice service drops parts that do not fit the expression. */
+const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
+const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
+const BREAKDOWN_MAX_PARTS = 16;
+const BREAKDOWN_MAX_CHARS = 8000;
+/** Display only: a list of parts, bounded in count and size; its shape is #328's and is not read to decide anything. */
+const breakdown = z
+  .array(z.unknown())
+  .max(BREAKDOWN_MAX_PARTS)
+  .refine((parts) => JSON.stringify(parts).length <= BREAKDOWN_MAX_CHARS, { error: `breakdown must be ${BREAKDOWN_MAX_CHARS} characters of JSON or fewer` });
+
+const CombatAttackRequestSchema = z.object({
+  kind: z.literal('attack'),
+  mapId: id,
+  actorTokenId: id,
+  targetTokenId: id,
+  roll: z.object({ expression }).strict(),
+  damage: z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict().optional(),
+  traits: z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict().optional(),
+  cover: z.enum(['half', 'threeQuarters']).optional(),
+  autoCrit: z.boolean().optional(),
+  spell: spell.optional(),
+  groupId: id.optional(),
+  breakdown: breakdown.optional(),
+  secret: z.boolean().optional(),
+}).strict();
+
+const CombatSaveRequestSchema = z.object({
+  kind: z.literal('save'),
+  mapId: id,
+  actorTokenId: id.nullable(),
+  targetTokenIds: z.array(id).min(1).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
+  ability,
+  dc: whole(1, 40).optional(),
+  damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
+  onSuccess: z.enum(['half', 'none']).optional(),
+  spell: spell.optional(),
+  secret: z.boolean().optional(),
+}).strict();
+
+/** `combat.request` (phase 2): an attack on one target, or saves of several. */
+export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema]);
+
+// ---- A stored event read back ----
+
+const creature = z.object({ tokenId: id, mapId: id, characterId: id.optional(), name, realName: name.optional() }).strict();
+const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable() }).strict();
+const amount = whole(0, DAMAGE_AMOUNT_MAX);
+const defenseLevel = z.enum(['immunity', 'resistance', 'vulnerability']);
+const defense = z.union([defenseLevel, z.literal('both')]);
+const partDefense = z.object({
+  amount,
+  level: defense.nullable(),
+  sources: z.array(z.string().max(200)).max(20),
+  nonmagical: z.object({ except: z.enum(['silvered', 'adamantine']).optional() }).strict().optional(),
+  bypassed: z.object({ by: z.enum(['magical', 'silvered', 'adamantine']), sources: z.array(z.string().max(200)).max(20) }).strict().optional(),
+  type: storedType,
+  from: amount,
+}).strict();
+
+const consequenceTail = { status: z.enum(['applied', 'proposed']), effectId: id.optional(), hidden: z.literal(true).optional() };
+const knownConsequence = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('effect'), name, ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('moved'), feet: whole(0, 10_000), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('transformed'), into: name, ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('banished'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('down'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('killed'), ...consequenceTail }).strict(),
+  z.object({ kind: z.literal('concentrationBroken'), spell: name, ...consequenceTail }).strict(),
+]);
+/** A known consequence as it is; anything else (a kind added later, a broken row) dropped. */
+const consequences = z
+  .array(z.unknown())
+  .max(COMBAT_CONSEQUENCE_KINDS.length * 4)
+  .transform((rows) => rows.flatMap((row) => {
+    const parsed = knownConsequence.safeParse(row);
+    return parsed.success ? [parsed.data as CombatConsequence] : [];
+  }));
+
+const reactions = z.array(z.object({
+  name,
+  by: creature,
+  ac: whole(0, 100).optional(),
+  damage: z.enum(['half', 'none']).optional(),
+  cancels: z.literal(true).optional(),
+  rollId: id.optional(),
+}).strict()).max(8);
+
+const target = z.object({
+  creature,
+  ac: whole(0, 100).nullable().optional(),
+  cover: z.object({ label: z.string().max(200), amount: whole(0, 10) }).strict().optional(),
+  roll: roll.optional(),
+  outcome: z.enum(COMBAT_OUTCOMES).nullable().optional(),
+  critical: z.literal(true).optional(),
+  damage: z.object({
+    amount,
+    applied: z.boolean(),
+    half: z.literal(true).optional(),
+    defenses: z.array(defense).max(4),
+    parts: z.array(partDefense).max(DAMAGE_TYPES.length + 1).optional(),
+    unread: z.array(z.string().max(500)).max(20).optional(),
+  }).strict().optional(),
+  heal: z.object({ amount, applied: z.boolean() }).strict().optional(),
+  consequences: consequences.optional(),
+  reactions: reactions.optional(),
+}).strict();
+
+export const CombatEventSchema = z.object({
+  id,
+  kind: z.enum(COMBAT_EVENT_KINDS),
+  stage: z.enum(COMBAT_EVENT_STAGES),
+  groupId: id.nullable(),
+  actor: creature.nullable(),
+  targets: z.array(target).max(EFFECT_TARGETS_MAX),
+  against: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('ac') }).strict(),
+    z.object({ kind: z.literal('dc'), dc: whole(1, 40), ability }).strict(),
+  ]).nullable(),
+  roll: roll.optional(),
+  damage: z.object({
+    rollId: id.nullable(),
+    parts: z.array(z.object({ amount, type: storedType }).strict()).min(1).max(8),
+    total: amount,
+  }).strict().optional(),
+  spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
+  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
+  reactions: reactions.optional(),
+  round: whole(0, 100_000).nullable(),
+  turn: creature.nullable(),
+  breakdown: breakdown.optional(),
+  secret: z.boolean(),
+  createdAt: z.iso.datetime(),
+}).strict().superRefine((event, ctx) => {
+  // One attack roll is against one creature; a DC may be against many (validators: EFFECT_TARGETS_MAX).
+  if (event.kind === 'attack' && event.against?.kind !== 'ac') ctx.addIssue({ code: 'custom', path: ['against'], message: 'An attack is against an Armor Class' });
+  if (event.against?.kind === 'ac' && event.targets.length !== 1) ctx.addIssue({ code: 'custom', path: ['targets'], message: 'An attack has exactly one target' });
+  if (event.against?.kind === 'dc' && event.targets.length === 0) ctx.addIssue({ code: 'custom', path: ['targets'], message: 'A save has at least one target' });
+});
+
+// ---- Kept in step with rules/effects/combatEvent.ts at compile time ----
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** The request schema takes exactly what the client's type sends. */
+export const requestInStep: Same<z.infer<typeof CombatRequestSchema>, CombatRequest> = true;
+/** What a stored event reads back as is a CombatEvent. */
+export const eventInStep: z.output<typeof CombatEventSchema> extends CombatEvent ? true : false = true;
