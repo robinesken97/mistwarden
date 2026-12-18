@@ -344,6 +344,12 @@ export async function prepareCampaignExport(
     attackType: spell.attackType,
     higherLevel: spell.higherLevel,
     healing: spell.healing,
+    projectiles: spell.projectiles,
+    projectilesPerSlot: spell.projectilesPerSlot,
+    delayedDamage: spell.delayedDamage,
+    missEffect: spell.missEffect,
+    hpPool: spell.hpPool,
+    saveEffect: spell.saveEffect,
     classes: spell.classes,
   }));
 
