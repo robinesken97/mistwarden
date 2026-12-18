@@ -28,7 +28,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { emitToSheetHpReaders, sheetHpRule, sheetWithoutHp } from '../services/sheetHp';
+import { emitToSheetHpReaders, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -523,14 +523,16 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // All campaign members can VIEW characters, but only owner/GM can EDIT
     // Any campaign member (GM, player or spectator) can view characters in
     // the campaign, while the owner is still a member of it.
-    if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
+    // An NPC sheet only to whom may read it whole; its hit points reach a
+    // player who may have them through the roster and their events (services/sheetHp.ts).
+    const reader = { userId, role: membership?.role };
+    if (
+      character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))
+      && (await sheetReadRule(character.campaignId, [character], [reader])).whole(reader, character)
+    ) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      const read = characterForReader(sent, isGm, userId);
-      // Its hit points, death saves and hit dice only where they may go (services/sheetHp.ts).
-      const reader = { userId, role: membership.role };
-      const mayReadHp = await sheetHpRule(character.campaignId, [character], [reader]);
-      return res.status(200).json({ character: mayReadHp(reader, character) ? read : sheetWithoutHp(read) });
+      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
     }
 
     // Anyone else is answered as if it were not there.

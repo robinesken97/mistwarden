@@ -1,14 +1,16 @@
 // Added for Mistwarden on 2026-12-18.
 /**
- * A character sheet's hit points reach a player only where they may read
- * them (services/sheetHp.ts): the GM and the owner always, every member for a
- * player's character, and for an NPC sheet only a player the token rule
- * already sends the hit points of a token bound to it (its bar on, or theirs).
+ * A character sheet reaches a player only where they may read it
+ * (services/sheetHp.ts): the GM and the owner always, every member for a
+ * player's character. Of an NPC sheet a non-GM gets nothing but its hit
+ * points, and those only where the token rule already sends them the hit
+ * points of a token bound to it (its bar on, or theirs).
  *
  * Sentinel: the NPC sheet holds hit points no other number in the test has
- * (maximum 9887), and its bound token its own, different ones. Every payload
- * a player or spectator socket receives, and every GET body they are sent,
- * is searched for the sentinel.
+ * (maximum 9887), and its bound token its own, different ones. It also holds
+ * a name, picture, Armor Class, spell, item, note and a concentration save
+ * found nowhere else (NPC_SHEET). Every payload a player or spectator socket
+ * receives, and every GET body they are sent, is searched for both.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -31,6 +33,9 @@ const email = (name: string) => `sheethp-${name}-${runId}@test.mistwarden.local`
 // Bounded, so the hex of an id never matches: in JSON the numbers stand between `:` or `[` and `,`, `}` or `]`.
 const SENTINEL = /[^\w-](9887|7331|7330|7329)[^\w-]/;
 const PC_MAX = 5151;
+// The NPC sheet's other fields: its name and picture differ from its token's, so a sheet name arriving is the sheet's.
+const NPC_NAME = 'Orvane Thistle';
+const NPC_SHEET = /Orvane Thistle|sentinel-npc-pic|8123|8117|Velkro Lantern|Quorble Key|Kestrel note 5521/;
 
 let server: WsTestServer;
 let gmId: string, aliceId: string, bobId: string, specId: string;
@@ -51,6 +56,15 @@ const sheet = (name: string, current: number, maximum: number) => ({
   deathSaves: { successes: 0, failures: 0 },
   hitDice: [{ class: 'fighter', die: 'd10', maximum: 3, remaining: 3 }],
 });
+/** The NPC's sheet: these hit points, and the fields NPC_SHEET looks for. */
+const npcSheet = (current: number, maximum: number) => ({
+  ...sheet(NPC_NAME, current, maximum),
+  armorClass: 8123,
+  spellcasting: { spells: [{ level: 1, name: 'Velkro Lantern', prepared: true, ritual: false, concentration: true }] },
+  inventory: [{ name: 'Quorble Key', quantity: 1 }],
+  backstory: 'Kestrel note 5521',
+  concentration: { spell: 'Velkro Lantern', pendingSaves: [{ dc: 8117, damage: 3 }] },
+});
 
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[] };
 const tokens = (npc: Record<string, unknown> = {}) => [
@@ -69,6 +83,8 @@ const heardText = (who: keyof typeof heard) => JSON.stringify(heard[who]);
 const hpEvents = (who: keyof typeof heard, characterId: string) =>
   heard[who].filter(([event, payload]) => event === 'character.hp.updated' && (payload as { characterId?: string }).characterId === characterId)
     .map(([, payload]) => payload as { hp: { current: number; max: number } | null });
+const sheetEvents = (who: keyof typeof heard, characterId: string) =>
+  heard[who].filter(([event, payload]) => event === 'character.updated' && (payload as { characterId?: string }).characterId === characterId);
 const clear = () => { for (const who of Object.keys(heard) as Array<keyof typeof heard>) heard[who] = []; };
 const setBar = async (on: boolean) => {
   const res = await gmAgent.put(tokenUrl('npc')).send({ showHpBar: on });
@@ -80,7 +96,7 @@ beforeAll(async () => {
     ['dm', 'alice', 'bob', 'spec'].map((name) => createTestUser({ email: email(name), displayName: `HP ${name}` })),
   )).map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Sheet HP ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
-  npcId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Warden', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Warden', 7331, 9887)) } })).id;
+  npcId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: NPC_NAME, tokenImageUrl: '/api/assets/sentinel-npc-pic', gameSystem: 'FIFTH_EDITION', data: toJson(npcSheet(7331, 9887)) } })).id;
   pcId = (await prisma.character.create({ data: { userId: aliceId, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra', 4242, PC_MAX)) } })).id;
   await prisma.campaignMembership.createMany({
     data: [
@@ -121,7 +137,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   clearState(campaignId);
-  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet('Warden', 7331, 9887)) } });
+  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(npcSheet(7331, 9887)) } });
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await setBar(false);
   await quiet();
@@ -136,7 +152,7 @@ describe('an NPC sheet with its token\'s bar off', () => {
     expect((await hit).hp.max).toBe(9887);
     // A full-sheet save by the GM.
     const saved = waitForEvent<{ character: { data: { hp: { maximum: number } } } }>(sockets.gm, 'character.updated');
-    expect((await gmAgent.put(`/api/characters/${npcId}`).send({ data: sheet('Warden', 7329, 9887) })).status).toBe(200);
+    expect((await gmAgent.put(`/api/characters/${npcId}`).send({ data: npcSheet(7329, 9887) })).status).toBe(200);
     expect((await saved).character.data.hp.maximum).toBe(9887);
     // Temporary hit points.
     const temporary = waitForEvent(sockets.gm, 'character.hp.updated');
@@ -150,39 +166,48 @@ describe('an NPC sheet with its token\'s bar off', () => {
 
     for (const who of PLAYERS) {
       expect(heardText(who)).not.toMatch(SENTINEL);
+      expect(heardText(who)).not.toMatch(NPC_SHEET);
       // Not even a numberless event says the creature was hit.
       expect(hpEvents(who, npcId)).toHaveLength(0);
+      // Nor the sheet: not on the save, nor on the concentration save the hit set (owesSave).
+      expect(sheetEvents(who, npcId)).toHaveLength(0);
     }
-    // The players did hear the sheet and the order, without the hit points.
-    const bobSheet = heard.bob.find(([event]) => event === 'character.updated')?.[1] as { character: { data: Record<string, unknown> } } | undefined;
-    expect(bobSheet?.character.data).toBeDefined();
-    expect(bobSheet?.character.data).not.toHaveProperty('hp');
-    expect(bobSheet?.character.data).not.toHaveProperty('deathSaves');
-    expect(bobSheet?.character.data).not.toHaveProperty('hitDice');
+    // The players did hear the order.
     expect(heard.bob.some(([event]) => event === 'initiative.state')).toBe(true);
     expect(heardText('gm')).toMatch(/9887/);
+    expect(heardText('gm')).toMatch(/Velkro Lantern/);
+    expect(sheetEvents('gm', npcId).length).toBeGreaterThan(0);
   });
 
-  it('is left out of a player\'s and a spectator\'s GET of the sheet and of the roster; the GM\'s has it', async () => {
+  it('is left out of every GET a player or a spectator makes; the GM\'s have it', async () => {
     for (const agent of [bobAgent, specAgent]) {
+      // The sheet is answered as if it were not there.
       const one = await agent.get(`/api/characters/${npcId}`);
-      expect(one.status).toBe(200);
-      expect(JSON.stringify(one.body)).not.toMatch(SENTINEL);
-      expect(one.body.character.data).not.toHaveProperty('hp');
-      expect(one.body.character.data).not.toHaveProperty('hitDice');
-      const roster = await agent.get(`/api/campaigns/${campaignId}/characters`);
-      expect(roster.status).toBe(200);
-      expect(JSON.stringify(roster.body)).not.toMatch(SENTINEL);
-    }
-    for (const agent of [bobAgent, specAgent]) {
-      for (const url of [`/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/maps/${mapId}`]) {
+      expect(one.status).toBe(404);
+      expect(JSON.stringify(one.body)).not.toMatch(NPC_SHEET);
+      for (const url of [`/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}`, '/api/campaigns', `/api/campaigns/${campaignId}/maps/${mapId}`]) {
         const res = await agent.get(url);
         expect(res.status).toBe(200);
         expect(JSON.stringify(res.body)).not.toMatch(SENTINEL);
+        expect(JSON.stringify(res.body)).not.toMatch(NPC_SHEET);
       }
+      // Not listed: no "View Character Sheet" on its token, and no id under the GM.
+      const campaign = (await agent.get(`/api/campaigns/${campaignId}`)).body.campaign as { characters: Array<{ id: string }>; memberships: Array<{ userId: string; characterIds: string[] }> };
+      expect(campaign.characters.map((c) => c.id)).toEqual([pcId]);
+      expect(campaign.memberships.find((m) => m.userId === gmId)?.characterIds).toEqual([]);
+      expect(campaign.memberships.find((m) => m.userId === aliceId)?.characterIds).toEqual([pcId]);
+      const roster = (await agent.get(`/api/campaigns/${campaignId}/characters`)).body as { roster: Array<{ characters: Array<{ id: string }> }>; tokenSheets: unknown[] };
+      expect(roster.roster.flatMap((m) => m.characters.map((c) => c.id))).toEqual([pcId]);
+      expect(roster.tokenSheets).toEqual([]);
     }
-    expect(JSON.stringify((await gmAgent.get(`/api/characters/${npcId}`)).body)).toMatch(/9887/);
-    expect(JSON.stringify((await gmAgent.get(`/api/campaigns/${campaignId}/characters`)).body)).toMatch(/9887/);
+    for (const url of [`/api/characters/${npcId}`, `/api/campaigns/${campaignId}/characters`]) {
+      const body = JSON.stringify((await gmAgent.get(url)).body);
+      expect(body).toMatch(/9887/);
+      expect(body).toMatch(/Orvane Thistle/);
+    }
+    const gmCampaign = (await gmAgent.get(`/api/campaigns/${campaignId}`)).body.campaign as { characters: Array<{ id: string }>; memberships: Array<{ userId: string; characterIds: string[] }> };
+    expect(gmCampaign.characters.map((c) => c.id).sort()).toEqual([npcId, pcId].sort());
+    expect(gmCampaign.memberships.find((m) => m.userId === gmId)?.characterIds).toEqual([npcId]);
   });
 });
 
@@ -197,10 +222,15 @@ describe('an NPC sheet with its token\'s bar on', () => {
     sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -1 });
     expect((await told).hp.current).toBe(7330);
 
-    const one = await bobAgent.get(`/api/characters/${npcId}`);
-    expect(one.body.character.data.hp).toMatchObject({ current: 7330, maximum: 9887 });
+    // The sheet stays the GM's; its hit points come with the roster, for the map's bar.
+    expect((await bobAgent.get(`/api/characters/${npcId}`)).status).toBe(404);
     const roster = await bobAgent.get(`/api/campaigns/${campaignId}/characters`);
-    expect(JSON.stringify(roster.body)).toMatch(/9887/);
+    expect(roster.body.tokenSheets).toEqual([{ id: npcId, hp: expect.objectContaining({ current: 7330, max: 9887 }) }]);
+    expect(JSON.stringify(roster.body)).not.toMatch(NPC_SHEET);
+    for (const who of PLAYERS) {
+      expect(heardText(who)).not.toMatch(NPC_SHEET);
+      expect(sheetEvents(who, npcId)).toHaveLength(0);
+    }
   });
 
   it('turning it off again tells the players to drop the numbers, and sends nothing further', async () => {
@@ -218,6 +248,83 @@ describe('an NPC sheet with its token\'s bar on', () => {
     await waitForEvent(sockets.gm, 'character.hp.updated');
     await quiet();
     for (const who of PLAYERS) expect(hpEvents(who, npcId)).toHaveLength(0);
+  });
+});
+
+describe('numbers a player kept from a bar that was on', () => {
+  it('are dropped when the GM hides the token and turns its bar off in one change', async () => {
+    await setBar(true);
+    await quiet();
+    clear();
+    expect((await gmAgent.put(tokenUrl('npc')).send({ showHpBar: false, visible: false })).status).toBe(200);
+    await quiet();
+    for (const who of PLAYERS) expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
+  });
+
+  it('are dropped when the token is removed, and a token placed again with its bar off sends none', async () => {
+    await setBar(true);
+    await quiet();
+    clear();
+    expect((await gmAgent.delete(tokenUrl('npc'))).status).toBe(200);
+    await quiet();
+    for (const who of PLAYERS) expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
+    clear();
+    const placed = await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ ...tokens()[0], id: undefined });
+    expect(placed.status).toBe(201);
+    await quiet();
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
+      expect(heardText(who)).not.toMatch(SENTINEL);
+    }
+  });
+});
+
+describe('what the table hears of an NPC sheet besides the sheet', () => {
+  const down = async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...npcSheet(0, 9887), concentration: null }) } });
+  };
+
+  it('its death save is rolled secretly, and the order tells no player it was made', async () => {
+    await down();
+    // A fight with the NPC acting.
+    sockets.gm.emit('initiative.add', { tokenId: 'npc', mapId });
+    await waitForEvent(sockets.gm, 'initiative.state');
+    sockets.gm.emit('initiative.set', { tokenId: 'npc', mapId, value: 12 });
+    await waitForEvent(sockets.gm, 'initiative.state');
+    sockets.gm.emit('initiative.start');
+    await waitForEvent(sockets.gm, 'initiative.state');
+    await quiet();
+    clear();
+    const marked = waitForEvent<{ deathSaveRolled?: boolean }>(sockets.gm, 'initiative.state');
+    const rolled = waitForEvent<{ purpose?: string; secret?: boolean }>(sockets.gm, 'dice.rolled');
+    sockets.gm.emit('deathSave.roll', { characterId: npcId });
+    expect(await rolled).toMatchObject({ purpose: 'Death Saving Throw', secret: true });
+    expect((await marked).deathSaveRolled).toBe(true);
+    await quiet();
+    for (const who of PLAYERS) {
+      expect(heard[who].some(([event]) => event === 'dice.rolled')).toBe(false);
+      const states = heard[who].filter(([event]) => event === 'initiative.state').map(([, state]) => state as { deathSaveRolled?: boolean });
+      expect(states.length).toBeGreaterThan(0);
+      expect(states.some((state) => state.deathSaveRolled)).toBe(false);
+      expect(heardText(who)).not.toMatch(NPC_SHEET);
+    }
+  });
+
+  it('a player\'s hit that drops it is told to them only where they may read its hit points', async () => {
+    const strike = async () => {
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson(npcSheet(7331, 9887)) } });
+      clear();
+      const told = waitForEvent(sockets.gm, 'creature.reducedToZero');
+      sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -7331, attackerCharacterId: pcId });
+      await told;
+      await quiet();
+    };
+    await strike();
+    expect(heard.alice.some(([event]) => event === 'creature.reducedToZero')).toBe(false);
+    await setBar(true);
+    await strike();
+    expect(heard.alice.some(([event]) => event === 'creature.reducedToZero')).toBe(true);
+    for (const who of ['bob', 'spec'] as const) expect(heard[who].some(([event]) => event === 'creature.reducedToZero')).toBe(false);
   });
 });
 
@@ -271,7 +378,8 @@ describe('an obscured NPC token the GM reveals to one player', () => {
     await quiet();
     expect(hpEvents('bob', npcId).at(-1)?.hp).toMatchObject({ max: 9887 });
     for (const who of ['alice', 'spec'] as const) {
-      expect(hpEvents(who, npcId)).toHaveLength(0);
+      // Told only to drop what they might have kept (services/sheetHp.ts resendSheetHp).
+      expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
       expect(heardText(who)).not.toMatch(SENTINEL);
     }
   });

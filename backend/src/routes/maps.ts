@@ -2209,8 +2209,8 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     // order. Skipped while nothing is in it.
     await resendInitiative(campaignId);
 
-    // A bound token placed with its bar on, or given to a player, hands them the sheet's hit points (services/sheetHp.ts).
-    if (addedToken.characterId && (addedToken.showHpBar === true || addedToken.controlledBy)) {
+    // A bound token placed hands its readers the sheet's hit points, and tells the rest to drop any they kept (services/sheetHp.ts).
+    if (addedToken.characterId) {
       const boundTo = addedToken.characterId;
       await bestEffort('sheet hit points after a token was added', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
     }
@@ -2803,6 +2803,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     } else {
       await resendInitiative(campaignId);
     }
+
+    // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
+    const boundTo = tokensArray[tokenIndex]?.characterId;
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo));
 
     return res.status(200).json({
       message: 'Token removed successfully',
