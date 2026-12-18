@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { CoordinateSchema } from './maps';
 import { MAP_LIMITS, MAX_EXPLORATION_REPORT_CELLS, MAX_FOG_CELLS, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from './mapLimits';
 
+/** A door lock's limits: a DC as a save DC's, the creatures an Arcane Lock names, Knock's 10 minutes in rounds. */
+export const DOOR_LOCK_LIMITS = { minDc: 1, maxDc: 30, maxPasses: 20, knockRounds: 100 } as const;
+
 /** What an add answers when the id it names is already on the map. */
 export const DUPLICATE_WALL_ID_MESSAGE = 'A wall segment with that id is already on this map';
 export const DUPLICATE_LIGHT_ID_MESSAGE = 'A light source with that id is already on this map';
@@ -14,7 +17,15 @@ export const WallSegmentSchema = z.object({
   x2: CoordinateSchema,
   y2: CoordinateSchema,
   type: z.enum(['wall', 'door-closed', 'door-open', 'door-locked', 'window']),
+  // A door's lock (services/doorLocks.ts): read on doors only.
+  lockDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
+  arcaneLock: z.boolean().optional(),
+  lockPasses: z.array(z.string().min(1).max(100)).max(DOOR_LOCK_LIMITS.maxPasses).optional(),
+  lockSuppressedRounds: z.number().int().min(1).max(DOOR_LOCK_LIMITS.knockRounds).optional(),
 });
+
+/** `door.knock`: Knock cast on one door of a map (services/doorLocks.ts). */
+export const DoorKnockSchema = z.object({ mapId: z.uuid({ error: 'Map not found' }), doorId: z.uuid({ error: 'Wall segment not found' }) }, { error: 'Map not found' });
 
 /**
  * Ids are unique within a map's list: an edit, a delete and sight all find a

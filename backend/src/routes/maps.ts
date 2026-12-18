@@ -67,7 +67,9 @@ import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_S
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
-import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
+import { DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
@@ -2501,7 +2503,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2520,6 +2522,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
             ? 'Position must be a hex whose centre is on the map'
             : `Position must be within map bounds (0-${fresh.width-1}, 0-${fresh.height-1})`,
         };
+      }
+
+      // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+      if (requested && !isGM && lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh))) {
+        return { status: 403, error: 'Forbidden', message: DOOR_LOCKED };
       }
 
       // Metadata is merged into what the token already holds, so the size
@@ -3104,6 +3111,7 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
     const before = outcome.done;
     await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, next));
     if (wallListChangeReachesPlayers(before, next)) resendSightAfterChange(getSocketInstance(), campaignId, id);
+    await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors(storedWalls(before), next), null);
     return res.status(200).json({ segments: next });
   } catch (error) {
     logger.error('Error replacing wall segments', { err: error });
@@ -3315,6 +3323,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     const { before, after } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'wall:updated', (role) => wallChangeSentTo(role, id, before, after));
     if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(getSocketInstance(), campaignId, id);
+    await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors([before], [after]), null);
     return res.status(200).json({ segment: after });
   } catch (error) {
     logger.error('Error updating wall segment', { err: error });

@@ -630,14 +630,16 @@ export function wallSentTo(role: string | undefined, wall: WallSegment): WallSeg
   return role === 'GM' ? wall : playersWall(wall);
 }
 
-/** A wall as anyone but the GM is sent it: a locked door as a closed one. */
+/** A wall as anyone but the GM is sent it: a locked door as a closed one, and nothing of its lock (services/doorLocks.ts). */
 function playersWall(wall: WallSegment): WallSegment {
-  return wall.type === 'door-locked' ? { ...wall, type: 'door-closed' } : wall;
+  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, ...seen } = wall;
+  return seen.type === 'door-locked' ? { ...seen, type: 'door-closed' } : seen;
 }
 
-/** Whether two walls match in every field a member is sent. */
+/** Whether two walls match in every field a member is sent. The lock's fields are the GM's alone, so a player's copies have none. */
 function sameWall(a: WallSegment, b: WallSegment): boolean {
-  return a.id === b.id && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.type === b.type;
+  return a.id === b.id && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.type === b.type
+    && a.lockDc === b.lockDc && a.arcaneLock === b.arcaneLock && a.lockPasses === b.lockPasses && a.lockSuppressedRounds === b.lockSuppressedRounds;
 }
 
 /**

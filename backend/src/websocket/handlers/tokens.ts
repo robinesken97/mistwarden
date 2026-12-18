@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
+import { DOOR_LOCKED, lockedDoorCrossed, storedWalls } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor,
@@ -23,7 +24,7 @@ import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../../services/movement';
 import { resendInitiativeState } from '../../services/initiative';
 import { withMagicalDarkness } from '../../services/areaZones';
-import { cellOnMap } from '../../utils/tokenCentre';
+import { cellOnMap, tokenCentre } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
@@ -713,6 +714,14 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const step = moveCoupled(next, id, { x, y }, fresh);
           next = step.tokens;
           moved.push(...step.moved);
+        }
+        // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+        if (socket.role !== 'GM') {
+          const walls = storedWalls(fresh.wallSegments);
+          for (const t of moved) {
+            const was = tokens.find((o) => o.id === t.id);
+            if (was && lockedDoorCrossed(walls, tokenCentre(was, fresh), tokenCentre(t, fresh))) return { refused: DOOR_LOCKED, putBack: true };
+          }
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {

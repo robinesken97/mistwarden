@@ -163,3 +163,9 @@ export const TriggerResolveSchema = z.object(
   { id: z.uuid({ error: 'That trigger is no longer waiting' }), choice: z.enum(['resolve', 'skip'], { error: 'Resolve or skip' }) },
   { error: 'That trigger is no longer waiting' }
 );
+
+/** `trigger.fire`: the DM sets a trigger off (a glyph on a chest opened); `tokenId` the creature that set it off (services/areaTriggers.ts). */
+export const TriggerFireSchema = z.object(
+  { mapId: MapIdSchema, areaId: z.uuid({ error: 'That trigger is not on this map' }), tokenId: z.string().min(1).max(100).nullable().default(null) },
+  { error: 'That trigger is not on this map' }
+);

@@ -19,26 +19,46 @@
  *   `when: 'trigger'`. Skip lets it pass. Either way `trigger.resolved` goes
  *   to the GMs, so every DM page closes the card.
  *
- * The cards are held in memory, as reaction cards are: a restart drops the
- * open ones. A DM page that reloads gets them again with `areas:request`.
+ * Glyph of Warding (D3):
+ * - What sets one off (`triggerOn`): a creature moving in (`enter`), its
+ *   door opened (`door`, `triggerDoorId`: triggersAfterDoorOpened, from
+ *   every path that opens a door), or the GM (`manual`, `trigger.fire`), for
+ *   a chest or a book the map does not know of.
+ * - Explosive runes (`burstFt`, 20): every creature in that sphere round the
+ *   glyph gets a card, the one that set it off among them; "the sphere
+ *   spreads around corners", so walls do not shelter. A spell glyph
+ *   (`storedSpellName`, its level, its library id) holds a spell in place of
+ *   dice: its card names it, and Resolve deals nothing; the GM casts it at
+ *   the creature that set it off with the spell's own flow (the card says
+ *   so), since the server has no cast of its own.
+ * - Placed by its caster: a player may place one hidden and once only
+ *   (services/mapAreas.ts playersGlyph); no player, its caster included, is
+ *   sent it until it fires.
+ *
+ * The open cards are rows of TriggerCard, read and answered there, so a
+ * restart loses none: a DM page gets them again with `areas:request`.
+ * Answering deletes the row first; a second answer finds nothing.
  */
 
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { readTokens } from '../utils/prisma-json';
+import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { areaPath, pointInArea, type AreaFrame, type AreaOutline } from '../utils/areaGeometry';
 import { tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import type { AbilityKey, DamageType } from '../utils/rules/effects/model';
+import type { TriggerOn } from '../validators/areaLimits';
+import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { campaignSettings } from './turnEconomy';
 import { frameOf, zoneDamage } from './areaZones';
+import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
 
 /** The automation tile that decides what Resolve does: "Attack and damage" (mock trig-item legends 12 and 15). */
@@ -68,6 +88,20 @@ export interface TriggerFiredEvent {
   onceOnly: boolean;
   /** What Resolve will do (automation.attackDamage): `manual` says, `suggest` rolls and proposes, `auto` rolls and applies. */
   mode: 'auto' | 'suggest' | 'manual';
+  /** What set it off: a creature moving in, its door opened, the GM (areaLimits.ts TRIGGER_ON). */
+  triggerOn: TriggerOn;
+  /** Its burst: this creature was caught in it, whoever set it off. */
+  burstFt?: number;
+  /** The spell it holds, cast in place of dice: the GM casts it with the spell's own flow. */
+  storedSpell?: StoredSpell;
+}
+
+/** The spell a trigger holds (Glyph of Warding's spell glyph). */
+export interface StoredSpell {
+  /** Its library id, where it was picked from the library. */
+  id: string | null;
+  name: string;
+  level: number | null;
 }
 
 /** `trigger.resolved`: to the GMs, once a card is answered. */
@@ -78,16 +112,6 @@ export interface TriggerResolvedEvent {
   choice: 'resolve' | 'skip';
 }
 
-interface Pending {
-  campaignId: string;
-  card: TriggerFiredEvent;
-  /** The trigger as it was when it fired: a once-only one is gone from the map by then. */
-  area: MapArea;
-  token: Token;
-}
-
-/** The open cards by id. */
-const pending = new Map<string, Pending>();
 /** Open cards one campaign keeps at most; the oldest goes first. */
 const PENDING_PER_CAMPAIGN = 50;
 
@@ -160,55 +184,172 @@ async function triggerMode(campaignId: string): Promise<TriggerFiredEvent['mode'
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
 }
 
-function hold(entry: Pending): void {
-  pending.set(entry.card.id, entry);
-  const mine = [...pending.values()].filter((p) => p.campaignId === entry.campaignId);
-  for (const old of mine.slice(0, Math.max(0, mine.length - PENDING_PER_CAMPAIGN))) pending.delete(old.card.id);
+/** Keep an open card, and let the campaign's oldest go past PENDING_PER_CAMPAIGN. */
+async function hold(campaignId: string, card: TriggerFiredEvent, area: MapArea, token: Token): Promise<void> {
+  await prisma.triggerCard.create({ data: { id: card.id, campaignId, mapId: card.mapId, card: toJson(card), area: toJson(area), token: toJson(token) } });
+  const past = await prisma.triggerCard.findMany({
+    where: { campaignId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: PENDING_PER_CAMPAIGN, select: { id: true },
+  });
+  if (past.length) await prisma.triggerCard.deleteMany({ where: { id: { in: past.map((p) => p.id) } } });
+}
+
+/** Whom a fired trigger deals to: with a burst, every creature in it; else the creature that set it off. */
+export function targetsOf(area: Pick<MapArea, 'burstFt' | 'anchorX' | 'anchorY' | 'exact'>, setter: Token | null, tokens: readonly Token[], frame: AreaFrame): Token[] {
+  if (!area.burstFt) return setter ? [setter] : [];
+  const burst = areaPath({ shape: 'sphere', anchorX: area.anchorX, anchorY: area.anchorY, angle: 0, sizeFt: area.burstFt, widthFt: null, exact: area.exact }, frame).outline;
+  return tokens.filter((t) => t.type !== 'object' && pointInArea(burst, tokenCentre(t, frame)));
+}
+
+/** A trigger fired for this creature, as its card says it. */
+function cardFor(area: MapArea, token: Token, mode: TriggerFiredEvent['mode']): TriggerFiredEvent {
+  const ability = area.saveAbility as AbilityKey | null;
+  return {
+    id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(token.characterId && { characterId: token.characterId }),
+    tokenName: token.name, name: area.label ?? 'Trigger', spellId: area.spellId,
+    dice: area.damage, damageType: (area.damageType as DamageType | null) ?? null, ...(ability && { save: { ability, dc: area.saveDc } }),
+    hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode, triggerOn: (area.triggerOn as TriggerOn) ?? 'enter',
+    ...(area.burstFt && { burstFt: area.burstFt }),
+    ...(area.storedSpellName && { storedSpell: { id: area.storedSpellId, name: area.storedSpellName, level: area.storedSpellLevel } }),
+  };
+}
+
+/** A trigger that fires, and the creature that set it off (none: a door opened with nobody near, the GM's with nobody named). */
+type Firing = { area: MapArea; setter: Token | null };
+
+/**
+ * Set off the triggers `choose` picks from a map's, under the map's lock: a
+ * once-only one is deleted and a hidden one that stays is shown, so a second
+ * creature never sets off what is already gone. Then a card for each
+ * creature each deals to (targetsOf). Answers how many fired.
+ */
+async function setOff(
+  io: Server,
+  campaignId: string,
+  mapId: string,
+  choose: (triggers: MapArea[], tokens: Token[], frame: AreaFrame) => Firing[],
+): Promise<number> {
+  const result = await withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
+    if (!map) return null;
+    const frame = frameOf(map, map.campaign.gameSystem);
+    const tokens = readTokens(map.tokens);
+    const triggers = await tx.mapArea.findMany({ where: { mapId, kind: 'trigger' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    const firings = choose(triggers, tokens, frame);
+    const gone = firings.map((f) => f.area).filter((a) => a.onceOnly);
+    const shown = firings.map((f) => f.area).filter((a) => !a.onceOnly && a.hiddenFromPlayers);
+    if (gone.length) await tx.mapArea.deleteMany({ where: { id: { in: gone.map((a) => a.id) } } });
+    if (shown.length) await tx.mapArea.updateMany({ where: { id: { in: shown.map((a) => a.id) } }, data: { hiddenFromPlayers: false } });
+    return { firings, gone, shown, tokens, frame };
+  });
+  if (!result || result.firings.length === 0) return 0;
+  const { firings, gone, shown, tokens, frame } = result;
+  // Deleted already: this only tells the readers who had them (a hidden one, the GMs alone).
+  if (gone.length) await dropAreas(campaignId, mapId, gone);
+  if (shown.length) await resendAreas(campaignId, mapId);
+  const mode = await triggerMode(campaignId);
+  for (const { area, setter } of firings) {
+    for (const token of targetsOf(area, setter, tokens, frame)) {
+      const card = cardFor(area, token, mode);
+      await hold(campaignId, card, area, token);
+      await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
+    }
+  }
+  return firings.length;
+}
+
+/** After a token moved: each trigger set off by moving in that it moved into fires. */
+export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
+  // Most maps hold no trigger: a move there costs one count, no lock.
+  if ((await prisma.mapArea.count({ where: { mapId: event.mapId, kind: 'trigger', triggerOn: 'enter' } })) === 0) return;
+  await setOff(io, event.campaignId, event.mapId, (triggers, tokens, frame) => {
+    const token = tokens.find((t) => t.id === event.tokenId);
+    if (!token) return [];
+    return triggers
+      .filter((a) => a.triggerOn === 'enter' && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport'))
+      .map((area) => ({ area, setter: token }));
+  });
 }
 
 /**
- * After a token moved: each trigger it moved into fires. Under the map's
- * lock a once-only one is deleted and a hidden one that stays is shown, so a
- * second creature never sets off what is already gone.
+ * Who opened a door, as a trigger on it reads it: the opener's own creature
+ * nearest the door, else any creature nearest it; none on a map without one.
+ * shortcut: a door toggle names no token, so the nearest stands in for the one that opened it.
  */
-export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
-  // Most maps hold no trigger: a move there costs one count, no lock.
-  if ((await prisma.mapArea.count({ where: { mapId: event.mapId, kind: 'trigger' } })) === 0) return;
-  const result = await withMapsLocked([event.mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: event.mapId, campaignId: event.campaignId }, select: MAP_FRAME });
-    const token = map && readTokens(map.tokens).find((t) => t.id === event.tokenId);
-    if (!map || !token) return null;
-    const frame = frameOf(map, map.campaign.gameSystem);
-    const triggers = await tx.mapArea.findMany({ where: { mapId: event.mapId, kind: 'trigger' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-    const hits = triggers.filter((a) => firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport'));
-    const gone = hits.filter((a) => a.onceOnly);
-    const shown = hits.filter((a) => !a.onceOnly && a.hiddenFromPlayers);
-    if (gone.length) await tx.mapArea.deleteMany({ where: { id: { in: gone.map((a) => a.id) } } });
-    if (shown.length) await tx.mapArea.updateMany({ where: { id: { in: shown.map((a) => a.id) } }, data: { hiddenFromPlayers: false } });
-    return { token, hits, gone, shown };
-  });
-  if (!result || result.hits.length === 0) return;
-  const { token, hits, gone, shown } = result;
-  // Deleted already: this only tells the readers who had them (a hidden one, the GMs alone).
-  if (gone.length) await dropAreas(event.campaignId, event.mapId, gone);
-  if (shown.length) await resendAreas(event.campaignId, event.mapId);
-  const mode = await triggerMode(event.campaignId);
-  for (const area of hits) {
-    const ability = area.saveAbility as AbilityKey | null;
-    const card: TriggerFiredEvent = {
-      id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(token.characterId && { characterId: token.characterId }),
-      tokenName: token.name, name: area.label ?? 'Trigger', spellId: area.spellId,
-      dice: area.damage, damageType: (area.damageType as DamageType | null) ?? null, ...(ability && { save: { ability, dc: area.saveDc } }),
-      hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode,
-    };
-    hold({ campaignId: event.campaignId, card, area, token });
-    await toGms(io, event.campaignId, (s) => s.emit('trigger.fired', card));
+export function openerOf(door: { x1: number; y1: number; x2: number; y2: number }, tokens: readonly Token[], frame: AreaFrame, openerUserId: string | null): Token | null {
+  const mid = { x: (door.x1 + door.x2) / 2, y: (door.y1 + door.y2) / 2 };
+  const creatures = tokens.filter((t) => t.type !== 'object');
+  const near = (list: Token[]) => list
+    .map((t) => ({ t, d: Math.hypot(tokenCentre(t, frame).x - mid.x, tokenCentre(t, frame).y - mid.y) }))
+    .sort((a, b) => a.d - b.d)[0]?.t ?? null;
+  return (openerUserId ? near(creatures.filter((t) => t.controlledBy === openerUserId)) : null) ?? near(creatures);
+}
+
+/**
+ * Doors were opened (wall:update, walls:replace, the REST wall route, Knock
+ * does not open one): each trigger set off by one of them fires, for its
+ * opener (openerOf). A no-op, one count, for a map with no such trigger.
+ * Never fails the door change.
+ */
+export async function triggersAfterDoorOpened(
+  io: Server,
+  campaignId: string,
+  mapId: string,
+  doors: ReadonlyArray<{ id: string; x1: number; y1: number; x2: number; y2: number }>,
+  openerUserId: string | null,
+): Promise<void> {
+  if (doors.length === 0) return;
+  try {
+    const ids = doors.map((d) => d.id);
+    if ((await prisma.mapArea.count({ where: { mapId, kind: 'trigger', triggerOn: 'door', triggerDoorId: { in: ids } } })) === 0) return;
+    await setOff(io, campaignId, mapId, (triggers, tokens, frame) => triggers.flatMap((area) => {
+      const door = area.triggerOn === 'door' ? doors.find((d) => d.id === area.triggerDoorId) : undefined;
+      return door ? [{ area, setter: openerOf(door, tokens, frame, openerUserId) }] : [];
+    }));
+  } catch (error) {
+    logger.warn('Door triggers not set off; the door change stands', { err: error, mapId });
   }
 }
 
-/** The open cards of one map, for a DM page that asks for its areas again. */
-export function openTriggers(campaignId: string, mapId: string): TriggerFiredEvent[] {
-  return [...pending.values()].filter((p) => p.campaignId === campaignId && p.card.mapId === mapId).map((p) => p.card);
+export const TRIGGER_NOT_FOUND = 'That trigger is not on this map';
+export const TRIGGER_FIRE_TOKEN_NOT_FOUND = 'That creature is not on this map';
+
+/**
+ * The GM sets a trigger off (`trigger.fire`): a glyph on a chest or a book
+ * opened, which the map does not know of, or any trigger at the GM's word.
+ * `tokenId` the creature that set it off; none for a burst with nobody named.
+ */
+export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId' | 'role'>, mapId: string, areaId: string, tokenId: string | null): Promise<AreaOutcome> {
+  if (actor.role !== 'GM') return { ok: false, error: TRIGGER_GM_ONLY_FIRE };
+  let refused: string | null = null;
+  await setOff(io, actor.campaignId, mapId, (triggers, tokens) => {
+    const area = triggers.find((a) => a.id === areaId);
+    if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
+    const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
+    if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
+    return [{ area, setter }];
+  });
+  return refused ? { ok: false, error: refused } : { ok: true, id: areaId };
+}
+
+export const TRIGGER_GM_ONLY_FIRE = 'Only the DM can set a trigger off';
+
+// ── The cards ──
+
+/** A stored card as it was sent. */
+function cardOf(row: { card: Prisma.JsonValue }): TriggerFiredEvent {
+  return row.card as unknown as TriggerFiredEvent;
+}
+
+/** The open cards of one map, oldest first, for a DM page that asks for its areas again (a reload, a restart). */
+export async function openTriggers(campaignId: string, mapId: string): Promise<TriggerFiredEvent[]> {
+  const rows = await prisma.triggerCard.findMany({ where: { campaignId, mapId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { card: true } });
+  return rows.map(cardOf);
+}
+
+/** The trigger a card was held with, as a row again: its time was stored as text. */
+function areaOf(stored: Prisma.JsonValue): MapArea {
+  const area = readJsonObject(stored) ?? {};
+  return { ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
 }
 
 /**
@@ -218,16 +359,20 @@ export function openTriggers(campaignId: string, mapId: string): TriggerFiredEve
  */
 export async function resolveTrigger(io: Server, actor: { campaignId: string; role: string | undefined }, id: string, choice: 'resolve' | 'skip'): Promise<AreaOutcome> {
   if (actor.role !== 'GM') return { ok: false, error: TRIGGER_GM_ONLY };
-  const open = pending.get(id);
+  const open = await prisma.triggerCard.findUnique({ where: { id } });
   if (!open || open.campaignId !== actor.campaignId) return { ok: false, error: TRIGGER_NOT_WAITING };
   // Taken before any wait, so a second answer finds nothing.
-  pending.delete(id);
-  const { card, area } = open;
+  const { count } = await prisma.triggerCard.deleteMany({ where: { id, campaignId: actor.campaignId } });
+  if (count === 0) return { ok: false, error: TRIGGER_NOT_WAITING };
+  const card = cardOf(open);
+  const area = areaOf(open.area);
+  const held = open.token as unknown as Token;
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
-  if (choice === 'resolve' && area.damage) {
+  // A spell glyph deals no dice of its own: the GM casts the spell it holds.
+  if (choice === 'resolve' && area.damage && !card.storedSpell) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile.
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
-    const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? open.token;
+    const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? held;
     const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: false, effect: { name: card.name } };
     await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, target, token, undefined, 'trigger', card.mode));
   }

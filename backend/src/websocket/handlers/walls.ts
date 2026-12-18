@@ -17,7 +17,7 @@ import {
   TIME_OF_DAY_SELECT, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo, type PlayerSight,
 } from '../../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../../utils/lightsDecide';
-import { mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange, loadFogState, FogTooLargeError } from '../shared';
+import { withinCeiling, mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange, loadFogState, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
 import { canReadMap, canToggleDoor } from '../../services/permissions';
@@ -26,6 +26,10 @@ import { withMapsLocked } from '../../utils/mapTokens';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
+import { readTokens } from '../../utils/prisma-json';
+import { announceDoors, closedByPlayer, creaturesOf, DOOR_LOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { triggersAfterDoorOpened } from '../../services/areaTriggers';
+import { DoorKnockSchema } from '../../validators/walls';
 
 /** What a wall edit reads of the map to check it: whose it is, and its extent. */
 const EXTENT = { campaignId: true, ...GRID_FRAME_SELECT } as const;
@@ -227,7 +231,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         // a prepared map is the GM's until they switch to it.
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { ...EXTENT, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true } } },
+          select: { ...EXTENT, wallSegments: true, tokens: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true } } },
         });
         if (!map || map.campaignId !== campaignId || !canReadMap(role, mapId, map.campaign.currentMapId)) {
           return { refused: 'Map not found' };
@@ -263,14 +267,22 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           }
           const targetType = sent.type;
           const currentType = existing[idx].type;
-          // Locked doors cannot be opened by players. The refusal carries the
-          // segment, so the player's page, which drew the door open as it
-          // asked, is put back.
-          if (currentType === 'door-locked') return { refused: 'That door is locked', current: existing[idx] };
-          const isDoorToggle = targetType === 'door-open' || targetType === 'door-closed';
-          const currentIsDoor = currentType === 'door-open' || currentType === 'door-closed';
-          if (!isDoorToggle || !currentIsDoor) return { refused: 'Players may only toggle doors', current: existing[idx] };
-          updated = { ...existing[idx], type: targetType };
+          // Locked doors cannot be opened by players, but for an Arcane Lock's
+          // caster and the creatures they named (services/doorLocks.ts). The
+          // refusal carries the segment, so the player's page, which drew the
+          // door open as it asked, is put back.
+          if (currentType === 'door-locked') {
+            if (targetType !== 'door-open' || !playerMayOpen(door, creaturesOf(readTokens(map.tokens), userId))) {
+              return { refused: DOOR_LOCKED, current: existing[idx] };
+            }
+            updated = { ...door, type: 'door-open' };
+          } else {
+            const isDoorToggle = targetType === 'door-open' || targetType === 'door-closed';
+            const currentIsDoor = currentType === 'door-open' || currentType === 'door-closed';
+            if (!isDoorToggle || !currentIsDoor) return { refused: 'Players may only toggle doors', current: existing[idx] };
+            // Shut, a door an Arcane Lock holds is locked again.
+            updated = closedByPlayer({ ...existing[idx], type: targetType });
+          }
         } else {
           // The GM may move a wall, within the map's bounds. One stored outside
           // them before they existed may stay where it is.
@@ -299,9 +311,71 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         wallChangeSentTo(role, mapId, before, after, echoedOpId(data))
       );
       if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(io, campaignId, mapId);
+      // A Glyph of Warding on the door goes off (services/areaTriggers.ts).
+      await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors([before], [after]), role === 'GM' ? null : userId);
     } catch (error) {
       logger.error('wall:update failed', { err: error });
       socket.emit('error', { message: 'Failed to update wall segment.' });
+    }
+  });
+
+  /**
+   * door.knock — Knock cast on a door (services/doorLocks.ts): a mundane lock
+   * is unlocked, an Arcane Lock suppressed for 10 minutes. The GM on any
+   * door; a player on a door they can see, by the rule a toggle is judged by
+   * (a door in the dark or under fog is answered as one they cannot see).
+   * Answered `{ ok: true, suppressed }`, or `{ ok: false, error }` (a door
+   * nothing holds shut). The door does not open, so no glyph on it goes off.
+   */
+  socket.on('door.knock', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return;
+      if (!canToggleDoor(socket.role)) {
+        refuse('Spectators cannot cast on doors');
+        return;
+      }
+      if (!withinCeiling(socket, 'door.knock', ack)) return;
+      const parsed = DoorKnockSchema.safeParse(data);
+      if (!parsed.success) {
+        refuse(parsed.error.issues[0]?.message ?? 'Wall segment not found');
+        return;
+      }
+      const { mapId, doorId } = parsed.data;
+      const campaignId = socket.campaignId;
+      const role = socket.role;
+      const sight = role === 'GM' ? null : await doorSightFor(mapId, campaignId, role, socket.userId!);
+      const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ before: WallSegment; after: WallSegment; suppressed: boolean }>> => {
+        const map = await tx.map.findUnique({
+          where: { id: mapId },
+          select: { ...EXTENT, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true } } },
+        });
+        if (!map || map.campaignId !== campaignId || !canReadMap(role, mapId, map.campaign.currentMapId)) return { refused: 'Map not found' };
+        const walls = storedWalls(map.wallSegments);
+        const idx = walls.findIndex((w) => w.id === doorId);
+        if (idx === -1) return { refused: 'Wall segment not found' };
+        const door = walls[idx];
+        if (role !== 'GM') {
+          if (map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) return { refused: 'You cannot see that door' };
+          if (map.fogEnabled && !doorBesideRevealedFog(door, map)) return { refused: 'You cannot see that door' };
+        }
+        const knocked = knock(door);
+        if ('refused' in knocked) return { refused: knocked.refused };
+        walls[idx] = knocked.door;
+        await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls) } });
+        return { done: { before: door, after: knocked.door, suppressed: knocked.suppressed } };
+      });
+      if ('refused' in outcome) {
+        refuse(outcome.refused);
+        return;
+      }
+      const { before, after, suppressed } = outcome.done;
+      ack?.({ ok: true, suppressed });
+      await announceDoors(io, campaignId, mapId, [{ before, after }]);
+    } catch (error) {
+      logger.error('door.knock failed', { err: error });
+      refuse('Failed to cast Knock');
     }
   });
 
@@ -356,6 +430,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
         wallsReplacedSentTo(role, mapId, before, next, echoedOpId(data))
       );
       if (wallListChangeReachesPlayers(before, next)) resendSightAfterChange(io, campaignId, mapId);
+      await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors(storedWalls(before), next), null);
     } catch (error) {
       logger.error('walls:replace failed', { err: error });
       refuse('Failed to replace wall segments');
