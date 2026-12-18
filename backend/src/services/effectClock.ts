@@ -67,6 +67,7 @@ import { onAreaTurn, passAreaTime } from './areaZones';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
+import { sheetReadByAll } from './sheetHp';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -192,7 +193,7 @@ async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['
 }
 
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
-interface SaveRoller { bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string }
+interface SaveRoller { bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string; /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true }
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
 
@@ -206,7 +207,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     .flatMap((r) => readEffects([r.effect]) ?? []);
   const sel = { kind: 'save' as const, ability };
   if (row.targetCharacterId) {
-    const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { name: true, data: true, gameSystem: true } });
+    const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
     const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown } | null;
     const mods = collectModifiers({ sheet, applied: live });
@@ -215,7 +216,10 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
       extra: sheetRollReasons(sheet, sel, mods),
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
-    return { bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, dice, mode, characterName: character.name };
+    return {
+      bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, dice, mode, characterName: character.name,
+      ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
+    };
   }
   if (!row.targetTokenId) return null;
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
@@ -255,7 +259,7 @@ export async function rollRowSave(io: Server, campaignId: string, row: Pick<Acti
     label: `${effectName} · ${dc === null ? 'the spell save DC' : `DC ${dc}`}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
-    ...(row.hidden && { secret: true }),
+    ...((row.hidden || roller.secret) && { secret: true }),
   });
   if (!rolled.ok) return null;
   return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named };

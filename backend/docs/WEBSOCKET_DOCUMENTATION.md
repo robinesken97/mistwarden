@@ -1522,7 +1522,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `campaign.role.changed` | The campaign | `campaigns.ts` |
 | `campaign.settings.updated` | The campaign | `campaigns.ts` |
 | `character.hp.updated` | Members the handler picks | `characters.ts` |
-| `character.updated` | Members the handler picks; the campaign | `utils.ts` |
+| `character.updated` | Members the handler picks | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | The campaign | `utils.ts` |
 | `concentration.result` | Members the handler picks | `characters.ts` |
@@ -1563,7 +1563,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `presence.state` | The campaign; the sender | `events.ts` |
 | `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
 | `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
-| `roster.updated` | The campaign | `utils.ts` |
+| `roster.updated` | Members the handler picks; the campaign | `utils.ts` |
 | `session.ended` | The campaign | `campaigns.ts` |
 | `session.paused` | The campaign | `campaigns.ts` |
 | `session.resumed` | The campaign | `campaigns.ts` |
