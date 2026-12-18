@@ -819,6 +819,15 @@ describe('the selection ring', () => {
     expect(count(ctx, 'stroke')).toBe(0);
   });
 
+  it("starts past the GM's hidden ring, so a hidden token's two rings never cross", () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { visible: false })], selectedTokenId: 'a', isGM: true }), viewport3x3);
+
+    // The hidden ring's casing reaches 25+4+1.75 = 30.75; the band 30.75..32.75, the ring 32.75..35.25.
+    const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 30);
+    expect(ring.map((c) => c.args[2])).toEqual([31.75, 34]);
+  });
+
   it('sits inside the turn ring and the tracker ring, which move out past it, so all three show at once', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({

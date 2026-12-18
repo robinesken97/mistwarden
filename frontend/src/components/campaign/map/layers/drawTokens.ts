@@ -215,6 +215,9 @@ export const TOKEN_RINGS_CLEARANCE = 23;
 export const HIDDEN_TOKEN_ALPHA = 0.75;
 /** The hidden token's dashed ring, this many screen pixels out from the token. */
 const HIDDEN_RING_GAP = 4;
+/** Screen px the hidden ring (its dark casing) and the GM's spirit ring reach out from the token: the selection ring starts past them. */
+const HIDDEN_RING_REACH = HIDDEN_RING_GAP + 3.5 / 2;
+const SPIRIT_RING_REACH = 3 + 3 / 2;
 /**
  * The cross over a token that is down: a light core over a dark casing, in
  * screen pixels, so it reads on any picture and stays calm beside the rings.
@@ -664,10 +667,15 @@ export function drawTokens(
     // inherits the visibility guards above: a token hidden or fogged from
     // this viewer is skipped before reaching here, so the ring can never
     // betray the position of an NPC the players cannot see.
-    // A selected token's selection ring sits next to it; the turn and tracker rings move out past it.
+    // A selected token's selection ring sits next to it, outside what is drawn on its rim (the disposition ring, and for the GM
+    // the spirit ring and the hidden ring); the turn and tracker rings move out past it.
     const selected = isSelected(token.id);
-    const dispositionWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
-    const ringShift = selected ? selectionReach(dispositionWidth, zoom) : 0;
+    const rimWidth = Math.max(
+      dispositionRingWidth(token, !!sprite, displayMode, zoom),
+      isGM && token.layer === TokenLayer.SPIRIT ? SPIRIT_RING_REACH / zoom : 0,
+      isHiddenFromPlayers && isGM ? HIDDEN_RING_REACH / zoom : 0,
+    );
+    const ringShift = selected ? selectionReach(rimWidth, zoom) : 0;
     if (state.currentTurnTokenId === token.id) {
       const gap = ringShift + (TURN_RING_GAP_MIN + TURN_RING_GAP_RANGE * state.pulsePhase) / zoom;
 
@@ -700,7 +708,7 @@ export function drawTokens(
     // Selection ring, inside the other two, inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
     if (selected) {
-      drawSelectionRing(ctx, displayMode, zoom, geom, dispositionWidth);
+      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth);
     }
 
     // Spirit-layer ring for GM (dashed accent-colored outline)

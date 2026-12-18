@@ -46,12 +46,8 @@ const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th'];
 function DieBox({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-ink/20 bg-fill px-1.5 font-mono text-base lining-nums text-ink">{children}</span>;
 }
-/**
- * A line whose boxes or symbols are taller than its capitals: they hang over the 16 px of ink (rules R2: the boxes count for
- * nothing), by half of what they add to the 16 px words' capitals (11.2 px): 20 px boxes 4.4 px, 16 px symbols 2.4 px.
- */
-const HANG_BOX = 'mt-[calc(var(--row-l2)-.275rem)] -mb-[.275rem]';
-const HANG_ICON = 'mt-[calc(var(--row-l2)-.15rem)] -mb-[.15rem]';
+/** A line of boxes or symbols: 16 px of visible air to the line above and below, the boxes counted (rules R2, Robin 18.12.). */
+const NEXT_LINE = 'mt-(--row-l2)';
 
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
@@ -61,10 +57,21 @@ const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whi
  * and its defense FIRST (Z4), then the damage symbol and the amount, or a condition. The amount shows only once the result is applied
  * (Z3): before that the log says what will happen, not how much.
  */
-function Consequences({ target }: { target: CombatTargetSent }) {
+function Consequences({ target, slots = false }: { target: CombatTargetSent; /** The wide form's column: one fixed slot each for the marks, the symbol and the amount, each centred, so every row stands on the same x. */ slots?: boolean }) {
   const items: ReactNode[] = [];
   const hit = target.damage;
-  if (hit) {
+  if (hit && slots) {
+    items.push(
+      <span key="damage" className="grid grid-cols-[2.5rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap" data-consequence="damage">
+        <span className="flex items-center gap-u4">
+          {hit.half && <ConsequenceMark kind="half" />}
+          {(hit.defenses ?? []).map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
+        </span>
+        <DamageTypeIcon type={'fire' as DamageType} size={16} />
+        <span className={cn('text-base leading-5 font-bold lining-nums tabular-nums text-ink', CAP)}>{hit.amount !== undefined && hit.applied ? hit.amount : ''}</span>
+      </span>,
+    );
+  } else if (hit) {
     items.push(
       <span key="damage" className="inline-flex items-center gap-u8 whitespace-nowrap" data-consequence="damage">
         {hit.half && <ConsequenceMark kind="half" />}
@@ -139,7 +146,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
   const dc = owns(viewer, event.actor!.tokenId) ? s.dc : null;
   const total = event.damage?.total;
   // Z3: until the DM applies the result, the log says so once, on the cast.
-  const pending = event.stage === 'resolved' || event.stage === 'rolled';
+  const pending = event.stage === 'resolved';
   const dice = s.damage?.dice ?? [];
   const wide = form === 'wide';
   const lines = (
@@ -182,7 +189,7 @@ export function CastEntry({ spell, event, form, viewer = 'gm' }: CastProps) {
       <div className="row-text">
         {lines}
         {/* The boxes on a line of their own, the formula under them, so every cast breaks the same way. */}
-        <div className={HANG_BOX}>{dicebox}</div>
+        <div className={NEXT_LINE}>{dicebox}</div>
         {formula && <div className="mt-(--row-l2)">{formula}</div>}
       </div>
       {totalNode && <span className="row-trail"><span className={RIGHT_COLUMN}>{totalNode}</span></span>}
@@ -230,7 +237,7 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
         {ring}
         <div className="row-text">{name}{kind}</div>
         <div className={cn(SEP, 'flex items-center')}>{dice}</div>
-        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} /></div> : <div aria-hidden="true" />}
+        {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)')}><Consequences target={target} slots /></div> : <div aria-hidden="true" />}
         <div className={VALUE}><Outcome outcome={target.outcome} /></div>
         <div className={VALUE}>{sum}</div>
       </li>
@@ -243,9 +250,9 @@ export function SaveEntry({ spell, target, form, viewer = 'gm' }: { spell: Spell
       <div className="row-text">
         {name}
         {kind}
-        <div className={HANG_BOX}>{dice}</div>
+        <div className={NEXT_LINE}>{dice}</div>
         {/* The consequence always on a line of its own, so every entry breaks the same way (Robin 18.12., 06e). */}
-        {hasConsequence(target) && <div className={cn(HANG_ICON, 'flex items-center gap-u12')}><Consequences target={target} /></div>}
+        {hasConsequence(target) && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}><Consequences target={target} /></div>}
       </div>
       <span className="row-trail">
         {/* Beside the total from 384 px of list; under it on a narrower list (the iPad's Dice tab is 351), in the total's own column so its word and the sum stand on one centre line. */}

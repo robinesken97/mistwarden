@@ -26,7 +26,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
-import { levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
+import { areaInWords, levelInWords, spellRangeKind, spellScope, withoutHigherLevels } from '@/utils/spells';
 import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
 import { SymbolDisc } from './TokenSymbol';
@@ -331,6 +331,8 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
           ) : null;
         })}
         {also && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
+        {/* The Library keeps the spell's map template (shape and look), the app's own setting, not a fact of the entry. */}
+        {children && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Map area</dt><dd className="text-ink">{spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'}</dd></>}
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
