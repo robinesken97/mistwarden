@@ -150,10 +150,10 @@ function creatureOf(token: Token, mapId: string): CombatCreature {
 }
 
 /** A token's sheet (5E, this campaign) and the table's effects on it; null for a creature without one. */
-async function sheetOf(campaignId: string, token: Token): Promise<{ id: string; userId: string; data: unknown } | null> {
+async function sheetOf(campaignId: string, token: Token): Promise<{ id: string; userId: string; npc: boolean | null; data: unknown } | null> {
   if (!token.characterId) return null;
-  const c = await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
-  return c && c.gameSystem === 'FIFTH_EDITION' ? { id: c.id, userId: c.userId, data: sheetAsRead(c.gameSystem, c.data) } : null;
+  const c = await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
+  return c && c.gameSystem === 'FIFTH_EDITION' ? { id: c.id, userId: c.userId, npc: c.npc, data: sheetAsRead(c.gameSystem, c.data) } : null;
 }
 
 const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
@@ -176,11 +176,12 @@ async function hitPointsOf(campaignId: string, token: Token): Promise<{ hp: HitP
   return token.hp ? { hp: token.hp, form: null } : null;
 }
 
-/** Whose rules hold at 0 hit points: a player's character (its owner a PLAYER member), or a creature the GM marked; any other is a monster. */
+/** Whose rules hold at 0 hit points: a PC sheet (Character.npc false; unmarked, null: its owner a PLAYER member), or a creature the GM marked; any other is a monster. */
 async function zeroRuleOf(campaignId: string, token: Token): Promise<ZeroRule> {
   if (makesDeathSaves(token)) return 'character';
   const sheet = await sheetOf(campaignId, token);
   if (!sheet) return 'monster';
+  if (sheet.npc !== null) return sheet.npc ? 'monster' : 'character';
   const owner = await prisma.campaignMembership.findFirst({ where: { campaignId, userId: sheet.userId, role: 'PLAYER' }, select: { id: true } });
   return owner ? 'character' : 'monster';
 }
