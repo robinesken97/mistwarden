@@ -1,16 +1,12 @@
 // Added for Mistwarden on 2026-12-18 (R9, hand-checked element marks for descriptions).
 /**
- * Holds the data in backend/src/data/descriptionMarks/ to the icons the app has. Offline: it reads the JSON files from the repository, as other tests
- * here read nginx/ and docs/. Per source file:
+ * Holds the data in backend/src/data/descriptionMarks/ to the icons the app has. Offline: it reads the JSON files from the repository (import.meta.glob). Per source file:
  *  - every mark's `ref` exists in the icon map of its kind (a kind with no glyph map of its own has a fixed list below, with where its symbol lives);
  *  - no two marks overlap, they are in order, and text.slice(start, end) is the mark's `word`;
  *  - every entry's `hash` is the sha256 of its `text` (a changed text invalidates its marks: the renderer applies a mark set only when this holds);
  *  - for the spells: the text agrees with the SRD sentences the backend's own fixture keeps (what the seed stored when that fixture was read).
  */
 import { describe, expect, it } from 'vitest';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import { DAMAGE_GLYPHS } from '@/components/ui/DamageTypeIcon';
 import { STATE_ICON_GLYPHS } from '@/components/campaign/map/stateIconData';
@@ -19,8 +15,11 @@ import { DIE_GLYPHS } from '@/components/ui/DieButton';
 import { SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import type { Ability } from '@/utils/levelUp';
 
-const REPO = path.resolve(import.meta.dirname, '../../../..');
-const DATA = path.join(REPO, 'backend/src/data/descriptionMarks');
+// The data lives in the backend folder; Vite reads it at test time, so no copy can drift. (vitest.config.ts lets the dev server see backend/src/data.)
+const dataFiles = import.meta.glob('../../../../backend/src/data/descriptionMarks/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+const fixtureFiles = import.meta.glob('../../../../backend/src/services/__tests__/fixtures/open5eSrdSpells.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+
+const sha256 = async (text: string) => Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 interface Mark { start: number; end: number; kind: string; ref: string; word: string }
 interface Entry { name: string; hash: string; text: string; marks: Mark[] }
@@ -38,7 +37,7 @@ function refsOf(source: Source): Record<string, ReadonlySet<string>> {
     state: new Set(['concentrating'].filter((s) => s in STATE_ICON_GLYPHS)),
     ability: new Set(ABILITIES),
     skill: new Set(Object.keys(SKILL_ICONS)),
-    savingThrow: new Set(SAVE_ICON ? [...ABILITIES, 'any'] : []),
+    savingThrow: new Set(SAVE_ICON === undefined ? [] : [...ABILITIES, 'any']),
     die: new Set(Object.keys(DIE_GLYPHS).map((face) => `d${face}`)),
     action: new Set(Object.keys(ACTION_ICON_GLYPHS)),
     distance: new Set(['distance']),
@@ -53,7 +52,7 @@ function refsOf(source: Source): Record<string, ReadonlySet<string>> {
   };
 }
 
-const sources = fs.readdirSync(DATA).filter((f) => f.endsWith('.json')).map((f) => ({ file: f, data: JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')) as Source }));
+const sources = Object.entries(dataFiles).map(([file, data]) => ({ file: file.slice(file.lastIndexOf('/') + 1), data: data as Source }));
 
 describe('description marks', () => {
   it('has at least the SRD spells', () => {
@@ -69,8 +68,8 @@ describe('description marks', () => {
       expect(new Set(data.entries.map((e) => e.name)).size).toBe(data.entries.length);
     });
 
-    it('has the sha256 of every text, so a changed text drops its marks', () => {
-      for (const e of data.entries) expect(createHash('sha256').update(e.text, 'utf8').digest('hex'), e.name).toBe(e.hash);
+    it('has the sha256 of every text, so a changed text drops its marks', async () => {
+      for (const e of data.entries) expect(await sha256(e.text), e.name).toBe(e.hash);
     });
 
     it('marks only words the text has, in order, without overlap', () => {
@@ -102,7 +101,7 @@ describe('description marks', () => {
 
   it('keeps the SRD spell texts the seed stores: every sentence of the backend fixture is in them', () => {
     const spells = sources.find((s) => s.data.source === 'srd-spells')!.data;
-    const fixture = JSON.parse(fs.readFileSync(path.join(REPO, 'backend/src/services/__tests__/fixtures/open5eSrdSpells.json'), 'utf8')) as { spells: Array<{ name: string; desc: string }> };
+    const fixture = Object.values(fixtureFiles)[0] as { spells: Array<{ name: string; desc: string }> };
     const byName = new Map(spells.entries.map((e) => [e.name, e]));
     for (const s of fixture.spells) {
       const entry = byName.get(s.name);

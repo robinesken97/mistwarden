@@ -35,7 +35,7 @@ export function propose(text, spellNames = [], selfName = '') {
   const all = (re, fn) => { for (const m of text.matchAll(re)) fn(m); };
 
   // Dice: "8d6", "1d4", "d20". d100 and d3 have no die symbol in the app.
-  all(/\b\d*d(\d+)\b/gi, (m) => {
+  all(/\b\d*d(\d+)(?=s?\b)/gi, (m) => {
     const faces = Number(m[1]);
     if ([4, 6, 8, 10, 12, 20].includes(faces)) add(m, 'die', `d${faces}`, 'safe', 'dice term');
     else add(m, 'die', `d${faces}`, 'review', 'a die the app has no symbol for');
@@ -76,12 +76,13 @@ export function propose(text, spellNames = [], selfName = '') {
 
   // Sheet elements with a symbol of their own.
   all(/\bhit points?\b/gi, (m) => add(m, 'hitPoints', 'hitPoints', 'safe', 'hit points'));
+  all(/\bhp\b/g, (m) => add(m, 'hitPoints', 'hitPoints', 'safe', 'hp'));
   all(/\bArmor Class\b|\bAC\b/g, (m) => add(m, 'armorClass', 'armorClass', 'safe', 'Armor Class'));
   all(/\barmor class\b/gi, (m) => { if (!out.some((o) => o.start === m.index)) add(m, 'armorClass', 'armorClass', 'review', 'armor class in lowercase'); });
   all(/\badvantage\b/gi, (m) => add(m, 'advantage', 'advantage', 'safe', 'advantage'));
   all(/\bdisadvantage\b/gi, (m) => add(m, 'advantage', 'disadvantage', 'safe', 'disadvantage'));
   all(/\bspeed\b/gi, (m) => add(m, 'speed', 'speed', 'review', 'the word "speed"'));
-  all(/\bproficien(?:cy|t)\b/gi, (m) => add(m, 'proficiency', 'proficiency', 'safe', 'proficiency'));
+  all(/\bproficien(?:cy|cies|t)\b/gi, (m) => add(m, 'proficiency', 'proficiency', 'safe', 'proficiency'));
   all(/\bconcentrat(?:ion|ing)\b/gi, (m) => add(m, 'state', 'concentrating', 'safe', 'concentration'));
   all(/\bconcentrates?\b/gi, (m) => add(m, 'state', 'concentrating', 'review', 'concentrate (verb)'));
 
@@ -101,8 +102,8 @@ export function propose(text, spellNames = [], selfName = '') {
   });
 
   // Area shapes after a length ("20-foot-radius sphere", "15-foot cone"): the shape noun only, the length is a distance mark.
-  all(/(?:\b(?:foot|feet|ft\.?|radius|long|wide|high|tall)\b(?:[ ,-]+(?:and )?(?:\d[\d,]*[- ](?:foot|feet)(?:-[a-z]+)?|that is|\d+ feet \w+|\w+))?[ ,-]+)(sphere|hemisphere|cone|cube|cylinder|line|circle|square)\b/gi,
-    (m) => add(m, 'area', m[1].toLowerCase(), 'review', 'a shape word after a length', 1));
+  all(/(?:\b(?:foot|feet|ft\.?|miles?|radius|long|wide|high|tall)\b(?:[ ,-]+(?:and )?(?:\d[\d,]*[- ](?:foot|feet)(?:-[a-z]+)?|that is|\d+ feet \w+|\w+))?[ ,-]+)(sphere|hemisphere|cone|cube|cylinder|line|circle|square|cubes|squares)\b/gi,
+    (m) => add(m, 'area', m[1].toLowerCase().replace(/s$/, ''), 'review', 'a shape word after a length', 1));
 
   // Other spells' names, whole words, any case. Marked as `safe` only where the sentence names the SPELL: the name followed by "spell(s)", or a name of two words or more
   // that is not a plain phrase. A spell's own name inside its own text, and a one-word name that is also a common word ("light", "shield", "command"), stay plain words

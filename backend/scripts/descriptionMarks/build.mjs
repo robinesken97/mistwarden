@@ -59,7 +59,7 @@ function readDecisions() {
 }
 
 const matches = (rule, text, c) => rule.word.toLowerCase() === c.word.toLowerCase()
-  && (rule.before === '*' || text.slice(0, c.start).replace(/\s+/g, ' ').trimEnd().endsWith(rule.before));
+  && (rule.before === '*' || (rule.before === '^' && c.start === 0) || (rule.before !== '^' && text.slice(0, c.start).replace(/\s+/g, ' ').trimEnd().endsWith(rule.before)));
 
 export function build(folder) {
   const spells = readSpells(folder);

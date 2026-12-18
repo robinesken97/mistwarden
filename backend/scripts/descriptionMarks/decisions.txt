@@ -5,7 +5,9 @@
 #     A type word that only colours a noun ("a bolt of lightning", "magical force", "the fire spreads", "a bubble of acid") is left unmarked, as in the descriptions pilot (#382).
 #   - spells: marked where the sentence names a spell (name followed by "spell(s)", or a name of two words or more that is not a plain phrase). A one-word name that is also a common
 #     word, and a spell's own name inside its own text, stay plain words unless a line here says otherwise.
-#   - areas: only the shape word right after a length ("20-foot-radius sphere", "15-foot cone"), not later mentions ("the sphere").
+#   - areas: only the shape word tied to its length ("20-foot-radius sphere", "15-foot cone", "a line 100 feet long"), not later mentions ("the sphere"). A volume that only limits an object or an image ("no larger than a 5-foot cube") is listed as uncertain.
+#   - a spell's own name inside its own text ("contingency ends", "as long as guards and wards lasts") stays a plain word; "<name> spell" is marked, also for the spell itself.
+#   - hp, "hit points" and "d10s" count; "d100" has no die symbol and stays unmarked; a table header ("AC" over a column) is marked like any AC.
 #   - "saving throw" with its ability ("dexterity saving throw") is ONE savingThrow mark whose ref is the ability; without one its ref is "any".
 #   - movement kinds named with "speed" ("flying speed", "climbing speed") are ONE action mark; "speed" and "walking speed" are speed marks.
 Acid Arrow | and bursts in a spray of | acid | skip | damage word is flavour or a substance, not damage
@@ -96,6 +98,7 @@ Expeditious Retreat | spell ends, you can take the | Dash | mark |  | a named ac
 Eyebite | The target | falls | skip | plain verb, not the action
 Eyebite | creature must take the | Dash | mark |  | a named action
 Fabricate | (contained within a 10-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
+Fabricate | or eight connected 5-foot | cubes | uncertain | area:cubes | a volume that limits an object or an image, not a place the spell covers
 Fabricate | within a single 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
 Faerie Fire | Each object in a 20-foot | cube | mark |  | the shape of the spell's area
 Fear | Each creature in a 30-foot | cone | mark |  | the shape of the spell's area
@@ -110,6 +113,7 @@ Fire Bolt | You hurl a mote of | fire | skip | damage word is flavour or a subst
 Fire Shield | around you a heat shield or | cold | uncertain | damageType:cold | the text names a heat shield or a cold shield: the type of the shield or of its damage?
 Fire Shield | damage resistance and the | cold | uncertain | damageType:cold | the text names a heat shield or a cold shield: the type of the shield or of its damage?
 Fire Shield | 2d8 points of fire damage or | cold | mark |  | a list of damage types, or immunity to one
+Fire Storm | consists of up to ten 10-foot | cubes | mark |  | the shape of the spell's area
 Fire Storm | on a successful one. The | fire | skip | damage word is flavour or a substance, not damage
 Fireball | creature in a 20-foot-radius | sphere | mark |  | the shape of the spell's area
 Fireball | on a successful one. The | fire | skip | damage word is flavour or a substance, not damage
@@ -139,7 +143,10 @@ Glyph of Warding | check against your spell | save | skip | spell save DC, not a
 Glyph of Warding | energy in a 20-­foot-­radius | sphere | mark |  | the shape of the spell's area
 Grease | the ground in a 10-foot | square | mark |  | the shape of the spell's area
 Grease | a dexterity saving throw or | fall | skip | plain verb, not the action
+Greater Invisibility | is wearing or carrying is | invisible | uncertain | condition:invisible | what the target wears or carries is invisible: an object, not the creature
 Guards and Wards | floor space (an area 50 feet | square | mark |  | the shape of the spell's area
+Guards and Wards | square, or one hundred 5-foot | squares | mark |  | the shape of the spell's area
+Guards and Wards | or twenty-five 10-foot | squares | mark |  | the shape of the spell's area
 Guards and Wards | corridor or room. - Place a | suggestion | mark |  | a spell placed by the spell
 Guards and Wards | an area of up to 5 feet | square | mark |  | the shape of the spell's area
 Hallow | of your choice, except for | bludgeoning | mark |  | a list of damage types, or immunity to one
@@ -169,6 +176,7 @@ Instant Summons | or less. The spell leaves an | invisible | skip | invisible as
 Levitate | it to move as if it were | climbing | uncertain | action:climb | "as if it were climbing": the movement kind or a comparison?
 Lightning Bolt | A stroke of | lightning | skip | damage word is flavour or a substance, not damage
 Lightning Bolt | on a successful one. The | lightning | skip | damage word is flavour or a substance, not damage
+Locate Animals or Plants | kind of beast or plant. | Concentrating | skip | concentrating as plain English (focusing), not the mechanic
 Locate Animals or Plants | Concentrating on the voice of | nature | skip | plain word, not the skill
 Longstrider | a creature. The target's | speed | mark |  | speed as the movement element
 Mage Armor | and a protective magical | force | skip | damage word is flavour or a substance, not damage
@@ -185,6 +193,7 @@ Meteor Swarm | Blazing orbs of | fire | skip | damage word is flavour or a subst
 Meteor Swarm | creature in a 40-foot-radius | sphere | mark |  | the shape of the spell's area
 Minor Illusion | be no larger than a 5-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
 Minor Illusion | check against your spell | save | skip | spell save DC, not a saving throw
+Mirage Arcane | in an area up to 1 mile | square | mark |  | the shape of the spell's area
 Mislead | double up to twice your | speed | mark |  | speed as the movement element
 Modify Memory | enjoyed dousing itself in | acid | skip | damage word is flavour or a substance, not damage
 Moonbeam | a 5-foot-radius, 40-foot-high | cylinder | mark |  | the shape of the spell's area
@@ -244,7 +253,7 @@ Shatter | in a 10-­--foot-­--radius | sphere | mark |  | the shape of the spel
 Shield | An | invisible | skip | invisible as a description of an object or a sensor, not the condition of a creature
 Shield | invisible barrier of magical | force | skip | damage word is flavour or a substance, not damage
 Shillelagh | are holding is imbued with | nature | skip | plain word, not the skill
-Shocking Grasp |  | Lightning | skip | damage word is flavour or a substance, not damage
+Shocking Grasp | ^ | Lightning | skip | damage word is flavour or a substance, not damage
 Silence | pass through a 20-foot-radius | sphere | mark |  | the shape of the spell's area
 Silent Image | is no larger than a 15-foot | cube | uncertain | area:cube | a volume that limits an object or an image, not a place the spell covers
 Silent Image | check against your spell | save | skip | spell save DC, not a saving throw
@@ -312,6 +321,9 @@ Gaseous Form | movement is a | flying speed | add | action:fly | a flying speed
 Wind Walk | a creature has a | flying speed | add | action:fly | a flying speed
 Spider Climb | also gains a | climbing speed | add | action:climb | a climbing speed
 Spider Climb | equal to its | walking speed | add | speed:speed | the walking speed
+Prismatic Wall | shape the wall into a | sphere | add | area:sphere | a shape named before its length
+Private Sanctum | The area is a | cube | add | area:cube | a shape named before its length
+Symbol | taking | 10d 10 | add | die:d10 | the dice term as the source garbles it
 Hold Monster | must make a | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
 Hold Monster | can make a new | saving throw of Wisdom | add | savingThrow:wisdom | a saving throw named by its ability
 Lightning Bolt | forming a | line | add | area:line | the line the spell covers
