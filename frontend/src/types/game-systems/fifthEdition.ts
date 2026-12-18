@@ -111,6 +111,26 @@ export interface FifthEditionHitPoints {
   temporary: number;
   /** Which effect's grant the temporary hit points are, so they go when it ends (rules/effects/tempHp.ts). Server-written. */
   temporaryFrom?: { effectId: string; amount: number };
+  /** A form the character is in (Wild Shape, Polymorph): its hit points on top of these, and what ends it (backend services/transform.ts). Server-written. */
+  form?: FifthEditionForm;
+}
+
+/** A creature's shape the character has taken; a whole-sheet save keeps the stored one. */
+export interface FifthEditionForm {
+  creatureId: string;
+  name: string;
+  current: number;
+  maximum: number;
+  source: { kind: 'feature' | 'spell'; name: string };
+  /** Intelligence, Wisdom and Charisma: the character's own, or the form's. */
+  mind: 'own' | 'form';
+  /** The row of the table's effects that times it. */
+  effectId?: string;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  spellLevel?: number;
+  /** Each of the character's tokens as it looked before. */
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
 
 /**

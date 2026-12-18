@@ -96,6 +96,28 @@ export interface FeatureMapping extends FeatureBlocks {
    * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
    */
   alwaysSpells?: AlwaysSpells[];
+  /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
+  transform?: TransformLimits;
+}
+
+export const TRANSFORM_SPEEDS = ['fly', 'swim', 'climb', 'burrow'] as const;
+export type TransformSpeed = (typeof TRANSFORM_SPEEDS)[number];
+
+/**
+ * What a transforming feature allows, by the level of `class` the sheet has:
+ * `maxCr` the highest challenge rating, the last step reached; `types` the
+ * creature types (any where absent); `noSpeed` a speed the form may not have
+ * below a class level; `hoursDivisor` the hours it lasts, the class level
+ * divided by it and rounded down. Parameters, so a mapped feature of an
+ * instance can widen them (a higher challenge rating): rules/transform.ts
+ * widestLimits takes the widest of every one that applies.
+ */
+export interface TransformLimits {
+  class: string;
+  maxCr?: Array<{ level: number; cr: number }>;
+  types?: string[];
+  noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
+  hoursDivisor?: number;
 }
 
 /** One group of always-prepared spells: the class level it comes at, and the spells by name. */

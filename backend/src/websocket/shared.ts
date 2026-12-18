@@ -383,6 +383,19 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
+  'character.form.start': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.revert': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.view': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many requests for a form at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
