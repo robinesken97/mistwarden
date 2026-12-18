@@ -14,12 +14,14 @@ export interface TitleTileProps {
   /** A lucide icon (drawn 20 px), or a drawn element such as <ActionIcon name="ready" size={20} />. */
   icon: LucideIcon | ReactElement;
   className?: string;
+  /** The icon's ink class; the brand ink by default (a confirmation takes its variant's). */
+  ink?: string;
 }
 
-export default function TitleTile({ icon, className }: TitleTileProps) {
+export default function TitleTile({ icon, className, ink = 'text-brand-ink' }: TitleTileProps) {
   const Icon = icon as LucideIcon;
   return (
-    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill text-brand-ink', className)}>
+    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill', ink, className)}>
       {isValidElement(icon) ? icon : <Icon className="w-5 h-5" />}
     </span>
   );

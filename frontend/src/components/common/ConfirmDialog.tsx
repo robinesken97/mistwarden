@@ -37,22 +37,26 @@ interface ConfirmDialogProps {
 // The confirm is a <Button>: danger is its danger look, warning its primary
 // (the accent fill); info keeps the brand fill, which no Button variant has,
 // set over the primary's with ! so it wins whatever the stylesheet order.
-// The variant's icon is the title's TitleTile (Modal's icon, the one look of every large title, Robin 18.12.), in the brand ink.
+// The variant's icon is the title's TitleTile (Modal's icon, the one look of every large title, Robin 18.12.), in the variant's ink on the shared tile fill.
 const VARIANT_CONFIG: Record<ConfirmVariant, {
   icon: LucideIcon;
+  ink: string;
   button: ButtonVariant;
   confirmClass?: string;
 }> = {
   danger: {
     icon: AlertTriangle,
+    ink: 'text-danger-ink',
     button: 'danger',
   },
   warning: {
     icon: AlertCircle,
+    ink: 'text-warning-ink',
     button: 'primary',
   },
   info: {
     icon: HelpCircle,
+    ink: 'text-brand-ink',
     button: 'primary',
     confirmClass: 'bg-brand! hover:bg-brand-hover! text-brand-text! focus:ring-brand!',
   },
@@ -75,7 +79,7 @@ export default function ConfirmDialog({
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
 
-  const { icon: variantIcon, button, confirmClass } = VARIANT_CONFIG[variant];
+  const { icon: variantIcon, ink, button, confirmClass } = VARIANT_CONFIG[variant];
 
   return (
     <Modal
@@ -83,6 +87,7 @@ export default function ConfirmDialog({
       onClose={handleCancel}
       title={title}
       icon={icon ?? variantIcon}
+      iconInk={ink}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}

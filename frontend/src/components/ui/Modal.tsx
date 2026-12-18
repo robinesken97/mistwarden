@@ -29,6 +29,8 @@ export interface ModalProps {
   title: string;
   /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.). */
   icon?: LucideIcon;
+  /** The tile icon's ink class (brand ink by default). */
+  iconInk?: string;
   /**
    * A small icon inside the title, before its first line and centred on it
    * (ConfirmDialog's variant mark, in the variant's colour). Hidden from
@@ -107,6 +109,7 @@ export default function Modal({
   onClose,
   title,
   icon: Icon,
+  iconInk,
   titleIcon,
   size = 'md',
   footer,
@@ -196,7 +199,7 @@ export default function Modal({
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       {/* The tile 12 px from the title, as in the plain head: the row's gap (8, 10 from sm) and the rest as its margin. */}
-                      {Icon && <TitleTile icon={Icon} className="mr-u4 sm:mr-0.5" />}
+                      {Icon && <TitleTile icon={Icon} ink={iconInk} className="mr-u4 sm:mr-0.5" />}
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
@@ -217,7 +220,7 @@ export default function Modal({
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
                 <div data-modal-head="" className={cn('flex gap-u12 min-w-0', Icon ? 'items-center' : 'items-start')}>
-                  {Icon && <TitleTile icon={Icon} />}
+                  {Icon && <TitleTile icon={Icon} ink={iconInk} />}
                   <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
                       {/* As tall as the title's first line, so the icon sits on its middle. */}
