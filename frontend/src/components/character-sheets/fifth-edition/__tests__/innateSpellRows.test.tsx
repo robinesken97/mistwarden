@@ -16,6 +16,9 @@ const tiefling = (level: number, innate?: Array<{ key: string; used: number }>, 
   spellcasting: { ability: 'Intelligence', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells, ...(innate && { innate }) },
 });
 
+// The row of a spell, found by its Cast button: its meta line holds the feature and what is left, as parts of their own.
+const row = (name: string) => within(screen.getByRole('button', { name: `Cast ${name}` }).closest('li')!);
+
 const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => render(
   <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} live={{ slotsOnCast: 'auto', concentrationMode: 'auto', ...live } as SheetLive} />,
 );
@@ -23,13 +26,15 @@ const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => r
 describe('an innate spell row', () => {
   it('shows the feature and its uses in the level group of the spell, from the level the feature gives it', () => {
     const { unmount } = show(tiefling(2));
-    expect(screen.getByText(/Infernal Legacy · at will/)).toBeInTheDocument();
+    expect(row('Thaumaturgy').getByText('Infernal Legacy')).toBeInTheDocument();
+    expect(row('Thaumaturgy').getByText('at will')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cast Hellish Rebuke' })).toBeNull();
     unmount();
     show(tiefling(5));
-    expect(screen.getAllByText(/Infernal Legacy · 1 of 1 left/, { selector: 'span' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Cast Hellish Rebuke' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cast Darkness' })).toBeInTheDocument();
+    for (const name of ['Hellish Rebuke', 'Darkness']) {
+      expect(row(name).getByText('Infernal Legacy')).toBeInTheDocument();
+      expect(row(name).getByText('1 of 1 left')).toBeInTheDocument();
+    }
   });
   it('casts without a slot, spending the feature\'s use', () => {
     const cast = vi.fn();
@@ -48,7 +53,7 @@ describe('an innate spell row', () => {
     const button = screen.getByRole('button', { name: 'Cast Hellish Rebuke' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('title', 'No use left');
-    expect(screen.getByText(/Infernal Legacy · 0 of 1 left/, { selector: 'span' })).toBeInTheDocument();
+    expect(row('Hellish Rebuke').getByText('0 of 1 left')).toBeInTheDocument();
   });
   it('asks before spending the use where the campaign suggests slots, and logs without spending on Just log it', () => {
     const cast = vi.fn();

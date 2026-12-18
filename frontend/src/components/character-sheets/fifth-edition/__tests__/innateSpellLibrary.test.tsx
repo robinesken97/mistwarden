@@ -46,12 +46,12 @@ describe('innate spells read from the library', () => {
     expect(screen.getByText('2nd level')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
     expect(screen.getByRole('button', { name: 'Roll Damage 3d10 fire for Hellish Rebuke' })).toBeInTheDocument();
-    expect(screen.getByText('Save DC 14 DEX')).toBeInTheDocument();
+    expect(screen.getByText(/against DC 14/)).toBeInTheDocument();
     expect(screen.queryByText('Library changed notice')).toBeNull(); // no sheet row was copied from the library, so none can be out of date
     fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Hellish Rebuke', spellLevel: 1, slotLevel: null, spend: true, innate: { key: 'infernal legacy|hellish rebuke', source: 'Infernal Legacy', level: 2 },
-      damage: { expression: '3d10', purpose: 'Hellish Rebuke Damage (2nd level)' },
+      damage: { expression: '3d10', purpose: 'Hellish Rebuke Damage (2nd level)', damageParts: [{ expression: '3d10', type: 'fire' }] },
     }));
   });
   it('takes the concentration of the library spell', () => {
