@@ -11,6 +11,7 @@
  * before.
  */
 
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
@@ -81,10 +82,14 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   return rest;
 }
 
-/** The acting combatant's turn begins: its economy is cleared. Changes `state` in place, and returns it. */
+/**
+ * The acting combatant's turn begins: its economy is cleared and the turn gets a new id (`turnId`). Changes `state` in
+ * place, and returns it.
+ */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
   if (acting) acting.economy = freshEconomy();
+  state.turnId = randomUUID();
   return state;
 }
 
@@ -97,6 +102,11 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** Only on a projected copy: the acting combatant's death save is made this turn (deathSaveRolledNow). */
   deathSaveRolled?: boolean;
+  /**
+   * The turn now: a new id each time the turn passes (startTurn), absent outside a fight. `initiative.endTurn` and
+   * `initiative.next` name it, so a request sent twice, or after the turn has passed, ends nothing (services/initiative.ts).
+   */
+  turnId?: string;
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -333,7 +343,8 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && Array.isArray(v.combatants)
     && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
     && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')))
-    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string');
+    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
+    && (v.turnId === undefined || typeof v.turnId === 'string');
 }
 
 /** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
@@ -373,6 +384,8 @@ export async function loadCombatStates(): Promise<number> {
       // older backup) is left out, and the turn passes on as a removal does.
       const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
       const state = withoutCombatants(stored, (c) => !there.has(`${c.mapId}/${c.tokenId}`)) ?? stored;
+      // A fight stored before turns had ids gets one, so the acting player can end the turn.
+      if (state.active && !state.turnId) state.turnId = randomUUID();
       campaignStates.set(row.id, state);
       const kept = rolls.filter((id) => state.combatants.some((c) => c.tokenId === id));
       if (kept.length) playerRolls.set(row.id, new Set(kept));
@@ -503,5 +516,9 @@ export function projectCombatState(
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;
-  return { active: state.active, round: state.round, currentTokenId, combatants, ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }) };
+  return {
+    active: state.active, round: state.round, currentTokenId, combatants,
+    ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
+    ...(state.active && state.turnId && { turnId: state.turnId }),
+  };
 }

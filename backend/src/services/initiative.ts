@@ -13,7 +13,8 @@
  * between its own awaits as the handlers did: the caller never hands state in.
  *
  * Who may act is the caller's check: the socket handlers refuse everyone but
- * the GM (and gate a player's own roll), the routes are campaignGM.
+ * the GM (and gate a player's own roll), the routes are campaignGM. endTurn is
+ * the exception: it checks the token's controller itself, as it reads the token.
  */
 
 import { Server } from 'socket.io';
@@ -32,7 +33,7 @@ import { GRID_FRAME_SELECT } from '../validators/maps';
 import { withMagicalDarkness } from './areaZones';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
-import { canReadMap } from './permissions';
+import { canControlToken, canReadMap } from './permissions';
 import {
   getState as getCombatState,
   setState as setCombatState,
@@ -59,6 +60,7 @@ import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
 import { sheetHpRule } from './sheetHp';
+import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -647,17 +649,31 @@ export async function reorderCombatants(io: Server, actor: InitiativeActor, data
   return { ok: true };
 }
 
-/** Begin combat: round 1, the first combatant acting. */
-export async function startCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/**
+ * Begin combat: round 1, the first combatant acting. `surprised`, where sent, names the combatants that are surprised
+ * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
+ * token card stand. Under the campaign's 2024 surprise rule nothing is marked: that rule skips no turn.
+ */
+export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[] } = {}): Promise<InitiativeOutcome> {
+  if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
+  const skips = data.surprised !== undefined && surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+
+  // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
   if (state.combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
-
+  if (data.surprised !== undefined) {
+    const surprised = new Set(skips ? data.surprised : []);
+    for (const c of state.combatants) {
+      if (surprised.has(c.tokenId)) c.surprised = true;
+      else delete c.surprised;
+    }
+  }
   state.active = true;
   state.round = 1;
   state.currentTokenId = state.combatants[0].tokenId;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
-  setCombatState(actor.campaignId, state);
+  setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
@@ -667,17 +683,34 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   return { ok: true };
 }
 
-/** Pass the turn to the next combatant, or round to the top of the order in a new round. */
-export async function nextTurn(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and whether to go to the next round's top. */
+interface TurnPass { turnId?: string; newRound?: boolean }
+
+/**
+ * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
+ * after the last one, or with `newRound` whoever is acting. The GM's Next and Next round and a player's End turn all
+ * come here, so each runs the same hooks: the turn's end (effects' turnEnd hooks and repeat saves, the surprise mark
+ * off), the next turn's start (its economy, the reaction with it, cleared; turnStart hooks; the round's clocks when the
+ * round wraps), the surprise and death save prompts.
+ *
+ * `turnId` names the turn to end: where it is no longer the turn now (sent twice, or after the turn passed) nothing
+ * passes and `advanced` is false. The check and the pass are one step, with nothing awaited between them.
+ */
+async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
+  if (pass.turnId !== undefined && pass.turnId !== state.turnId) return { ok: true, advanced: false };
 
   const { currentTokenId: prev, round: roundBefore } = state;
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
   const nextIndex = currentIndex + 1;
 
-  if (nextIndex >= state.combatants.length) {
-    // Wrap around — new round
+  if (pass.newRound || nextIndex >= state.combatants.length) {
+    // Wrap around — new round. The GM's Next round passes over whoever had not acted yet: their turns in the round
+    // that ended are gone, and with them a surprise that would have ended with that turn.
+    if (pass.newRound) {
+      for (const c of state.combatants.slice(nextIndex)) delete c.surprised;
+    }
     state.round += 1;
     state.currentTokenId = state.combatants[0].tokenId;
   } else {
@@ -692,7 +725,41 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
-  return { ok: true };
+  return { ok: true, advanced: true };
+}
+
+/**
+ * Pass the turn to the next combatant, or round to the top of the order in a new round. With `turnId`, only while
+ * that turn is the one now: a double click passes one turn.
+ */
+export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnId?: string } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  return passTurn(io, actor, { turnId: data.turnId });
+}
+
+/**
+ * The GM's Next round: the acting combatant's turn ends, and the next round starts at the top of the order whoever
+ * had not acted yet. On the last combatant it is Next.
+ */
+export async function nextRound(io: Server, actor: InitiativeActor, data: { turnId?: string } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  return passTurn(io, actor, { turnId: data.turnId, newRound: true });
+}
+
+/**
+ * A combatant's own End turn: allowed to the GM, and to the player who controls the token whose turn it is
+ * (canControlToken, as for moving it). `turnId` is the turn the client saw: once it has passed, the request ends
+ * nothing (`advanced` false), so a second tap or a late request never ends the next combatant's turn.
+ */
+export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  const state = getCombatState(actor.campaignId);
+  if (!state.active) return refuse(409, 'Combat is not active');
+  if (state.turnId !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
+  if (actor.role !== 'GM') {
+    const entry = state.combatants.find((c) => c.tokenId === data.tokenId);
+    const token = entry ? (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
+    if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse(403, 'You can only end your own turn');
+  }
+  // Checked again in the pass itself: the turn may have passed while the token was read.
+  return passTurn(io, actor, { turnId: data.turnId });
 }
 
 /** End combat and clear the order. */
