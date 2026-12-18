@@ -500,7 +500,8 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
       return last('gm', eventId!)!;
     };
-    for (const spell of [{ id: none.id, name: none.name }, { name: none.name.toLowerCase() }]) {
+    // By id, by name alone, and by name where the id is no longer a row.
+    for (const spell of [{ id: none.id, name: none.name }, { name: none.name.toLowerCase() }, { id: randomUUID(), name: none.name }]) {
       const event = await save(spell);
       expect(event.onSuccess).toEqual({ damage: 'none', from: 'spell' });
       expect(event.targets[0].outcome).toBe('success');

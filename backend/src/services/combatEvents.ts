@@ -92,17 +92,18 @@ export function formHpOf(sheet: unknown): FormHitPoints | null {
 }
 
 /**
- * What a passed save does to a spell's damage: its row's `saveEffect` (#396), the row found by id, else by name the
+ * What a passed save does to a spell's damage: its row's `saveEffect` (#396), the row of its id, else by name the
  * way the library picks one (the campaign's, then the instance's, then the SRD's: services/spellLibrary.ts). Half
  * where the spell has no row or the row no value, as areas always did.
  */
 export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
   if (spell) {
     const rows = await prisma.spellTemplate.findMany({
-      where: { AND: [visibleFrom(campaignId), spell.id ? { id: spell.id } : { name: { equals: spell.name, mode: 'insensitive' } }] },
-      select: { campaignId: true, source: true, saveEffect: true },
+      // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
+      where: { AND: [visibleFrom(campaignId), { OR: [...(spell.id ? [{ id: spell.id }] : []), { name: { equals: spell.name, mode: 'insensitive' as const } }] }] },
+      select: { id: true, campaignId: true, source: true, saveEffect: true },
     });
-    const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
+    const rank = (r: { id: string; campaignId: string | null; source: string }) => (r.id === spell.id ? -1 : r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
     const effect = rows.sort((a, b) => rank(a) - rank(b))[0]?.saveEffect;
     if (effect === 'half' || effect === 'none') return { damage: effect, from: 'spell' };
   }
