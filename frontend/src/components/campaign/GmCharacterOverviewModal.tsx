@@ -39,6 +39,7 @@ import {
   VITAL_HP_FILL,
   VITAL_LABEL,
   VITAL_LINE,
+  VITAL_NOTE,
   VITAL_TILE,
   VITAL_UNIT,
   VITAL_VALUE,
@@ -418,13 +419,13 @@ export default function GmCharacterOverviewModal({
                   data-testid={`overview-card-${character.id}`}
                   className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid gap-y-0 p-u16')}
                 >
-                  {/* Row 1: who. The whole row opens the sheet, one 44 px target. */}
+                  {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
                   {onOpenCharacter ? (
                     <button
                       type="button"
                       onClick={() => onOpenCharacter(character.id)}
                       aria-label={`Open the sheet of ${displayName}`}
-                      className="row row-lead row-flush self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
+                      className="row row-lead row-flush hit-44 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
                     >
                       {identity}
                     </button>
@@ -440,10 +441,13 @@ export default function GmCharacterOverviewModal({
                       inkY={0.45}
                       label="HP"
                       said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
-                      foot={hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
+                      // Temporary hit points on the tile's fact line under the bar (sheetStyle VITAL_NOTE): beside the figures "138 / 144 +12 temp" would wrap onto the bar.
+                      foot={<>
+                        {hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
+                        {hpTemp > 0 && <div className={VITAL_NOTE} aria-hidden="true"><span className="text-info-ink">+{hpTemp} temp</span></div>}
+                      </>}
                     >
-                      {hpKnown ? <span className={CAP}>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></span> : <span className={CAP}>—</span>}
-                      {hpTemp > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{hpTemp} temp</span>}
+                      <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
                     </VitalTile>
                     <VitalTile icon={Shield} label="AC" said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}>
                       <span className={CAP}>{acValue ?? '—'}</span>
@@ -503,7 +507,7 @@ export default function GmCharacterOverviewModal({
                       <Row
                         lead={<SymbolDisc ring={ACTION_RING} className="size-10"><StateIcon name="boon" size={20} /></SymbolDisc>}
                         title="Inspiration"
-                        line="Advantage on one roll"
+                        line="Advantage once"
                         trailing={inspirationAsPoints ? (
                           <span className="flex shrink-0 items-center gap-u8" role="group" aria-label={`Inspiration of ${displayName}`}>
                             <button
@@ -515,9 +519,10 @@ export default function GmCharacterOverviewModal({
                             >
                               <Glyph name="minus" />
                             </button>
-                            <span data-testid="inspiration-count" aria-live="polite" className="min-w-8 text-center text-base font-bold text-ink lining-nums tabular-nums">
+                            {/* Trimmed as a block (a flex item), so its line is the figure's capitals and centres on the − and + by their ink in every font. */}
+                            <span data-testid="inspiration-count" aria-live="polite" className={cn(TRIM, 'min-w-8 text-center text-base font-bold text-ink lining-nums tabular-nums')}>
                               <span className="sr-only">Inspiration: </span>
-                              <span className={TRIM}>{inspiration}</span>
+                              {inspiration}
                             </span>
                             <button
                               type="button"
@@ -542,7 +547,7 @@ export default function GmCharacterOverviewModal({
                         <Row
                           lead={<SymbolDisc ring={ACTION_RING} className="size-10"><ChevronsUp className="size-5" aria-hidden="true" /></SymbolDisc>}
                           title="Level up"
-                          line={`Allow level ${(sheet?.level ?? 1) + 1}`}
+                          line={(sheet?.level ?? 1) >= 20 ? 'Level 20 is the highest' : `Allow level ${(sheet?.level ?? 1) + 1}`}
                           trailing={(
                             <OnOff
                               label={`Level-up approval for ${displayName}`}
