@@ -18,6 +18,8 @@ const CELL_PX = Number(query.get('cell')) || 64;
 const PAIR = query.get('pair') === '1';
 // ?long=1 adds three hostile tokens with the figures 135/135, 100/100 and 9/9 (do they fit the bar?).
 const LONG = query.get('long') === '1';
+// ?contrast=1 adds four hostile tokens whose bars are full, olive, low and critical, the fill's edge inside the figures.
+const CONTRAST = query.get('contrast') === '1';
 // The scene fills the page at the cell's size, the tokens placed by their share of it.
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
@@ -41,7 +43,7 @@ const token = (id: string, name: string, disposition: TokenDisposition, type: To
 }) as unknown as Token;
 
 // The bars the players are sent carry the GM's open eye; the usual hostile creature's does not (the ids below are kept from the players).
-const KEPT_FROM_PLAYERS = new Set(['goblin', 'cultist', 'hob', 'ambusher', 'wraith']);
+const KEPT_FROM_PLAYERS = new Set(['contr1', 'contr2', 'contr3', 'contr4', 'goblin', 'cultist', 'hob', 'ambusher', 'wraith']);
 const hp = (current: number, max: number) => ({ hp: { current, max, temp: 0 }, showHpBar: true });
 
 const col = (f: number) => Math.round(f * (COLS - 1));
@@ -60,6 +62,12 @@ const SCENE_DISPOSITION: Token[] = [
   token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.7), hp(5, 7)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.7), row(0.7), hp(14, 22)),
   token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.85), row(0.7), hp(8, 8)),
+  ...(CONTRAST ? [
+    token('contr1', 'Full', TokenDisposition.HOSTILE, TokenType.NPC, col(0.2), row(0.9), hp(16, 20)),
+    token('contr2', 'Olive', TokenDisposition.HOSTILE, TokenType.NPC, col(0.4), row(0.9), hp(12, 20)),
+    token('contr3', 'Low', TokenDisposition.HOSTILE, TokenType.NPC, col(0.6), row(0.9), hp(8, 20)),
+    token('contr4', 'Critical', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.9), hp(4, 20)),
+  ] : []),
   ...(LONG ? [
     token('long1', 'Ogre', TokenDisposition.HOSTILE, TokenType.NPC, col(0.3), row(0.9), hp(135, 135)),
     token('long2', 'Troll', TokenDisposition.HOSTILE, TokenType.NPC, col(0.5), row(0.9), hp(100, 100)),
@@ -101,6 +109,10 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   brindle: ['#d65a4a', '#8a2a22', '#e8c4a4', '#4a1a14'],
   mira: ['#f4d65a', '#c9a02a', '#e8c9a8', '#5a3a14'],
   hob: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  contr1: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  contr2: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  contr3: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
+  contr4: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
   long1: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
   long2: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
   long3: ['#d8553a', '#7a2517', '#e8c4a4', '#2b1a10'],

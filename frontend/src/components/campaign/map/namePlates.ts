@@ -275,6 +275,25 @@ const HP_BAR_FONT = 12;
 const HP_EYE = 16;
 const HP_BAR_MIN = 44;
 
+/** WCAG contrast of two `rgb(r, g, b)` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const lum = (c: string) => {
+    const [r, g, bl] = (c.match(/\d+/g) ?? ['0', '0', '0']).slice(0, 3).map((v) => {
+      const x = Number(v) / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** The figures' ink on a bar's fill: the map's dark or the plate's light, whichever has the higher contrast (the fills are bright: dark wins). */
+export function figureInk(fill: string): string {
+  const dark = themeRgb('bg-base', '20 20 19');
+  return contrastRatio(fill, dark) >= contrastRatio(fill, 'rgb(236, 234, 232)') ? dark : PLATE_INK;
+}
+
 /** The bar's fill by tier, from the theme: 'good' is the middle step between the full green and the low amber. */
 const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
 export function hpFillColour(share: number): string {
@@ -361,12 +380,19 @@ export function drawHpBar(
     // so figures that do not fit with the plate's 6 px at each end shrink to the current hit points alone.
     let label = `${hp.current}/${hp.max}`;
     if (ctx.measureText(label).width + PAD_X * 2 > w) label = String(hp.current);
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = HP_BAR_FONT * 0.15;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.strokeText(label, middle, baseline);
-    ctx.fillStyle = PLATE_INK;
-    ctx.fillText(label, middle, baseline);
+    // No outline: the figures are cut at the fill's edge and set in the ink that reads on each side, dark over the fill, light over the track.
+    const edge = left + w * share;
+    const ink = (x: number, width: number, colour: string) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, 0, width, h);
+      ctx.clip();
+      ctx.fillStyle = colour;
+      ctx.fillText(label, middle, baseline);
+      ctx.restore();
+    };
+    ink(left, edge - left, figureInk(fill));
+    ink(edge, left + w - edge, PLATE_INK);
   }
   // Only the exception is marked (owner, 18.12.): a creature's bar the players are sent. Hidden is the usual case and has no mark.
   if (playersSee) drawStateGlyph(ctx, 'eye', left - eyeRoom + HP_EYE / 2, h / 2, HP_EYE, 'rgb(50, 203, 100)');
