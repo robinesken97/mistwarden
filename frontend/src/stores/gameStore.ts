@@ -234,7 +234,7 @@ interface GameState {
   toggleTokenSelected: (tokenId: string) => void;
   /** `character.hp.updated`: one character's hit points, or null when this member may no longer read them. */
   setCharacterHp: (characterId: string, hp: CharacterHpInfo | null) => void;
-  /** The roster's answer: every character it lists, with the hit points this member may read (none: dropped). */
+  /** The roster's answer, in place of what was there: every sheet whose hit points this member may read. */
   seedCharacterHp: (entries: { id: string; hp: CharacterHpInfo | null }[]) => void;
   /** The roster's class symbols, in place of what was there. */
   seedCharacterIcons: (entries: { id: string; icon?: TokenIcon | null }[]) => void;
@@ -442,16 +442,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     return { characterHp };
   }),
 
+  // The roster lists every sheet whose hit points this member may read: one kept from before that it lists without them, or not at all, goes.
   seedCharacterHp: (entries) =>
-    set((s) => {
-      const characterHp = { ...s.characterHp };
-      // A sheet listed without hit points has none this member may read: one kept from before goes.
-      for (const { id, hp } of entries) {
-        if (hp) characterHp[id] = hp;
-        else delete characterHp[id];
-      }
-      return { characterHp };
-    }),
+    set({ characterHp: Object.fromEntries(entries.flatMap(({ id, hp }) => (hp ? [[id, hp]] : []))) }),
 
   seedCharacterIcons: (entries) =>
     set({ characterIcons: Object.fromEntries(entries.flatMap(({ id, icon }) => (icon ? [[id, icon]] : []))) }),

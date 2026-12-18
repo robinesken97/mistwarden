@@ -25,6 +25,10 @@ import { grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
+import { sheetReadRule } from './sheetHp';
+import { seenBy, sentTokenHp } from './effects';
+import { tokenSentTo } from '../utils/tokenMask';
+import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -45,6 +49,14 @@ export async function mayNameAttacker(campaignId: string, member: { userId?: str
   return !!found && (member.role === 'GM' || found.userId === member.userId);
 }
 
+/** The name of the token bound to this sheet that `reader` is sent with its hit points, as the map sends it them. */
+async function tokenNameSentTo(campaignId: string, reader: AuthenticatedFields, characterId: string): Promise<string> {
+  const seen = reader.userId ? (await seenBy(campaignId, [{ userId: reader.userId, role: reader.role ?? 'SPECTATOR' }])).get(reader.userId) : undefined;
+  const id = seen && [...seen.tokenIds].find((t) => seen.raw.get(t)?.characterId === characterId && sentTokenHp(seen, t));
+  const raw = seen && id ? seen.raw.get(id) : undefined;
+  return raw && seen ? tokenDisplayName(tokenSentTo(raw, seen.controlled.has(raw.id), false, true)) : UNKNOWN_CREATURE;
+}
+
 /** `attacker` reduced `target` to 0 hit points: the table is told and the attacker's kill hooks act. */
 export async function onReducedToZero(io: Server, campaignId: string, attackerCharacterId: string, target: KilledCreature): Promise<void> {
   await bestEffort('features.kill', async () => {
@@ -59,7 +71,18 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
       const { role, userId } = s as unknown as AuthenticatedFields;
       return role === 'GM' || (role !== 'SPECTATOR' && userId === attacker.userId);
     });
-    for (const s of told) s.emit('creature.reducedToZero', event);
+    // A sheet that dropped is down on the map only for who may read its hit points (a bound token keeps none of its
+    // own): the attacker's owner is told the kill only then (services/sheetHp.ts). A token's own drop shows as `down`
+    // to whoever is sent it. The kill hooks below act either way: they are the attacker's own feature.
+    const sheet = target.characterId ? await prisma.character.findFirst({ where: { id: target.characterId, campaignId }, select: { id: true, userId: true } }) : null;
+    const rule = sheet ? await sheetReadRule(campaignId, [sheet], told.map((s) => s as unknown as AuthenticatedFields)) : null;
+    for (const s of told) {
+      const reader = s as unknown as AuthenticatedFields;
+      if (!sheet || !rule) { s.emit('creature.reducedToZero', event); continue; }
+      if (!rule.hp(reader, sheet)) continue;
+      // A reader who reads the sheet whole knows its name. Any other is sent the name of the token they are sent, never the sheet's.
+      s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? event : { ...event, targetName: await tokenNameSentTo(campaignId, reader, sheet.id) });
+    }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });
     if (!grants.length) return;
