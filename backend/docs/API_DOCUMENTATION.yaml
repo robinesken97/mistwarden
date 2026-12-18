@@ -18933,6 +18933,36 @@ components:
           type: string
           nullable: true
           description: 'The hit points a healing spell gives back: dice, a flat bonus, and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15"), or a flat amount ("70"); grown by higherLevel; read from the description when left out.'
+        projectiles:
+          type: integer
+          minimum: 1
+          maximum: 20
+          nullable: true
+          description: 'Darts or rays the spell makes at its own level (Magic Missile 3); each is its own spell attack where attackType is set; read from the description when left out.'
+        projectilesPerSlot:
+          type: integer
+          minimum: 1
+          maximum: 20
+          nullable: true
+          description: 'More projectiles per slot level above the spell''s (1); read from the description when left out.'
+        delayedDamage:
+          type: string
+          nullable: true
+          description: 'Damage on a hit at the end of the target''s next turn, as damage gives it ("2d4 acid"), not counted in damage; grown by higherLevel like damage; read from the description when left out.'
+        missEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a missed spell attack still deals: half of the damage on a hit, or none; read from the description when left out.'
+        hpPool:
+          type: string
+          nullable: true
+          description: 'Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel; read from the description when left out.'
+        saveEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a successful saving throw leaves of the damage: half or none; null keeps half; read from the description when left out.'
     SpellSummary:
       type: object
       properties:
@@ -18994,6 +19024,32 @@ components:
           type: string
           nullable: true
           description: 'The hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"); see SpellInput.'
+        projectiles:
+          type: integer
+          nullable: true
+          description: 'Darts or rays at the spell''s own level; see SpellInput.'
+        projectilesPerSlot:
+          type: integer
+          nullable: true
+          description: 'More projectiles per slot level above the spell''s; see SpellInput.'
+        delayedDamage:
+          type: string
+          nullable: true
+          description: 'Damage at the end of the target''s next turn ("2d4 acid"); see SpellInput.'
+        missEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a missed spell attack still deals; see SpellInput.'
+        hpPool:
+          type: string
+          nullable: true
+          description: 'Hit points of creatures the spell affects ("5d8"); see SpellInput.'
+        saveEffect:
+          type: string
+          enum: [half, none]
+          nullable: true
+          description: 'What a successful saving throw leaves of the damage; see SpellInput.'
         castingTimeKind:
           type: string
           nullable: true

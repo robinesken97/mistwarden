@@ -8,7 +8,7 @@ describe('parseSpellMechanics', () => {
     const text = 'A bead of ember bursts. Each creature within 20 feet must make a Dexterity saving throw. '
       + 'A target takes 8d6 fire damage on a failed save, or half as much damage on a successful one.\n\n'
       + '**At Higher Levels.** When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for each slot level above 3rd.';
-    expect(parseSpellMechanics(text)).toEqual({ damage: '8d6 fire', saveAbility: 'dexterity', attackType: null, higherLevel: '1d6', healing: null });
+    expect(parseSpellMechanics(text)).toEqual({ damage: '8d6 fire', saveAbility: 'dexterity', attackType: null, higherLevel: '1d6', healing: null, saveEffect: 'half' });
   });
 
   it('takes the higher-level text given apart', () => {
