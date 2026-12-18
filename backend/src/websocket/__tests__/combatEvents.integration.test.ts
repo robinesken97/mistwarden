@@ -46,7 +46,7 @@ const sockets = {} as Record<Who, ClientSocket>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
 
 const sheet = (name: string) => ({
-  characterName: name, class: 'Wizard', level: 5, race: 'Human', proficiencyBonus: 3, spellcastingAbility: 'intelligence',
+  characterName: name, class: 'Wizard', level: 5, race: 'Human', proficiencyBonus: 3, spellcastingAbility: 'intelligence', armorClass: 12,
   stats: {
     strength: { score: 10, modifier: 0 }, dexterity: { score: 12, modifier: 1 }, constitution: { score: 14, modifier: 2 },
     intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 8, modifier: -1 },
@@ -169,11 +169,48 @@ describe('a player\'s attack', () => {
     expect(last('carl', eventId!)?.targets[0].ac).toBe(87);
   });
 
-  it('is applied at once where the effects automation is auto', async () => {
+  it('waits for the GM even where the effects automation is auto: a player never lowers a creature\'s hit points alone', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
     const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    await quiet();
+    expect(last('gm', eventId!)?.stage).toBe('resolved');
+    expect((await tokenOnMap('orc')).hp?.current).toBe(9887);
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
     expect((await tokenOnMap('orc')).hp?.current).toBe(9877);
+  });
+
+  it('applies the GM\'s own event at once where the effects automation is auto', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect((await tokenOnMap('orc')).hp?.current).toBe(9877);
+  });
+
+  it('keeps the event and the roll for the caster when they name a creature they see only masked: the target masked, outcome only', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, obscured: true } : t))) } });
+    const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('alice', eventId!)?.stage === 'resolved', 'Alice\'s copy');
+    expect(last('alice', eventId!)?.targets).toEqual([{ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' }]);
+    expect(heard.alice.some(([e, p]) => e === 'dice.rolled' && (p as { id: string }).id === last('gm', eventId!)?.roll?.rollId)).toBe(true);
+    // Nobody else who sees it only masked is sent the event.
+    expect(last('carl', eventId!)).toBeUndefined();
+  });
+
+  it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
+    const down = { ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } };
+    for (const [autoCrit, failures] of [[true, 2], [false, 1]] as const) {
+      await prisma.character.update({ where: { id: pcId }, data: { data: toJson(down) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', autoCrit, damage: { expression: '1d1' } });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
+      expect(!!last('gm', eventId!)?.targets[0].critical).toBe(autoCrit);
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      const data = (await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { deathSaves: { failures: number } };
+      expect(data.deathSaves.failures).toBe(failures);
+    }
   });
 });
 
@@ -200,7 +237,9 @@ describe('refusals', () => {
     expect(none).toEqual(hidden);
     expect(await ask('alice', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'dex', dc: 20 }))
       .toMatchObject({ ok: false, error: 'Only the DM sets a DC or what a passed save does' });
-    expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'bob' })).toMatchObject({ ok: false });
+    // Only the actor token's controller acts with it: not another player's character, not the GM's creature.
+    expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'bob' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can act with it' });
+    expect(await ask('alice', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can act with it' });
     expect(await ask('spec', 'combat.request', { ...attack, mapId })).toMatchObject({ ok: false });
   });
 
