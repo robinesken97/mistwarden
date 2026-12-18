@@ -1527,9 +1527,11 @@ export interface UpdateCharacterRequest {
   tokenImageUrl?: string;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
-   * save with 409 if the character has changed since.
+   * save with 409 if the character has changed since. Required here so no
+   * save from this app can be written blind over a newer version (F14); the
+   * server still takes a request without one, from an older client.
    */
-  updatedAt?: string;
+  updatedAt: string;
 }
 
 // Map
