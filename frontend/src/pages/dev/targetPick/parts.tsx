@@ -86,6 +86,9 @@ export function Dist({ ft, children }: { ft: number | string; children?: ReactNo
 /** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
 export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 
+/** The same for a 14 px symbol (a damage or die symbol in a second line). */
+export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+
 /** "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The concentric target is lucide's. */
 export function DcPart({ dc, className }: { dc: number; className?: string }) {
   return (

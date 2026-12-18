@@ -131,14 +131,14 @@ function readHitDice(data: FifthEditionCharacterData): { remaining: number; maxi
  * One of the sheet's vital tiles (look B, sheetStyle VITAL_*): the label on its capitals with the element's symbol (ui-design-rules §5),
  * 12 px of ink under it the figures. Pinned to the top, so the tiles of a row are as high as the Hit Points tile with its bar.
  */
-function VitalTile({ icon: Icon, inkY = 0, label, said, foot, children }: {
+function VitalTile({ icon: Icon, inkY = 0, label, said, foot, className, children }: {
   icon: LucideIcon;
   /** How far the glyph's ink sits below the middle of its 24-unit box: the box is moved by it, so the ink centres on the capitals (rules §3: the icon's ink box, never a nudge). */
   inkY?: number;
-  label: string; said: string; foot?: React.ReactNode; children: React.ReactNode;
+  label: string; said: string; foot?: React.ReactNode; className?: string; children: React.ReactNode;
 }) {
   return (
-    <div className={VITAL_TILE} role="group" aria-label={said}>
+    <div className={cn(VITAL_TILE, className)} role="group" aria-label={said}>
       <div data-tile-label className={cn(VITAL_LABEL, 'flex items-center justify-center gap-1.5')}>
         {/* The symbol overhangs the capitals' 8.5 px line, so it never makes the label taller. */}
         <Icon viewBox={`0 ${inkY} 24 24`} className="-my-1 size-3.5 shrink-0 text-brand-ink" aria-hidden="true" />
@@ -163,7 +163,7 @@ const ACTION_RING = '#8d8b96';
 
 /** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return <RowGroup as="div" title={label} className="row-group-ruled min-w-0">{children}</RowGroup>;
+  return <RowGroup as="div" title={label} className="row-group-ruled col-span-2 min-w-0">{children}</RowGroup>;
 }
 
 export default function GmCharacterOverviewModal({
@@ -417,7 +417,7 @@ export default function GmCharacterOverviewModal({
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(PANEL, 'grid row-span-5 grid-rows-subgrid gap-y-0 p-u16')}
+                  className={cn(PANEL, 'grid row-span-6 grid-cols-2 grid-rows-subgrid gap-x-u8 gap-y-0 p-u16')}
                 >
                   {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
                   {onOpenCharacter ? (
@@ -425,52 +425,53 @@ export default function GmCharacterOverviewModal({
                       type="button"
                       onClick={() => onOpenCharacter(character.id)}
                       aria-label={`Open the sheet of ${displayName}`}
-                      className="row row-lead row-flush hit-44 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
+                      className="row row-lead row-flush hit-44 col-span-2 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
                     >
                       {identity}
                     </button>
                   ) : (
-                    <div className="row row-lead row-flush self-start">{identity}</div>
+                    <div className="row row-lead row-flush col-span-2 self-start">{identity}</div>
                   )}
 
-                  {/* Row 2: the sheet's vital tiles: HP (its bar under the figures), AC, passive Perception and hit dice (the class's die, no "d6" written) */}
-                  <div className="mt-u12 grid grid-cols-2 gap-u8">
-                    <VitalTile
-                      icon={Heart}
-                      // lucide's heart: its point reaches lower than its lobes rise (ink 2.6 to 22.3 of 24), so its ink sits 0.45 units low.
-                      inkY={0.45}
-                      label="HP"
-                      said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
-                      // Temporary hit points on the tile's fact line under the bar (sheetStyle VITAL_NOTE): beside the figures "138 / 144 +12 temp" would wrap onto the bar.
-                      foot={<>
-                        {hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
-                        {hpTemp > 0 && <div className={VITAL_NOTE} aria-hidden="true"><span className="text-info-ink">+{hpTemp} temp</span></div>}
-                      </>}
-                    >
-                      <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
-                    </VitalTile>
-                    <VitalTile icon={Shield} label="AC" said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}>
-                      <span className={CAP}>{acValue ?? '—'}</span>
-                    </VitalTile>
-                    <VitalTile icon={SKILL_ICONS.perception} label="Perception" said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}>
-                      <span className={CAP}>{passiveValue ?? '—'}{passiveValue !== null && <span className={VITAL_UNIT}> passive</span>}</span>
-                    </VitalTile>
-                    <VitalTile
-                      icon={Dices}
-                      label="Hit dice"
-                      said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
-                    >
-                      <span className={CAP}>{hitDice ? <>{hitDice.remaining}<span className={VITAL_UNIT}>/{hitDice.maximum}</span></> : '—'}</span>
-                      {hitDice && hitDice.faces.length > 0 && (
-                        // The sheet's die beside the count, hanging out of the line (a 28 px box in a 22.5 px line), so it never makes the tile taller.
-                        <span data-hit-die className={cn('-my-1 flex items-center', hitDice.faces.length > 1 && '-space-x-1')}>
-                          {hitDice.faces.map((face) => <DieIcon key={face} face={face} size={hitDice.faces.length > 1 ? 24 : 28} className="text-ink-secondary" />)}
-                        </span>
-                      )}
-                    </VitalTile>
-                  </div>
+                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar and temp line under the figures), AC, passive Perception and hit dice (the class's die, no "d6" written).
+                      They are items of the card's own subgrid, so each tile row is as high as the tallest card's: the pairs line up across siblings (rules §3). */}
+                  <VitalTile
+                    className="mt-u12"
+                    icon={Heart}
+                    // lucide's heart: its point reaches lower than its lobes rise (ink 2.6 to 22.3 of 24), so its ink sits 0.45 units low.
+                    inkY={0.45}
+                    label="HP"
+                    said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
+                    // Temporary hit points on the tile's fact line under the bar (sheetStyle VITAL_NOTE): beside the figures "138 / 144 +12 temp" would wrap onto the bar.
+                    foot={<>
+                      {hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
+                      {hpTemp > 0 && <div className={VITAL_NOTE} aria-hidden="true"><span className="text-info-ink">+{hpTemp} temp</span></div>}
+                    </>}
+                  >
+                    <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
+                  </VitalTile>
+                  <VitalTile className="mt-u12" icon={Shield} label="AC" said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}>
+                    <span className={CAP}>{acValue ?? '—'}</span>
+                  </VitalTile>
+                  <VitalTile className="mt-u8" icon={SKILL_ICONS.perception} label="Perception" said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}>
+                    <span className={CAP}>{passiveValue ?? '—'}{passiveValue !== null && <span className={VITAL_UNIT}> passive</span>}</span>
+                  </VitalTile>
+                  <VitalTile
+                    className="mt-u8"
+                    icon={Dices}
+                    label="Hit dice"
+                    said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
+                  >
+                    <span className={CAP}>{hitDice ? <>{hitDice.remaining}<span className={VITAL_UNIT}>/{hitDice.maximum}</span></> : '—'}</span>
+                    {hitDice && hitDice.faces.length > 0 && (
+                      // The sheet's die beside the count, hanging out of the line (a 28 px box in a 22.5 px line), so it never makes the tile taller.
+                      <span data-hit-die className={cn('-my-1 flex items-center', hitDice.faces.length > 1 && '-space-x-1')}>
+                        {hitDice.faces.map((face) => <DieIcon key={face} face={face} size={hitDice.faces.length > 1 ? 24 : 28} className="text-ink-secondary" />)}
+                      </span>
+                    )}
+                  </VitalTile>
 
-                  {/* Row 3: conditions and exhaustion, each its symbol (in its kind's colour) and its word */}
+                  {/* Row 4: conditions and exhaustion, each its symbol (in its kind's colour) and its word */}
                   <Section label="Conditions">
                     {states.length > 0 ? (
                       // The rows' line of parts (index.css .library-row-parts): a short hairline between two, whole parts wrap.
@@ -489,7 +490,7 @@ export default function GmCharacterOverviewModal({
                     )}
                   </Section>
 
-                  {/* Row 4: spell slots, the sheet's strip read-only in the character's colour */}
+                  {/* Row 5: spell slots, the sheet's strip read-only in the character's colour */}
                   <Section label="Spell slots">
                     {hasSlots && sheet?.spellcasting ? (
                       // The strip brings 12 px of its own over its chips, for the sheet; the group's 16 are enough here.
@@ -501,8 +502,8 @@ export default function GmCharacterOverviewModal({
                     )}
                   </Section>
 
-                  {/* Row 5: the GM's actions, as rows: on/off is a switch (§4); inspiration as points keeps its − count + in the same slot */}
-                  <RowGroup as="div" className="row-group-ruled min-w-0">
+                  {/* Row 6: the GM's actions, as rows: on/off is a switch (§4); inspiration as points keeps its − count + in the same slot */}
+                  <RowGroup as="div" className="row-group-ruled col-span-2 min-w-0">
                     <div className="row-list">
                       <Row
                         lead={<SymbolDisc ring={ACTION_RING} className="size-10"><StateIcon name="boon" size={20} /></SymbolDisc>}

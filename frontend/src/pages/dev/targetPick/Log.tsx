@@ -28,7 +28,7 @@ import { TOTAL, TotalLine, RIGHT_COLUMN, KIND_INK, RESULT_COLUMN, OutcomeWord, S
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_16, Parts, WaitingWord } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, ICON_ON_CAPS_16, Parts, WaitingWord } from './parts';
 import { damageLines, FACTS, SPELLS, sentTo, tokenById, type SpellKey, type TableFlags, type Viewer } from './data';
 
 export type LogForm = 'narrow' | 'wide';
@@ -171,12 +171,14 @@ interface CastProps { spell: SpellKey; event: CombatEvent; sent: CombatEventSent
 function DiceLines({ spell }: { spell: SpellKey }) {
   const lines = damageLines(SPELLS[spell]);
   if (!lines.length) return null;
+  // Groups of two types stand 8 px further apart than the rows inside one group (rules 2: a group gap is at least the row gap + 8), so a symbol only ever heads the rows under it.
   return (
-    <div className="flex flex-col gap-y-(--row-l2)" data-cast-dice="">
+    <div className="flex flex-col gap-y-[calc(var(--row-l2)+.5rem)]" data-cast-dice="">
       {lines.map((line) => (
-        <div key={line.type} className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
-          <span className="flex flex-wrap items-center gap-u4">{line.dice.map((d, i) => <DieBox key={i}>{d}</DieBox>)}</span>
-          {lines.length > 1 && <DamageTypeIcon type={line.type} size={14} />}
+        // A giant spell's types: the type's symbol (18 px, a damage symbol in a second line) stands BEFORE its group and beside its first row of boxes, the boxes wrap beside it, never under it.
+        <div key={line.type} className="flex items-start gap-u8">
+          {lines.length > 1 && <span className="flex h-5 shrink-0 items-center"><DamageTypeIcon type={line.type} size={18} /></span>}
+          <span className="flex min-w-0 flex-wrap items-center gap-u4 gap-y-(--row-l2)">{line.dice.map((d, i) => <DieBox key={i}>{d}</DieBox>)}</span>
         </div>
       ))}
     </div>
@@ -186,8 +188,8 @@ function DiceLines({ spell }: { spell: SpellKey }) {
 /** The damage terms of the cast's second line, a part each: "[die] 8d6 [fire]" (the d6 symbol, the formula, the type's symbol), 14 px like the line. */
 function damageTerms(spell: SpellKey): ReactNode[] {
   return damageLines(SPELLS[spell]).map((line) => (
-    <span key={line.type} className="inline-flex items-center gap-u4 whitespace-nowrap" data-cast-term="">
-      <DieIcon face={6} size={14} className="shrink-0" />{line.expression}<DamageTypeIcon type={line.type} size={14} />
+    <span key={line.type} className="whitespace-nowrap" data-cast-term="">
+      <DieIcon face={6} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{line.expression}<DamageTypeIcon type={line.type} size={14} className={cn('ml-1 inline-block', ICON_ON_CAPS_14)} />
     </span>
   ));
 }
@@ -219,7 +221,11 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       {pending && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
     </>
   );
-  const totalNode = total !== undefined ? <TotalLine type={types.length === 1 ? s.damage?.type : undefined}><span className={TOTAL}>{total}</span></TotalLine> : null;
+  const dice = types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />;
+  const totalType = types.length === 1 ? s.damage?.type : undefined;
+  const totalNode = total !== undefined ? <TotalLine type={totalType}><span className={TOTAL}>{total}</span></TotalLine> : null;
+  // The wide form's column is centred as one group, symbol and figure (06c); the narrow list keeps the slot, its column has its own width.
+  const wideTotal = total !== undefined ? <TotalLine flow type={totalType}><span className={cn(TOTAL, 'min-w-0!')}>{total}</span></TotalLine> : null;
   if (wide) {
     return (
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
@@ -227,17 +233,16 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it). */}
         <div className={cn(SEP, 'col-span-3 flex items-center')}>{types.length ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
-        {totalNode ? <div className={VALUE}><span className={RIGHT_COLUMN}>{totalNode}</span></div> : <div aria-hidden="true" />}
+        {wideTotal ? <div className={cn(VALUE, 'text-2xl')}>{wideTotal}</div> : <div aria-hidden="true" />}
       </li>
     );
   }
   return (
     <li data-log-entry="cast" className={cn('row row-lead', ENTRY)}>
       {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
-      <div className="row-text">{lines}</div>
+      {/* The boxes under the head's lines, inside the text block: the ring and the total centre on all of it, however many lines the head wraps to (03, 06i). */}
+      <div className="row-text">{lines}<div className={NEXT_LINE}>{dice}</div></div>
       {totalNode && <span className="row-trail"><span className={RIGHT_COLUMN}>{totalNode}</span></span>}
-      {/* The boxes and the formula on one line under the head, across the total's column (03): every cast breaks the same way. */}
-      <div className={cn(NEXT_LINE, 'col-span-2 col-start-2')}>{types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
     </li>
   );
 }
@@ -296,7 +301,7 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
         {hasConsequence(target) ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)', AMOUNTS_LEAD && target.damage?.amount !== undefined && 'items-start')}><Consequences target={target} rolled={rolled} type={type} centred={!AMOUNTS_LEAD} /></div>
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
-        {roll ? <div className={VALUE}><span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}>{roll.total}</span></TotalLine></span></div> : <div aria-hidden="true" />}
+        {roll ? <div className={cn(VALUE, 'text-2xl')}><TotalLine flow><span className={cn(TOTAL, 'min-w-0!')}>{roll.total}</span></TotalLine></div> : <div aria-hidden="true" />}
       </li>
     );
   }

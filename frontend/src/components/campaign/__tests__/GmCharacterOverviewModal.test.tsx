@@ -224,7 +224,8 @@ describe('GmCharacterOverviewModal', () => {
 
     const cards = [await screen.findByTestId('overview-card-char-1'), screen.getByTestId('overview-card-char-2')];
     for (const card of cards) {
-      expect(card.children).toHaveLength(5);
+      // who, the four tiles (items of the card's own subgrid), conditions, spell slots, actions.
+      expect(card.children).toHaveLength(8);
       for (const label of ['HP', 'AC', 'Perception', 'Hit dice', 'Conditions', 'Spell slots']) {
         expect(within(card).getByText(label)).toBeInTheDocument();
       }
