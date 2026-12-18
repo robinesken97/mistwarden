@@ -565,7 +565,9 @@ You'll see:
 
 When it's your turn, your name is highlighted. Describe your actions in chat and move your token on the map.
 
-The DM controls when initiative advances — after your turn, they'll click **Next Turn** and the focus moves to the next combatant.
+When you're done, click **End turn** under the turn banner and the focus moves to the next combatant. The button shows only on your own token's turn, and only once a turn. The DM can still pass the turn with **Next Turn**.
+
+If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
 

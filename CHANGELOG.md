@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (turn controls: End turn, Next round, surprise at the start)
+- A player ends their own turn: **End turn** under the tracker's turn banner, on their own token's turn (`initiative.endTurn`, `tokenId` and `turnId`). It passes the turn exactly as the GM's Next does, the same turn hooks with it. The GM may end any turn; nobody else.
+- `initiative.state` carries `turnId`, new each time the turn passes. End turn and the GM's Next name it, so a request sent twice, or after the turn has passed, ends nothing (`{ ok: true, advanced: false }`).
+- The GM's **Next Round** (`initiative.nextRound`) ends the acting turn and starts the next round at the top of the order.
+- With the campaign's surprise rule on 2014 (the default), **Start Combat** asks who is surprised (`initiative.start` `surprised`). A surprised creature cannot move or act on its first turn (a drop is refused, the GM's Place anyway aside) and gets no reaction until it ends; the mark comes off when that turn ends. Under 2024 nothing is marked.
+
 ### Added (combat events resolved on the server, server side only)
 - `combat.request` resolves an attack against a target's Armor Class or saves against a DC on the server: hit, miss and critical hits (a natural 20, the attacker's crit range, the client's automatic critical), save outcomes, half damage on a passed save and the targets' resistances, immunities and vulnerabilities, and what 0 hit points means (a player's character goes down, a creature is killed, a melee hit may knock it out). A save's area adds the creatures inside it. A player's creature waits for its player's save (`combat.save.prompt`, `combat.save`: roll it, a d20 from the table, or let it fail); the GM may resolve at once (`combat.resolve`). The damage goes on at once under `automation.effects` `auto` when the GM acts, else when the GM accepts it (`combat.apply`): a player's attack or spell always waits for the GM.
 - Events are stored (new table `CombatEvent`, `DiceRoll.combatEventId`) and sent as `combat.event`, each member's copy filtered: no other creature's Armor Class or DC for players unless the new campaign setting `playersSeeTargetNumbers` is on (off by default), defenses under `playersSeeDefenses`, damage and hit point news as the hit point rule allows and only once the GM has applied it, another creature's save roll only for a player character (everyone else learns the outcome), hidden creatures never. The client does not use it yet.

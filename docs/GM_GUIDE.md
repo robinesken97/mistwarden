@@ -1359,7 +1359,9 @@ A screen reader calls a row's dice button **Roll initiative for** and the combat
 
 To change a value from the keyboard, Tab to the number, press **Enter**, type the new value and press **Enter** again (**Escape** leaves it as it was).
 
-Click **Next Turn** to advance to the next combatant in the order.
+Click **Next Turn** to advance to the next combatant in the order. After the last combatant the next round starts at the top. **Next Round** ends the acting combatant's turn and starts the next round at the top straight away, passing over whoever had not acted yet. Your players can end their own turn too (**End turn** in their tracker); it does exactly what **Next Turn** does.
+
+**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. Under the 2024 setting the fight starts at once and nobody is marked.
 
 The active combatant is highlighted in two places, for everyone at the table:
 

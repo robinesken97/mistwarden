@@ -2214,6 +2214,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** The acting combatant's character has made its death save this turn. */
   deathSaveRolled?: boolean;
+  /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
+  turnId?: string;
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }
@@ -2227,6 +2229,10 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  */
 export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
+/** `surprised`: the combatants surprised at the start (SRD 5.1, Surprise); left out, the marks already set stand. */
+export interface InitiativeStartEvent  { surprised?: string[]; }
+/** A combatant's own End turn: the acting token and the turn the page saw. */
+export interface InitiativeEndTurnEvent { tokenId: string; turnId: string; }
 
 // ============================================
 // Map Pings — transient "look here" marks
