@@ -285,7 +285,8 @@ export function SaveEntry({ spell, target, form, rolled, settled = false }: { sp
   // A player is sent an NPC target's outcome only: no die, no bonus, no total.
   const dice = roll && (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
-      <span className="inline-flex items-center gap-u4"><DieBox>{roll.face}</DieBox></span>
+      {/* One slot wide for the widest face (two digits), the box centred in it: the d20 term after it stands on one line whatever was rolled. */}
+      <span className="inline-flex w-8 shrink-0 items-center justify-center"><DieBox>{roll.face}</DieBox></span>
       <D20Term bonus={bonus} />
     </div>
   );

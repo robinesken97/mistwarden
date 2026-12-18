@@ -57,17 +57,18 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', rule && 'border-b border-ink/10', className)}>
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-ink/10', className)}>
         <TitleTile icon={Icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{title}</h2>
+            <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[23px] font-bold text-brand-ink">{title}</h2>
             {/* A fixed 20 px pill, centred on the title's line. */}
             {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
           </div>
-          {subtitle != null && <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{subtitle}</p>}
+          {subtitle != null && <p className="mt-0.5 -mb-[5px] truncate text-[13px] leading-[15px] text-ink-secondary">{subtitle}</p>}
         </div>
-        {actions}
+        {/* The X is 44 px, the tile 40: its box hangs 2 px past the line so the head stays 40 px tall, the tile 16 px from the top and from the line under it. */}
+        {actions != null && <div className="-my-0.5 flex shrink-0 items-center">{actions}</div>}
       </div>
     );
   }

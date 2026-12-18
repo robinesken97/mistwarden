@@ -45,7 +45,7 @@ export interface PromptCardProps {
   note?: ReactNode;
   /** The one row the prompt is about: a StaticLibraryRow (an li; the card gives it its list). */
   row?: ReactNode;
-  /** A hairline between the head block and the rows (the result card, Robin 18.12., 05), and one over the buttons: 12 px of air on both sides of each, as between two rows. */
+  /** The result card: the first row 24 px of ink under the head's note, no hairline (framed cards, §1), and a hairline over the buttons with 12 px of air on both sides, as between two rows. */
   ruled?: boolean;
   /** The main action, first, in the accent (Use, Resolve). */
   primary: PromptAction;
@@ -65,7 +65,7 @@ function Countdown({ left, total }: { left: number; total: number }) {
     <span
       role="timer"
       aria-label={`${left} seconds left`}
-      className="grid size-11 shrink-0 place-items-center rounded-full"
+      className="-my-0.5 grid size-11 shrink-0 place-items-center rounded-full"
       style={{ background: `conic-gradient(var(--color-brand) 0 ${share}%, rgb(var(--rgb-ink) / 0.12) ${share}% 100%)` } as CSSProperties}
     >
       <span className="grid size-9 place-items-center rounded-full bg-surface text-base font-bold tabular-nums text-ink">
@@ -81,7 +81,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       aria-label={label ?? title}
       className={cn('flex flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
-      <div className="flex h-11 items-center gap-3">
+      <div className="flex h-10 items-center gap-3">
         <TitleTile icon={icon} />
         <h2 className={cn('m-0 min-w-0 flex-1 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
@@ -90,9 +90,9 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
           ink from the head's tile to the lead's capitals (Robin 18.12.: more air under the title, one step from the 15 the tile left; the title's
           baseline is 31.5 px above them at 24 px, 33 at 20; it was 24 nominal, 19.5 before that). The lead's own words are semibold full ink (who accent, what bold) over the muted
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
-      <div className="mt-0.5"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
+      <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
       {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-      {row && <ul className={cn(ruled ? '-mb-1 border-y border-ink/12' : '-my-2.5')}>{row}</ul>}
+      {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-ink/12' : '-my-2.5')}>{row}</ul>}
       <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
         <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}

@@ -232,7 +232,7 @@ function CastPicker({ spell, spellcasting, live, held, build, preview, cantrip, 
   const noteId = `cast-note-${spell.name.replace(/\W+/g, '-')}`;
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   return (
-    <div data-cast-picker className="@container mt-4 mb-2.5 ml-13 pointer-coarse:ml-11.5 text-sm text-ink">
+    <div data-cast-picker className="@container mt-4 pb-3 ml-13 pointer-coarse:ml-11.5 text-sm text-ink">
       {step.kind === 'level' && (
         <BlockStack>
           <Block>

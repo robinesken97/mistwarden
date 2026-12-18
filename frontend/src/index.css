@@ -1077,6 +1077,10 @@ select:not([multiple], [size]) {
 /* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
 .row-group + .row-group.row-group-ruled { margin-top: 0; }
+/* A ruled group with no sub-header (its rows start right under the line): the line is a row's own: 12 / line / 12, as between two rows. */
+.row-group.row-group-ruled:has(> .row-list:first-child) { padding-top: var(--row-air); }
+/* After another group, whose own 16 below it the line takes back 4 of (a selector cannot nest :has). */
+.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: calc(var(--row-air) - var(--grp-line)); }
 /* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }

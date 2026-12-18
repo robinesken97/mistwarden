@@ -359,7 +359,7 @@ export default function NewCharacterModal({
                     data-autofocus
                     required
                   />
-                  <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters)</Hint>
+                  <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters).</Hint>
                 </Block>
 
                 {/* Campaign Selection (if not from campaign context) */}

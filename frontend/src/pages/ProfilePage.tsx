@@ -250,7 +250,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
               'relative aspect-square rounded-full overflow-hidden border-2 border-moss-green/30',
               'touch-none cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand',
               // The dialog's head is a 44 px row since 2026-12-14 (Modal): 12 px more than the 32 px it was, taken from the picture.
-              sideways ? 'w-[min(300px,calc(90dvh-8.25rem))]' : 'w-[min(300px,100%,calc(90dvh-18.25rem))]'
+              sideways ? 'w-[min(300px,calc(90dvh-8.75rem))]' : 'w-[min(300px,100%,calc(90dvh-18.75rem))]'
             )}
           >
             <canvas

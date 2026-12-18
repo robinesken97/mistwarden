@@ -31,7 +31,7 @@ describe('dice', () => {
   it('draws the approved d4, a solid seen from the side, not the old flat triangle', () => {
     render(<DieButton expression="1d4+2" />);
     const paths = screen.getByRole('button', { name: 'Roll 1d4 +2' }).querySelectorAll('path');
-    expect(paths[0]).toHaveAttribute('d', 'M12 2.5 21 17.5 12 21.5 3 17.5Z');
+    expect(paths[0]).toHaveAttribute('d', 'M11 2.5 2.5 16.5 13 21.5 21.5 17Z');
     expect(paths[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
   });
 
