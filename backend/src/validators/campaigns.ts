@@ -218,6 +218,7 @@ export const UpdateCampaignSchema = z.object({
   playersMayUseAi: z.boolean({ error: 'playersMayUseAi must be true or false' }).optional(),
   aiDraftsPerDay: z.number({ error: 'aiDraftsPerDay must be a whole number from 1 to 100' }).int('aiDraftsPerDay must be a whole number from 1 to 100').min(1, 'aiDraftsPerDay must be a whole number from 1 to 100').max(100, 'aiDraftsPerDay must be a whole number from 1 to 100').optional(),
   playersSeeDefenses: z.boolean({ error: 'playersSeeDefenses must be true or false' }).optional(),
+  playersSeeTargetNumbers: z.boolean({ error: 'playersSeeTargetNumbers must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
   inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),

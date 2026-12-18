@@ -23,7 +23,9 @@ import {
   type CombatConsequence,
   type CombatEvent,
   type CombatRequest,
+  type CombatSaveAnswer,
 } from '../utils/rules/effects/combatEvent';
+import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
 import { DAMAGE_AMOUNT_MAX, EFFECT_TARGETS_MAX } from './effects';
 
@@ -57,27 +59,51 @@ const CombatAttackRequestSchema = z.object({
   traits: z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict().optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
+  knockOut: z.boolean().optional(),
   spell: spell.optional(),
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
 }).strict();
 
+const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
+/** As a placed area's fields are checked (validators/areas.ts NewAreaSchema). */
+const area = z.object({
+  shape: z.enum(AREA_SHAPES),
+  anchorX: coordinate,
+  anchorY: coordinate,
+  angle: z.number().finite().min(-2 * Math.PI).max(2 * Math.PI).optional(),
+  sizeFt: whole(AREA_LIMITS.minSizeFt, AREA_LIMITS.maxSizeFt),
+  widthFt: whole(AREA_LIMITS.minWidthFt, AREA_LIMITS.maxWidthFt).optional(),
+  exact: z.boolean().optional(),
+}).strict().refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
+
 const CombatSaveRequestSchema = z.object({
   kind: z.literal('save'),
   mapId: id,
   actorTokenId: id.nullable(),
-  targetTokenIds: z.array(id).min(1).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
+  targetTokenIds: z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
+  area: area.optional(),
   ability,
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
   spell: spell.optional(),
   secret: z.boolean().optional(),
-}).strict();
+}).strict().refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' });
 
-/** `combat.request` (phase 2): an attack on one target, or saves of several. */
+/** `combat.request`: an attack on one target, or saves of several. */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema]);
+
+/** `combat.save`: a pending save answered (CombatSaveAnswer). */
+export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
+  z.object({ eventId: id, tokenId: id, choice: z.literal('roll') }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20) }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
+]);
+
+/** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
+export const CombatEventIdSchema = z.object({ eventId: id }).strict();
 
 // ---- A stored event read back ----
 
@@ -139,10 +165,13 @@ const target = z.object({
     defenses: z.array(defense).max(4),
     parts: z.array(partDefense).max(DAMAGE_TYPES.length + 1).optional(),
     unread: z.array(z.string().max(500)).max(20).optional(),
+    secret: z.literal(true).optional(),
   }).strict().optional(),
   heal: z.object({ amount, applied: z.boolean() }).strict().optional(),
   consequences: consequences.optional(),
   reactions: reactions.optional(),
+  pending: z.literal(true).optional(),
+  added: z.literal(true).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -182,5 +211,6 @@ export const CombatEventSchema = z.object({
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 /** The request schema takes exactly what the client's type sends. */
 export const requestInStep: Same<z.infer<typeof CombatRequestSchema>, CombatRequest> = true;
+export const answerInStep: Same<z.infer<typeof CombatSaveAnswerSchema>, CombatSaveAnswer> = true;
 /** What a stored event reads back as is a CombatEvent. */
 export const eventInStep: z.output<typeof CombatEventSchema> extends CombatEvent ? true : false = true;
