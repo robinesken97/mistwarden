@@ -23,7 +23,7 @@ import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { concentrationRefusal, endDispelledConcentration } from './areaConcentration';
+import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -325,12 +325,13 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   const casters = await casterPlayers(prisma, [row]);
   const io = getSocketInstance();
   await announceRemoved(actor.campaignId, mapId, dispelled);
-  await bestEffort('areas.dispelConcentration', () => endDispelledConcentration(actor.campaignId, dispelled));
   const sight = await followSight(actor.campaignId, [row]);
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader, userId) =>
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
+  // After the area is out: what it dispelled ends its caster's concentration.
+  await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, dispelled));
   return { ok: true, id: row.id };
 }
 
@@ -355,6 +356,7 @@ export async function removeArea(actor: AreaActor, mapId: string, areaId: string
     areaSentTo(reader, removed) ? { event: 'area:removed', data: { mapId, areaId, ...labels(actor) } satisfies AreaRemovedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(removed));
+  await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, [removed]));
   return { ok: true };
 }
 
@@ -369,21 +371,23 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
     return { ok: false, error: eraseRefusal(actor.role) };
   }
   const where: Prisma.MapAreaWhereInput = isGM ? { mapId } : { mapId, authorId: actor.userId, audience: 'ALL' };
-  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean }>> => {
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean; held: MapArea[] }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL', hiddenFromPlayers: false } });
     const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
+    const held = await tx.mapArea.findMany({ where: { ...where, concentrationOf: { not: null } } });
     const { count } = await tx.mapArea.deleteMany({ where });
-    return { done: { all: count, forEveryone, walls } };
+    return { done: { all: count, forEveryone, walls, held } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
-  const { all, forEveryone, walls } = outcome.done;
+  const { all, forEveryone, walls, held } = outcome.done;
   const cleared = { mapId, ...(isGM ? {} : { authorId: actor.userId }), ...labels(actor) } satisfies AreasClearedBroadcast;
   const io = getSocketInstance();
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'areas:cleared', (reader) =>
     (reader === 'GM' ? all : forEveryone) > 0 ? { event: 'areas:cleared', data: cleared } : null
   );
   if (all > 0) await afterAreasChanged(actor.campaignId, mapId, walls);
+  await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, held));
   return { ok: true };
 }
 

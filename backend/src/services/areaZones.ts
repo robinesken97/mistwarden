@@ -91,7 +91,7 @@ import { damageToken } from '../websocket/handlers/damage';
 import { cellAt } from '../utils/tokenCentre';
 import { straightPath } from '../utils/movementCost';
 import { withinReach } from './reactions';
-import { permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
+import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
 const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection', courage: 'Aura of Courage' };
@@ -545,7 +545,10 @@ async function expire(io: Server, campaignId: string, rows: readonly MapArea[]):
     await prisma.mapArea.updateMany({ where: { id: { in: [...stays] } }, data: { remainingRounds: null, concentrationOf: null } });
     for (const mapId of new Set(rows.filter((r) => stays.has(r.id)).map((r) => r.mapId))) await resendAreas(campaignId, mapId);
   }
-  await endAreas(io, campaignId, rows.filter((r) => !stays.has(r.id)));
+  const ended = rows.filter((r) => !stays.has(r.id));
+  await endAreas(io, campaignId, ended);
+  // The spell's duration is over, and so is the concentration on it.
+  await endConcentrationOfAreas(campaignId, ended);
 }
 
 /**
