@@ -2769,7 +2769,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             hoverExact: aoeAltHeldRef.current || !aoeSnap,
             feetPerSquare: currentMap.feetPerSquare ?? 5,
             coneRule,
-            avoid: tokens,
+            avoid: aoeAvoidRef.current,
           }, viewport);
         }
 
@@ -3023,6 +3023,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => markDirty('overlay'), [areaCovers, areaShow, markDirty]);
   // The tokens drawn, each dotted for the areas it stands in (drawAreas.ts).
   const areaDotTokensRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
+  // The tokens the area preview's size plate steps aside for: only those this viewer is drawn, so it never hints at a hidden one.
+  const aoeAvoidRef = useRef<Token[]>([]);
+  aoeAvoidRef.current = drawnTokens;
   areaDotTokensRef.current = currentMap && mapAreas.areas.length > 0
     ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2 }))
     : [];
