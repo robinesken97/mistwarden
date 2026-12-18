@@ -12,6 +12,7 @@
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
+import { calcGridDistance } from '@/utils/geometry';
 import { tokensInArea, areaPath } from '@/components/campaign/map/aoeGeometry';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, CombatTarget, CombatConsequence, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -31,7 +32,7 @@ const make = (id: string, name: string, x: number, y: number, type: TokenType, d
 }) as unknown as Token;
 
 export const TOKENS: Token[] = [
-  make('maren', 'Maren', 2, 5, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-maren', characterId: 'c-maren' }),
+  make('maren', 'Maren', 1, 5, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-maren', characterId: 'c-maren' }),
   make('tamsin', 'Tamsin', 9, 3, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-tamsin', characterId: 'c-tamsin' }),
   make('odo', 'Odo', 6, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-odo', characterId: 'c-odo' }),
   make('fanatic', 'Cult Fanatic', 8, 5, TokenType.NPC, TokenDisposition.HOSTILE),
@@ -76,7 +77,9 @@ export const SPELLS: Record<SpellKey, SpellFacts> = {
   },
 };
 
-const distFt = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.round((Math.hypot(a.x - b.x, a.y - b.y) / CELL) * 5);
+/** Feet over the grid as the app measures them (utils/geometry.ts, the flat diagonal rule): whole squares, the larger step counts. */
+const distFt = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  calcGridDistance(Math.abs(Math.round((a.x - b.x) / CELL)), Math.abs(Math.round((a.y - b.y) / CELL)), 5, 'flat');
 /** How far the sphere's point is from the caster, in feet. */
 export const ORIGIN_FT = () => distFt(SPELLS.fireball.origin!, CASTER_CENTRE);
 const centreOf = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL });

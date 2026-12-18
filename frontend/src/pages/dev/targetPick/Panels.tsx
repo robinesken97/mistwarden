@@ -34,12 +34,13 @@ const bonusOf = (spell: SpellKey, id: string) => (SPELLS[spell].ability === 'dex
 
 // ---- step 2: the pick ----
 
-function CandidateRow({ c, spell, locked, onToggle }: { c: Candidate; spell: SpellKey; locked: boolean; onToggle?: (id: string) => void }) {
+/** `always`: the spell hits every creature in its area (SRD), so the switch is locked on. Sparing allies is a table rule (a toggle in the Rules tab), not the default. */
+function CandidateRow({ c, spell, locked, always = false, onToggle }: { c: Candidate; spell: SpellKey; locked: boolean; always?: boolean; onToggle?: (id: string) => void }) {
   const off = c.blocked !== null;
   const line = off ? c.blocked : spell === 'fireball' ? `${c.feet} ft from the point` : `${c.feet} ft from you`;
   return (
     <Row role="listitem" lead={<TokenRing token={c.token} />} title={c.token.name} line={line} tag={c.ally ? 'Ally' : undefined} off={off}
-      trailing={off ? undefined : <OnOff label={`Target ${c.token.name}`} checked={c.chosen} onChange={() => onToggle?.(c.token.id)} disabled={locked && !c.chosen} />}
+      trailing={off ? undefined : <OnOff label={`Target ${c.token.name}`} checked={c.chosen} onChange={() => onToggle?.(c.token.id)} disabled={always || (locked && !c.chosen)} />}
       data-candidate={c.token.id} />
   );
 }
@@ -66,7 +67,7 @@ export function PickCard({ spell, picked, onToggle }: { spell: SpellKey; picked:
         </Block>
         <div role="list">
           <RowGroup title={spell === 'fireball' ? 'In the area' : 'Within range'} count={open.length}>
-            {open.map((c) => <CandidateRow key={c.token.id} c={c} spell={spell} locked={full} onToggle={onToggle} />)}
+            {open.map((c) => <CandidateRow key={c.token.id} c={c} spell={spell} locked={full} always={spell === 'fireball'} onToggle={onToggle} />)}
           </RowGroup>
           <RowGroup title={spell === 'fireball' ? 'Outside the area' : 'Cannot be chosen'} count={blocked.length}>
             {blocked.map((c) => <CandidateRow key={c.token.id} c={c} spell={spell} locked onToggle={onToggle} />)}
@@ -76,7 +77,7 @@ export function PickCard({ spell, picked, onToggle }: { spell: SpellKey; picked:
       {/* The action stays in view while the list scrolls. */}
       <div className="flex shrink-0 flex-col gap-3 px-4 pb-4 pt-4">
         <div className="flex flex-col gap-3">
-          {allies > 0 && <Hint className="text-warning-ink">{allies === 1 ? 'One ally is in the area.' : `${allies} allies are in the area.`} Switch them off to spare them.</Hint>}
+          {allies > 0 && <Hint className="text-warning-ink">{allies === 1 ? 'One ally is in the area.' : `${allies} allies are in the area.`} {spell === 'fireball' ? 'The spell hits every creature in it.' : 'Allies can be chosen.'}</Hint>}
           <div className="grid grid-cols-2 gap-3">
             <Button variant="soft-accent" disabled={chosen.length === 0}>{spell === 'fireball' ? `Cast, ${chosen.length} saves` : `Cast on ${chosen.length}`}</Button>
             <Button variant="soft">Cancel</Button>

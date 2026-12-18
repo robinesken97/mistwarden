@@ -48,7 +48,7 @@ function DieBox({ children }: { children: ReactNode }) {
 function AbilityWord({ ability }: { ability: 'dex' | 'wis' }) {
   return (
     <span className="inline-flex items-center gap-u4 whitespace-nowrap">
-      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="-my-px shrink-0 text-ink-secondary" />
+      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="shrink-0 text-ink-secondary" />
       <span className={cn('text-sm leading-5 font-bold uppercase tracking-[.05em] text-ink-secondary', CAP)}>{ABILITY_SHORT[ability]}</span>
     </span>
   );

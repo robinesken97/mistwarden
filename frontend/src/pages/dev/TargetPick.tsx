@@ -91,7 +91,7 @@ export default function TargetPick() {
   if (STEP === 6 && VIEW === 'sheet') {
     return (
       <main className="flex h-dvh min-h-0 flex-col bg-canvas text-ink">
-        <Header title="Maren" sub="Sheet, roll log" />
+        <Header title="Maren" sub="Roll log, as the DM sees it" />
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-5 top-1" />
           <div className="mb-3"><PanelHeader icon={ScrollText} title="Roll log" subtitle="The sheet's protocol, wide" className="px-0" /></div>
