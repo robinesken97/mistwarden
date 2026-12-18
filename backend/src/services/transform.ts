@@ -26,8 +26,10 @@
  *   Dispel Magic, End by hand and Revert end.
  *
  * Sends: `character.form.started { characterId, name, source, permanent? }`
- * and `character.form.ended { characterId, name, reason }` to the campaign, the
- * hit points again as `character.hp.updated`, the sheet as `character:updated`,
+ * and `character.form.ended { characterId, name, reason }` to those who may read
+ * the character's hit points (services/sheetHp.ts emitToSheetHpReaders: a
+ * polymorphed NPC's form and source reach no one its sheet is kept from), the
+ * hit points again as `character.hp.updated` to the same readers, the sheet as `character:updated`,
  * the maps whose tokens changed and the initiative order.
  */
 
@@ -52,6 +54,7 @@ import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
+import { emitToSheetHpReaders } from './sheetHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
@@ -73,7 +76,7 @@ export interface StoredForm {
 }
 
 /** A character row as sent again. */
-type SentCharacter = Pick<Character, 'id' | 'gameSystem' | 'data'>;
+type SentCharacter = Pick<Character, 'id' | 'userId' | 'gameSystem' | 'data'>;
 
 /** Why a form ended, as `character.form.ended` says it. */
 export type FormEndReason = 'revert' | 'zero' | 'duration' | 'ended';
@@ -280,7 +283,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
 
   const view = formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
-  io.to(campaignId).emit('character.form.started', { characterId: character.id, name: creature.name, source: outcome.form.source });
+  await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', () => ({ characterId: character.id, name: creature.name, source: outcome.form.source }));
   return { ok: true, form: outcome.form, view };
 }
 
@@ -333,7 +336,7 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
   if (done.permanent) {
     await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
     await resendEffects(campaignId, io);
-    io.to(campaignId).emit('character.form.started', { characterId, name: done.form.name, source: done.form.source, permanent: true });
+    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.started', () => ({ characterId, name: done.form.name, source: done.form.source, permanent: true }));
     return true;
   }
   await formEnded(io, campaignId, characterId, done.form, reason, done.updated);
@@ -377,10 +380,10 @@ export async function formEnded(
     // At 0 the hit point change that ended it has sent the hit points already.
     if (updated && reason !== 'zero') {
       const hp = rec(rec(updated.data).hp);
-      io.to(campaignId).emit('character.hp.updated', { characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } });
+      await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
     }
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
-    io.to(campaignId).emit('character.form.ended', { characterId, name: form.name, reason });
+    await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', () => ({ characterId, name: form.name, reason }));
   } catch (err) {
     logger.warn('a form\'s end was not carried through', { err, campaignId, characterId });
   }

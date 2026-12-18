@@ -215,6 +215,17 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Feral Senses, from 18th level: "When you attack a creature you can't see, your inability to see it doesn't impose disadvantage on your
+  // attack rolls against it": said with each weapon attack (a spell attack is the player's to tell). Knowing where an invisible creature
+  // within 30 feet is, unless it is hidden or the ranger is blinded or deafened, is the table's to tell: no sense the model has is it.
+  'class:ranger:feral senses': {
+    level: 18,
+    effects: [{
+      name: 'Feral Senses',
+      source: { kind: 'feature', name: 'Feral Senses' },
+      modifiers: (['melee', 'ranged'] as const).map((on) => ({ kind: 'attackNote' as const, on, text: "a target you can't see gives no disadvantage for not seeing it" })),
+    }],
+  },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).

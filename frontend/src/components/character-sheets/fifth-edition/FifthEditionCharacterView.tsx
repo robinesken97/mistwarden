@@ -71,7 +71,7 @@ import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBloc
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/rules/attackAutomation';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
@@ -293,7 +293,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
     return !row || row.range == null || row.range <= 10;
   };
-  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/attackAutomation.ts tableAutoCrit), read from the
+  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/rules/attackAutomation.ts tableAutoCrit), read from the
   // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
   const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
   const autoCrit = (name: string) => {
@@ -309,7 +309,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     socketService.onCreatureReducedToZero(onKill);
     return () => socketService.off('creature.reducedToZero', onKill);
   }, [character.id]);
-  // The campaign's Attack and damage rule after a weapon attack's roll (utils/attackAutomation.ts): the attack whose damage is rolled at
+  // The campaign's Attack and damage rule after a weapon attack's roll (utils/rules/attackAutomation.ts): the attack whose damage is rolled at
   // once (`roll`, auto on a hit) or offered (`offer`), and the roll it follows (`at`), so each attack roll rolls its damage once.
   const damageRule = attackDamageMode(rollRules?.automation);
   const [hitFor, setHitFor] = useState<{ name: string; then: 'roll' | 'offer'; at: number } | null>(null);

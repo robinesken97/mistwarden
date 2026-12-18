@@ -7,7 +7,8 @@
  * did nothing — the player's own token was underneath the whole time.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { useGameStore } from '@/stores/gameStore';
 import {
   tokenCoversCell,
   effectiveTokenHp,
@@ -375,5 +376,43 @@ describe('blockingTokensAt', () => {
   it('follows the character sheet when deciding a bound token is down', () => {
     const ally = makeToken('ally', { position: { x: 3, y: 3 }, characterId: 'char-2', hp: alive });
     expect(blockingTokensAt([mover, ally], mover, { x: 3, y: 3 }, { 'char-2': downed })).toEqual([]);
+  });
+});
+
+/**
+ * An NPC sheet's hit points the server keeps from a player (backend
+ * services/sheetHp.ts): the roster lists the sheet without them, a bar the GM
+ * turns on sends them, and a bar turned off sends null. The cache holds only
+ * what was sent, so the token's own gate decides the rest.
+ */
+describe('visibleTokenHp with an NPC sheet the server keeps back', () => {
+  const sheetHp = { current: 7331, max: 9887, temp: 0 };
+  const cache = () => useGameStore.getState().characterHp;
+  const npc = (over: Partial<Token> = {}) => makeToken('npc', { characterId: 'npc-sheet', type: TokenType.NPC, ...over });
+
+  beforeEach(() => {
+    useGameStore.setState({ characterHp: {} });
+    useGameStore.getState().seedCharacterHp([{ id: 'npc-sheet', hp: null }]);
+  });
+
+  it('a roster entry without hit points leaves no entry, so the bar decides: on shows the token\'s, off none', () => {
+    expect(cache()).not.toHaveProperty('npc-sheet');
+    expect(visibleTokenHp(npc({ hp: { current: 2, max: 6, temp: 0 }, showHpBar: true }), cache(), false)).toEqual({ current: 2, max: 6, temp: 0 });
+    expect(visibleTokenHp(npc({ hp: { current: 2, max: 6, temp: 0 }, showHpBar: false }), cache(), false)).toBeNull();
+  });
+
+  it('a bound token keeping no hit points of its own shows nothing, and no NaN, until the sheet\'s arrive', () => {
+    expect(visibleTokenHp(npc({ hp: null, showHpBar: true }), cache(), false)).toBeNull();
+    useGameStore.getState().setCharacterHp('npc-sheet', sheetHp);
+    expect(visibleTokenHp(npc({ hp: null, showHpBar: true }), cache(), false)).toEqual(sheetHp);
+  });
+
+  it('null for a bar turned off drops the numbers kept, and a roster refetch without them does too', () => {
+    useGameStore.getState().setCharacterHp('npc-sheet', sheetHp);
+    useGameStore.getState().setCharacterHp('npc-sheet', null);
+    expect(visibleTokenHp(npc({ hp: null, showHpBar: false }), cache(), false)).toBeNull();
+    useGameStore.getState().setCharacterHp('npc-sheet', sheetHp);
+    useGameStore.getState().seedCharacterHp([{ id: 'npc-sheet', hp: null }]);
+    expect(cache()).not.toHaveProperty('npc-sheet');
   });
 });

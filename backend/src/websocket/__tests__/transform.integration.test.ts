@@ -265,6 +265,42 @@ describe('the spells', () => {
   });
 });
 
+describe('who is told', () => {
+  it('a polymorphed NPC: its form, its source and its hit points reach the GM, never a player its sheet is kept from', async () => {
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Hidden', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Hidden', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      const heard: string[] = [];
+      const sheets: unknown[] = [];
+      const listen = (event: string, payload: { characterId?: string; character?: { id?: string; data?: unknown } }) => {
+        // The sheet itself goes to every member, without its hit points for one who may not read them (services/sheetHp.ts).
+        if (event === 'character.updated' && (payload?.characterId === npc || payload?.character?.id === npc)) sheets.push(payload.character?.data);
+        else if (payload?.characterId === npc) heard.push(event);
+      };
+      other.onAny(listen);
+      const started = waitForEvent(gm, 'character.form.started');
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      await started;
+      const hurt = waitForEvent(gm, 'character.form.ended');
+      gm.emit('character.hp.update', { characterId: npc, delta: -15 });
+      await hurt;
+      await new Promise((r) => setTimeout(r, 300));
+      other.offAny(listen);
+      expect(heard).toEqual([]);
+      for (const data of sheets) expect(data).not.toHaveProperty('hp');
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
+  });
+
+  it('a player\'s character: every member is told, as they read its hit points', async () => {
+    await reset();
+    const toOther = waitForEvent<{ characterId: string }>(other, 'character.form.started');
+    await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect((await toOther).characterId).toBe(druid);
+  });
+});
+
 describe('the initiative order', () => {
   afterEach(() => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [] }));
 
