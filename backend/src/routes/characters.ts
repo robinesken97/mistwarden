@@ -28,7 +28,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { emitToSheetHpReaders, sheetHpRule, sheetWithoutHp } from '../services/sheetHp';
+import { emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -86,18 +86,23 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 
 /**
  * Tell a campaign's open pages that one of its characters came, went or was
- * deleted; they refetch the roster. Never throws: the change is saved.
+ * deleted; they refetch the roster. Only to whom may read it whole (`userId`
+ * is its owner): a player is not told of an NPC sheet (services/sheetHp.ts).
+ * Never throws: the change is saved.
  */
-function announceCharacter(
+async function announceCharacter(
   campaignId: string,
   action: 'character.assigned' | 'character.unassigned' | 'character.deleted',
   characterId: string,
   userId: string,
-): void {
+): Promise<void> {
   try {
     // campaignId as every roster.updated carries it: a page follows the event
     // only for its own campaign.
-    broadcastToCampaign(campaignId, 'roster.updated', { action, characterId, userId, campaignId });
+    const payload = { action, characterId, userId, campaignId };
+    const sheet = { id: characterId, userId };
+    if (await sheetReadByAll(campaignId, sheet)) broadcastToCampaign(campaignId, 'roster.updated', payload);
+    else await emitSheetRosterChange(getSocketInstance(), campaignId, sheet, payload);
   } catch (error) {
     logger.error('Failed to broadcast roster update', { err: error });
   }
@@ -349,7 +354,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     });
 
     // The campaign's open pages bring the new character into their roster.
-    if (campaignId) announceCharacter(campaignId, 'character.assigned', character.id, userId);
+    if (campaignId) await announceCharacter(campaignId, 'character.assigned', character.id, userId);
 
     return res.status(201).json({
       message: 'Character created successfully',
@@ -524,14 +529,16 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // All campaign members can VIEW characters, but only owner/GM can EDIT
     // Any campaign member (GM, player or spectator) can view characters in
     // the campaign, while the owner is still a member of it.
-    if (character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))) {
+    // An NPC sheet only to whom may read it whole; its hit points reach a
+    // player who may have them through the roster and their events (services/sheetHp.ts).
+    const reader = { userId, role: membership?.role };
+    if (
+      character.campaignId && membership && (await ownerStillIn(character.userId, character.campaignId))
+      && (await sheetReadRule(character.campaignId, [character], [reader])).whole(reader, character)
+    ) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      const read = characterForReader(sent, isGm, userId);
-      // Its hit points, death saves and hit dice only where they may go (services/sheetHp.ts).
-      const reader = { userId, role: membership.role };
-      const mayReadHp = await sheetHpRule(character.campaignId, [character], [reader]);
-      return res.status(200).json({ character: mayReadHp(reader, character) ? read : sheetWithoutHp(read) });
+      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -1192,14 +1199,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // The sheet itself is deliberately NOT sent here. Membership of the
     // character's campaign is what entitles someone to read it, and these
     // campaigns are by definition not that one; they get the id and the fact
-    // that a token moved on, which is all a repaint needs.
+    // that a token moved on, which is all a repaint needs, and only who is
+    // sent a token of it (services/sheetHp.ts emitTokensChanged).
     try {
       for (const affectedCampaignId of campaignsWithChangedTokens) {
         if (affectedCampaignId === sheetCampaignId) continue;
-        broadcastToCampaign(affectedCampaignId, 'character.updated', {
-          characterId: updatedCharacter.id,
-          tokensChanged: true,
-        });
+        await emitTokensChanged(getSocketInstance(), affectedCampaignId, updatedCharacter);
       }
     } catch (error) {
       logger.error('Failed to broadcast token repaint', { err: error });
@@ -1428,7 +1433,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       await tx.character.delete({ where: { id } });
       return held?.campaignId ?? null;
     });
-    if (deletedFrom) announceCharacter(deletedFrom, 'character.deleted', id, userId);
+    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1550,7 +1555,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
         return { updatedCharacter, leftCampaignId, effectsEnded };
       });
 
-      if (leftCampaignId) announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
+      if (leftCampaignId) await announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
       if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
       await clearEffectConditions(ended);
 
@@ -1639,10 +1644,10 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     });
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
-    if (fromCampaignId && fromCampaignId !== campaignId) announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
+    if (fromCampaignId && fromCampaignId !== campaignId) await announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
     if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
     await clearEffectConditions(ended);
-    announceCharacter(campaignId, 'character.assigned', id, userId);
+    await announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
     // and its sheet now share their conditions (utils/sheetConditions.ts).
     await followTokensOnJoin(campaignId, id);
@@ -1668,7 +1673,8 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
 export async function followTokensOnJoin(campaignId: string, characterId: string): Promise<void> {
   try {
     if ((await reconcileSheetConditions(characterId)).length === 0) return;
-    broadcastToCampaign(campaignId, 'character.updated', { characterId, tokensChanged: true });
+    const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true } });
+    if (sheet) await emitTokensChanged(getSocketInstance(), campaignId, sheet);
     await resendInitiative(campaignId);
   } catch (error) {
     logger.error('Failed to share token conditions with a joining character', { err: error });
