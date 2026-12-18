@@ -134,18 +134,22 @@ export interface Seen {
   raw: Map<string, Token>;
 }
 
+/** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
+const HP_PROBE = { current: 1, max: 1, temp: 0 };
+
 /**
  * Whether a player is sent this token's hit points: they are sent the token
- * (seenBy) and the token rule keeps its `hp` field for them (tokenSentTo: its
- * controller, or everyone once the GM turns the bar on). Asked of the field,
- * not its value: a token bound to a sheet keeps `hp` null, its sheet holds
- * them. The one rule for `token.damaged` (websocket/handlers/damage.ts) and
- * for a sheet's hit points (services/sheetHp.ts).
+ * (seenBy) and the token rule keeps its hit points for them (tokenSentTo: its
+ * controller, or everyone once the GM turns the bar on). Every token in
+ * `tokenIds` reaches them unmasked (theirs, not obscured, or revealed to
+ * them), so it is asked as revealed. The one rule for `token.damaged`
+ * (websocket/handlers/damage.ts) and for a sheet's hit points
+ * (services/sheetHp.ts).
  */
 export function sentTokenHp(seen: Seen | undefined, tokenId: string): boolean {
   const raw = seen?.raw.get(tokenId);
   if (!seen || !raw || !seen.tokenIds.has(tokenId)) return false;
-  return 'hp' in tokenSentTo({ ...raw, hp: raw.hp ?? null }, seen.controlled.has(tokenId));
+  return tokenSentTo({ ...raw, hp: raw.hp ?? HP_PROBE }, seen.controlled.has(tokenId), false, true).hp != null;
 }
 
 export interface Viewer {

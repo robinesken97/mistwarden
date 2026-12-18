@@ -28,7 +28,8 @@ jest.setTimeout(30000);
 const app = createTestApp();
 const runId = randomUUID().slice(0, 8);
 const email = (name: string) => `sheethp-${name}-${runId}@test.mistwarden.local`;
-const SENTINEL = /9887|7331|7330|7329/;
+// Bounded, so the hex of an id never matches: in JSON the numbers stand between `:` or `[` and `,`, `}` or `]`.
+const SENTINEL = /[^\w-](9887|7331|7330|7329)[^\w-]/;
 const PC_MAX = 5151;
 
 let server: WsTestServer;
@@ -52,6 +53,11 @@ const sheet = (name: string, current: number, maximum: number) => ({
 });
 
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[] };
+const tokens = (npc: Record<string, unknown> = {}) => [
+  // The bound token's own hit points differ from the sheet's, so a sheet number arriving is the sheet's.
+  { ...base, id: 'npc', name: 'Warden', position: { x: 1, y: 1 }, characterId: npcId, controlledBy: null, type: 'npc', hp: { current: 5, max: 6, temp: 0 }, showHpBar: false, ...npc },
+  { ...base, id: 'pc', name: 'Aldra', position: { x: 2, y: 2 }, characterId: pcId, controlledBy: aliceId, type: 'player', hp: null, showHpBar: false },
+];
 const tokenUrl = (tokenId: string) => `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${tokenId}`;
 const signIn = async (name: string) => {
   const agent = request.agent(app);
@@ -87,11 +93,7 @@ beforeAll(async () => {
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
-      tokens: [
-        // The bound token's own hit points differ from the sheet's, so a sheet number arriving is the sheet's.
-        { ...base, id: 'npc', name: 'Warden', position: { x: 1, y: 1 }, characterId: npcId, controlledBy: null, type: 'npc', hp: { current: 5, max: 6, temp: 0 }, showHpBar: false },
-        { ...base, id: 'pc', name: 'Aldra', position: { x: 2, y: 2 }, characterId: pcId, controlledBy: aliceId, type: 'player', hp: null, showHpBar: false },
-      ],
+      tokens: toJson(tokens()),
     },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -120,6 +122,7 @@ afterAll(async () => {
 beforeEach(async () => {
   clearState(campaignId);
   await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet('Warden', 7331, 9887)) } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await setBar(false);
   await quiet();
   clear();
@@ -135,6 +138,10 @@ describe('an NPC sheet with its token\'s bar off', () => {
     const saved = waitForEvent<{ character: { data: { hp: { maximum: number } } } }>(sockets.gm, 'character.updated');
     expect((await gmAgent.put(`/api/characters/${npcId}`).send({ data: sheet('Warden', 7329, 9887) })).status).toBe(200);
     expect((await saved).character.data.hp.maximum).toBe(9887);
+    // Temporary hit points.
+    const temporary = waitForEvent(sockets.gm, 'character.hp.updated');
+    sockets.gm.emit('character.hp.temporary', { characterId: npcId, temporary: 5 });
+    await temporary;
     // The order, with the NPC in it.
     const order = waitForEvent(sockets.gm, 'initiative.state');
     sockets.gm.emit('initiative.add', { tokenId: 'npc', mapId });
@@ -166,6 +173,13 @@ describe('an NPC sheet with its token\'s bar off', () => {
       const roster = await agent.get(`/api/campaigns/${campaignId}/characters`);
       expect(roster.status).toBe(200);
       expect(JSON.stringify(roster.body)).not.toMatch(SENTINEL);
+    }
+    for (const agent of [bobAgent, specAgent]) {
+      for (const url of [`/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/maps/${mapId}`]) {
+        const res = await agent.get(url);
+        expect(res.status).toBe(200);
+        expect(JSON.stringify(res.body)).not.toMatch(SENTINEL);
+      }
     }
     expect(JSON.stringify((await gmAgent.get(`/api/characters/${npcId}`)).body)).toMatch(/9887/);
     expect(JSON.stringify((await gmAgent.get(`/api/campaigns/${campaignId}/characters`)).body)).toMatch(/9887/);
@@ -216,5 +230,49 @@ describe('a player\'s character', () => {
     expect((await watched).hp.max).toBe(PC_MAX);
     const one = await bobAgent.get(`/api/characters/${pcId}`);
     expect(one.body.character.data.hp.maximum).toBe(PC_MAX);
+  });
+});
+
+describe('joining the table', () => {
+  it('sends a player who joins nothing of the NPC sheet\'s hit points', async () => {
+    const late = await server.connectClient(await server.loginAs(bobId));
+    const got: Array<[string, unknown]> = [];
+    late.onAny((event: string, payload: unknown) => { got.push([event, payload]); });
+    const joined = waitForEvent(late, 'authenticated');
+    late.emit('authenticate', { campaignId });
+    await joined;
+    late.emit('initiative.request_state');
+    await quiet();
+    expect(got.length).toBeGreaterThan(0);
+    expect(JSON.stringify(got)).not.toMatch(SENTINEL);
+    late.disconnect();
+  });
+});
+
+describe('an obscured NPC token the GM reveals to one player', () => {
+  beforeEach(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens({ obscured: true, revealedTo: [bobId] })) } });
+    await quiet();
+    clear();
+  });
+
+  it('with the bar off: the player it is revealed to is sent no hit points of the sheet', async () => {
+    sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -1 });
+    await waitForEvent(sockets.gm, 'character.hp.updated');
+    await quiet();
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId)).toHaveLength(0);
+      expect(heardText(who)).not.toMatch(SENTINEL);
+    }
+  });
+
+  it('with the bar on: the player it is revealed to is, the others, who see only a masked shape, are not', async () => {
+    await setBar(true);
+    await quiet();
+    expect(hpEvents('bob', npcId).at(-1)?.hp).toMatchObject({ max: 9887 });
+    for (const who of ['alice', 'spec'] as const) {
+      expect(hpEvents(who, npcId)).toHaveLength(0);
+      expect(heardText(who)).not.toMatch(SENTINEL);
+    }
   });
 });
