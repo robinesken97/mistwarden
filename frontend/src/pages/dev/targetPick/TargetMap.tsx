@@ -1,0 +1,145 @@
+// Added for Mistwarden on 2026-12-18.
+// ============================================
+// The map of /dev/target-pick: the app's own layers (drawGrid, drawTokens with
+// the selected ring, drawAoEOverlay) on one canvas. Page-local on top of them,
+// because the app has no target mode yet: the range ring, the numbers of the
+// chosen targets (pick order) and the result marks of the saves.
+// ============================================
+
+import { useEffect, useRef } from 'react';
+import { drawGrid, GRID_LOOK_DEFAULT } from '@/components/campaign/map/layers/drawGrid';
+import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
+import { drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
+import { applyViewport, clearLayer } from '@/components/campaign/map/layerCanvas';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
+import type { Viewport } from '@/components/campaign/map/layers/types';
+import { CELL, COLS, ROWS, TOKENS, CASTER_CENTRE, SPELLS, type SpellKey } from './data';
+
+export type Mark = 'success' | 'fail' | 'wait';
+
+export interface TargetMapProps {
+  spell: SpellKey;
+  /** Creature ids in the order they were chosen: ringed and numbered. */
+  chosen?: readonly string[];
+  /** The spell's area pinned at its point, or the range ring around the caster. */
+  showArea?: boolean;
+  showRange?: boolean;
+  /** Result marks beside a token (steps 4 and 5). */
+  marks?: Readonly<Record<string, Mark>>;
+  /** The creature whose turn it is to answer (a player's own token, the turn ring). */
+  turnId?: string | null;
+  /** The caster's token ringed as selected (step 1). */
+  casterSelected?: boolean;
+  /** The pick order drawn in a disc on each chosen token (a spell with a count). */
+  numbered?: boolean;
+  /** Creatures dimmed as not choosable. */
+  dim?: readonly string[];
+  label: string;
+}
+
+/** Grey for a creature that cannot be chosen: drawn over its disc by the canvas, in the ink channel. */
+function tokenCentre(id: string) {
+  const t = TOKENS.find((x) => x.id === id)!;
+  return { x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL };
+}
+
+export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], label }: TargetMapProps) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const box = canvas.parentElement!.getBoundingClientRect();
+      const zoom = Math.min(box.width / (COLS * CELL), box.height / (ROWS * CELL));
+      const w = COLS * CELL * zoom;
+      const h = ROWS * CELL * zoom;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      clearLayer(ctx);
+      const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: CELL, mapWidth: COLS, mapHeight: ROWS };
+      applyViewport(ctx, viewport, dpr);
+      ctx.fillStyle = themeRgb('bg-base', '20 20 19');
+      ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+      drawGrid(ctx, { ...GRID_LOOK_DEFAULT, color: '#ffffff', opacity: 0.1 }, viewport);
+
+      const s = SPELLS[spell];
+      // The range ring: where a creature may be chosen from (Hold Person, 60 ft).
+      if (showRange) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(CASTER_CENTRE.x, CASTER_CENTRE.y, (s.range / 5) * CELL, 0, Math.PI * 2);
+        ctx.fillStyle = themeRgb('brand', '186 175 230', 0.07);
+        ctx.fill();
+        ctx.setLineDash([10 / zoom, 8 / zoom]);
+        ctx.lineWidth = 2 / zoom;
+        ctx.strokeStyle = themeRgb('brand', '186 175 230', 0.7);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // The area, as the Spell area tool draws it, pinned at its point.
+      if (showArea && s.area && s.origin) {
+        drawAoEOverlay(ctx, {
+          config: { shape: s.area.shape, sizeFt: s.area.sizeFt }, anchor: { point: s.origin, exact: true }, hoverMapPx: null, aimMapPx: null,
+          hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance',
+        }, viewport);
+      }
+
+      const state: TokenDrawState = {
+        // The app's token y counts from the bottom (MCP: bottom-left origin); the fixture counts from the top, as the picture reads.
+        tokens: TOKENS.map((t) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } })), tokenImages: new Map(), animatingTokens: new Map(), heldAt: {}, now: 0, draggedToken: null, heldDrawnAt: null,
+        hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
+        characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: turnId, pulsePhase: 0.5, peekTokenId: null,
+        selectedTokenId: casterSelected ? 'maren' : null, selectedTokenIds: new Set(casterSelected ? ['maren'] : chosen),
+        symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
+      };
+      drawTokens(ctx, state, viewport);
+
+      // Not choosable: a grey veil over the disc.
+      for (const id of dim) {
+        const c = tokenCentre(id);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = themeRgb('bg-base', '20 20 19', 0.55);
+        ctx.fill();
+      }
+      // The pick order, in a disc at the token's top left.
+      if (numbered) chosen.forEach((id, i) => {
+        const c = tokenCentre(id);
+        const x = c.x - CELL * 0.38;
+        const y = c.y - CELL * 0.38;
+        ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 8.5, 0, Math.PI * 2); ctx.fillStyle = themeRgb('brand', '186 175 230'); ctx.fill();
+        ctx.font = "800 12px 'Inter', system-ui, sans-serif";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = themeRgb('bg-base', '20 20 19');
+        const cap = ctx.measureText('8').actualBoundingBoxAscent || 8.6;
+        ctx.fillText(String(i + 1), x, y + cap / 2);
+      });
+      // The save marks at the token's top right: a check, a cross, a pause.
+      for (const [id, mark] of Object.entries(marks)) {
+        const c = tokenCentre(id);
+        const x = c.x + CELL * 0.38;
+        const y = c.y - CELL * 0.38;
+        const colour = mark === 'success' ? themeRgb('success', '46 187 92') : mark === 'fail' ? themeRgb('danger', '218 134 128') : themeRgb('warning', '232 156 24');
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fillStyle = colour; ctx.fill();
+        ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
+        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath();
+        if (mark === 'success') { ctx.moveTo(x - 4, y); ctx.lineTo(x - 1, y + 3); ctx.lineTo(x + 4, y - 3); }
+        else if (mark === 'fail') { ctx.moveTo(x - 3.5, y - 3.5); ctx.lineTo(x + 3.5, y + 3.5); ctx.moveTo(x + 3.5, y - 3.5); ctx.lineTo(x - 3.5, y + 3.5); }
+        else { ctx.moveTo(x - 2.5, y - 3.5); ctx.lineTo(x - 2.5, y + 3.5); ctx.moveTo(x + 2.5, y - 3.5); ctx.lineTo(x + 2.5, y + 3.5); }
+        ctx.stroke();
+      }
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas.parentElement!);
+    return () => observer.disconnect();
+  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim]);
+  return <div className="grid size-full place-items-center overflow-hidden"><canvas ref={ref} role="img" aria-label={label} className="block rounded-[10px]" /></div>;
+}

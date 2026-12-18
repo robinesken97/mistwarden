@@ -1,0 +1,175 @@
+// Added for Mistwarden on 2026-12-18.
+// ============================================
+// The fixture of /dev/target-pick: one cast, one typed combat event (PR #392's
+// CombatEvent) that every step reads, by the stage it is in. Fireball is the
+// main flow (damage, half on a passed save, a defense); Hold Person carries
+// the same flow where it differs (a count and a range, a humanoid check, a
+// condition on a fail, no damage). The arithmetic is the rules module's, not
+// typed in: the half is rounded down, then the defenses (res.ts).
+// Names: SRD 5.1 or invented.
+// ============================================
+
+import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import type { AbilityKey } from '@/utils/rules/effects/model';
+import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
+import { tokensInArea, areaPath } from '@/components/campaign/map/aoeGeometry';
+import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
+import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, CombatTarget, CombatConsequence, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
+
+export type SpellKey = 'fireball' | 'hold';
+export type Viewer = 'gm' | 'tamsin' | 'maren';
+
+/** The map: 16 by 11 squares of 5 feet. */
+export const CELL = 50;
+export const COLS = 16;
+export const ROWS = 11;
+export const FRAME: AreaFrame = { width: COLS, height: ROWS, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
+
+const make = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}): Token => ({
+  id, name, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
+  type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null, ...extra,
+}) as unknown as Token;
+
+export const TOKENS: Token[] = [
+  make('maren', 'Maren', 2, 5, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-maren', characterId: 'c-maren' }),
+  make('tamsin', 'Tamsin', 9, 3, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-tamsin', characterId: 'c-tamsin' }),
+  make('odo', 'Odo', 6, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-odo', characterId: 'c-odo' }),
+  make('fanatic', 'Cult Fanatic', 8, 5, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('goblin', 'Goblin Boss', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('imp', 'Imp', 9, 7, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('bandit', 'Bandit Captain', 14, 2, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('ogre', 'Marsh Ogre', 13, 9, TokenType.NPC, TokenDisposition.HOSTILE),
+];
+export const tokenById = (id: string) => TOKENS.find((t) => t.id === id)!;
+
+export interface Facts { dexBonus: number; wisBonus: number; humanoid: boolean; defenses?: Record<string, string> }
+/** What the fixture knows of each creature: its save bonuses, its kind, the stat block's defense lines. */
+export const FACTS: Record<string, Facts> = {
+  maren: { dexBonus: 2, wisBonus: 1, humanoid: true },
+  tamsin: { dexBonus: 3, wisBonus: 0, humanoid: true },
+  odo: { dexBonus: 1, wisBonus: 2, humanoid: true, defenses: { damageResistances: 'fire' } },
+  fanatic: { dexBonus: 2, wisBonus: 1, humanoid: true },
+  goblin: { dexBonus: 2, wisBonus: -1, humanoid: true },
+  imp: { dexBonus: 3, wisBonus: 1, humanoid: false, defenses: { damageImmunities: 'fire; poison' } },
+  bandit: { dexBonus: 2, wisBonus: 0, humanoid: true },
+  ogre: { dexBonus: -1, wisBonus: -2, humanoid: false },
+};
+
+export const CASTER = tokenById('maren');
+export const CASTER_CENTRE = { x: (CASTER.position.x + 0.5) * CELL, y: (CASTER.position.y + 0.5) * CELL };
+
+export interface SpellFacts {
+  key: SpellKey; name: string; level: number; slot: number; ability: AbilityKey; abilityWord: string; dc: number;
+  range: number; area: { shape: 'sphere'; sizeFt: number } | null; origin: { x: number; y: number } | null; count: number | null;
+  damage: { expression: string; dice: number[]; type: 'fire' } | null; onSuccess: 'half' | 'none'; concentration: boolean;
+}
+/** Maren: a 7th-level wizard, Intelligence 18 (spell save DC 15). The sphere's centre is a point 30 ft from her. */
+export const SPELLS: Record<SpellKey, SpellFacts> = {
+  fireball: {
+    key: 'fireball', name: 'Fireball', level: 3, slot: 3, ability: 'dex', abilityWord: 'Dexterity', dc: 15, range: 150,
+    area: { shape: 'sphere', sizeFt: 20 }, origin: { x: 9.5 * CELL, y: 5.5 * CELL }, count: null,
+    damage: { expression: '8d6', dice: [6, 3, 4, 2, 5, 1, 3, 4], type: 'fire' }, onSuccess: 'half', concentration: false,
+  },
+  hold: {
+    key: 'hold', name: 'Hold Person', level: 2, slot: 3, ability: 'wis', abilityWord: 'Wisdom', dc: 15, range: 60,
+    area: null, origin: null, count: 2, damage: null, onSuccess: 'none', concentration: true,
+  },
+};
+
+const distFt = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.round((Math.hypot(a.x - b.x, a.y - b.y) / CELL) * 5);
+/** How far the sphere's point is from the caster, in feet. */
+export const ORIGIN_FT = () => distFt(SPELLS.fireball.origin!, CASTER_CENTRE);
+const centreOf = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL });
+
+/** Who is in the sphere (the app's tokensInArea). */
+export function inSphere(): Token[] {
+  const spec = SPELLS.fireball;
+  const { outline } = areaPath({ shape: 'sphere', anchorX: spec.origin!.x, anchorY: spec.origin!.y, angle: 0, sizeFt: spec.area!.sizeFt, widthFt: null, exact: true }, FRAME);
+  return tokensInArea(TOKENS.filter((t) => t.id !== 'maren'), outline, FRAME);
+}
+
+/** A creature as the pick list offers it: whether it can be chosen, and why not. */
+export interface Candidate { token: Token; ally: boolean; feet: number; blocked: string | null; chosen: boolean }
+export function candidates(spell: SpellKey): Candidate[] {
+  const s = SPELLS[spell];
+  const ally = (t: Token) => t.disposition === TokenDisposition.FRIENDLY;
+  if (spell === 'fireball') {
+    const inside = new Set(inSphere().map((t) => t.id));
+    return TOKENS.filter((t) => t.id !== 'maren').map((t) => ({
+      token: t, ally: ally(t), feet: distFt(centreOf(t), s.origin!), blocked: inside.has(t.id) ? null : 'Outside the area', chosen: inside.has(t.id),
+    }));
+  }
+  const chosenByDefault = new Set(['fanatic', 'goblin']);
+  return TOKENS.filter((t) => t.id !== 'maren').map((t) => {
+    const feet = distFt(centreOf(t), CASTER_CENTRE);
+    const blocked = !FACTS[t.id].humanoid ? 'Not a humanoid' : feet > s.range ? `Out of range, ${feet} ft` : null;
+    return { token: t, ally: ally(t), feet, blocked, chosen: !blocked && chosenByDefault.has(t.id) };
+  });
+}
+
+// ---- the event ----
+
+const creature = (id: string): CombatCreature => ({ tokenId: id, mapId: 'm1', name: tokenById(id).name, ...(tokenById(id).characterId ? { characterId: tokenById(id).characterId! } : {}) });
+
+/** The d20 faces the saves came in with, by creature (the fixture's dice). */
+const FACES: Record<SpellKey, Record<string, number>> = {
+  fireball: { fanatic: 9, goblin: 17, imp: 8, tamsin: 8, odo: 16 },
+  hold: { fanatic: 6, goblin: 17 },
+};
+
+const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [] };
+
+/** `waiting`: who has not rolled yet at stage `rolled` (step 4), by creature id. */
+export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: readonly string[] = WAITING[spell]): CombatEvent {
+  const s = SPELLS[spell];
+  const picked = candidates(spell).filter((c) => c.chosen);
+  const rolledDamage = s.damage ? { rollId: 'r-dmg', parts: [{ amount: s.damage.dice.reduce((a, b) => a + b, 0), type: s.damage.type }], total: s.damage.dice.reduce((a, b) => a + b, 0) } : undefined;
+  const resolved = stage === 'resolved' || stage === 'applied';
+  const targets: CombatTarget[] = picked.map(({ token }) => {
+    const id = token.id;
+    const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
+    const face = FACES[spell][id];
+    if (waiting.includes(id) || face === undefined) return { creature: creature(id), outcome: null };
+    const total = face + bonus;
+    const outcome = total >= s.dc ? 'success' : 'fail';
+    const base: CombatTarget = { creature: creature(id), roll: { rollId: `r-${id}`, total, face }, outcome };
+    if (!resolved) return base;
+    if (rolledDamage) {
+      const half = outcome === 'success' && s.onSuccess === 'half';
+      const afterSave = half ? Math.floor(rolledDamage.total / 2) : rolledDamage.total;
+      const mods = statBlockDefenses(FACTS[id].defenses ?? {}).modifiers;
+      const hit = damageAfterDefenses(afterSave, s.damage!.type, true, mods);
+      base.damage = { amount: hit.amount, applied: stage === 'applied', ...(half && { half: true as const }), defenses: hit.level ? [hit.level] : [] };
+    }
+    if (spell === 'hold' && outcome === 'fail') {
+      const hold: CombatConsequence = { kind: 'condition', condition: 'paralyzed', status: stage === 'applied' ? 'applied' : 'proposed' };
+      base.consequences = [hold];
+    }
+    return base;
+  });
+  return {
+    id: `ev-${spell}`, kind: 'cast', stage, groupId: null, actor: creature('maren'), targets,
+    against: { kind: 'dc', dc: s.dc, ability: s.ability },
+    ...(rolledDamage && { damage: rolledDamage }),
+    spell: { id: spell, name: s.name, slotLevel: s.slot },
+    ...(s.damage && { onSuccess: { damage: s.onSuccess, from: 'spell' as const } }),
+    round: 2, turn: creature('maren'), secret: false, createdAt: '2026-12-18T10:00:00.000Z',
+  };
+}
+
+/** The event as one viewer is sent it (PR #392's visibility table, the part this fixture needs): the DC only on the viewer's own save or own cast, an amount only on a target the viewer controls (or for the GM). */
+export function sentTo(event: CombatEvent, viewer: Viewer): CombatEventSent {
+  if (viewer === 'gm') return event as unknown as CombatEventSent;
+  const controls = (c: CombatCreature) => tokenById(c.tokenId).controlledBy === `u-${viewer}`;
+  const own = event.actor !== null && controls(event.actor) || event.targets.some((t) => controls(t.creature));
+  const targets: CombatTargetSent[] = event.targets.map((t) => {
+    const { damage, ...rest } = t;
+    if (!damage) return rest;
+    const { amount, defenses, ...kept } = damage;
+    return { ...rest, damage: controls(t.creature) ? { ...kept, amount, defenses } : kept };
+  });
+  const against = event.against?.kind === 'dc' ? { kind: 'dc' as const, ability: event.against.ability, ...(own && { dc: event.against.dc }) } : event.against;
+  return { ...event, against, targets };
+}
+
+export const sumDamage = (event: CombatEvent) => event.targets.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
