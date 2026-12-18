@@ -514,7 +514,8 @@ function prepareAreas(raw: unknown, map: MapGeometry, say: (what: string) => voi
       continue;
     }
     held[share]++;
-    areas.push({ ...parsed.data, share });
+    // A concentration names a character of the campaign it came from: the imported area lasts until ended, by hand or its clock.
+    areas.push({ ...parsed.data, concentrationOf: null, share });
   }
   if (left) say(`left out ${count(left, 'spell area')} the app cannot store.`);
   return areas;
