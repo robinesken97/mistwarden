@@ -90,7 +90,7 @@ describe('the row a generic aura gives', () => {
 describe('what a player is sent of a feature aura\'s row', () => {
   const effect = { name: 'Warding Ring', source: { kind: 'area', name: 'Warding Ring', id: featureAuraId('m', 'priest', 'g-warding-ring') }, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }], hooks: [{ at: 'turnStart', of: 'target', action: { heal: 1 }, atZeroHp: true }] };
   const row = { id: 'r1', campaignId: 'c', targetTokenId: 'near', targetCharacterId: null, sourceTokenId: 'priest', sourceCharacterId: null, appliedById: null, hidden: false, pending: false, concentrationOf: null, clockTokenId: null, remainingRounds: null, effect, control: null, controlRounds: null, setConditions: [], createdAt: new Date(0) } as unknown as ActiveEffect;
-  const seen = (ids: string[]): Seen => ({ tokenIds: new Set(ids), characterIds: new Set(), controlled: new Set(), raw: new Map() });
+  const seen = (ids: string[]): Seen => ({ tokenIds: new Set(ids), sent: new Set(ids), characterIds: new Set(), controlled: new Set(), raw: new Map() });
   const viewer = { isGm: false, userId: 'u1', role: 'PLAYER' };
 
   it('names the aura and its holder where they are sent the holder\'s token; never its hooks', () => {
