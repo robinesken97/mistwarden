@@ -107,7 +107,7 @@ describe('POST /api/classes/import', () => {
     const res = await admin.agent.post('/api/classes/import')
       .send({ sourceTag: tag, edition: '2014', dryRun: true, classes: [invented, broken], subclasses: [inventedSub, orphan] });
     expect(res.status).toBe(200);
-    expect(res.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, skipped: 0, errors: 1 });
+    expect(res.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, kept: 0, skipped: 0, errors: 1 });
     expect(res.body.rows[1]).toMatchObject({ kind: 'class', name: `Broken ${run}`, status: 'error' });
     expect(res.body.rows[1].errors.join(' ')).toMatch(/progression\.levels/);
     expect(res.body.rows[2]).toMatchObject({ kind: 'subclass', status: 'imported', warnings: [] });
@@ -115,7 +115,7 @@ describe('POST /api/classes/import', () => {
     expect(await count()).toEqual([0, 0]);
   });
 
-  it('stores the entries that fit, then finds them unchanged, then updates in place', async () => {
+  it('stores the entries that fit, then finds them unchanged, keeps a changed one unless asked to replace it, then updates in place', async () => {
     const first = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented], subclasses: [inventedSub] });
     expect(first.body.counts).toMatchObject({ imported: 2, errors: 0 });
     expect(await count()).toEqual([1, 1]);
@@ -124,8 +124,13 @@ describe('POST /api/classes/import', () => {
     const again = await admin.agent.post('/api/classes/import').send({ sourceTag: tag, edition: '2014', classes: [invented], subclasses: [inventedSub] });
     expect(again.body.counts).toMatchObject({ imported: 0, unchanged: 2 });
 
-    const changed = await admin.agent.post('/api/classes/import')
+    const kept = await admin.agent.post('/api/classes/import')
       .send({ sourceTag: tag, edition: '2014', classes: [{ ...invented, featureTexts: { Kindle: 'You light two lamps.' } }] });
+    expect(kept.body.counts).toMatchObject({ updated: 0, kept: 1 });
+    expect((await prisma.classTemplate.findUniqueOrThrow({ where: { id } })).featureTexts).toEqual(invented.featureTexts);
+
+    const changed = await admin.agent.post('/api/classes/import')
+      .send({ sourceTag: tag, edition: '2014', replaceExisting: true, classes: [{ ...invented, featureTexts: { Kindle: 'You light two lamps.' } }] });
     expect(changed.body.counts).toMatchObject({ updated: 1 });
     const row = await prisma.classTemplate.findUniqueOrThrow({ where: { id } });
     expect(row.featureTexts).toEqual({ Kindle: 'You light two lamps.' });
@@ -150,7 +155,7 @@ describe('POST /api/classes/import: species, backgrounds and feats', () => {
     const dry = await admin.agent.post('/api/classes/import')
       .send({ sourceTag: tag, edition: '2014', dryRun: true, species: [kin, broken], backgrounds: [lamplighter], feats: [sturdy] });
     expect(dry.status).toBe(200);
-    expect(dry.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, skipped: 0, errors: 1 });
+    expect(dry.body.counts).toEqual({ imported: 3, updated: 0, unchanged: 0, kept: 0, skipped: 0, errors: 1 });
     expect(dry.body.rows.map((r: { kind: string; status: string }) => `${r.kind}:${r.status}`))
       .toEqual(['species:imported', 'species:error', 'background:imported', 'feat:imported']);
     expect(await optionCount()).toEqual([0, 0, 0]);
@@ -194,5 +199,27 @@ describe('DELETE /api/classes/imported/:sourceTag', () => {
     expect(res.body.deleted).toEqual({ classes: 1, subclasses: 1, species: 1, backgrounds: 1, feats: 1 });
     expect(await count()).toEqual([0, 0]);
     expect(await optionCount()).toEqual([0, 0, 0]);
+  });
+});
+
+// Added for Mistwarden on 2026-12-18.
+describe('POST /api/classes/import: texts cleaned as the Markdown readers clean theirs', () => {
+  const cleanTag = `c${run}`;
+  afterAll(async () => {
+    await prisma.classTemplate.deleteMany({ where: { source: `custom:${cleanTag}` } });
+    await prisma.librarySource.deleteMany({ where: { tag: `custom:${cleanTag}` } });
+  });
+
+  it('takes out a page comment, joins a word split at a line end and drops a paragraph printed twice, and says what it dropped', async () => {
+    const twice = 'The lamp burns for an hour on a single wick.';
+    const res = await admin.agent.post('/api/classes/import').send({
+      sourceTag: cleanTag, edition: '2014',
+      classes: [{ ...invented, name: `Wickwarden ${run}`, description: 'Keepers <!-- Book p. 3 --> of wicks.', featureTexts: { Kindle: `${twice}\n\nIts light is glim-\nmering.\n\n${twice}` } }],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.rows).toEqual([expect.objectContaining({ status: 'imported', warnings: [expect.stringMatching(/^"Kindle": Dropped a paragraph printed twice/)] })]);
+    const row = await prisma.classTemplate.findFirstOrThrow({ where: { source: `custom:${cleanTag}` } });
+    expect(row.description).toBe('Keepers of wicks.');
+    expect(row.featureTexts).toEqual({ Kindle: `${twice}\n\nIts light is glimmering.` });
   });
 });
