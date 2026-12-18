@@ -7,8 +7,9 @@
 // target takes. Nothing here is wired: the state is the fixture's.
 // ============================================
 
-import { useState } from 'react';
-import { Check, Crosshair, Dices, Hourglass, Swords, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check, Dices, Hourglass, WandSparkles, X } from 'lucide-react';
+import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -26,63 +27,76 @@ import { PanelHeader } from '@/components/ui/PanelHeader';
 import type { CombatEvent, CombatTarget } from '@/utils/rules/effects/combatEvent';
 import { cn } from '@/utils/cn';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import { CAP, ConsequenceMark, RingNumber, TokenRing } from './parts';
-import { candidates, FACTS, ORIGIN_FT, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
+import { AbilityWord, CAP, ConsequenceMark, Dist, Parts, RingNumber, TokenRing } from './parts';
+import { candidates, FACTS, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
-const ABILITY_SHORT = { dex: 'Dexterity', wis: 'Wisdom' } as const;
+const ABILITY_SHORT = { dex: 'DEX', wis: 'WIS' } as const;
+type Ab = 'dex' | 'wis';
+/** "[d20] 8 +3 [symbol] DEX": the rolled face, the modifier, the ability. */
+function SaveLine({ face, bonus, ability }: { face: number; bonus: number; ability: Ab }) {
+  return (
+    <span className="whitespace-nowrap">
+      <DieIcon face={20} size={14} label="d20" className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+      <span className="mr-1">{face} {formatModifier(bonus)}</span><AbilityWord ability={ability} />
+    </span>
+  );
+}
+
 const bonusOf = (spell: SpellKey, id: string) => (SPELLS[spell].ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus);
 
 // ---- step 2: the pick ----
 
-/** `always`: the spell hits every creature in its area (SRD), so the switch is locked on. Sparing allies is a table rule (a toggle in the Rules tab), not the default. */
-function CandidateRow({ c, spell, locked, always = false, onToggle }: { c: Candidate; spell: SpellKey; locked: boolean; always?: boolean; onToggle?: (id: string) => void }) {
-  const off = c.blocked !== null;
-  const line = off ? c.blocked : spell === 'fireball' ? `${c.feet} ft from the point` : `${c.feet} ft from you`;
+/**
+ * One creature of the pick list. Every row has its switch (rules 2: an unavailable toggle stays a switch in its slot and says why on the
+ * second line). `always`: the sphere hits every creature in it (SRD), so the switch is locked on; sparing allies is a table rule (a
+ * toggle in the Rules tab), not the default. `edge`: the centre is on the sphere's outline, the caster decides by hand.
+ */
+function CandidateRow({ c, spell, full, count, arcana, onToggle }: { c: Candidate; spell: SpellKey; full: boolean; count: number | null; arcana: boolean; onToggle?: (id: string) => void }) {
+  const blocked = c.blocked !== null;
+  const hold = spell === 'hold';
+  const decided = arcana && c.edge;
+  const locked = blocked || decided || (hold ? full && !c.chosen : !c.edge);
+  const parts: ReactNode[] = [c.ally && 'Ally'];
+  if (blocked && hold) parts.push(c.blocked);
+  parts.push(<Dist key="d" ft={c.feet} />);
+  if (decided) parts.push('Arcana 14 against DC 10');
+  else if (!blocked && !hold && !c.edge) parts.push('Always hit');
+  else if (hold && locked && !blocked) parts.push(`${count} of ${count} chosen`);
   return (
-    <Row role="listitem" lead={<TokenRing token={c.token} />} title={c.token.name} line={line} tag={c.ally ? 'Ally' : undefined} off={off}
-      trailing={off ? undefined : <OnOff label={`Target ${c.token.name}`} checked={c.chosen} onChange={() => onToggle?.(c.token.id)} disabled={always || (locked && !c.chosen)} />}
+    <Row role="listitem" lead={<TokenRing token={c.token} />} title={c.token.name} line={<Parts parts={parts} />} off={blocked}
+      trailing={<OnOff label={`Target ${c.token.name}`} checked={c.chosen} onChange={() => onToggle?.(c.token.id)} disabled={locked} />}
       data-candidate={c.token.id} />
   );
 }
 
-export function PickCard({ spell, picked, onToggle }: { spell: SpellKey; picked: readonly string[]; onToggle?: (id: string) => void }) {
+export function PickCard({ spell, picked, onToggle, origin, dragging = false, arcana = false }: { spell: SpellKey; picked: readonly string[]; onToggle?: (id: string) => void; origin?: { x: number; y: number }; dragging?: boolean; /** The table rule "an Arcana check decides the creatures on the edge" (off by default, not built): shown once. */ arcana?: boolean }) {
   const s = SPELLS[spell];
-  const list = candidates(spell).map((c) => ({ ...c, chosen: !c.blocked && picked.includes(c.token.id) }));
+  const fire = spell === 'fireball';
+  const list = candidates(spell, origin).map((c) => ({ ...c, chosen: !c.blocked && (fire && !c.edge ? true : picked.includes(c.token.id)) }));
   const chosen = list.filter((c) => c.chosen);
-  const open = list.filter((c) => !c.blocked);
+  const inside = list.filter((c) => !c.blocked && !c.edge);
+  const edge = list.filter((c) => c.edge);
   const blocked = list.filter((c) => c.blocked);
   const full = s.count !== null && chosen.length >= s.count;
-  const allies = chosen.filter((c) => c.ally).length;
+  const note = fire
+    ? (dragging ? 'Release to place the sphere. Feet are from its point.' : 'Drag the sphere to move it. Feet are from its point.')
+    : <>Up to {s.count} humanoids within <Dist ft={s.range} />. A higher slot adds one target per level.</>;
+  const row = (c: Candidate) => <CandidateRow key={c.token.id} c={c} spell={spell} full={full} count={s.count} arcana={arcana} onToggle={onToggle} />;
   return (
-    <section aria-label={`${s.name}, choose targets`} className="flex min-h-0 flex-col" data-card="pick">
-      <PanelHeader icon={Crosshair} title={s.name} subtitle={`${s.level === s.slot ? '' : 'Cast at '}${['', '1st', '2nd', '3rd'][s.slot]} level, choose targets`} />
-      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-2">
-        <Block>
-          <BlockHeader icon={Swords} count={s.count !== null ? `${chosen.length} of ${s.count}` : `${chosen.length}`}>Targets</BlockHeader>
-          <Hint>
-            {spell === 'fireball'
-              ? `Everyone in the ${s.area!.sizeFt}-foot sphere is chosen. The point is ${ORIGIN_FT()} ft from you, within ${s.range} ft.`
-              : `Up to ${s.count} humanoids within ${s.range} ft. A higher slot adds one target per level.`}
-          </Hint>
-        </Block>
+    <section aria-label={`${s.name}, choose targets`} className="flex min-h-0 flex-1 flex-col" data-card="pick">
+      <PanelHeader icon={WandSparkles} title={s.name} subtitle={`${s.level === s.slot ? '' : 'Cast at '}${['', '1st', '2nd', '3rd'][s.slot]} level, ${fire && dragging ? 'place the sphere' : 'choose targets'}`} />
+      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-2" data-scroll="pick">
         <div role="list">
-          <RowGroup title={spell === 'fireball' ? 'In the area' : 'Within range'} count={open.length}>
-            {open.map((c) => <CandidateRow key={c.token.id} c={c} spell={spell} locked={full} always={spell === 'fireball'} onToggle={onToggle} />)}
-          </RowGroup>
-          <RowGroup title={spell === 'fireball' ? 'Outside the area' : 'Cannot be chosen'} count={blocked.length}>
-            {blocked.map((c) => <CandidateRow key={c.token.id} c={c} spell={spell} locked onToggle={onToggle} />)}
-          </RowGroup>
+          <RowGroup title={fire ? 'In the area' : 'Within range'} count={inside.length} note={note}>{inside.map(row)}</RowGroup>
+          {edge.length > 0 && <RowGroup title="On the edge" count={edge.length}>{edge.map(row)}</RowGroup>}
+          <RowGroup title={fire ? 'Outside the area' : 'Cannot be chosen'} count={blocked.length}>{blocked.map(row)}</RowGroup>
         </div>
       </div>
       {/* The action stays in view while the list scrolls. */}
       <div className="flex shrink-0 flex-col gap-3 px-4 pb-4 pt-4">
-        <div className="flex flex-col gap-3">
-          {allies > 0 && <Hint className="text-warning-ink">{allies === 1 ? 'One ally is in the area.' : `${allies} allies are in the area.`} {spell === 'fireball' ? 'The spell hits every creature in it.' : 'Allies can be chosen.'}</Hint>}
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="soft-accent" disabled={chosen.length === 0}>{spell === 'fireball' ? `Cast, ${chosen.length} saves` : `Cast on ${chosen.length}`}</Button>
-            <Button variant="soft">Cancel</Button>
-          </div>
-          <AutomationHint ruleKey="slotsOnCast">{s.damage ? 'The slot is spent and the damage rolled with the cast.' : 'The slot is spent with the cast.'}</AutomationHint>
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="soft-accent" disabled={chosen.length === 0 || dragging}>{`Cast on ${chosen.length} ${chosen.length === 1 ? 'target' : 'targets'}`}</Button>
+          <Button variant="soft">Cancel</Button>
         </div>
       </div>
     </section>
@@ -96,38 +110,50 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
   const id = target.creature.tokenId;
   const bonus = bonusOf(spell, id);
   const token = tokenById(id);
+  const ability = s.ability as Ab;
   const [byHand, setByHand] = useState('');
   return (
     <PromptCard
       title="Saving throw"
       countdown={{ left, total: 60 }}
-      lead={<><Who>Maren</Who> casts <What>{s.name}</What> at you</>}
-      note={`${ABILITY_SHORT[s.ability as 'dex' | 'wis']} save against DC ${dc}. ${s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}`}
-      row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[`${ABILITY_SHORT[s.ability as 'dex' | 'wis']} ${formatModifier(bonus)}`, 'Advantage: none']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn" className="w-full justify-center">Your save</StatusPill> }]} />}
+      lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</>}
+      note={<><AbilityWord ability={ability} /> save against DC {dc}. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
+      row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn" className="w-full justify-center">Your save</StatusPill> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
       secondary={{ label: 'Let it fail', onClick: () => {} }}
       className="w-full"
     >
       <div className="flex items-center gap-3" data-by-hand>
         <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" placeholder="d20" maxLength={2} value={byHand} onChange={(e) => setByHand(e.target.value)} className="min-h-11 text-center" /></div>
-        <Hint className="min-w-0 flex-1">Real dice? Type the d20.</Hint>
+        <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} label="d20" className="shrink-0" />Real dice? Type the d20.</span></Hint>
       </div>
-      <AutomationHint ruleKey="dice">The DM and the app roll for creatures.</AutomationHint>
+      <AutomationHint ruleKey="dice">If the time runs out, the app rolls for you.</AutomationHint>
     </PromptCard>
   );
 }
 
 // ---- step 4: the GM's list while the saves come in ----
 
-const STATUS_SLOT = 80;
-const ACTION_SLOT = 88;
+const STATUS_SLOT = 96;
+const ACTION_SLOT = 44;
+
+/** The save's outcome pill: the same look in the GM's list and in the result (a check, a cross, an hourglass), one slot width. */
+function OutcomePill({ outcome }: { outcome: 'success' | 'fail' | null | undefined }) {
+  return (
+    <span className="flex justify-center" style={{ width: STATUS_SLOT }}>
+      <StatusPill size="md" tone={outcome === 'success' ? 'ok' : outcome === 'fail' ? 'danger' : 'muted'} icon={outcome === 'success' ? Check : outcome === 'fail' ? X : Hourglass} className="w-full justify-center">
+        {outcome === 'success' ? 'Success' : outcome === 'fail' ? 'Fail' : 'Waiting'}
+      </StatusPill>
+    </span>
+  );
+}
 
 export function SavesCard({ spell, event, waiting, left, opened = false }: { spell: SpellKey; event: CombatEvent; waiting: readonly string[]; left: number; /** The result card is open over the map: the buttons have nothing left to do. */ opened?: boolean }) {
   const s = SPELLS[spell];
   const done = event.targets.length - waiting.length;
   return (
-    <section aria-label={`${s.name}, saves`} className="flex min-h-0 flex-col" data-card="saves">
-      <PanelHeader icon={Dices} title={s.name} subtitle={`${ABILITY_SHORT[s.ability as 'dex' | 'wis']} save, DC ${s.dc}`} count={undefined} />
+    <section aria-label={`${s.name}, saves`} className="flex min-h-0 flex-1 flex-col" data-card="saves">
+      <PanelHeader icon={Dices} title={s.name} subtitle={`${ABILITY_SHORT[s.ability as Ab]} save, DC ${s.dc}`} count={undefined} />
       <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-2">
         <Block>
           <BlockHeader icon={Hourglass} count={`${done} of ${event.targets.length}`}>Saves</BlockHeader>
@@ -140,18 +166,13 @@ export function SavesCard({ spell, event, waiting, left, opened = false }: { spe
             const id = t.creature.tokenId;
             const token = tokenById(id);
             const pending = waiting.includes(id);
-            const own = token.controlledBy !== null;
             return (
               <Row key={id} as="li" lead={<TokenRing token={token}>{!pending && t.roll ? <RingNumber>{t.roll.total}</RingNumber> : undefined}</TokenRing>} title={token.name}
-                line={pending ? (own ? 'Not rolled' : 'Not rolled') : `${ABILITY_SHORT[s.ability as 'dex' | 'wis']} ${t.roll!.face} ${formatModifier(bonusOf(spell, id))}`}
+                line={pending ? 'Not rolled' : <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} ability={s.ability as Ab} />}
                 data-save={id}
                 trailing={(
                   <>
-                    <span className="flex justify-center" style={{ width: STATUS_SLOT }}>
-                      <StatusPill size="md" tone={pending ? 'muted' : t.outcome === 'success' ? 'ok' : 'danger'} className="w-full justify-center">
-                        {pending ? 'Waiting' : t.outcome === 'success' ? 'Success' : 'Fail'}
-                      </StatusPill>
-                    </span>
+                    <OutcomePill outcome={pending ? null : t.outcome as 'success' | 'fail'} />
                     {/* A GM's roll for a creature that has not rolled: a ghost icon button, its 44 px hit area overhanging the row. */}
                     <span className="flex justify-center" style={{ width: ACTION_SLOT }}>
                       {pending && <IconButton icon={Dices} label={`Roll the save for ${token.name}`} title={`Roll for ${token.name}`} ghost size="hit" />}
@@ -162,12 +183,7 @@ export function SavesCard({ spell, event, waiting, left, opened = false }: { spe
           })}
         </ul>
         <div className="flex flex-col gap-3">
-          {!opened && (
-            <div className="grid grid-cols-2 gap-3">
-              <Button variant="soft-accent" disabled>See the result</Button>
-              <Button variant="soft">Resolve now</Button>
-            </div>
-          )}
+          {!opened && <Button variant="soft">Resolve now</Button>}
           <AutomationHint ruleKey="dice">{opened ? 'The result opened by itself when the last save came in.' : 'The result opens by itself when every save is in.'}</AutomationHint>
         </div>
       </div>
@@ -177,6 +193,9 @@ export function SavesCard({ spell, event, waiting, left, opened = false }: { spe
 
 // ---- step 5: resolved, what each target takes ----
 
+/** The consequence column's slots: symbol | rolled amount struck | amount | marks. One width each, so every row stands on the same x (like the log's columns). */
+const FOLGE = 'grid grid-cols-[1rem_2.25rem_2.5rem_2.75rem] items-center gap-x-u8 whitespace-nowrap';
+
 /** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. */
 function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
   const hit = t.damage;
@@ -184,18 +203,20 @@ function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
     return (
-      <span className="flex items-center justify-end gap-u8 whitespace-nowrap" data-folge="damage">
+      <span className={FOLGE} data-folge="damage">
         <DamageTypeIcon type="fire" size={16} />
-        {changed && <span className={cn('text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{rolled}</span>}
-        <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
-        {hit.half && <ConsequenceMark kind="half" />}
-        {hit.defenses.map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
+        <span className={cn('text-right text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>
+        <span className={cn('text-right text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
+        <span className="flex items-center justify-start gap-u4">
+          {hit.half && <ConsequenceMark kind="half" />}
+          {hit.defenses.map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
+        </span>
       </span>
     );
   }
   if (condition && condition.kind === 'condition') {
     return (
-      <span className="flex items-center justify-end gap-u8 whitespace-nowrap" data-folge="condition">
+      <span className="inline-flex items-center gap-u8 whitespace-nowrap" data-folge="condition">
         <StateIcon name={condition.condition} size={16} className="text-warning-ink" />
         <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{condition.condition}</span>
       </span>
@@ -206,6 +227,7 @@ function Folge({ t, rolled }: { t: CombatTarget; rolled: number | null }) {
 
 export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: CombatEvent; auto: boolean }) {
   const s = SPELLS[spell];
+  const ability = s.ability as Ab;
   const rolled = event.damage?.total ?? null;
   const total = event.targets.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
   const conditions = event.targets.filter((t) => t.consequences?.length).length;
@@ -218,28 +240,34 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         // On a narrow card the consequence is a part of the second line (whole parts wrap, none is hidden); from 30 rem it has its column.
         line={(
           <>
-            {`${ABILITY_SHORT[s.ability as 'dex' | 'wis']} ${t.roll!.face} ${formatModifier(bonusOf(spell, id))} against ${s.dc}`}
+            <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} ability={ability} /> <span className="whitespace-nowrap">against {s.dc}</span>
             <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
           </>
         )} data-result={id}
         trailing={(
           <>
-            <span className="flex justify-center" style={{ width: STATUS_SLOT }}>
-              <StatusPill size="md" tone={t.outcome === 'success' ? 'ok' : 'danger'} icon={t.outcome === 'success' ? Check : X} className="w-full justify-center">{t.outcome === 'success' ? 'Success' : 'Fail'}</StatusPill>
-            </span>
-            <span className="hidden min-w-[8.5rem] justify-end @min-[30rem]:flex"><Folge t={t} rolled={rolled} /></span>
+            <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
+            <span className="hidden w-[11.5rem] justify-start @min-[30rem]:flex"><Folge t={t} rolled={rolled} /></span>
           </>
         )} />
     );
   });
   // The reaction card's frame (PromptCard): head, lead and note, the rows, the buttons, the hints. Wider than a prompt: the rows carry two columns.
+  const lead = <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What></>;
+  const damageNote = rolled !== null && (
+    <span className="inline-flex flex-wrap items-center gap-x-u4">
+      {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save' : 'none on a passed save'}
+    </span>
+  );
   return (
     <PromptCard
-      title={s.name}
-      lead={<><Who>Maren</Who> casts <What>{s.name}</What></>}
-      note={rolled !== null ? `${rolled} fire damage rolled, ${s.onSuccess === 'half' ? 'half on a passed save' : 'none on a passed save'}` : `${ABILITY_SHORT[s.ability as 'dex' | 'wis']} save, DC ${s.dc}`}
+      title={auto ? `${s.name}, applied` : s.name}
+      lead={lead}
+      note={auto
+        ? <span className="inline-flex flex-wrap items-center gap-x-u4"><Check aria-hidden="true" strokeWidth={1.8} className="size-3.5 text-success-ink" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>
+        : (damageNote || <><AbilityWord ability={ability} /> save, DC {s.dc}</>)}
       row={rows}
-      primary={auto ? { label: 'Done', onClick: () => {} } : { label: verb, onClick: () => {} }}
+      primary={auto ? { label: 'Undo', onClick: () => {} } : { label: verb, onClick: () => {} }}
       secondary={auto ? undefined : { label: s.damage ? 'Edit amounts' : 'Do not apply', onClick: () => {} }}
       aria-label={`${s.name}, result`}
       className="@container w-full max-w-[40rem]"

@@ -17,72 +17,108 @@
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react';
-import { Dices, ScrollText, UserRound } from 'lucide-react';
+import { Dices, ScrollText } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
-import { buildEvent, candidates, sentTo, SPELLS, type SpellKey } from './targetPick/data';
+import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, type Viewer } from './targetPick/data';
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
-import { AutoLog, CastEntry, LogList } from './targetPick/Log';
+import { AutoLog, CastEntry, LogList, PendingSaveEntry } from './targetPick/Log';
+import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
+import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
 const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : 'fireball';
 const AUTO = query.has('auto');
+const AFTER = query.has('after');
 const MARKS = query.has('marks');
+const PLACE = query.get('place');
+const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
 const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [] };
+const NONE: string[] = [];
 
-/** The rail beside the map from 820 px, under it below that (a phone only shrinks: the same two parts). */
+/** The rail beside the map from 820 px, full height; under the map below that (a phone only shrinks: the same two parts). */
 const RAIL = 'flex min-h-0 w-full shrink-0 flex-col border-t border-ink/12 bg-surface max-[819px]:max-h-[60dvh] min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-/** A numbered marker in a card's corner, for the pictures only (?marks). */
+/**
+ * A review marker for the pictures only (?marks): an INK-coloured square outside the card's corner, never lilac and never round (the
+ * lilac discs are the map's pick numbers) and never on a title row.
+ */
 function Marker({ n, className }: { n: number; className?: string }) {
   if (!MARKS) return null;
-  return <span data-marker={n} aria-hidden="true" className={cn('pointer-events-none absolute z-50 grid size-6 place-items-center rounded-full bg-brand text-xs font-bold text-brand-text ring-2 ring-canvas', className)}>{n}</span>;
+  return <span data-marker={n} aria-hidden="true" className={cn('pointer-events-none absolute z-50 grid size-5 place-items-center rounded-[4px] bg-ink text-xs font-bold text-canvas ring-2 ring-canvas', className)}>{n}</span>;
 }
 
-function Header({ title, sub }: { title: string; sub: string }) {
+function Header({ title, sub, note }: { title: string; sub: string; note?: ReactNode }) {
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-ink/12 bg-surface px-4 py-2">
-      <h1 className={cn('m-0 font-heading text-lg leading-6 font-bold text-ink', CAP)}>{title}</h1>
-      <p className={cn('m-0 text-sm leading-5 text-ink-muted', CAP)}>{sub}</p>
+    <header className="shrink-0 border-b border-ink/12 bg-surface">
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+        <h1 className={cn('m-0 font-heading text-lg leading-6 font-bold text-ink', CAP)}>{title}</h1>
+        <p className={cn('m-0 text-sm leading-5 text-ink-muted', CAP)}>{sub}</p>
+      </div>
+      {note && <div className="px-4 pb-3"><MockNote>{note}</MockNote></div>}
     </header>
   );
+}
+
+/** The note of a picture: what it is and who sees it. */
+function noteFor(): ReactNode {
+  const hold = SPELL === 'hold';
+  switch (STEP) {
+    case 1: return 'The outlined Cast button starts the target pick (step 2), after the slot level is chosen, as today.';
+    case 2:
+      if (hold) return 'No area: the caster taps creatures on the map or switches them here, up to the count. A locked switch says why.';
+      if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. A click pins it. Proposal, not built yet.';
+      if (PLACE === 'arcana') return 'Table rule, off by default, not built yet: an Arcana check decides the creatures on the edge. Shown here once.';
+      return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked (SRD). One the sphere only touches is "on the edge": not chosen, but it can be.';
+    case 3: return AFTER ? 'Tamsin\'s player after the result: amounts only for her own, no DC but her own, no defenses.' : 'As Tamsin\'s player sees it. The DC stands only on her own save, never on Maren\'s cast.';
+    case 4: return 'The DM\'s view while the saves come in.';
+    default: return null;
+  }
 }
 
 export default function TargetPick() {
   const spell = SPELL;
   const s = SPELLS[spell];
-  const [picked, setPicked] = useState<string[]>(() => candidates(spell).filter((c) => c.chosen).map((c) => c.token.id));
+  const origin = PLACE === 'drag' ? DRAG_ORIGIN : undefined;
+  const [picked, setPicked] = useState<string[]>(() => (spell === 'hold' ? candidates(spell).filter((c) => c.chosen).map((c) => c.token.id) : PLACE === 'arcana' ? ['scout'] : []));
   useEffect(() => { document.title = `Target pick, step ${STEP}`; }, []);
   const waiting = WAITING[spell];
 
-  const stage = STEP <= 2 ? 'rolled' : STEP === 3 ? 'rolled' : STEP === 4 ? 'rolled' : STEP === 5 ? (AUTO ? 'applied' : 'resolved') : 'applied';
-  const event = useMemo(() => buildEvent(spell, stage, STEP === 4 ? waiting : []), [spell, stage, waiting]);
+  const stage = STEP === 3 && AFTER ? 'resolved' : STEP <= 4 ? 'rolled' : STEP === 5 ? (AUTO ? 'applied' : 'resolved') : 'applied';
+  const open = STEP === 4 ? waiting : NONE;
+  const event = useMemo(() => buildEvent(spell, stage, open), [spell, stage, open]);
   const marks: Record<string, Mark> = useMemo(() => {
-    if (STEP < 4) return {};
+    if (STEP < 4 && !(STEP === 3 && AFTER)) return {};
     return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.outcome === null ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
   }, [event]);
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : s.count !== null && list.length >= s.count ? list : [...list, id]));
-  const blockedIds = candidates(spell).filter((c) => c.blocked).map((c) => c.token.id);
+  const pickList = candidates(spell, origin);
+  const fire = spell === 'fireball';
+  const chosenNow = pickList.filter((c) => !c.blocked && (fire && !c.edge ? true : picked.includes(c.token.id))).map((c) => c.token.id);
+  const edgeOpen = pickList.filter((c) => c.edge && !chosenNow.includes(c.token.id)).map((c) => c.token.id);
+  const blockedIds = pickList.filter((c) => c.blocked).map((c) => c.token.id);
   const when = `Round 2, Maren's turn`;
   const tamsin = event.targets.find((t) => t.creature.tokenId === 'tamsin');
   const sent = sentTo(event, 'tamsin');
   const sentDc = sent.against?.kind === 'dc' ? sent.against.dc : undefined;
-  const tamsinDc = sentDc ?? null;
+  const note = noteFor();
 
   const map = (
     <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', STEP === 5 && 'max-[819px]:hidden')}>
+      {!(STEP === 5 || (STEP === 3 && !AFTER)) && <Marker n={2} className="left-1 top-1" />}
       <TargetMap spell={spell} label={`Scene map, ${s.name}`}
         casterSelected={STEP === 1} numbered={spell === 'hold' && STEP === 2}
-        chosen={STEP === 2 ? picked : STEP >= 3 ? event.targets.map((t) => t.creature.tokenId) : []}
+        chosen={STEP === 2 ? chosenNow : STEP >= 3 ? event.targets.map((t) => t.creature.tokenId) : []}
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
+        origin={origin} dragging={PLACE === 'drag' && STEP === 2} edge={STEP === 2 ? edgeOpen : []}
         marks={marks} turnId={STEP === 3 ? 'tamsin' : 'maren'} dim={STEP === 2 ? blockedIds : []} />
     </div>
   );
@@ -91,59 +127,61 @@ export default function TargetPick() {
   if (STEP === 6 && VIEW === 'sheet') {
     return (
       <main className="flex h-dvh min-h-0 flex-col bg-canvas text-ink">
-        <Header title="Maren" sub="Roll log, as the DM sees it" />
+        <Header title="Maren" sub={`Round 2, ${VIEWER === 'gm' ? 'all rolls' : 'Tamsin\'s player'}`} />
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
-          <Marker n={1} className="left-5 top-1" />
-          <div className="mb-3"><PanelHeader icon={ScrollText} title="Roll log" subtitle="The sheet's protocol, wide" className="px-0" /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface px-4 py-2"><AutoLog event={event} spell={spell} /></div>
+          <Marker n={1} className="left-0 top-4" />
+          <div className="mb-3"><PanelHeader icon={ScrollText} title="Roll log" subtitle="Fireball and its saves" className="px-0" /></div>
+          <div className="rounded-xl border border-ink/12 bg-surface px-4 py-2"><AutoLog event={event} spell={spell} viewer={VIEWER} /></div>
+          <MockNote className="mt-4">The sheet's protocol in its wide form, as the DM sees it (amounts after resistances and marks). A player sees the same rows without those amounts.</MockNote>
         </div>
       </main>
     );
   }
 
   const rail = (() => {
-    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto"><SheetPanel spell={spell} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Version 3" /><div className="min-h-0 overflow-y-auto px-4 pb-4"><LogList event={event} spell={spell} form="narrow" /></div></div>;
-    if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCardWithPicks spell={spell} picked={picked} onToggle={toggle} /></div>;
+    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} /></div><div className="shrink-0 px-4 pb-4"><MockNote>Dice tab, version 3. {VIEWER === 'gm' ? 'The DM\'s view.' : 'Tamsin\'s player: no amounts but her own, no DC but her own.'}</MockNote></div></div>;
+    if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcana={PLACE === 'arcana'} /></div>;
     if (STEP === 3) {
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
-          <div className="min-h-0 overflow-y-auto px-4 pb-4"><ul className="row-list"><CastEntry spell={spell} event={event} form="narrow" dc={tamsinDc} /></ul></div>
+          <div className="min-h-0 overflow-y-auto px-4 pb-4">
+            {AFTER
+              ? <LogList event={event} spell={spell} form="narrow" viewer="tamsin" />
+              : <ul className="row-list"><CastEntry spell={spell} event={event} form="narrow" viewer="tamsin" /><PendingSaveEntry spell={spell} tokenId="tamsin" /></ul>}
+          </div>
         </div>
       );
     }
-    return <div className="relative flex min-h-0 flex-1 flex-col"><SavesCard spell={spell} event={event} waiting={STEP === 4 ? waiting : []} left={23} opened={STEP === 5} /></div>;
+    return <div className="relative flex min-h-0 flex-1 flex-col"><SavesCard spell={spell} event={event} waiting={open} left={23} opened={STEP === 5} /></div>;
   })();
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col bg-canvas text-ink">
-      <Header title="The Lantern Road, Cellar" sub={STEP === 3 ? 'As Tamsin\'s player sees it' : STEP >= 4 ? 'The DM' : when} />
-      <div className="flex min-h-0 flex-1 flex-col min-[820px]:flex-row">
-        <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
-          {map}
-          {STEP === 3 && tamsin && sentDc !== undefined && (
-            <div className="pointer-events-auto flex justify-end p-4 min-[820px]:absolute min-[820px]:inset-x-4 min-[820px]:bottom-4 min-[820px]:p-0">
-              <div className="relative w-full max-w-[28rem]"><Marker n={2} className="-right-2 -top-2" /><SavePrompt spell={spell} target={tamsin} dc={sentDc} left={42} /></div>
-            </div>
-          )}
-        </div>
-        <aside className={cn(RAIL, 'relative')}>
-          <Marker n={1} className="right-2 top-2" />
-          {rail}
-        </aside>
+    <main className="relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row">
+      <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
+        <Header title="The Lantern Road, Cellar" sub={when} note={note} />
+        {map}
+        {STEP === 3 && !AFTER && tamsin && sentDc !== undefined && (
+          <div className="pointer-events-auto flex justify-end p-4 min-[820px]:absolute min-[820px]:inset-x-4 min-[820px]:bottom-4 min-[820px]:p-0">
+            <div className="relative w-full max-w-[28rem]"><Marker n={2} className="-right-3 -top-3" /><SavePrompt spell={spell} target={tamsin} dc={sentDc} left={42} /></div>
+          </div>
+        )}
       </div>
+      <aside className={cn(RAIL, 'relative')}>
+        {STEP !== 5 && <Marker n={1} className="max-[819px]:-top-3 max-[819px]:left-4 min-[820px]:-left-2.5 min-[820px]:top-28" />}
+        {rail}
+      </aside>
       {/* The result is a dialog over the whole table (rail too), so at no width does it lie across the rail. */}
       {STEP === 5 && (
-        <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/70 p-4 min-[820px]:items-center">
-          <div className="relative w-full max-w-[40rem]"><Marker n={2} className="-left-2 -top-2" /><ResultCard spell={spell} event={event} auto={AUTO} /></div>
+        <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/[.99] p-4 min-[820px]:items-center">
+          <div className="relative flex w-full max-w-[40rem] flex-col gap-3">
+            <Marker n={2} className="-left-3 -top-3" />
+            <ResultCard spell={spell} event={event} auto={AUTO} />
+            {s.damage && <MockNote>H, R and I are placeholder symbols for half damage, resisted and immune. A tap or a hover names them. The designed symbols follow.</MockNote>}
+          </div>
         </div>
       )}
     </main>
   );
-}
-
-/** The pick card with the picks the page holds: the fixture's default marks, then the toggles. */
-function PickCardWithPicks({ spell, picked, onToggle }: { spell: SpellKey; picked: string[]; onToggle: (id: string) => void }) {
-  return <PickCard spell={spell} picked={picked} onToggle={onToggle} />;
 }

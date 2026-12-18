@@ -9,7 +9,10 @@
 // ============================================
 
 import type { ReactNode } from 'react';
+import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { tokenIcon, tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
@@ -30,10 +33,12 @@ const MARK: Record<MarkKind, { word: string; letter: string }> = {
 export function ConsequenceMark({ kind }: { kind: MarkKind }) {
   const { word, letter } = MARK[kind];
   return (
-    <span role="img" aria-label={word} title={word} data-placeholder-mark={kind}
-      className="inline-grid size-4 shrink-0 place-items-center rounded-full border border-dashed border-ink-muted text-xs leading-none font-bold text-ink-muted">
-      <span className={CAP}>{letter}</span>
-    </span>
+    <Tooltip content={`${word}.`} tap>
+      <span role="img" aria-label={word} data-placeholder-mark={kind}
+        className="inline-grid size-4 shrink-0 place-items-center rounded-full border border-dashed border-ink-muted text-xs leading-none font-bold text-ink-muted">
+        <span className={CAP}>{letter}</span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -50,4 +55,43 @@ export function TokenRing({ token, children }: { token: Token; children?: ReactN
 /** A number inside a ring (a save's total). */
 export function RingNumber({ children }: { children: ReactNode }) {
   return <span className={cn('text-base font-bold text-ink tabular-nums lining-nums', CAP)}>{children}</span>;
+}
+
+const ABILITY_NAME = { dex: 'dexterity', wis: 'wisdom' } as const;
+const ABILITY_SHORT = { dex: 'DEX', wis: 'WIS' } as const;
+
+/** "[symbol] DEX": the ability's short name after its symbol (rules 5), 14 px bold capitals. */
+export function AbilityWord({ ability }: { ability: 'dex' | 'wis' }) {
+  return (
+    <span className={cn('whitespace-nowrap', CAP)}>
+      <AbilityIcon ability={ABILITY_NAME[ability]} size={14} className="mr-1 inline-block shrink-0 text-ink-secondary [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+      <span className="text-sm leading-5 font-bold uppercase tracking-[.05em] text-ink-secondary">{ABILITY_SHORT[ability]}</span>
+    </span>
+  );
+}
+
+/** A distance with its symbol (rules 5: every distance gets one): the ruler of the map toolbar, then the number. The icon sits on the capitals as the live inline symbols do. */
+export function Dist({ ft, children }: { ft: number | string; children?: ReactNode }) {
+  return (
+    <span className="whitespace-nowrap">
+      <Ruler aria-hidden="true" strokeWidth={1.6} className="mr-1 inline-block size-3.5 text-ink-secondary [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />{ft} ft{children}
+    </span>
+  );
+}
+
+/** The second line of a row as parts with the short hairlines between them (the library rows' own line 2). */
+export function Parts({ parts }: { parts: ReactNode[] }) {
+  return <span className="library-row-parts">{parts.filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span>;
+}
+
+/**
+ * A note that belongs to the mock, not to the app: dashed amber frame and a "Mock note" label, so no one reads it as UI
+ * (the picture legend's look).
+ */
+export function MockNote({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p data-mock-note="" className={cn('m-0 rounded-lg border border-dashed border-warning/60 bg-warning/10 px-3 py-2 text-sm leading-5 text-warning-ink', className)}>
+      <span className="mr-2 font-bold uppercase tracking-[.05em]">Mock note</span>{children}
+    </p>
+  );
 }

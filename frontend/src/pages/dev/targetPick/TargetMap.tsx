@@ -13,7 +13,7 @@ import { drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
 import { applyViewport, clearLayer } from '@/components/campaign/map/layerCanvas';
 import { themeRgb } from '@/components/campaign/map/themeRgb';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { CELL, COLS, ROWS, TOKENS, CASTER_CENTRE, SPELLS, type SpellKey } from './data';
+import { CELL, COLS, ROWS, TOKENS, CASTER_CENTRE, SPELLS, ORIGIN_FT, type SpellKey } from './data';
 
 export type Mark = 'success' | 'fail' | 'wait';
 
@@ -34,6 +34,12 @@ export interface TargetMapProps {
   numbered?: boolean;
   /** Creatures dimmed as not choosable. */
   dim?: readonly string[];
+  /** Where the sphere's point is (map pixels): the fixture's by default. */
+  origin?: { x: number; y: number };
+  /** The sphere still follows the pointer (the tool's unpinned preview, as the Spell area tool shows it); else it is pinned. */
+  dragging?: boolean;
+  /** Creatures exactly on the sphere's edge and not chosen: an amber dashed ring (page-local, the caster decides). */
+  edge?: readonly string[];
   label: string;
 }
 
@@ -43,7 +49,7 @@ function tokenCentre(id: string) {
   return { x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL };
 }
 
-export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], label }: TargetMapProps) {
+export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -81,11 +87,37 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         ctx.restore();
       }
       // The area, as the Spell area tool draws it, pinned at its point.
-      if (showArea && s.area && s.origin) {
+      const point = origin ?? s.origin;
+      if (showArea && s.area && point) {
+        // Pinned: the tool's anchor. Dragging: the tool's preview, which follows the pointer until a click pins it.
         drawAoEOverlay(ctx, {
-          config: { shape: s.area.shape, sizeFt: s.area.sizeFt }, anchor: { point: s.origin, exact: true }, hoverMapPx: null, aimMapPx: null,
+          config: { shape: s.area.shape, sizeFt: s.area.sizeFt }, anchor: dragging ? null : { point, exact: true }, hoverMapPx: dragging ? point : null, aimMapPx: null,
           hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance',
         }, viewport);
+        // Page-local: the way from the caster to the point, its length on a plate beside the line (the point, not the radius).
+        const px = 1 / zoom;
+        ctx.save();
+        ctx.setLineDash([6 * px, 6 * px]);
+        ctx.lineWidth = 1.5 * px;
+        ctx.strokeStyle = themeRgb('ink', '236 235 232', 0.45);
+        ctx.beginPath(); ctx.moveTo(CASTER_CENTRE.x + 22, CASTER_CENTRE.y); ctx.lineTo(point.x, point.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(point.x, point.y, (dragging ? 7 : 4.5) * px, 0, Math.PI * 2);
+        ctx.fillStyle = dragging ? themeRgb('bg-base', '20 20 19') : themeRgb('ink', '236 235 232');
+        ctx.fill();
+        if (dragging) { ctx.lineWidth = 2.5 * px; ctx.strokeStyle = themeRgb('ink', '236 235 232'); ctx.stroke(); }
+        const text = `Point, ${ORIGIN_FT(point)} ft`;
+        ctx.font = `600 ${13 * px}px 'Inter', system-ui, sans-serif`;
+        const w = ctx.measureText(text).width + 16 * px;
+        const h = 22 * px;
+        const mx = CASTER_CENTRE.x + 22 + (point.x - CASTER_CENTRE.x - 22) * 0.4;
+        const my = CASTER_CENTRE.y + (point.y - CASTER_CENTRE.y) * 0.4 - 26 * px;
+        ctx.beginPath(); ctx.roundRect(mx - w / 2, my - h / 2, w, h, 6 * px);
+        ctx.fillStyle = themeRgb('bg-base', '20 20 19', 0.92); ctx.fill();
+        ctx.lineWidth = 1 * px; ctx.strokeStyle = themeRgb('ink', '236 235 232', 0.3); ctx.stroke();
+        ctx.fillStyle = themeRgb('ink', '236 235 232'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, mx, my + px);
+        ctx.restore();
       }
 
       const state: TokenDrawState = {
@@ -98,6 +130,14 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
       };
       drawTokens(ctx, state, viewport);
 
+      // On the edge, not chosen: an amber dashed ring.
+      for (const id of edge) {
+        const c = tokenCentre(id);
+        ctx.save();
+        ctx.setLineDash([6 / zoom, 5 / zoom]); ctx.lineWidth = 2 / zoom; ctx.strokeStyle = themeRgb('warning', '232 156 24');
+        ctx.beginPath(); ctx.arc(c.x, c.y, CELL * 0.62, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
       // Not choosable: a grey veil over the disc.
       for (const id of dim) {
         const c = tokenCentre(id);
@@ -140,6 +180,6 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
     const observer = new ResizeObserver(draw);
     observer.observe(canvas.parentElement!);
     return () => observer.disconnect();
-  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim]);
+  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim, origin, dragging, edge]);
   return <div className="grid size-full place-items-center overflow-hidden"><canvas ref={ref} role="img" aria-label={label} className="block rounded-[10px]" /></div>;
 }

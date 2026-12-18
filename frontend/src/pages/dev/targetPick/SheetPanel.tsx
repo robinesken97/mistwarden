@@ -54,8 +54,14 @@ export default function SheetPanel({ spell }: { spell: SpellKey }) {
     const name = spell === 'fireball' ? 'Fireball' : 'Hold Person';
     click(`[aria-label="Cast ${name}"]`);
     if (spell === 'hold') setTimeout(() => click('[data-cast-picker] [role=radio]:nth-child(2)'), 0);
-    // The open block is the picture: scroll the rail so the spell row is at its top.
-    setTimeout(() => document.querySelector(`[aria-label="Cast ${name}"]`)?.closest('li, [data-row-item]')?.scrollIntoView({ block: 'start' }), 120);
+    // The open block is the picture: scroll the RAIL (not the page) so the spell row is at its top, and outline the Cast button the next step starts from (mock only).
+    setTimeout(() => {
+      const button = document.querySelector<HTMLElement>(`[aria-label="Cast ${name}"]`);
+      const box = button?.closest<HTMLElement>('[data-scroll=sheet]');
+      const row = button?.closest('li, [data-row-item]');
+      if (box && row) box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      if (button) Object.assign(button.style, { outline: '2px dashed rgb(232 156 24)', outlineOffset: '3px' });
+    }, 120);
   }, [spell]);
   return (
     <div style={sheetAccentVariables(undefined)} className="px-4 pb-4 pt-2">

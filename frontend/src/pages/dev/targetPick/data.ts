@@ -33,11 +33,12 @@ const make = (id: string, name: string, x: number, y: number, type: TokenType, d
 
 export const TOKENS: Token[] = [
   make('maren', 'Maren', 1, 5, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-maren', characterId: 'c-maren' }),
-  make('tamsin', 'Tamsin', 9, 3, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-tamsin', characterId: 'c-tamsin' }),
+  make('tamsin', 'Tamsin', 10, 3, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-tamsin', characterId: 'c-tamsin' }),
   make('odo', 'Odo', 6, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-odo', characterId: 'c-odo' }),
-  make('fanatic', 'Cult Fanatic', 8, 5, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('fanatic', 'Cult Fanatic', 7, 3, TokenType.NPC, TokenDisposition.HOSTILE),
   make('goblin', 'Goblin Boss', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE),
   make('imp', 'Imp', 9, 7, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('scout', 'Scout', 13, 6, TokenType.NPC, TokenDisposition.HOSTILE),
   make('bandit', 'Bandit Captain', 14, 2, TokenType.NPC, TokenDisposition.HOSTILE),
   make('ogre', 'Marsh Ogre', 13, 9, TokenType.NPC, TokenDisposition.HOSTILE),
 ];
@@ -52,6 +53,7 @@ export const FACTS: Record<string, Facts> = {
   fanatic: { dexBonus: 2, wisBonus: 1, humanoid: true },
   goblin: { dexBonus: 2, wisBonus: -1, humanoid: true },
   imp: { dexBonus: 3, wisBonus: 1, humanoid: false, defenses: { damageImmunities: 'fire; poison' } },
+  scout: { dexBonus: 2, wisBonus: 1, humanoid: true },
   bandit: { dexBonus: 2, wisBonus: 0, humanoid: true },
   ogre: { dexBonus: -1, wisBonus: -2, humanoid: false },
 };
@@ -81,32 +83,58 @@ export const SPELLS: Record<SpellKey, SpellFacts> = {
 const distFt = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   calcGridDistance(Math.abs(Math.round((a.x - b.x) / CELL)), Math.abs(Math.round((a.y - b.y) / CELL)), 5, 'flat');
 /** How far the sphere's point is from the caster, in feet. */
-export const ORIGIN_FT = () => distFt(SPELLS.fireball.origin!, CASTER_CENTRE);
-const centreOf = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL });
+export const ORIGIN_FT = (origin = SPELLS.fireball.origin!) => distFt(origin, CASTER_CENTRE);
+export const centreOf = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL });
 
-/** Who is in the sphere (the app's tokensInArea). */
-export function inSphere(): Token[] {
+/** Where the sphere is dragged to in the mid-move picture: a square's centre (the area tool snaps to centres by default). */
+export const DRAG_ORIGIN = { x: 6 * CELL, y: 5 * CELL };
+/** The sphere's radius in map pixels. */
+const radiusPx = () => (SPELLS.fireball.area!.sizeFt / 5) * CELL;
+
+/**
+ * Who the sphere covers at a point, by the app's rule (tokensInArea: the token's CENTRE is inside the outline), and who sits on the
+ * edge: the sphere covers part of the token's square but not its centre. The overlap test is page-local, the app has none.
+ */
+export function inSphere(origin = SPELLS.fireball.origin!): { covered: Token[]; edge: Set<string> } {
   const spec = SPELLS.fireball;
-  const { outline } = areaPath({ shape: 'sphere', anchorX: spec.origin!.x, anchorY: spec.origin!.y, angle: 0, sizeFt: spec.area!.sizeFt, widthFt: null, exact: true }, FRAME);
-  return tokensInArea(TOKENS.filter((t) => t.id !== 'maren'), outline, FRAME);
+  const { outline } = areaPath({ shape: 'sphere', anchorX: origin.x, anchorY: origin.y, angle: 0, sizeFt: spec.area!.sizeFt, widthFt: null, exact: true }, FRAME);
+  const others = TOKENS.filter((t) => t.id !== 'maren');
+  // The app's token y counts from the bottom (the map layer flips the fixture's rows the same way), so tokensInArea gets them flipped.
+  const flipped = others.map((t) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } }));
+  const inside = new Set(tokensInArea(flipped, outline, FRAME).map((t) => t.id));
+  const covered = others.filter((t) => inside.has(t.id));
+  const edge = new Set(others.filter((t) => !covered.includes(t) && nearestFromPoint(t, origin) <= radiusPx()).map((t) => t.id));
+  return { covered, edge };
 }
 
-/** A creature as the pick list offers it: whether it can be chosen, and why not. */
-export interface Candidate { token: Token; ally: boolean; feet: number; blocked: string | null; chosen: boolean }
-export function candidates(spell: SpellKey): Candidate[] {
+/** The distance from a point to the nearest point of a token's square. */
+function nearestFromPoint(t: Token, p: { x: number; y: number }) {
+  const x0 = t.position.x * CELL;
+  const y0 = t.position.y * CELL;
+  return Math.hypot(Math.max(x0 - p.x, 0, p.x - (x0 + CELL)), Math.max(y0 - p.y, 0, p.y - (y0 + CELL)));
+}
+
+/**
+ * A creature as the pick list offers it: whether it can be chosen, and why not. `edge`: the sphere covers part of its square, not its
+ * centre. The app counts a creature by its centre only; the owner's rule (18.12.) lists the edge creature, unchosen, and the caster may pick it.
+ */
+export interface Candidate { token: Token; ally: boolean; feet: number; blocked: string | null; chosen: boolean; edge: boolean }
+export function candidates(spell: SpellKey, origin = SPELLS.fireball.origin!): Candidate[] {
   const s = SPELLS[spell];
   const ally = (t: Token) => t.disposition === TokenDisposition.FRIENDLY;
   if (spell === 'fireball') {
-    const inside = new Set(inSphere().map((t) => t.id));
+    const { covered, edge } = inSphere(origin);
+    const inside = new Set(covered.map((t) => t.id));
     return TOKENS.filter((t) => t.id !== 'maren').map((t) => ({
-      token: t, ally: ally(t), feet: distFt(centreOf(t), s.origin!), blocked: inside.has(t.id) ? null : 'Outside the area', chosen: inside.has(t.id),
+      token: t, ally: ally(t), feet: distFt(centreOf(t), origin), blocked: inside.has(t.id) || edge.has(t.id) ? null : 'Outside the area',
+      edge: edge.has(t.id), chosen: inside.has(t.id),
     }));
   }
   const chosenByDefault = new Set(['fanatic', 'goblin']);
   return TOKENS.filter((t) => t.id !== 'maren').map((t) => {
     const feet = distFt(centreOf(t), CASTER_CENTRE);
-    const blocked = !FACTS[t.id].humanoid ? 'Not a humanoid' : feet > s.range ? `Out of range, ${feet} ft` : null;
-    return { token: t, ally: ally(t), feet, blocked, chosen: !blocked && chosenByDefault.has(t.id) };
+    const blocked = !FACTS[t.id].humanoid ? 'Not a humanoid' : feet > s.range ? 'Out of range' : null;
+    return { token: t, ally: ally(t), feet, blocked, chosen: !blocked && chosenByDefault.has(t.id), edge: false };
   });
 }
 
