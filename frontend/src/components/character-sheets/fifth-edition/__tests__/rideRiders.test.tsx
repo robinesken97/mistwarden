@@ -20,7 +20,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectMark: vi.fn(async () => ({ ok: true, markTargetId: 'captain' })) };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 
-const sheet = { level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 } }, inventory: [{ name: 'Longbow', equipped: true }] } as unknown as FifthEditionCharacterData;
+// Every sheet lists an Unarmed Strike (deriveAttacks); a stored one keeps these tests to the weapons.
+const sheet = { attacks: [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' }], level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 } }, inventory: [{ name: 'Longbow', equipped: true }] } as unknown as FifthEditionCharacterData;
 const view = (id: string, name: string, extra: Partial<EffectView['effect']> = {}): EffectView => ({
   id, remainingRounds: 8, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-1',
   effect: { ...srdSpellEffect(name)!, ...extra },

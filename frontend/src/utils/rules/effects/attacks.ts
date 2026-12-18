@@ -29,9 +29,9 @@ import {
   type BreakdownTerm,
   type RiderDamage,
 } from '../fifthEdition';
-import { rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
+import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget } from './model';
+import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -228,7 +228,8 @@ export function itemHit(item: HitItem): { type: DamageType | null; traits: HitTr
  * An attack a feature gives (the `attack` modifier kind, model.ts). Proficient
  * by having the feature; the highest of `abilities`; ranged where it has a
  * range. Martial Arts: { name: 'Unarmed Strike', abilities: ['str', 'dex'],
- * die: { count: 1, sides: <the Monk table's Martial Arts column> }, damageType: 'bludgeoning' }.
+ * die: { count: 1, sides: <the Monk table's Martial Arts column> }, damageType: 'bludgeoning',
+ * monkWeapons: true }.
  */
 export interface FeatureAttack {
   name: string;
@@ -237,11 +238,25 @@ export interface FeatureAttack {
   damageType: DamageType;
   /** Normal range in feet, for a ranged attack. */
   range?: number;
+  /** Properties the row lists (lowercase), as a weapon row lists its own. */
+  properties?: string[];
+  /**
+   * The ability choice and the die also hold for monk weapons (SRD 5.1, Monk,
+   * Martial Arts): a shortsword, or a simple melee weapon with neither the
+   * two-handed nor the heavy property. The die only where it is higher than
+   * the weapon's own.
+   */
+  monkWeapons?: true;
+  /** Sheet tags that must hold, else the attack is not given (Martial Arts: no body armor, no shield). */
+  when?: When;
 }
 
 // ---------------------------------------------------------------------------
 // Derivation
 // ---------------------------------------------------------------------------
+
+/** SRD 5.1, "Making an Attack": an unarmed strike deals 1 + the Strength modifier bludgeoning damage, and the character is proficient with it. */
+export const UNARMED_STRIKE = 'Unarmed Strike';
 
 /** The `feature` of the off-hand row's origin: it comes from an inventory row, and is not that row's main attack. */
 export const OFF_HAND = 'Off-hand';
@@ -293,6 +308,8 @@ export interface DerivedAttack {
   mode: 'computed';
   /** Where the dice came from. */
   source: 'library' | 'srd' | 'feature';
+  /** The feature whose die replaced the weapon's own (Martial Arts on a monk weapon), as "Martial Arts (d6)". */
+  dieFrom?: string;
   attackBonus: number;
   /** What the bonus to hit is made of. */
   toHit: Breakdown;
@@ -369,6 +386,13 @@ function storedFor(stored: readonly StoredAttackRow[], name: string, origin: Att
     if ((origin.inventoryIndex !== undefined || origin.feature) && from.inventoryIndex === origin.inventoryIndex && from.feature === origin.feature) return true;
     return typeof row.name === 'string' && sameName(row.name, name);
   });
+}
+
+/** A feature attack's die, or undefined where its count or sides are no die. */
+function featureDie(attack: FeatureAttack, data: unknown): { count: number; sides: number } | undefined {
+  const count = formulaValue(attack.die?.count, data);
+  const sides = formulaValue(attack.die?.sides, data);
+  return count >= 1 && (DICE_SIDES as readonly number[]).includes(sides) ? { count, sides } : undefined;
 }
 
 const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => ({ label: ABILITY_LABELS[key], amount: abilityKeyModifier(data, key) });
@@ -620,6 +644,7 @@ interface Build {
   range: number;
   properties: string[];
   versatile?: string;
+  dieFrom?: string;
   /** The off-hand attack: no ability modifier in the damage unless negative or `offhandAbility`. */
   offHand?: { ability: boolean };
 }
@@ -636,16 +661,19 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     ...statTerms([`attack.${kind}`, 'attack.all'], mods, data),
   ]);
   const abilityDamage = !b.offHand || b.offHand.ability || abilityKeyModifier(data, b.ability) < 0 ? [abilityTerm(data, b.ability)] : [];
-  const damage = breakdown([...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], mods, data)]);
+  // A weapon with no dice (an unarmed strike, a blowgun) deals its number as a flat term, so the breakdown adds up.
+  const flatBase = /d/i.test(b.dice) ? [] : [{ label: b.name, amount: Number(b.dice) }];
+  const damage = breakdown([...flatBase, ...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], mods, data)]);
   return {
     name: b.name,
     derivedFrom: b.origin,
     mode: 'computed',
     source: b.source,
+    ...(b.dieFrom && { dieFrom: b.dieFrom }),
     attackBonus: toHit.total,
     toHit,
     toHitDice: bonusDice([`attack.${kind}`, 'attack.all'], mods, data),
-    damageRoll: damageExpression(b.dice, damage.total),
+    damageRoll: flatBase.length ? String(Math.max(0, damage.total)) : damageExpression(b.dice, damage.total),
     damageType: b.damageType,
     damage,
     range: b.range,
@@ -694,6 +722,10 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     return row.equipped && !(row.requiresAttunement && !row.attuned) && library?.[i]?.kind === 'shield';
   });
   const twoWeapon = mods.some(({ modifier: m }) => m.kind === 'offhandAbility');
+  // Martial Arts and the like: the attack that lends its ability choice and die to monk weapons.
+  const tags = sheetTags(sheet);
+  const monkMod = mods.find(({ modifier: m }) => m.kind === 'attack' && m.attack.monkWeapons && holds(m.attack.when, tags));
+  const monk = monkMod?.modifier.kind === 'attack' ? monkMod.modifier.attack : undefined;
   const weapons = list(data.inventory).map((raw, index) => {
     const row = rec(raw);
     const name = named(row.name);
@@ -718,7 +750,14 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
     const bothHands = row.hands === 2 && !!stats.versatile;
     const finesse = stats.properties.includes('finesse');
-    const ability: AbilityKey = finesse ? bestAbility(sheet, ['str', 'dex']) : stats.ranged ? 'dex' : 'str';
+    const isMonkWeapon = !!monk && !stats.ranged && (tableName(name) === 'shortsword' || (stats.category === 'simple' && !stats.properties.some((p) => p === 'two-handed' || p === 'heavy')));
+    const monkAbilities = isMonkWeapon ? monk.abilities.filter(isAbilityKey) : [];
+    const abilities: AbilityKey[] = monkAbilities.length ? monkAbilities : finesse ? ['str', 'dex'] : [stats.ranged ? 'dex' : 'str'];
+    const ability = bestAbility(sheet, abilities);
+    // The monk die replaces the weapon's own die (and its versatile one) where it is higher.
+    const monkDie = isMonkWeapon ? featureDie(monk, sheet) : undefined;
+    const higher = (own: string | undefined): string | undefined => (own && monkDie && /^1d\d+$/.test(own) && monkDie.count === 1 && monkDie.sides > Number(own.slice(2)) ? `1d${monkDie.sides}` : own);
+    const ownDice = bothHands && stats.versatile ? stats.versatile : stats.damage;
     const reach = stats.properties.includes('reach') ? 10 : 5;
     const of = (rowName: string, rowOrigin: AttackOrigin, more: Partial<Build> = {}): Build => ({
       name: rowName,
@@ -729,11 +768,12 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       proficient: options.proficient?.(row, index) !== false,
       magic: weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null }),
       // A versatile weapon held in both hands (the row's Two-handed switch, `hands`) rolls its two-handed dice.
-      dice: bothHands && stats.versatile ? stats.versatile : stats.damage,
+      dice: higher(ownDice)!,
+      ...(monkDie && higher(ownDice) !== ownDice && { dieFrom: `${monkMod!.source.name} (d${monkDie.sides})` }),
       damageType: stats.damageType,
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
       properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],
-      versatile: bothHands ? undefined : stats.versatile,
+      versatile: bothHands ? undefined : higher(stats.versatile),
       ...more,
     });
     if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
@@ -746,29 +786,33 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   });
 
   for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'attack') continue;
+    if (m.kind !== 'attack' || !holds(m.attack.when, tags)) continue;
     const attack = m.attack;
     const name = named(attack.name);
     const origin: AttackOrigin = { feature: source.name };
     if (!name || out.some((o) => o.derivedFrom.feature === source.name && sameName(o.name, name)) || storedFor(stored, name, origin)) continue;
     const abilities = (attack.abilities ?? []).filter(isAbilityKey);
-    const count = formulaValue(attack.die?.count, sheet);
-    const sides = formulaValue(attack.die?.sides, sheet);
-    if (!abilities.length || count < 1 || !(DICE_SIDES as readonly number[]).includes(sides)) continue;
-    const ranged = typeof attack.range === 'number' && attack.range > 10;
+    const die = featureDie(attack, sheet);
+    if (!abilities.length || !die) continue;
     out.push(build({
       name,
       origin,
       source: 'feature',
-      ranged,
+      ranged: typeof attack.range === 'number' && attack.range > 10,
       ability: bestAbility(sheet, abilities),
       proficient: true,
       magic: 0,
-      dice: `${count}d${sides}`,
+      dice: `${die.count}d${die.sides}`,
       damageType: attack.damageType,
       range: typeof attack.range === 'number' ? attack.range : 5,
-      properties: [],
+      properties: [...(attack.properties ?? [])],
     }, mods, sheet, riders));
+  }
+
+  // Everyone can strike unarmed (a feature's Unarmed Strike, or a stored row of that name, stands in its place).
+  const unarmed: AttackOrigin = { feature: UNARMED_STRIKE };
+  if (!out.some((o) => sameName(o.name, UNARMED_STRIKE)) && !storedFor(stored, UNARMED_STRIKE, unarmed)) {
+    out.push(build({ name: UNARMED_STRIKE, origin: unarmed, source: 'srd', ranged: false, ability: 'str', proficient: true, magic: 0, dice: '1', damageType: 'bludgeoning', range: 5, properties: [] }, mods, sheet, riders));
   }
   return out;
 }

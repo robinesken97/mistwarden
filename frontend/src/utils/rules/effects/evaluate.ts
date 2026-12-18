@@ -198,7 +198,7 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
 }
 
 /** Whether a modifier's `when` holds on the sheet. A roll-context tag never holds for a stat: its bonus is not counted. */
-function holds(when: When | undefined, tags: Record<SheetTag, boolean>): boolean {
+export function holds(when: When | undefined, tags: Record<SheetTag, boolean>): boolean {
   return (when ?? []).every((tag) => tags[tag as SheetTag] === true);
 }
 
