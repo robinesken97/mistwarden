@@ -71,6 +71,9 @@ const CSS = `
 .vgl-prof p[data-grouped] + p { margin-top: 12px; }
 .vgl-entry > span:first-child { display: inline-block; width: 14px; height: 14px; margin-right: 4px; line-height: 0; vertical-align: calc(.5cap - 7px); }
 .vgl-entry > span:first-child svg { width: 14px; height: 14px; color: var(--color-ink-secondary); }
+/* Group heads are sub-headers (rules 1, 2): 16/20, weight 600, accent colour, sentence case, no icon. */
+.vgl-prof-head p[data-grouped] > [data-prof] { font-size: 16px; line-height: 20px; font-weight: 600; color: var(--sheet-accent); text-transform: none; letter-spacing: normal; }
+.vgl-prof-head [data-prof]::before { content: none; display: none; }
 `;
 
 
@@ -253,7 +256,7 @@ function Page() {
       const W = window.innerWidth >= 1280 ? 640 : 520;
       return <Pair items={[
         { tag: 'HEUTE: Rüstung, Waffen, Werkzeug als Text', width: W, node: <Crop pick={prof}><Sheet sample={TOOLS} whole /></Crop> },
-        { tag: 'VORSCHLAG: Zeichen am Kopf, Symbol je Eintrag', width: W, cls: 'vgl-prof vgl-prof-head', node: <Crop pick={prof}><GroupedProficiencies><Sheet sample={TOOLS} whole /></GroupedProficiencies></Crop> },
+        { tag: 'VORSCHLAG: Kopf ohne Symbol, Symbol je Eintrag (Platzhalter)', width: W, cls: 'vgl-prof vgl-prof-head', node: <Crop pick={prof}><GroupedProficiencies><Sheet sample={TOOLS} whole /></GroupedProficiencies></Crop> },
       ]} />;
     }
     case 'R12': {
