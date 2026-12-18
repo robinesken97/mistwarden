@@ -2,10 +2,11 @@
 /**
  * The reaction window of a combat event (services/combatEvents.ts, cards by services/reactions.ts), end to end over real
  * sockets, in a fight:
- * - Shield (SRD 5.1): a hit the +5 turns into a miss deals nothing; the reaction is marked, the slot spent, the effect on;
+ * - Shield (SRD 5.1): a hit the +5 turns into a miss deals nothing; the reaction is marked, the slot spent, the effect on
+ *   (a later attack that round meets the higher AC, and no card);
  * - Uncanny Dodge (SRD 5.1, rogue 5th level): the attack's damage halved;
  * - no card where the reaction is used, the reactions automation is manual, or for another player's creature;
- * - the GM skips every card at once (`combat.resolve`), and a card's timeout counts as Skip.
+ * - the GM skips every card at once (`combat.resolve`), a card's timeout counts as Skip, and so does a fight that ends.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -37,7 +38,7 @@ const stats = {
   intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 8, modifier: -1 },
 };
 const wizard = () => ({
-  characterName: 'Aldra', classes: [{ name: 'Wizard', level: 3 }], level: 3, race: 'Human', proficiencyBonus: 2, spellcastingAbility: 'intelligence', acMode: 'manual', armorClass: 12,
+  characterName: 'Aldra', classes: [{ name: 'Wizard', level: 3 }], level: 3, race: 'Human', proficiencyBonus: 2, spellcastingAbility: 'intelligence', acMode: 'computed',
   stats, hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
   spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] },
 });
@@ -160,6 +161,13 @@ describe('Shield', () => {
     expect((await sheetOf(wizardId)).hp.current).toBe(300);
     const rows = await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: wizardId } });
     expect(rows.map((r) => (r.effect as { name: string }).name)).toEqual(['Shield']);
+
+    // The +5 holds for the rest of the round; the reaction is spent, so no card.
+    heard.alice = [];
+    const again = await orcAttack('pc', AC + 4);
+    await until(() => last('gm', again.eventId!)?.stage === 'applied', 'the second attack');
+    expect(last('gm', again.eventId!)?.targets[0]).toMatchObject({ outcome: 'miss', ac: AC + 5 });
+    expect(offersTo('alice')).toEqual([]);
   });
 
   it('leaves a hit the +5 does not reach a hit, its damage applied', async () => {
@@ -240,6 +248,16 @@ describe('closing the window without a reaction', () => {
     expect(last('gm', eventId!)?.targets[0].reactions).toBeUndefined();
     expect(economy('pc')?.reaction).not.toBe(true);
     expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+  });
+
+  it('counts the card of a fight that ended as Skip: the event goes on', async () => {
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    clearState(campaignId);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: false, error: 'That reaction is over' });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+    expect((await sheetOf(wizardId)).hp.current).toBe(280);
   });
 
   it('counts a card whose time ran out as Skip', async () => {

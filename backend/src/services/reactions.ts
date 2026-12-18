@@ -92,12 +92,18 @@ export function reactionTimeoutMs(automation: Record<string, unknown>): number |
   return automation.reactionTimeout === '30s' ? 30_000 : automation.reactionTimeout === '60s' ? 60_000 : null;
 }
 
-/** The open offers of a campaign; those of a fight that has ended are dropped here. */
+/**
+ * The open offers of a campaign. Those of a fight that has ended are dropped here, except a combat event's card: it
+ * goes on as Skip, so its event does not stay waiting (services/combatEvents.ts).
+ */
 function campaignOffers(campaignId: string): HeldOffer[] {
   const active = getState(campaignId).active;
   const held = [...offers.values()].filter((h) => h.campaignId === campaignId);
   if (active) return held;
-  for (const h of held) drop(h);
+  for (const h of held) {
+    if (h.close) void finish(getSocketInstance(), h, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }));
+    else drop(h);
+  }
   return [];
 }
 
