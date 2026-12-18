@@ -64,23 +64,38 @@ export function holdsArea(sheet: unknown, area: Pick<MapArea, 'spellId' | 'label
   return name === spell || name.startsWith(`${spell} (`);
 }
 
+const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) : NaN);
+
 /**
  * How a sheet's concentration moved between two saves while it held one both times: `switched` to another spell, or
- * `recast` (the same spell with a new `startedAt`, SRD 5.1: a new cast of a concentration spell ends the one before).
+ * `recast` (the same spell with a NEWER `startedAt`, SRD 5.1: a new cast of a concentration spell ends the one before;
+ * an older one is a stale save and changes nothing). Two that name no spell and no library spell are the same.
  * Judged on the sheet's save, never when an area is placed.
  */
 export function concentrationChange(before: unknown, after: unknown): 'switched' | 'recast' | null {
   const [was, now] = [heldOf(before), heldOf(after)];
   if (!was || !now) return null;
-  const sameSpell = (typeof was.librarySpellId === 'string' && !!was.librarySpellId && was.librarySpellId === now.librarySpellId) || (!!lower(now.spell) && lower(was.spell) === lower(now.spell));
+  const [wasId, nowId] = [was.librarySpellId, now.librarySpellId];
+  const bothIds = typeof wasId === 'string' && !!wasId && typeof nowId === 'string' && !!nowId;
+  const sameSpell = bothIds ? wasId === nowId : lower(was.spell) === lower(now.spell);
   if (!sameSpell) return 'switched';
-  return typeof now.startedAt === 'string' && was.startedAt !== now.startedAt ? 'recast' : null;
+  const [from, to] = [time(was.startedAt), time(now.startedAt)];
+  return !Number.isNaN(to) && (Number.isNaN(from) || to > from) ? 'recast' : null;
 }
 
-/** The areas this character held before a cast again of its spell. Another spell ends the old areas through areasLetGo. */
+/** The areas this character held before a cast again of its spell: of that spell only. Another spell ends the old areas through areasLetGo. */
 export async function areasOfRecast(campaignId: string, characterId: string, before: unknown, after: unknown): Promise<MapArea[]> {
   if (concentrationChange(before, after) !== 'recast') return [];
-  return prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });
+  return areasLetGoWhere(campaignId, characterId, before, true);
+}
+
+/** The ids of the effects this character's concentration held, of the spell the sheet concentrated on (`before`) only, by the spell each names. */
+export async function effectsOfConcentration(campaignId: string, characterId: string, before: unknown): Promise<string[]> {
+  const rows = await prisma.activeEffect.findMany({ where: { campaignId, concentrationOf: characterId }, select: { id: true, effect: true } });
+  return rows.filter((r) => {
+    const effect = r.effect as { name?: unknown; source?: { name?: unknown } } | null;
+    return holdsArea(before, { spellId: null, label: String(effect?.source?.name ?? effect?.name ?? '') || null }, null);
+  }).map((r) => r.id);
 }
 
 /** The library names of these spell ids. */
@@ -132,10 +147,15 @@ export async function permanentAtClockEnd(rows: ReadonlyArray<Pick<MapArea, 'id'
  * Its sheet as just sent.
  */
 export async function areasLetGo(campaignId: string, characterId: string, sheet: unknown): Promise<MapArea[]> {
+  return areasLetGoWhere(campaignId, characterId, sheet, false);
+}
+
+/** This character's held areas that the sheet does (`held`) or does not hold. */
+async function areasLetGoWhere(campaignId: string, characterId: string, sheet: unknown, held: boolean): Promise<MapArea[]> {
   const areas = await prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });
   if (areas.length === 0) return [];
   const names = await spellNames(prisma, areas.map((a) => a.spellId));
-  return areas.filter((a) => !holdsArea(sheet, a, a.spellId ? names.get(a.spellId) ?? null : null));
+  return areas.filter((a) => holdsArea(sheet, a, a.spellId ? names.get(a.spellId) ?? null : null) === held);
 }
 
 /**

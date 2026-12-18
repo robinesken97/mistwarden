@@ -43,9 +43,10 @@ const callOnce = (socket: ClientSocket, event: string, payload: unknown) => new 
 // and a fast run passes that across tests. A refused event is not counted, so ask again until it is answered for real.
 const SHAPE_CEILING = /^Too many shape changes/;
 const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const deadline = Date.now() + 5000;
   for (;;) {
     const answer = await callOnce(socket, event, payload);
-    if (!SHAPE_CEILING.test(answer.error ?? '')) return answer;
+    if (!SHAPE_CEILING.test(answer.error ?? '') || Date.now() > deadline) return answer;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 };

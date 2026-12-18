@@ -43,6 +43,8 @@ let player: ReturnType<typeof request.agent>;
 let gm: ReturnType<typeof request.agent>;
 let server: WsTestServer;
 const imported: string[] = [];
+/** A library spell id (a concentration's `librarySpellId` is a uuid). */
+const LIB = randomUUID();
 
 const blank = () => getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
 const tok = (id: string) => ({
@@ -144,6 +146,30 @@ describe('a spell cast again from the sheet', () => {
     expect(await areaCount()).toBe(1);
   });
 
+  it('only the areas of the old spell end, and another caster\'s stay', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
+    const mine = await wall();
+    const other = await prisma.mapArea.create({ data: { ...{ mapId, authorId: gmId, shape: 'line', anchorX: 300, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true }, label: 'Wall of Fire', concentrationOf: 'someone-else' } });
+    const lagging = await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'line', anchorX: 500, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Darkness', concentrationOf: caster } });
+    expect((await put(concentrating('Wall of Fire', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect((await prisma.mapArea.findMany({ where: { mapId }, select: { id: true } })).map((a) => a.id).sort()).toEqual([other.id, lagging.id].sort());
+    expect(mine.id).toBeTruthy();
+  });
+
+  it('an older startedAt is a stale save: the areas stay', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:05:00.000Z');
+    await wall();
+    expect((await put(concentrating('Wall of Fire', '2026-12-18T10:00:00.000Z'))).status).toBe(200);
+    expect(await areaCount()).toBe(1);
+  });
+
+  it('the same library spell under another name is the same spell', async () => {
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Wall of Fire', librarySpellId: LIB, startedAt: '2026-12-18T10:00:00.000Z' } }) } });
+    await wall();
+    expect((await put({ ...blank(), concentration: { spell: 'Wall of Fire (mine)', librarySpellId: LIB, startedAt: '2026-12-18T10:05:00.000Z' } })).status).toBe(200);
+    expect(await areaCount()).toBe(0);
+  });
+
   it('another spell: the areas of the one before end', async () => {
     await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
     await wall();
@@ -167,6 +193,28 @@ describe('the effects of a concentration the sheet replaces', () => {
   it('the same spell cast again ends the effects of the cast before', async () => {
     const old = await held();
     expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('only the effects of the old spell end, and another caster\'s stay', async () => {
+    const old = await held();
+    const lagging = await row({ targetTokenId: 'gob', concentrationOf: caster, effect: toJson({ ...effect, name: 'Haste', source: { kind: 'spell', name: 'Haste' } }) });
+    const other = await row({ targetTokenId: 'ogre', concentrationOf: 'someone-else' });
+    expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+    expect(await count({ id: { in: [lagging.id, other.id] } })).toBe(2);
+  });
+
+  it('an older startedAt is a stale save: the effects stay', async () => {
+    const old = await held();
+    expect((await put(concentrating('Bless', '2026-12-18T09:00:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(1);
+  });
+
+  it('the same library spell under another name is a re-cast: its effects end', async () => {
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Bless', librarySpellId: LIB, startedAt: '2026-12-18T10:00:00.000Z' } }) } });
+    const old = await held();
+    expect((await put({ ...blank(), concentration: { spell: 'Blessing', librarySpellId: LIB, startedAt: '2026-12-18T10:05:00.000Z' } })).status).toBe(200);
     expect(await count({ id: old.id })).toBe(0);
   });
 
