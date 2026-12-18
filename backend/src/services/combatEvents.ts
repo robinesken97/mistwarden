@@ -33,7 +33,7 @@ import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
 import { areaPath, tokensInArea } from '../utils/areaGeometry';
-import { tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { extractCharacterHp } from '../utils/characterHp';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn } from '../utils/sheetConditions';
@@ -314,9 +314,13 @@ function turnOf(campaignId: string, tokens: readonly Token[], mapId: string): { 
 
 /** Roll an event's own dice (its attack, its damage) as the asker, stored with it and sent to its audience. */
 async function rollFor(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>) {
+  // Named as a roll from the sheet or token is (dice.roll): services/dice.ts sends a sheet's name only to who reads it whole, the token's to the rest.
+  const sheetName = asked.actor?.characterId
+    ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
+    : undefined;
   const rolled = await rollForMember(io, { campaignId: asked.member.campaignId, userId: asked.member.userId, role: asked.member.role }, {
     ...data,
-    ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id }),
+    ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
     ...(asked.actor?.characterId && asked.member.role !== 'GM' && { characterId: asked.actor.characterId }),
   }, undefined, undefined, { combatEventId: eventId, audience });
   return rolled.ok ? rolled.roll : null;

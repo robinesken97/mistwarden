@@ -86,7 +86,7 @@ beforeAll(async () => {
   pcId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;
   bobPcId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Brannoc')) } })).id;
   // An NPC sheet the GM keeps: players do not read it whole (services/sheetHp.ts sheetReadRule).
-  npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Warden', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Warden')) } })).id;
+  npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: NPC_NAME, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(NPC_NAME)) } })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { userId: ids.gm, campaignId, role: 'GM', characterIds: [] },
@@ -129,6 +129,9 @@ beforeEach(async () => {
   await quiet();
   for (const who of WHO) heard[who] = [];
 });
+
+// The NPC sheet's own name: players read it off no roll, event or history line, only the Warden token's (L3c, #413).
+const NPC_NAME = 'Orvane Thistle';
 
 const attack = { kind: 'attack', mapId: '', actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+109' }, damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] } };
 
@@ -209,6 +212,34 @@ describe('a player\'s attack', () => {
     await quiet();
     expect(last('gm', eventId!)?.stage).toBe('resolved');
     expect((await tokenOnMap('orc')).hp?.current).toBe(9887);
+  });
+
+  it('names an NPC sheet\'s attack by its token to players, by its sheet to the GM, live and in the history', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'warden', targetTokenId: 'orc' });
+    await until(() => last('carl', eventId!)?.stage === 'resolved' && last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    await quiet();
+    type Rolled = { id: string; characterName: string | null; breakdown?: Record<string, unknown>; combatEventId?: string };
+    const rolledTo = (who: Who) => heard[who].filter(([e, p]) => e === 'dice.rolled' && (p as Rolled).combatEventId === eventId).map(([, p]) => p as Rolled);
+    expect(rolledTo('carl').length).toBeGreaterThan(0);
+    for (const r of rolledTo('carl')) {
+      expect(r.characterName).toBe('Warden');
+      expect(r.breakdown).not.toHaveProperty('sheet');
+    }
+    expect(last('carl', eventId!)?.actor).toMatchObject({ name: 'Warden' });
+    expect(rolledTo('gm').length).toBeGreaterThan(0);
+    expect(rolledTo('gm').map((r) => r.characterName)).toEqual(rolledTo('gm').map(() => NPC_NAME));
+    expect(JSON.stringify(heard.carl)).not.toContain(NPC_NAME);
+
+    const mine = (body: { rolls: Rolled[] }) => body.rolls.filter((r) => r.combatEventId === eventId);
+    const carlLog = mine((await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body);
+    expect(carlLog.length).toBeGreaterThan(0);
+    for (const r of carlLog) {
+      expect(r.characterName).toBe('Warden');
+      expect(r.breakdown).not.toHaveProperty('sheet');
+    }
+    const gmAgent = request.agent(app);
+    expect((await gmAgent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    expect(mine((await gmAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body).map((r) => r.characterName)).toEqual(carlLog.map(() => NPC_NAME));
   });
 
   it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {

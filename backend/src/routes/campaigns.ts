@@ -2235,6 +2235,20 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
     // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
     const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+    // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
+    // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
+    const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
+    const sheetIds = [...new Set(rolls.flatMap((r) => sheetOf(r.breakdown)?.characterId ?? []))];
+    const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
+    const reader = { userId, role: req.campaignMembership?.role };
+    const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
+    const shown = (breakdown: unknown, characterName: string | null) => {
+      const sheet = sheetOf(breakdown);
+      if (!sheet) return { breakdown, characterName };
+      const { sheet: _kept, ...rest } = breakdown as Record<string, unknown>;
+      const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
+      return { breakdown: rest, characterName: whole ? sheet.name : characterName };
+    };
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
@@ -2242,10 +2256,9 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       id: roll.id,
       userId: roll.userId,
       userName: roll.user?.displayName ?? null,
-      characterName: roll.characterName,
+      ...shown(roll.breakdown, roll.characterName),
       expression: roll.expression,
       result: roll.result,
-      breakdown: roll.breakdown,
       purpose: roll.purpose,
       kind: roll.kind,
       label: roll.label,
