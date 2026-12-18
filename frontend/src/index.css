@@ -122,8 +122,8 @@
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
 
-  --radius-ui: 12px;
-  --radius-ui-lg: 20px;
+  --radius-ui: 0.75rem;
+  --radius-ui-lg: 1.25rem;
 
   /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
      named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and
@@ -357,19 +357,19 @@
 
 @utility badge-danger {
   /* ── Status pills ── */
-  @apply inline-flex items-center rounded-full bg-danger/15 text-danger-ink px-2 py-0.5 text-[10px] font-medium;
+  @apply inline-flex items-center rounded-full bg-danger/15 text-danger-ink px-2 py-0.5 text-[0.625rem] font-medium;
 }
 
 @utility badge-success {
-  @apply inline-flex items-center rounded-full bg-success/15 text-success-ink px-2 py-0.5 text-[10px] font-medium;
+  @apply inline-flex items-center rounded-full bg-success/15 text-success-ink px-2 py-0.5 text-[0.625rem] font-medium;
 }
 
 @utility badge-warning {
-  @apply inline-flex items-center rounded-full bg-warning/15 text-warning-ink px-2 py-0.5 text-[10px] font-medium;
+  @apply inline-flex items-center rounded-full bg-warning/15 text-warning-ink px-2 py-0.5 text-[0.625rem] font-medium;
 }
 
 @utility badge-neutral {
-  @apply inline-flex items-center rounded-full bg-ink-muted/15 text-ink-secondary px-2 py-0.5 text-[10px] font-medium;
+  @apply inline-flex items-center rounded-full bg-ink-muted/15 text-ink-secondary px-2 py-0.5 text-[0.625rem] font-medium;
 }
 
 @utility text-shadow-soft {
@@ -653,7 +653,9 @@
   :is([class~='text-[17px]'], [class*=':text-[17px]']) { font-size: 1.0625rem; }
   :is([class~='h-[18px]'], [class*=':h-[18px]']) { height: 1.125rem; }
   :is([class~='min-h-[18px]'], [class*=':min-h-[18px]']) { min-height: 1.125rem; }
-  :is([class~='size-[18px]'], [class*=':size-[18px]']) { width: 1.125rem; height: 1.125rem; }
+  /* pointer-coarse:size-[18px] is a touch screen's size, not a variant of the width. */
+  [class~='size-[18px]'] { width: 1.125rem; height: 1.125rem; }
+  @media (pointer: coarse) { [class~='pointer-coarse:size-[18px]'] { width: 1.125rem; height: 1.125rem; } }
   :is([class~='w-[18px]'], [class*=':w-[18px]']) { width: 1.125rem; }
   :is([class~='text-[19px]'], [class*=':text-[19px]']) { font-size: 1.1875rem; }
   :is([class~='text-[21px]'], [class*=':text-[21px]']) { font-size: 1.3125rem; }
@@ -668,7 +670,8 @@
   :is([class~='w-[30px]'], [class*=':w-[30px]']) { width: 1.875rem; }
   :is([class~='size-[34px]'], [class*=':size-[34px]']) { width: 2.125rem; height: 2.125rem; }
   :is([class~='text-[34px]'], [class*=':text-[34px]']) { font-size: 2.125rem; }
-  :is([class~='h-[38px]'], [class*=':h-[38px]']) { height: 2.375rem; }
+  [class~='h-[38px]'] { height: 2.375rem; }
+  [class~='[&>button]:h-[38px]'] > button { height: 2.375rem; }
   :is([class~='size-[38px]'], [class*=':size-[38px]']) { width: 2.375rem; height: 2.375rem; }
   :is([class~='text-[40px]'], [class*=':text-[40px]']) { font-size: 2.5rem; }
   :is([class~='size-[52px]'], [class*=':size-[52px]']) { width: 3.25rem; height: 3.25rem; }
@@ -706,6 +709,82 @@
   :is([class~='max-w-[438px]'], [class*=':max-w-[438px]']) { max-width: 27.375rem; }
   :is([class~='max-w-[840px]'], [class*=':max-w-[840px]']) { max-width: 52.5rem; }
   :is([class~='max-w-[1100px]'], [class*=':max-w-[1100px]']) { max-width: 68.75rem; }
+  /* Variants spelled out: a [class*=':rounded-[10px]'] would also hit the box that
+     carries the radiogroup variant (SettingsBlocks TRACK_SEG), not the group. */
+  :is([class~='rounded-[10px]'], [class~='sm:rounded-[10px]']) { border-radius: 0.625rem; }
+  [class~='[&_[role=radiogroup]]:rounded-[10px]'] [role='radiogroup'] { border-radius: 0.625rem; }
+  :is([class~='pl-[54px]'], [class*=':pl-[54px]']) { padding-left: 3.375rem; }
+  :is([class~='rounded-[14px]'], [class*=':rounded-[14px]']) { border-radius: 0.875rem; }
+  :is([class~='top-[66px]'], [class*=':top-[66px]']) { top: 4.125rem; }
+  :is([class~='right-[74px]'], [class*=':right-[74px]']) { right: 4.625rem; }
+  :is([class~='pl-[52px]'], [class*=':pl-[52px]']) { padding-left: 3.25rem; }
+  :is([class~='rounded-[2px]'], [class*=':rounded-[2px]']) { border-radius: 0.125rem; }
+  :is([class~='rounded-[12px]'], [class*=':rounded-[12px]']) { border-radius: 0.75rem; }
+  :is([class~='leading-[18px]'], [class*=':leading-[18px]']) { line-height: 1.125rem; }
+  :is([class~='leading-[26px]'], [class*=':leading-[26px]']) { line-height: 1.625rem; }
+  :is([class~='pr-[5px]'], [class*=':pr-[5px]']) { padding-right: 0.3125rem; }
+  :is([class~='ml-[7px]'], [class*=':ml-[7px]']) { margin-left: 0.4375rem; }
+  :is([class~='pl-[68px]'], [class*=':pl-[68px]']) { padding-left: 4.25rem; }
+  :is([class~='align-[-2px]'], [class*=':align-[-2px]']) { vertical-align: -0.125rem; }
+  :is([class~='pt-[15px]'], [class*=':pt-[15px]']) { padding-top: 0.9375rem; }
+  :is([class~='right-[14px]'], [class*=':right-[14px]']) { right: 0.875rem; }
+  :is([class~='left-[14px]'], [class*=':left-[14px]']) { left: 0.875rem; }
+  :is([class~='-my-[2.5px]'], [class*=':-my-[2.5px]']) { margin-top: -0.15625rem; margin-bottom: -0.15625rem; }
+  :is([class~='mx-[7.5px]'], [class*=':mx-[7.5px]']) { margin-left: 0.46875rem; margin-right: 0.46875rem; }
+  :is([class~='rounded-[5px]'], [class*=':rounded-[5px]']) { border-radius: 0.3125rem; }
+  :is([class~='p-[3px]'], [class*=':p-[3px]']) { padding: 0.1875rem; }
+  :is([class~='gap-[3px]'], [class*=':gap-[3px]']) { gap: 0.1875rem; }
+  :is([class~='leading-[31px]'], [class*=':leading-[31px]']) { line-height: 1.9375rem; }
+  :is([class~='-top-[10px]'], [class*=':-top-[10px]']) { top: -0.625rem; }
+  :is([class~='leading-[22px]'], [class*=':leading-[22px]']) { line-height: 1.375rem; }
+  :is([class~='leading-[14px]'], [class*=':leading-[14px]']) { line-height: 0.875rem; }
+  :is([class~='mt-[5px]'], [class*=':mt-[5px]']) { margin-top: 0.3125rem; }
+  :is([class~='ml-[9px]'], [class*=':ml-[9px]']) { margin-left: 0.5625rem; }
+  :is([class~='-top-[3px]'], [class*=':-top-[3px]']) { top: -0.1875rem; }
+  /* Pixel sizes inside a longer value, one rule for the class as written; the variants run base, sm, lg, xl so the widest wins. */
+  [class~='grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px]'] { grid-template-columns: 2.5rem 16.25rem 1px repeat(8, minmax(0, 1fr)) 1px 2.75rem; }
+  [class~='grid-cols-[40px_minmax(0,1fr)_1px_44px]'] { grid-template-columns: 2.5rem minmax(0, 1fr) 1px 2.75rem; }
+  [class~='grid-cols-[40px_minmax(0,1fr)_1px_96px]'] { grid-template-columns: 2.5rem minmax(0, 1fr) 1px 6rem; }
+  [class~='grid-cols-[40px_minmax(0,1fr)_1px_132px]'] { grid-template-columns: 2.5rem minmax(0, 1fr) 1px 8.25rem; }
+  [class~='grid-cols-[18px_minmax(0,1fr)]'] { grid-template-columns: 1.125rem minmax(0, 1fr); }
+  [class~='h-[calc(53px+env(safe-area-inset-bottom))]'] { height: calc(3.3125rem + env(safe-area-inset-bottom)); }
+  [class~='h-[calc(57px+env(safe-area-inset-bottom))]'] { height: calc(3.5625rem + env(safe-area-inset-bottom)); }
+  [class~='bottom-[calc(57px+env(safe-area-inset-bottom))]'] { bottom: calc(3.5625rem + env(safe-area-inset-bottom)); }
+  [class~='top-[calc(100%+2px)]'] { top: calc(100% + 0.125rem); }
+  [class~='top-[calc(100%+6px)]'] { top: calc(100% + 0.375rem); }
+  [class~='right-[calc(100%+8px)]'] { right: calc(100% + 0.5rem); }
+  [class~='grid-cols-[100px_minmax(0,1fr)_100px]'] { grid-template-columns: 6.25rem minmax(0, 1fr) 6.25rem; }
+  [class~='grid-cols-[44px_minmax(0,1fr)_44px]'] { grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; }
+  [class~='grid-cols-[minmax(0,1fr)_44px]'] { grid-template-columns: minmax(0, 1fr) 2.75rem; }
+  [class~='grid-cols-[10px_minmax(0,1fr)]'] { grid-template-columns: 0.625rem minmax(0, 1fr); }
+  [class~='grid-cols-[52px_minmax(0,1fr)_52px]'] { grid-template-columns: 3.25rem minmax(0, 1fr) 3.25rem; }
+  [class~='grid-cols-[0_8px_minmax(0,1fr)_auto_1rem_0]'] { grid-template-columns: 0 0.5rem minmax(0, 1fr) auto 1rem 0; }
+  [class~='grid-cols-[0_8px_minmax(0,1fr)_1rem_0]'] { grid-template-columns: 0 0.5rem minmax(0, 1fr) 1rem 0; }
+  [class~='w-[min(300px,calc(90dvh-8.25rem))]'] { width: min(18.75rem, calc(90dvh - 8.25rem)); }
+  [class~='w-[min(300px,100%,calc(90dvh-18.25rem))]'] { width: min(18.75rem, 100%, calc(90dvh - 18.25rem)); }
+  [class~='sm:grid-cols-[300px_minmax(0,1fr)]'] { grid-template-columns: 18.75rem minmax(0, 1fr); }
+  [class~='sm:grid-cols-[120px_minmax(0,1fr)]'] { grid-template-columns: 7.5rem minmax(0, 1fr); }
+  [class~='sm:grid-cols-[96px_minmax(0,1fr)_44px]'] { grid-template-columns: 6rem minmax(0, 1fr) 2.75rem; }
+  [class~='sm:max-h-[calc(100vh-200px)]'] { max-height: calc(100vh - 12.5rem); }
+  [class~='lg:grid-cols-[140px_minmax(0,1fr)_140px]'] { grid-template-columns: 8.75rem minmax(0, 1fr) 8.75rem; }
+  [class~='lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]'] { grid-template-columns: 7rem 21.25rem minmax(0, 1fr) 2.75rem; }
+  [class~='lg:[&>select+select]:w-[calc(50%-180px)]'] > select + select { width: calc(50% - 11.25rem); }
+  [class~='xl:px-[max(24px,calc((100%-1360px)/2))]'] { padding-left: max(1.5rem, calc((100% - 85rem) / 2)); padding-right: max(1.5rem, calc((100% - 85rem) / 2)); }
+  [class~='xl:grid-cols-[160px_minmax(0,1fr)_160px]'] { grid-template-columns: 10rem minmax(0, 1fr) 10rem; }
+  /* Variants that lose to a base rule above at 1920 (CharacterBuilder): lg:text-2xl over text-[22px], lg:h-[72px] over sm:h-[76px]; last, so the wider one wins. */
+  [class~='lg:text-2xl'] { font-size: 1.5rem; }
+  [class~='lg:h-[72px]'] { height: 4.5rem; }
+  /* A touch screen's own value for a class above (ListRow: -top-[3px] pointer-coarse:top-0), last so it wins. */
+  @media (pointer: coarse) { [class~='pointer-coarse:top-0'] { top: 0; } }
+}
+
+/* An important class (text-[13px]!) beats a plain rule outside the layers, and among important declarations the earlier layer wins: so these sit in the base layer, ahead of the utilities. */
+@layer base {
+  @media (min-width: 1920px) {
+    [class~='rounded-[10px]!'] { border-radius: 0.625rem !important; }
+    [class~='text-[13px]!'] { font-size: 0.8125rem !important; }
+    [class~='leading-[18px]!'] { line-height: 1.125rem !important; }
+  }
 }
 
 /* A native select, should one be drawn (the app's own is components/ui/Select.tsx,
@@ -896,12 +975,12 @@ select:not([multiple], [size]) {
 }
 .card-slider::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: 0.125rem;
   background: linear-gradient(to right, var(--color-brand) var(--fill), color-mix(in srgb, var(--color-ink) 15%, transparent) var(--fill));
 }
 .card-slider::-moz-range-track {
   height: 4px;
-  border-radius: 2px;
+  border-radius: 0.125rem;
   background: linear-gradient(to right, var(--color-brand) var(--fill), color-mix(in srgb, var(--color-ink) 15%, transparent) var(--fill));
 }
 .card-slider::-webkit-slider-thumb {
@@ -925,7 +1004,7 @@ select:not([multiple], [size]) {
 .card-slider:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
-  border-radius: 8px;
+  border-radius: 0.5rem;
 }
 /* The Now playing card's seek bar (AtmosphereMusic.tsx): the card slider with
    its thumb shown on hover, focus or drag where a mouse hovers; on a touch
@@ -1426,5 +1505,5 @@ select:not([multiple], [size]) {
 .species-sub-trait { grid-column: 3; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-right: 12px; }
 .species-sub-text {
   grid-column: 1 / -1; margin: 2px 0 8px; padding: 10px 12px;
-  border-left: 2px solid var(--color-brand); border-radius: 0 10px 10px 0; background-color: rgb(var(--rgb-brand) / 0.1);
+  border-left: 2px solid var(--color-brand); border-radius: 0 0.625rem 0.625rem 0; background-color: rgb(var(--rgb-brand) / 0.1);
 }
