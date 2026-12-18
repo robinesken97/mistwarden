@@ -32,6 +32,7 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { tokenSentTo } from '../utils/tokenMask';
+import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 
 /** Who reads: a socket's or a request's user and campaign role. */
@@ -127,6 +128,39 @@ export async function sheetReadByAll(campaignId: string, sheet: HpSheet): Promis
 }
 
 /**
+ * For each of `readers`, which of these sheets a token bound to one may name to them (its `characterId`,
+ * utils/spirit-layer.ts tokenForRecipient): those they read whole (sheetReadRule `whole`), and those whose hit points
+ * they are sent (`hp`: a token bound to it has its bar on), since `character.hp.updated` names the sheet to them anyway
+ * and their map reads the bar from it. A sheet gone from the campaign names itself to nobody. The GM is sent every
+ * token whole and is not asked. Mistwarden, 2026-12-18.
+ */
+export async function sheetIdsSentTo(
+  campaignId: string,
+  readers: readonly HpReader[],
+  characterIds: Iterable<string | null | undefined>,
+): Promise<(reader: HpReader) => SheetIdSent> {
+  const ids = [...new Set([...characterIds].filter((id): id is string => !!id))];
+  const asking = readers.filter((r) => r.role !== 'GM');
+  if (ids.length === 0 || asking.length === 0) return () => () => false;
+  const sheets = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true, npc: true } });
+  const byId = new Map(sheets.map((s) => [s.id, s]));
+  const rule = await sheetReadRule(campaignId, sheets, asking);
+  return (reader) => (characterId) => {
+    const sheet = byId.get(characterId);
+    return !!sheet && (rule.whole(reader, sheet) || rule.hp(reader, sheet));
+  };
+}
+
+/** sheetIdsSentTo for the tokens given, as each reader is sent them. */
+export async function tokenSheetIdsSentTo(
+  campaignId: string,
+  readers: readonly HpReader[],
+  tokens: readonly { characterId?: string | null }[],
+): Promise<(reader: HpReader) => SheetIdSent> {
+  return sheetIdsSentTo(campaignId, readers, tokens.map((t) => t.characterId));
+}
+
+/**
  * The name of a token bound to the sheet `characterId` as each of `readers` is sent it (tokenSentTo), under the reader's
  * user id; "Unknown creature" where they are sent none. What a reader who may not read the sheet whole is called the
  * creature by, in place of the sheet's name. `tokenId` names the token (a roll made for it); otherwise the first bound
@@ -205,7 +239,10 @@ export async function emitTokensChanged(io: Server, campaignId: string, sheet: H
   const sockets = await campaignSockets(io, campaignId);
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
-    if (rule.seen(readerOf(s), sheet)) s.emit('character.updated', { characterId: sheet.id, tokensChanged: true });
+    const reader = readerOf(s);
+    if (!rule.seen(reader, sheet)) continue;
+    // The sheet named only where its tokens may name it (sheetIdsSentTo); anyone else just refetches the map.
+    s.emit('character.updated', rule.whole(reader, sheet) || rule.hp(reader, sheet) ? { characterId: sheet.id, tokensChanged: true } : { tokensChanged: true });
   }
 }
 

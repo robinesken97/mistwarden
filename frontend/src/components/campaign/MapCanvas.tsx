@@ -108,7 +108,7 @@ import { createClickSwallow } from './map/clickSwallow';
 import {
   previewOwnFor, previewControlsFor, previewRevealsFor, previewMemoryUser, previewOptions, reconcilePreviewSelection, previewPlane,
   encodePreviewSelection, decodePreviewSelection, resolvePreviewSelection, followStepTokens, type PreviewSelection,
-  type PreviewPlane, previewTokens, tokensShownInPreview,
+  type PreviewPlane, type PreviewSheets, previewTokens, tokensShownInPreview,
 } from './map/previewSelection';
 import { useExploredMemory } from './map/useExploredMemory';
 import { useFogStateRequest } from './map/useFogStateRequest';
@@ -770,6 +770,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewControls = useMemo(() => previewControlsFor(previewViewer), [previewViewer]);
   // Obscured tokens the GM revealed to the previewed player, sent to them unmasked.
   const previewReveals = useMemo(() => previewRevealsFor(previewViewer), [previewViewer]);
+  // Whose sheets a token names to the previewed viewer, as the server decides it (previewSheetNamed).
+  const previewSheets = useMemo<PreviewSheets>(
+    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null }),
+    [campaign?.characters, campaign?.memberships, previewViewer]
+  );
   const viewerOwn = previewing ? previewOwn : isOwnToken;
   const previewChoices = useMemo(
     () => previewOptions(campaign?.memberships ?? [], tokens),
@@ -2532,7 +2537,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       let drawn = tokens;
       if (previewing) {
         const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-        drawn = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+        drawn = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
       }
 
       // 5. Tokens (+ drag ghost)
@@ -2577,7 +2582,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2991,7 +2996,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ...viewportGrid(currentMap),
     };
     const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-    const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+    const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
     return shown.filter((t) => isTokenVisibleTo(t, {
       isGM: false,
       revealedCells: viewerRevealed,
@@ -3001,7 +3006,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       mapHeight: currentMap.height,
       grid: gridFrame(currentMap),
     }));
-  }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
+  }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewSheets, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
 
   // What the tapped area covers: only tokens this screen draws, never one
@@ -3104,7 +3109,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         ...viewportGrid(currentMap),
       };
       const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-      const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+      const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
       return pickTokenAt(shown, gridX, gridY, {
         isGM: false,
         revealedCells: viewerRevealed,
@@ -3115,7 +3120,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         grid: gridFrame(currentMap),
       });
     },
-    [tokens, currentMap, tokenView, previewing, previewedPlane, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, viewerRevealed, gmShowSpiritTokens, previewControls, previewReveals]
+    [tokens, currentMap, tokenView, previewing, previewedPlane, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, viewerRevealed, gmShowSpiritTokens, previewControls, previewReveals, previewSheets]
   );
 
   const getTokenAtPosition = useCallback(
