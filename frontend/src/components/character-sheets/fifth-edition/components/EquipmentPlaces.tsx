@@ -37,6 +37,7 @@ import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
 import { pickConflict, type SheetLive } from '../sheetLive';
 import { CAP } from '../sheetStyle';
+import { AttunementBadge } from './AttunementBadge';
 import { WithLinkedItems } from './InventoryList';
 
 export interface EquipmentPlacesProps {
@@ -49,6 +50,8 @@ export interface EquipmentPlacesProps {
   proficiencies?: { armor: string; weapons: string };
   /** How many items the character may attune to, with its features counted; absent, ATTUNEMENT_MAX. */
   attunementMax?: number;
+  /** Dev picture A1: no Attuned group. An attuned item carries a badge on its ring where it stands, the count stands beside the title, and a worn item that needs no place lists under Also worn. */
+  attunedInPlace?: boolean;
   /** The owner's and the GM's picks. Absent, the places are read-only. */
   live?: SheetLive;
 }
@@ -68,10 +71,10 @@ interface PlaceRow {
 /** "Armor", "Armor 2": a row past its place's first. */
 const numbered = (name: string, at: number) => (at ? `${name} ${at + 1}` : name);
 
-function placeGroups(places: EquipPlaces): Array<{ title: string; rows: PlaceRow[] }> {
+function placeGroups(places: EquipPlaces, worn: number[] | null): Array<{ title: string; rows: PlaceRow[] }> {
   const alike = (place: 'attuned' | 'worn', title: string) => ({
     title,
-    rows: [...places[place], null].map((index, i): PlaceRow => ({ place, name: `${title}, place ${i + 1}`, index })),
+    rows: [...(place === 'worn' && worn ? worn : places[place]), null].map((index, i): PlaceRow => ({ place, name: `${title}, place ${i + 1}`, index })),
   });
   return [
     {
@@ -83,7 +86,7 @@ function placeGroups(places: EquipPlaces): Array<{ title: string; rows: PlaceRow
         ...places.moreHeld.map((index, i): PlaceRow => ({ place: 'moreHeld', name: numbered('Also held', i), says: 'Also held', index })),
       ],
     },
-    alike('attuned', 'Attuned'),
+    ...(worn ? [] : [alike('attuned', 'Attuned')]),
     alike('worn', 'Also worn'),
   ];
 }
@@ -152,7 +155,7 @@ function WarningPill({ warnings }: { warnings: string[] }) {
   );
 }
 
-const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attunementMax = ATTUNEMENT_MAX, live }: EquipmentPlacesProps & { rows: InventoryItem[]; linked: Linked[] }) => {
+const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attunementMax = ATTUNEMENT_MAX, attunedInPlace, live }: EquipmentPlacesProps & { rows: InventoryItem[]; linked: Linked[] }) => {
   const root = useRef<HTMLElement>(null);
   // Suggest's question: the pick waiting for an answer, under its row.
   const [asking, setAsking] = useState<{ row: PlaceRow; from: ItemRef | null; pick: HandPick } | null>(null);
@@ -174,7 +177,9 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
   }, [inventory]);
 
   const places = equipPlaces(inventory);
-  const groups = placeGroups(places).map((group) => (live ? group : { ...group, rows: group.rows.filter((row) => row.index !== null) })).filter((group) => group.rows.length > 0);
+  // shortcut: under the flag every equipped row that takes no body place or hand lists under Also worn, attuned or not; an attuned item that is not worn or held is in no row (it shows in the Inventory with the badge), and Nothing on an attuned worn row is not wired (pickWorn): picture only.
+  const worn = attunedInPlace ? inventory.flatMap((row, i) => { const use = equipSlotUse(row); return row.equipped && !use.body && use.hands === 0 ? [i] : []; }) : null;
+  const groups = placeGroups(places, worn).map((group) => (live ? group : { ...group, rows: group.rows.filter((row) => row.index !== null) })).filter((group) => group.rows.length > 0);
   if (!groups.length) return null;
 
   const slotWarnings = equipSlotWarnings(inventory);
@@ -211,6 +216,11 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
         </Tooltip>
       </span>
     );
+    const attuneBadge = attunedInPlace && item?.attuned && (
+      <span data-equip-attune="" className="absolute top-[calc(50%+var(--row-ring)/2-1rem)] left-0 z-1 flex">
+        <Tooltip side="bottom" tap content="Attuned."><AttunementBadge /></Tooltip>
+      </span>
+    );
     const inBoth = !!item && equipSlotUse(item).hands === 2;
     const fact = item ? placeFact(item, itemLinked, inBoth) : undefined;
     const parts: ReactNode[] = [
@@ -220,7 +230,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     ];
     const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className="size-10" />;
     const name = item ? itemDisplayName(item.name) : 'Nothing';
-    if (!live) return <StaticLibraryRow key={row.name} data-place={row.place} className="relative" symbol={<>{symbol}{badge}</>} name={name} parts={parts} slots={[]} />;
+    if (!live) return <StaticLibraryRow key={row.name} data-place={row.place} className="relative" symbol={<>{symbol}{badge}{attuneBadge}</>} name={name} parts={parts} slots={[]} />;
 
     const options = placeOptions(inventory, row.place, { own: row.index, linked, attacks })
       .map((option) => {
@@ -280,6 +290,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
             {options.map((option) => <option key={valueOf(option)} value={valueOf(option)}>{option.label}</option>)}
           </Select>
           {badge}
+          {attuneBadge}
         </div>
         {conflict && (
           // In the text column, under the place it asks about.
@@ -295,8 +306,8 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
 
   return (
     <section ref={root} data-equipment-places="" data-head-ctx="flat" className="sheet-ends-in-rows flex flex-col">
-      <div className="flex items-center gap-3">
-        <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
+      <div className={cn('flex items-center gap-3', attunedInPlace && 'flex-wrap gap-y-3')}>
+        <BlockHeader size={16} bold icon={Shield} className={attunedInPlace ? 'shrink-0' : undefined} count={attunedInPlace ? `${inventory.filter((row) => row.attuned).length} of ${attunementMax} attuned` : undefined}>Equipment</BlockHeader>
         <WarningPill warnings={warnings} />
       </div>
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title. */}

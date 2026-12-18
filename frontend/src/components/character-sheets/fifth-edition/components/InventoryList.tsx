@@ -14,7 +14,7 @@
 
 import React, { useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
+import { ATTUNEMENT_MAX, chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -29,12 +29,14 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign/LibraryRow';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
-import { RowGroup } from '@/components/ui/Row';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
 import ChargeSpend, { SpendAsk } from './ChargeSpend';
+import { AttunementBadge } from './AttunementBadge';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
@@ -64,8 +66,10 @@ interface InventoryListProps {
   live?: SheetLive;
   /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
   carrySizesLarger?: number;
-  /** No longer read here: the attunement count and its limit are the equipment block's. Kept so a caller that passes it still compiles. */
+  /** Read only under `attunedInPlace`: the limit the open row's Attuned switch counts against. Otherwise the count and its limit are the equipment block's. */
   attunementMax?: number;
+  /** Dev picture A1 (see EquipmentPlaces): an attuned item's ring carries the attunement badge, and its open row has the Attuned switch. */
+  attunedInPlace?: boolean;
 }
 
 const COINS: Array<{ key: Coin; name: string; tile?: string }> = [
@@ -160,7 +164,9 @@ const ItemRow: React.FC<{
   onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean;
   /** The kind word of the group the row is under ("Potion"): its sub-header says it, so the grey line leaves it out. */
   dropKind?: string;
-}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind }) => {
+  /** Under `attunedInPlace`: how many items are attuned and how many may be. */
+  attune?: { count: number; max: number };
+}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, attune }) => {
   const [open, setOpen] = useState(false);
   const areaCampaign = useContext(SpellAreaCampaign);
   const [editingCharges, setEditingCharges] = useState(false);
@@ -187,7 +193,7 @@ const ItemRow: React.FC<{
       ? `Regains ${item.charges.rechargeRoll ? `${item.charges.rechargeRoll} charges` : 'all its charges'} at ${charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}`
       : null,
     item.value != null ? `Value ${item.value} gp` : null,
-    item.requiresAttunement && !item.attuned ? 'Requires attunement' : null,
+    item.requiresAttunement && !item.attuned && !(attune && live) ? 'Requires attunement' : null,
     // A hand-typed row's notes (its meta line holds only the facts read from them); a linked row's text is read from the library below.
     !linked && item.notes?.trim() ? noSemicolons(item.notes.trim()) : null,
     linked && item.notes ? item.notes : null,
@@ -200,13 +206,17 @@ const ItemRow: React.FC<{
   const scales = uses && !!item.useRoll && !!item.useRollPerCharge;
   const attacks = !!onRollAttack && !!attack && !!item.equipped;
   const actions = uses || consumable || attacks;
+  // Past the limit is the table's call (toggleAttune): the switch stays on, its line says why it is full.
+  const attuneSwitch = !!attune && !!live && (item.requiresAttunement || item.attuned);
+  const attuneLine = attune && (item.attuned ? `${attune.count} of ${attune.max} attuned` : attune.count >= attune.max ? `Limit reached, ${attune.count} of ${attune.max} attuned` : `Takes one of ${attune.max} places, ${attune.max - attune.count} free`);
   // An item that makes an area opens for its Place area (utils/itemAreas.ts), shown where the campaign page has a map.
-  const opens = details.length > 0 || !!linked || actions || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
+  const opens = attuneSwitch || details.length > 0 || !!linked || actions || !!unproficient || changed || (!!areaCampaign && makesArea(item.name));
 
   // The check's place is the ring: the open button itself is not positioned, its ::after spans the row.
   const disc = (
     <span className="relative block size-10" {...(!opens && item.equipped ? { role: 'img', 'aria-label': 'In use' } : {})}>
       <SymbolDisc {...symbol} className="size-10" />
+      {attune && item.attuned && <AttunementBadge className="absolute bottom-0 left-0" />}
       {item.equipped && <span data-in-use="" className="absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-accent text-accent-text ring-2 ring-canvas"><Check className="size-3" strokeWidth={3} aria-hidden="true" /></span>}
     </span>
   );
@@ -224,7 +234,7 @@ const ItemRow: React.FC<{
       // The open button covers the row (its ::after); the slots' controls sit above it.
       className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
       symbol={opens ? (
-        <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`Details of ${item.name}${item.equipped ? ', in use' : ''}`} onClick={() => setOpen(!open)}
+        <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`Details of ${item.name}${item.equipped ? ', in use' : ''}${attune && item.attuned ? ', attuned' : ''}`} onClick={() => setOpen(!open)}
           className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{disc}</button>
       ) : disc}
       name={itemDisplayName(item.name)}
@@ -234,6 +244,11 @@ const ItemRow: React.FC<{
       {open && (
         // In the text column: the 40 px symbol and its 12 px gap.
         <Block id={panelId} className="pb-2.5 pl-13">
+          {attuneSwitch && (
+            // A pressable row is 44 px high, its text 34: -my gives the 5 px back, so the Block's 12 px is measured from the ink as for a Hint.
+            <Row flush className="-my-1.25" title="Attuned" line={attuneLine} trailing={<OnOff label={`Attuned: ${item.name}`} checked={!!item.attuned}
+              onChange={(on) => live!.pickEquipment('attuned', on ? null : { index, name: item.name }, on ? { index, name: item.name } : null)} />} />
+          )}
           {unproficient && (
             <div data-proficiency-warning className="text-sm text-warning-ink">
               <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>
@@ -279,7 +294,8 @@ const ItemRow: React.FC<{
 
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0 }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0, attunementMax = ATTUNEMENT_MAX, attunedInPlace }) => {
+  const attune = attunedInPlace ? { count: rows.filter((row) => row.attuned).length, max: attunementMax } : undefined;
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
@@ -321,7 +337,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
                   const kind = group.byKind ? entryKind(entry) : undefined;
                   return (
                     <ItemRow key={entry.index} item={entry.item} index={entry.index} linked={entry.linked} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
-                      dropKind={kind ? itemKindWord(kind) : undefined}
+                      dropKind={kind ? itemKindWord(kind) : undefined} attune={attune}
                       attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === entry.item.name.trim().toLowerCase())} />
                   );
                 })}

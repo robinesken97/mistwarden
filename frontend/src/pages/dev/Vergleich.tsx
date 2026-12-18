@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
-// Side-by-side pictures of the open display questions (fragen-an-robin.md R2, R3, R4, R5, R8, R12, R19), for the owner to decide by
+// Side-by-side pictures of the open display questions (fragen-an-robin.md R2, R3, R4, R5, R8, R12, R19, A1 Attuned), for the owner to decide by
 // eye: a dev-only route (/dev/vergleich?q=R2, App.tsx, never in a production build). Left is what the app does today, right is the
 // proposal. Both sides are the real components with the same sample data; the proposal is a class on its column (CSS below) and,
 // where the app has no part for it yet (the ability short name in a save's line, R4), a small injection after the render.
@@ -35,6 +35,8 @@ const CSS = `
 /* mock-only */
 .vgl-tag { display: inline-block; padding: 2px 8px; border: 2px dashed #facc15; border-radius: 4px; background: #422006; color: #fde047; font: 700 13px/18px ui-monospace, monospace; letter-spacing: .06em; }
 .vgl-frame { border: 2px dashed rgb(250 204 21 / .45); border-radius: 6px; padding: 8px 8px 16px; }
+.vgl-frame { position: relative; }
+.vgl-mark { position: absolute; top: -12px; left: -12px; display: grid; width: 24px; height: 24px; place-items: center; border-radius: 9999px; background: #facc15; color: #422006; font: 700 13px/1 ui-monospace, monospace; z-index: 5; }
 .vgl-note { color: #fde047; font: 600 12px/16px ui-monospace, monospace; }
 
 /* R2: the proposal. 16 px of ink between every line and to every hairline, the dice's boxes count, the target line is not lifted. */
@@ -90,7 +92,7 @@ function byText(root: Element, re: RegExp): Element | null {
 }
 
 /** Shows only a stretch of what it holds, from the top of one element to the bottom of another (the sheet is long, the question is about one block). */
-function Crop({ pick, children, width }: { pick: (root: HTMLElement) => [Element | null, Element | null]; children: ReactNode; width?: number }) {
+function Crop({ pick, children, width, pad = 8 }: { pick: (root: HTMLElement) => [Element | null, Element | null]; children: ReactNode; width?: number; pad?: number }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -101,15 +103,15 @@ function Crop({ pick, children, width }: { pick: (root: HTMLElement) => [Element
       const [from, to] = pick(i);
       if (!from || !to) return;
       const base = i.getBoundingClientRect().top;
-      const top = from.getBoundingClientRect().top - base - 8;
-      const bottom = to.getBoundingClientRect().bottom - base + 8;
+      const top = from.getBoundingClientRect().top - base - pad;
+      const bottom = to.getBoundingClientRect().bottom - base + pad;
       i.style.marginTop = `${-top}px`;
       o.style.height = `${bottom - top}px`;
     };
     fit();
     const timers = [400, 1200].map((ms) => window.setTimeout(fit, ms));
     return () => timers.forEach(window.clearTimeout);
-  }, [pick]);
+  }, [pick, pad]);
   return <div ref={outer} className="overflow-hidden" style={{ width }}><div ref={inner}>{children}</div></div>;
 }
 
@@ -149,13 +151,13 @@ const TOOLS = SAMPLES.find((sample) => sample.id === 'tools') ?? SAMPLES[0];
 const Tag = ({ children }: { children: ReactNode }) => <span className="vgl-tag">{children}</span>;
 
 /** The two or three columns of a pair: a tag over each, the real content under it. */
-function Pair({ items, gap = 24 }: { items: Array<{ tag: string; cls?: string; width?: number; node: ReactNode }>; gap?: number }) {
+function Pair({ items, gap = 24, id, stack }: { items: Array<{ tag: string; cls?: string; width?: number; node: ReactNode; mark?: number }>; gap?: number; id?: string; stack?: boolean }) {
   return (
-    <div className="inline-flex items-start bg-canvas p-5 text-ink" style={{ gap }}>
+    <div data-pair={id} className={cn('inline-flex items-start bg-canvas p-5 text-ink', stack && 'flex-col')} style={{ gap }}>
       {items.map((item) => (
         <div key={item.tag} data-side={item.tag} className="flex flex-col gap-3">
           <div><Tag>{item.tag}</Tag></div>
-          <div className={cn('vgl-frame self-start', item.cls)}><div style={{ width: item.width }}>{item.node}</div></div>
+          <div className={cn('vgl-frame self-start', item.cls)}>{item.mark && <span className="vgl-mark" data-mark>{item.mark}</span>}<div style={{ width: item.width }}>{item.node}</div></div>
         </div>
       ))}
     </div>
@@ -213,6 +215,47 @@ function AbilityLog({ size, lift }: { size: 12 | 14; lift: boolean }) {
   return <div ref={ref}><Log rolls={R2_ROLLS} width={LIST} /></div>;
 }
 
+/** A1: clicks the inventory row `name` open once it is there (the row's open state is its own). */
+function OpenRow({ name, children }: { name: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    let done = false;
+    const open = () => {
+      const button = root.querySelector<HTMLButtonElement>(`button[aria-label^="Details of ${name}"]`);
+      if (!button || done) return;
+      done = true;
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+    };
+    open();
+    const mo = new MutationObserver(open);
+    mo.observe(root, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [name]);
+  return <div ref={ref}>{children}</div>;
+}
+
+const SAMPLE = (id: string) => VERGLEICH_SAMPLES.find((sample) => sample.id === id) ?? ROWS4;
+
+/** The Equipment block of a sample, with (`inPlace`) or without the Attuned group. */
+function A1Equipment({ id, inPlace }: { id: string; inPlace?: boolean }) {
+  const pick = (root: HTMLElement): [Element | null, Element | null] => { const e = root.querySelector('[data-equipment-places]'); return [e, e]; };
+  return <Crop pick={pick}><Sheet sample={SAMPLE(id)} attunedInPlace={inPlace} /></Crop>;
+}
+
+/** The Inventory's groups from the first to `last` (a group's label), with or without the badge. */
+function A1Inventory({ id, inPlace, last }: { id: string; inPlace?: boolean; last: string }) {
+  const pick = (root: HTMLElement): [Element | null, Element | null] => [root.querySelector('[data-inventory-group]'), root.querySelector(`[data-inventory-group="${last}"]`)];
+  return <Crop pick={pick}><Sheet sample={SAMPLE(id)} attunedInPlace={inPlace} /></Crop>;
+}
+
+/** One inventory row, opened. */
+function A1Open({ id, name, inPlace }: { id: string; name: string; inPlace?: boolean }) {
+  const pick = (root: HTMLElement): [Element | null, Element | null] => { const e = [...root.querySelectorAll('[data-item-row]')].find((r) => r.querySelector(`button[aria-label^="Details of ${name}"]`)) ?? null; return [e, e]; };
+  return <OpenRow name={name}><Crop pick={pick} pad={0}><Sheet sample={SAMPLE(id)} attunedInPlace={inPlace} /></Crop></OpenRow>;
+}
+
 /** The Dice panel's pair, one question each. */
 function Page() {
   switch (Q) {
@@ -265,6 +308,41 @@ function Page() {
         { tag: 'HEUTE: Symbole 14, Münze 12', width: R8W, cls: 'vgl-old14', node: <Crop pick={rows}><Sheet sample={ROWS4} /></Crop> },
         { tag: 'AUSWAHL: Symbole 18, Münze 14', width: R8W, node: <Crop pick={rows}><Sheet sample={ROWS4} /></Crop> },
       ]} />;
+    }
+    case 'A1': {
+      // Under 768 px the two halves stand one over the other, each as wide as the screen leaves (the sheet's own phone column).
+      const stack = window.innerWidth < 768;
+      const W = stack ? window.innerWidth - 80 : (Math.min(window.innerWidth - 48, 960) - 24) / 2;
+      const H = 'HEUTE (gebaut)';
+      const V = 'VORSCHLAG A1';
+      return (
+        <div className="inline-flex flex-col bg-canvas text-ink">
+          <Pair stack={stack} id="a1-ausruestung" items={[
+            { tag: H + ': Gruppe Attuned', width: W, mark: 1, node: <A1Equipment id="attune3" /> },
+            { tag: V + ': Abzeichen, Zahl am Titel', width: W, mark: 2, node: <A1Equipment id="attune3" inPlace /> },
+          ]} />
+          <Pair stack={stack} id="a1-inventar" items={[
+            { tag: H + ': nur Haken', width: W, mark: 3, node: <A1Inventory id="attune3" last="Wondrous items" /> },
+            { tag: V + ': Haken und Abzeichen', width: W, mark: 4, node: <A1Inventory id="attune3" inPlace last="Wondrous items" /> },
+          ]} />
+          <Pair stack={stack} id="a1-offen" items={[
+            { tag: H + ': offene Zeile, Cloak (nicht attuned)', width: W, mark: 5, node: <A1Open id="attune2" name="Cloak of Protection" /> },
+            { tag: V + ': Schalter Attuned, Platz frei', width: W, mark: 6, node: <A1Open id="attune2" name="Cloak of Protection" inPlace /> },
+          ]} />
+          <Pair stack={stack} id="a1-offen2" items={[
+            { tag: V + ': Schalter an (Ring)', width: W, mark: 7, node: <A1Open id="attune3" name="Ring of Protection" inPlace /> },
+            { tag: V + ': Schalter bei Limit (Half Plate)', width: W, mark: 8, node: <A1Open id="attune3" name="Adamantine Half Plate" inPlace /> },
+          ]} />
+          <Pair stack={stack} id="a1-packung" items={[
+            { tag: H + ': attuned, im Gepäck', width: W, mark: 9, node: <A1Equipment id="attune-pack" /> },
+            { tag: V + ': nur im Inventar, mit Abzeichen', width: W, mark: 10, node: <div className="flex flex-col gap-6"><A1Equipment id="attune-pack" inPlace /><A1Inventory id="attune-pack" inPlace last="Rings" /></div> },
+          ]} />
+          <Pair stack={stack} id="a1-warnung" items={[
+            { tag: H + ': Waffe ohne Übung', width: W, mark: 11, node: <A1Equipment id="attune2" /> },
+            { tag: V + ': Abzeichen und Warnung am Ring', width: W, mark: 12, node: <A1Equipment id="attune2" inPlace /> },
+          ]} />
+        </div>
+      );
     }
     case 'R12c': {
       // One column of the sheet's two-column grid, as for R8: the block's real width on iPad and Mac.

@@ -99,6 +99,12 @@ export const SAMPLES: Sample[] = [
 
 /** Samples of /dev/vergleich only (R8c: four rows of the inventory), not in the plain gallery. */
 export const VERGLEICH_SAMPLES: Sample[] = [
+  // A1 (attunement badge): three attuned (Flame Tongue held, Ring and Cloak worn), a fourth item that needs it, and one more attuned but in the pack.
+  { id: 'attune3', caption: 'Three attuned, a fourth waiting', inventory: [row('plate', on), row('flame', { ...both, hand: 'main' }), row('shield', { ...on, hand: 'off' }), row('ring', both), row('cloak', both), row('boots', on), row('half'), ...PACK], pack: true },
+  // A1: two of three attuned, the Cloak not yet (the switch has room), and an unproficient attuned weapon (badge and warning on one ring).
+  { id: 'attune2', caption: 'Two attuned, one place free', weapons: 'Simple weapons', inventory: [row('plate', on), row('flame', { ...both, hand: 'main' }), row('shield', { ...on, hand: 'off' }), row('ring', both), row('cloak'), row('boots', on), ...PACK], pack: true },
+  // A1: attuned but neither worn nor held (the old sheet's Flame Tongue and ring): in no Equipment row, only in the Inventory.
+  { id: 'attune-pack', caption: 'Attuned, in the pack', inventory: [row('plate', on), row('flame', { attuned: true }), row('ring', { attuned: true }), row('boots', on), ...PACK], pack: true },
   { id: 'rows4', caption: 'Dagger, Flame Tongue, Greatsword, Plate Armor', inventory: [row('dagger', { quantity: 2 }), row('flame', { ...both, hand: 'main' }), row('great'), row('plate', on)], pack: true },
 ];
 
@@ -190,7 +196,7 @@ const fightSocket = {
 /** A sample's sheet data (/dev/vergleich computes the numbers of its own blocks from it). */
 export const sampleData = (sample: Sample) => STORED.get(sample.id)!.data as unknown as FifthEditionCharacterData;
 
-export function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
+export function Sheet({ sample, whole, attunedInPlace }: { sample: Sample; whole?: boolean; attunedInPlace?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const reader = sample.reader || STATE.has('reader');
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
@@ -198,11 +204,11 @@ export function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
   if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;
-  const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
+  const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live, attunedInPlace };
   return (
     <div data-sheet-root className={`${SHEET_COLUMN} lining-nums`} style={sheetAccentVariables(undefined)}>
       <EquipmentPlaces {...props} />
-      {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} />}
+      {sample.pack && <InventoryList {...props} currency={data.currency} showWeight={false} strengthScore={16} attunementMax={3} />}
     </div>
   );
 }
