@@ -114,13 +114,14 @@ describe('the unarmed strike and Martial Arts rows', () => {
     inventory: [{ name: 'Shortsword', equipped: true }],
     attacks: [],
   });
-  /** The tags and classes a row is made of, without its words and without the "(equipped item)" tag only an item's row carries. */
-  const shape = (el: Element): string => `${el.tagName}.${el.className}(${[...el.children].filter((c) => c.textContent?.trim() !== '(equipped item)').map(shape).join(',')})`;
+  /** The tags and classes a row is made of, without its words, the symbols' drawings and the "(equipped item)" tag only an item's row carries. */
+  const shape = (el: Element): string => el instanceof SVGElement ? 'svg' : `${el.tagName}.${el.className}(${[...el.children].filter((c) => c.textContent?.trim() !== '(equipped item)').map(shape).join(',')})`;
 
   it('the unarmed strike row is built like a weapon row, to the last class', () => {
-    render(<FifthEditionCharacterView character={fighter({ attacks: [], inventory: [{ name: 'Mace', equipped: true }] })} onRoll={vi.fn()} />);
+    // A blowgun deals a flat 1 as the unarmed strike deals its flat number: both have no die on the damage (RollEntry), so the rows are alike.
+    render(<FifthEditionCharacterView character={fighter({ attacks: [], inventory: [{ name: 'Blowgun', equipped: true }] })} onRoll={vi.fn()} />);
     const rowOf = (text: RegExp) => within(actions()).getByText(text).closest('p')!.parentElement!;
-    expect(shape(rowOf(/Unarmed Strike\./))).toBe(shape(rowOf(/Mace\./)));
+    expect(shape(rowOf(/Unarmed Strike\./))).toBe(shape(rowOf(/Blowgun\./)));
   });
 
   it('every sheet lists an unarmed strike like a weapon row: Auto tag, to hit, reach, damage chip, print and roll picker', async () => {
@@ -129,12 +130,13 @@ describe('the unarmed strike and Martial Arts rows', () => {
     const section = within(actions());
     expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
     expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
-    expect(section.getByRole('button', { name: /Damage 4$/ })).toBeInTheDocument();
-    const auto = section.getByRole('button', { name: 'Auto: how Unarmed Strike is worked out' });
-    expect(auto.querySelector('span')).toHaveClass('[text-box:trim-both_cap_alphabetic]');
-    expect(auto.title).toContain('To hit +5 = Strength +3 + Proficiency +2');
-    expect(auto.title).toContain('Damage 4 = Unarmed Strike +1 + Strength +3');
-    expect(auto.title).not.toContain('Dice from');
+    // Flat damage has no die to roll (RollEntry): its number stands alone.
+    expect(section.getByText('4')).toBeInTheDocument();
+    await userEvent.click(section.getByRole('button', { name: 'How Unarmed Strike is worked out' }));
+    const source = actions().querySelector('[data-attack-source]') as HTMLElement;
+    expect(source.textContent).toContain('To hit +5 = Strength +3 + Proficiency +2');
+    expect(source.textContent).toContain('Damage 4 = Unarmed Strike +1 + Strength +3');
+    expect(source.textContent).not.toContain('Dice from');
     cleanup();
     const derived = sheetDerivedAttacks(character.data as unknown as FifthEditionCharacterData, []);
     render(<PrintSheet character={character} derived={derived} />);
@@ -143,15 +145,20 @@ describe('the unarmed strike and Martial Arts rows', () => {
     expect(getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label)).toEqual(['Unarmed Strike (Attack +5)', 'Unarmed Strike (Damage 4)']);
   });
 
-  it('a monk gets the Martial Arts die on it, and on a monk weapon where it is higher', () => {
+  it('a monk gets the Martial Arts die on it, and on a monk weapon where it is higher', async () => {
     render(<FifthEditionCharacterView character={monk(11)} onRoll={vi.fn()} />);
     const section = within(actions());
     // Level 11: the die is 1d8, Dexterity 16 gives +3, for the unarmed strike and the shortsword (1d6) alike.
     expect(section.getAllByRole('button', { name: /Damage 1d8\+3$/ })).toHaveLength(2);
     expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
     expect(section.getByText(/Shortsword/)).toBeInTheDocument();
-    expect(section.getByRole('button', { name: 'Auto: how Unarmed Strike is worked out' }).title).toContain('Dice from Martial Arts');
-    const sword = section.getByRole('button', { name: 'Auto: how Shortsword is worked out' }).title;
+    const sourceOf = async (name: string) => {
+      const auto = section.getByRole('button', { name: `How ${name} is worked out` });
+      await userEvent.click(auto);
+      return auto.closest('[data-attack-entry]')!.querySelector('[data-attack-source]')!.textContent!;
+    };
+    expect(await sourceOf('Unarmed Strike')).toContain('Dice from Martial Arts');
+    const sword = await sourceOf('Shortsword');
     expect(sword).toContain('Dice from Martial Arts (d8)');
     expect(sword).not.toContain('SRD weapon table');
   });
