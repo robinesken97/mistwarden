@@ -60,7 +60,7 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
 import { withAreaWalls } from '../services/areaZones';
-import { areasFor, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
+import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
@@ -2957,7 +2957,8 @@ router.get('/:id/drawings', campaignMember, async (req: AuthenticatedRequest, re
 /**
  * GET /api/campaigns/:campaignId/maps/:id/areas
  * The map's spell areas as the caller may be sent them, oldest first: the
- * GM every one, anyone else those for everyone (all roles). A map the caller
+ * GM every one, anyone else those for everyone (all roles), one that follows a
+ * token only with that token. A map the caller
  * may not read is answered as one that is not there.
  */
 router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -2966,7 +2967,11 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     const role = req.campaignMembership!.role;
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
-    return res.status(200).json({ areas: await areasFor(id, role, req.session?.userId) });
+    // An area that follows a token only with that token (services/mapAreas.ts followSentTo).
+    const userId = req.session?.userId;
+    const areas = await areasFor(id, role, userId);
+    const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role });
+    return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas' });
