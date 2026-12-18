@@ -190,7 +190,8 @@ export default function Modal({
               {titleAside != null || titleBelow != null ? (
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
                 // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
-                <div className={cn('flex items-center mb-u16 shrink-0', !between && 'gap-u8 sm:gap-u12')}>
+                // With a tile and a line below, the X stays on the title's row (the tile's middle, as in the plain head), not on the middle of both lines.
+                <div className={cn('flex mb-u16 shrink-0', Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
                   {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
@@ -205,7 +206,7 @@ export default function Modal({
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className={CLOSE_BUTTON}
+                    className={cn(CLOSE_BUTTON, Icon && titleBelow != null && '-my-0.5')}
                     aria-label="Close dialog"
                   >
                     <X className="size-[1.125rem] text-ink" aria-hidden="true" />
