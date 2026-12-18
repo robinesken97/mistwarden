@@ -415,7 +415,7 @@ async function resolveAttack(
   const campaignId = asked.member.campaignId;
   const name = request.spell?.name ?? 'Attack';
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: request.roll.expression, kind: 'attack', purpose: `${name} Attack`, label: name, ...(event.secret && { secret: true }),
+    expression: request.roll.expression, kind: 'attack', purpose: request.spell ? `${name} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
   const target = event.targets[0];
