@@ -11,7 +11,7 @@ import { isHexColor } from './styleAllowlists';
 import { AA_TEXT, ensureReadable, parseRgb, readableTextOn, relativeLuminance, toChannels, type Rgb } from './color';
 
 /** What the editors say when the hex box holds something that is not a colour. */
-export const HEX_COLOUR_HINT = 'Enter a colour as #rgb or #rrggbb';
+export const HEX_COLOUR_HINT = 'Enter a colour as #rgb or #rrggbb.';
 
 /** `value` as `#rrggbb`, or null when it is not a hex colour. */
 export function toStoredHexColor(value: string): string | null {

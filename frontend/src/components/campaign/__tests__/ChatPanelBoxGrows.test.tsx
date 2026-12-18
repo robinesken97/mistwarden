@@ -88,5 +88,5 @@ it('says the keys once on a computer: as the box\'s title, and not in its placeh
   layout.compact = false;
   const box = await chatBox();
   expect(box).toHaveAttribute('placeholder', 'Type a message…');
-  expect(box).toHaveAttribute('title', 'Press Enter to send, Shift+Enter for new line');
+  expect(box).toHaveAttribute('title', 'Press Enter to send, Shift+Enter for new line.');
 });

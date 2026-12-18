@@ -33,7 +33,7 @@ router.get('/seed/status', authenticated, async (req: AuthenticatedRequest, res:
     return res.json({ ...status, ...options, seedInProgress, canSeed: req.session.platformRole === 'ADMIN' });
   } catch (error) {
     logger.error('Error checking class seed status:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check class seed status' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check class seed status.' });
   }
 });
 
@@ -94,7 +94,7 @@ router.patch('/:classId/icon', adminOnly, async (req: AuthenticatedRequest, res:
     return res.json({ id: req.params.classId, icon: parsed.data.icon });
   } catch (error) {
     logger.error('Error setting a class icon:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to set the class icon' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to set the class icon.' });
   }
 });
 
@@ -104,7 +104,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     return res.json(await listClasses(null, req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing the instance classes:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes.' });
   }
 });
 
@@ -115,7 +115,7 @@ router.get('/:classId', authenticated, async (req: AuthenticatedRequest, res: Re
     return res.json(found);
   } catch (error) {
     logger.error('Error reading an instance class:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the class.' });
   }
 });
 

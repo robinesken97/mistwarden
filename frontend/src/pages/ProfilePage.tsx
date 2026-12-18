@@ -430,7 +430,7 @@ export default function ProfilePage() {
   const saveProfile = async () => {
     const trimmedName = displayName.trim();
     if (trimmedName.length < DISPLAY_NAME_MIN_LENGTH) {
-      setProfileError('Display name is required');
+      setProfileError('Display name is required.');
       return;
     }
     if (trimmedName.length > DISPLAY_NAME_MAX_LENGTH) {
@@ -438,7 +438,7 @@ export default function ProfilePage() {
       return;
     }
     if (bio.length > 500) {
-      setProfileError('Bio must be 500 characters or less');
+      setProfileError('Bio must be 500 characters or less.');
       return;
     }
 
@@ -453,7 +453,7 @@ export default function ProfilePage() {
       setProfileSuccess('Profile updated!');
       setTimeout(() => { setProfileSuccess(''); setEditingProfile(false); }, 1500);
     } catch (err) {
-      setProfileError(apiErrorMessage(err) || 'Failed to update profile');
+      setProfileError(apiErrorMessage(err) || 'Failed to update profile.');
     } finally {
       setProfileSaving(false);
     }
@@ -467,13 +467,13 @@ export default function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setAvatarError('Please select an image file (JPEG, PNG, or WebP)');
+      setAvatarError('Please select an image file (JPEG, PNG, or WebP).');
       return;
     }
     // Generous bound on the source image — it is cropped and re-encoded below,
     // and the result is checked against the server's AVATAR limit before upload.
     if (file.size > 10 * 1024 * 1024) {
-      setAvatarError('Image must be smaller than 10MB');
+      setAvatarError('Image must be smaller than 10MB.');
       return;
     }
     setAvatarError('');
@@ -509,7 +509,7 @@ export default function ProfilePage() {
       setAvatarSuccess('Avatar updated!');
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to upload avatar');
+      setAvatarError(apiErrorMessage(err) || 'Failed to upload avatar.');
       setAvatarPreview(null);
     } finally {
       setAvatarUploading(false);
@@ -527,7 +527,7 @@ export default function ProfilePage() {
       setAvatarSuccess('Avatar removed');
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to remove avatar');
+      setAvatarError(apiErrorMessage(err) || 'Failed to remove avatar.');
     } finally {
       setAvatarUploading(false);
     }
@@ -542,10 +542,10 @@ export default function ProfilePage() {
     setPwError('');
     setPwSuccess('');
 
-    if (!pwCurrent) { setPwError('Current password is required'); return; }
-    if (!isStrongPassword(pwNew)) { setPwError('New password must be at least 12 characters with uppercase, lowercase, number, and special character'); return; }
-    if (pwNew !== pwConfirm) { setPwError('Passwords do not match'); return; }
-    if (pwNew === pwCurrent) { setPwError('New password must differ from current password'); return; }
+    if (!pwCurrent) { setPwError('Current password is required.'); return; }
+    if (!isStrongPassword(pwNew)) { setPwError('New password must be at least 12 characters with uppercase, lowercase, number, and special character.'); return; }
+    if (pwNew !== pwConfirm) { setPwError('Passwords do not match.'); return; }
+    if (pwNew === pwCurrent) { setPwError('New password must differ from current password.'); return; }
 
     setPwSaving(true);
     try {
@@ -556,7 +556,7 @@ export default function ProfilePage() {
       setPwConfirm('');
       setTimeout(() => setPwSuccess(''), 4000);
     } catch (err) {
-      setPwError(apiErrorMessage(err) || 'Failed to change password');
+      setPwError(apiErrorMessage(err) || 'Failed to change password.');
     } finally {
       setPwSaving(false);
     }
@@ -576,7 +576,7 @@ export default function ProfilePage() {
         prefsRef.current = fetched ?? {};
         setPrefs(prefsRef.current);
       } catch (err) {
-        if (!cancelled) setPrefsError(apiErrorMessage(err) || 'Failed to load preferences');
+        if (!cancelled) setPrefsError(apiErrorMessage(err) || 'Failed to load preferences.');
       } finally {
         if (!cancelled) setPrefsLoaded(true);
       }
@@ -608,7 +608,7 @@ export default function ProfilePage() {
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         savedTimerRef.current = setTimeout(() => setPrefsSaved(false), 2000);
       } catch (err) {
-        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || 'Failed to save preferences');
+        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || 'Failed to save preferences.');
       } finally {
         if (count === saveCountRef.current) setPrefsSaving(false);
       }
@@ -677,7 +677,7 @@ export default function ProfilePage() {
       return;
     }
     if (!deletePassword) {
-      setDeleteError('Password is required');
+      setDeleteError('Password is required.');
       return;
     }
     setDeleting(true);
@@ -686,7 +686,7 @@ export default function ProfilePage() {
       await logout();
       navigate('/auth/login');
     } catch (err) {
-      setDeleteError(apiErrorMessage(err) || 'Failed to delete account');
+      setDeleteError(apiErrorMessage(err) || 'Failed to delete account.');
     } finally {
       setDeleting(false);
     }
@@ -713,7 +713,7 @@ export default function ProfilePage() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold text-brand-ink font-heading">Profile & Settings</h1>
-            <p className="text-sm text-warm-gray">Manage your account and preferences</p>
+            <p className="text-sm text-warm-gray">Manage your account and preferences.</p>
           </div>
         </div>
       </header>
@@ -938,7 +938,7 @@ export default function ProfilePage() {
                   autoComplete="new-password"
                 />
                 {pwConfirm && pwNew !== pwConfirm && (
-                  <p className={cn('text-xs text-danger-ink', CAP)}>Passwords do not match</p>
+                  <p className={cn('text-xs text-danger-ink', CAP)}>Passwords do not match.</p>
                 )}
               </Block>
 

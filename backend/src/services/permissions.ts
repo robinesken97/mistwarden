@@ -89,7 +89,7 @@ export function canMoveTokensNow(role: string | undefined, campaignStatus: strin
 }
 
 /** What both channels answer a player who moves during a pause. */
-export const PAUSED_MOVE_REFUSAL = 'Players cannot move tokens while the session is paused or ended';
+export const PAUSED_MOVE_REFUSAL = 'Players cannot move tokens while the session is paused or ended.';
 
 // Who may draw on a map, erase a drawing and be sent one: a file kept
 // identical in the browser (utils/drawingRules.ts), so the draw tool offers

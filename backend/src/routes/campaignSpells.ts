@@ -27,7 +27,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json({ spells: await listSpells(req.params.campaignId) });
   } catch (error) {
     logger.error('Error listing spells:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells.' });
   }
 });
 
@@ -38,7 +38,7 @@ router.get('/:spellId', campaignMember, async (req: AuthenticatedRequest, res: R
     return res.json(spell);
   } catch (error) {
     logger.error('Error reading a spell:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell.' });
   }
 });
 

@@ -515,7 +515,7 @@ function CombatantRow({
         <button
           type="button"
           data-combatant-name={entry.tokenId}
-          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet' : 'Click for rolls'}
+          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.'}
           onClick={(e) => {
             if (e.detail > 1) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -572,7 +572,7 @@ function CombatantRow({
                 className={`touch-hit min-h-0! inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
                 onClick={() => setEditing(true)}
                 aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
-                title="Click to edit initiative value"
+                title="Click to edit initiative value."
               >
                 {entry.initiative !== null ? entry.initiative : '—'}
               </button>
@@ -1007,7 +1007,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                 <Swords className="w-8 h-8 opacity-30" />
                 <div className="flex flex-col gap-3">
                   <Hint>No combatants yet</Hint>
-                  {isGM && <Hint>Add tokens from the map to begin</Hint>}
+                  {isGM && <Hint>Add tokens from the map to begin.</Hint>}
                 </div>
               </div>
             )}
@@ -1071,7 +1071,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
               // Parts wrap whole and carry no separator, so none can dangle at a line's end or start.
               <Hint className="flex flex-wrap justify-center gap-x-u16 text-center">
                 <span>Drag to reorder</span>
-                <span>Click a value to edit</span>
+                <span>Click a value to edit.</span>
                 {coarsePointer && phoneActions === 'menu'
                   // The die is in the row's menu there.
                   ? <span><Ellipsis className="w-3 h-3 inline" /> Actions on a row: move, roll or remove</span>

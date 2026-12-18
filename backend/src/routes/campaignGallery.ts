@@ -119,7 +119,7 @@ router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequ
     return res.json({ pictures: pictures.map(forPlayer) });
   } catch (error) {
     logger.error('Error listing the gallery', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load the gallery' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load the gallery.' });
   }
 });
 
@@ -148,7 +148,7 @@ router.post('/:campaignId/gallery', campaignGM, async (req: AuthenticatedRequest
     return res.status(201).json({ picture: forGm(picture) });
   } catch (error) {
     logger.error('Error adding a picture to the gallery', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add the picture' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add the picture.' });
   }
 });
 
@@ -172,7 +172,7 @@ router.put('/:campaignId/gallery/folders', campaignGM, async (req: Authenticated
     return res.json({ folders: orderedGalleryFolders(pictures.map((p) => p.folder), folders) });
   } catch (error) {
     logger.error('Error ordering gallery folders', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders.' });
   }
 });
 
@@ -207,7 +207,7 @@ router.patch('/:campaignId/gallery/folders/rename', campaignGM, async (req: Auth
     return res.json(result);
   } catch (error) {
     logger.error('Error renaming a gallery folder', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to rename the folder' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to rename the folder.' });
   }
 });
 
@@ -238,7 +238,7 @@ router.patch('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authenti
     return res.json({ picture: forGm(after) });
   } catch (error) {
     logger.error('Error changing a gallery picture', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the picture' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the picture.' });
   }
 });
 
@@ -257,7 +257,7 @@ router.delete('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authent
     return res.json({ message: 'Picture removed from the gallery' });
   } catch (error) {
     logger.error('Error removing a gallery picture', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to remove the picture' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to remove the picture.' });
   }
 });
 

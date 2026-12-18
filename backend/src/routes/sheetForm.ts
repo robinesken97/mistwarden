@@ -48,7 +48,7 @@ router.put(
       return res.json({ fieldCount: check.fieldCount });
     } catch (error) {
       logger.error('Error storing the sheet form PDF:', error);
-      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to store the sheet form PDF' });
+      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to store the sheet form PDF.' });
     }
   },
 );
@@ -59,7 +59,7 @@ router.delete('/', requireAdmin, async (_req: Request, res: Response) => {
     return res.status(204).end();
   } catch (error) {
     logger.error('Error removing the sheet form PDF:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to remove the sheet form PDF' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to remove the sheet form PDF.' });
   }
 });
 

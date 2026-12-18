@@ -946,46 +946,46 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
     // Validate level (1-20)
     if (!formData.level || formData.level < 1 || formData.level > 20) {
-      newErrors.level = 'Level must be between 1 and 20';
+      newErrors.level = 'Level must be between 1 and 20.';
     }
 
     // Validate ability scores (1-30)
     if (formData.stats) {
       Object.entries(formData.stats).forEach(([ability, data]) => {
         if (!data.score || data.score < 1 || data.score > 30) {
-          newErrors[`stats.${ability}`] = 'Ability score must be between 1 and 30';
+          newErrors[`stats.${ability}`] = 'Ability score must be between 1 and 30.';
         }
       });
     }
 
     // Validate character name
     if (!formData.characterName || formData.characterName.trim() === '') {
-      newErrors.characterName = 'Character name is required';
+      newErrors.characterName = 'Character name is required.';
     }
-    if (blank(formData.race)) newErrors.race = 'Race is required';
-    if (blank(formData.class)) newErrors.class = 'Class is required';
+    if (blank(formData.race)) newErrors.race = 'Race is required.';
+    if (blank(formData.class)) newErrors.class = 'Class is required.';
 
     if (!hitPointsLeftOut(formData.hp) && (formData.hp?.maximum ?? 0) < 1) {
-      newErrors['hp.maximum'] = 'Maximum hit points must be at least 1';
+      newErrors['hp.maximum'] = 'Maximum hit points must be at least 1.';
     }
     if (formData.armorClass != null && formData.armorClass < 1) {
-      newErrors.armorClass = 'Armor Class must be at least 1';
+      newErrors.armorClass = 'Armor Class must be at least 1.';
     }
 
     // A row added and never typed in is left out of the save; one that was
     // typed in and has no name is the player's to finish or remove.
     const kept = (row: object) => !untouchedRows.current.has(row);
     (formData.attacks ?? []).forEach((row, i) => {
-      if (kept(row) && blank(row.name)) newErrors[`attacks.${i}.name`] = 'Name this attack, or remove it';
+      if (kept(row) && blank(row.name)) newErrors[`attacks.${i}.name`] = 'Name this attack, or remove it.';
     });
     (formData.hitDice ?? []).forEach((row, i) => {
-      if (kept(row) && blank(row.class)) newErrors[`hitDice.${i}.class`] = 'Give this hit die a class, or remove it';
+      if (kept(row) && blank(row.class)) newErrors[`hitDice.${i}.class`] = 'Give this hit die a class, or remove it.';
     });
     (formData.inventory ?? []).forEach((row, i) => {
-      if (kept(row) && blank(row.name)) newErrors[`inventory.${i}.name`] = 'Name this item, or remove it';
+      if (kept(row) && blank(row.name)) newErrors[`inventory.${i}.name`] = 'Name this item, or remove it.';
     });
     (formData.spellcasting?.spells ?? []).forEach((row, i) => {
-      if (kept(row) && blank(row.name)) newErrors[`spellcasting.spells.${i}.name`] = 'Name this spell, or remove it';
+      if (kept(row) && blank(row.name)) newErrors[`spellcasting.spells.${i}.name`] = 'Name this spell, or remove it.';
     });
     if (passivePerception < 1) {
       newErrors.passivePerceptionBonus = 'Passive Perception must be at least 1. Raise its Other bonus.';
@@ -1126,7 +1126,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' }));
+          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image.' }));
           setIsSaving(false);
           return;
         }
@@ -1138,7 +1138,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           updatedData.portraitUrl = uploadedPortraitUrl;
         } catch (uploadError: unknown) {
           console.error('Error uploading portrait:', errorSummary(uploadError));
-          setErrors((prev) => ({ ...prev, portrait: apiErrorMessage(uploadError) || 'Failed to upload portrait' }));
+          setErrors((prev) => ({ ...prev, portrait: apiErrorMessage(uploadError) || 'Failed to upload portrait.' }));
           setIsSaving(false);
           return;
         }
@@ -2170,7 +2170,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 value={Math.min(die.remaining, die.maximum ?? hitDiceMaximum(die) ?? die.remaining)}
                 onChange={(v: number) => updateField(`hitDice.${index}.remaining`, v)}
                 aria-label={`Hit dice left in row ${index + 1}`}
-                title="How many are unspent right now"
+                title="How many are unspent right now."
                 className="min-w-0 px-1 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                 fallback={0}
               />
@@ -2180,7 +2180,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 value={die.maximum ?? hitDiceMaximum(die) ?? 0}
                 onChange={(v: number) => updateField(`hitDice.${index}.maximum`, v)}
                 aria-label={`Hit dice in row ${index + 1} at full`}
-                title="How many this pool holds when nothing is spent"
+                title="How many this pool holds when nothing is spent."
                 className="min-w-0 px-1 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                 fallback={0}
               />
@@ -2615,7 +2615,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             </div>
           ))}
           {(!formData.attacks || formData.attacks.length === 0) && (
-            <div className="text-sm text-ink-muted italic">No attacks added yet</div>
+            <div className="text-sm text-ink-muted italic">No attacks added yet.</div>
           )}
         </div>
       </div>
@@ -2959,7 +2959,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             </React.Fragment>
           ))}
           {(!formData.spellcasting?.spells || formData.spellcasting.spells.length === 0) && (
-            <div className="text-sm text-ink-muted italic">No spells added yet</div>
+            <div className="text-sm text-ink-muted italic">No spells added yet.</div>
           )}
         </div>
       </div>
@@ -3209,7 +3209,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             </div>
           ))}
           {(!formData.inventory || formData.inventory.length === 0) && (
-            <div className="text-sm text-ink-muted italic">No items in inventory yet</div>
+            <div className="text-sm text-ink-muted italic">No items in inventory yet.</div>
           )}
         </div>
       </div>
@@ -3317,7 +3317,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             for anything that is just a name.
           </p>
           {featureRows.length === 0 ? (
-            <p className="text-sm text-ink-muted italic">No features added yet</p>
+            <p className="text-sm text-ink-muted italic">No features added yet.</p>
           ) : (
             <div className="space-y-3">
               {featureRows.map((feature, index) => (

@@ -60,7 +60,7 @@ export default function DeleteCharacterModal({
       await onConfirm(character.id);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete character');
+      setError(apiErrorMessage(err) || 'Failed to delete character.');
     } finally {
       setLoading(false);
     }

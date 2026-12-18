@@ -60,7 +60,7 @@ export function registerMapHandlers(io: Server, socket: AuthenticatedSocket): vo
       logger.info('map.change', { mapId, userId: socket.userId, campaignId: socket.campaignId });
     } catch (error) {
       logger.error('map.change failed', { err: error });
-      socket.emit('error', { message: 'Failed to broadcast map change' });
+      socket.emit('error', { message: 'Failed to broadcast map change.' });
     }
   });
 }

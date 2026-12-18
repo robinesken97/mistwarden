@@ -29,7 +29,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json({ items: listedItems(await campaignItems(req.params.campaignId, readerOf(req), true)) });
   } catch (error) {
     logger.error('Error listing items:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items.' });
   }
 });
 
@@ -40,7 +40,7 @@ router.get('/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Re
     return res.json(withFamily(libraryRowForReader(item, readsLibraryText(req))));
   } catch (error) {
     logger.error('Error reading an item:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item.' });
   }
 });
 

@@ -55,7 +55,7 @@ router.get('/seed/status', campaignMember, async (req: AuthenticatedRequest, res
     });
   } catch (error) {
     logger.error('Error checking seed status:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check seed status' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check seed status.' });
   }
 });
 
@@ -232,7 +232,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     });
   } catch (error) {
     logger.error('Error listing creature templates:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list creature templates' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list creature templates.' });
   }
 });
 
@@ -302,7 +302,7 @@ router.get('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.json(template);
   } catch (error) {
     logger.error('Error getting creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get creature template.' });
   }
 });
 
@@ -359,7 +359,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     return res.status(201).json(template);
   } catch (error) {
     logger.error('Error creating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create creature template.' });
   }
 });
 
@@ -433,7 +433,7 @@ router.put('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.json(updated);
   } catch (error) {
     logger.error('Error updating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update creature template.' });
   }
 });
 
@@ -467,7 +467,7 @@ router.delete('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res:
     return res.json({ message: 'Creature template deleted' });
   } catch (error) {
     logger.error('Error deleting creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete creature template.' });
   }
 });
 
@@ -520,7 +520,7 @@ router.post('/:creatureId/duplicate', campaignGM, async (req: AuthenticatedReque
     return res.status(201).json(duplicate);
   } catch (error) {
     logger.error('Error duplicating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate creature template.' });
   }
 });
 
@@ -548,7 +548,7 @@ router.get('/favorites/list', campaignGM, async (req: AuthenticatedRequest, res:
     });
   } catch (error) {
     logger.error('Error listing creature favorites:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list favorites' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list favorites.' });
   }
 });
 
@@ -592,7 +592,7 @@ router.post('/:creatureId/favorite', campaignGM, async (req: AuthenticatedReques
     return res.json({ favorited: true });
   } catch (error) {
     logger.error('Error toggling creature favorite:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to toggle favorite' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to toggle favorite.' });
   }
 });
 

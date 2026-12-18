@@ -93,7 +93,7 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
       <div className="space-y-2">
         {inventory.length === 0 && (
           <div className="text-center py-8 text-ink-muted italic">
-            No items in inventory
+            No items in inventory.
           </div>
         )}
 

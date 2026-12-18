@@ -525,19 +525,19 @@ describe('the rail', () => {
   it('tells a touch screen once to press and hold for names, until it is closed', () => {
     coarsePointer();
     const first = render(<MapCanvas />);
-    expect(within(rail()).getByText('Press and hold for names')).toBeInTheDocument();
+    expect(within(rail()).getByText('Press and hold for names.')).toBeInTheDocument();
     fireEvent.click(within(rail()).getByRole('button', { name: 'Close hint' }));
-    expect(screen.queryByText('Press and hold for names')).toBeNull();
+    expect(screen.queryByText('Press and hold for names.')).toBeNull();
     expect(localStorage.getItem('mistwarden.railHintSeen')).toBe('1');
     first.unmount();
 
     render(<MapCanvas />);
-    expect(screen.queryByText('Press and hold for names')).toBeNull();
+    expect(screen.queryByText('Press and hold for names.')).toBeNull();
   });
 
   it('tells a mouse nothing of the kind', () => {
     render(<MapCanvas />);
-    expect(screen.queryByText('Press and hold for names')).toBeNull();
+    expect(screen.queryByText('Press and hold for names.')).toBeNull();
   });
 });
 

@@ -188,7 +188,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('wall:remove failed', { err: error });
-      socket.emit('error', { message: 'Failed to remove wall segment' });
+      socket.emit('error', { message: 'Failed to remove wall segment.' });
     }
   });
 
@@ -301,7 +301,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('wall:update failed', { err: error });
-      socket.emit('error', { message: 'Failed to update wall segment' });
+      socket.emit('error', { message: 'Failed to update wall segment.' });
     }
   });
 

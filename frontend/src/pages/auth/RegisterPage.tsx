@@ -61,31 +61,31 @@ export default function RegisterPage() {
 
     // Validate display name
     if (displayName.trim().length < DISPLAY_NAME_MIN_LENGTH) {
-      errors.displayName = 'Display name is required';
+      errors.displayName = 'Display name is required.';
     } else if (displayName.trim().length > DISPLAY_NAME_MAX_LENGTH) {
       errors.displayName = `Display name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer`;
     }
 
     // Validate email
     if (!email) {
-      errors.email = 'Email is required';
+      errors.email = 'Email is required.';
     } else if (!isValidEmail(email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = 'Please enter a valid email address.';
     }
 
     // Validate password
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     } else if (!isStrongPassword(password)) {
       errors.password =
-        'Password must be at least 12 characters with uppercase, lowercase, number, and special character';
+        'Password must be at least 12 characters with uppercase, lowercase, number, and special character.';
     }
 
     // Validate confirm password
     if (!confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password';
+      errors.confirmPassword = 'Please confirm your password.';
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match';
+      errors.confirmPassword = 'Passwords do not match.';
     }
 
     setFieldErrors(errors);
@@ -126,7 +126,7 @@ export default function RegisterPage() {
       } else if (serverError) {
         setError(serverError);
       } else if (apiErrorStatus(err) === 409) {
-        setError('An account with this email already exists');
+        setError('An account with this email already exists.');
       } else {
         setError('An error occurred during registration. Please try again.');
       }
@@ -163,7 +163,7 @@ export default function RegisterPage() {
             Create Account
           </h1>
           <p className="mt-2 text-sm text-warm-gray">
-            Join Mistwarden and start your adventure
+            Join Mistwarden and start your adventure.
           </p>
         </div>
 

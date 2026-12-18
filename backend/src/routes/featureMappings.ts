@@ -33,7 +33,7 @@ router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response)
     return res.json({ mappings: await mappingRows() });
   } catch (error) {
     logger.error('Error listing feature mappings:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list feature mappings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list feature mappings.' });
   }
 });
 
@@ -53,7 +53,7 @@ router.get('/origins', authenticated, async (req: AuthenticatedRequest, res: Res
     return res.json({ library: shapeOriginLibrary(rows) });
   } catch (error) {
     logger.error('Error reading feature origins:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read feature origins' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read feature origins.' });
   }
 });
 

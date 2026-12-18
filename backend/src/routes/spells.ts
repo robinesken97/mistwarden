@@ -35,7 +35,7 @@ router.get('/seed/status', authenticated, async (req: AuthenticatedRequest, res:
     return res.json({ ...status, seedInProgress, canSeed: req.session.platformRole === 'ADMIN' });
   } catch (error) {
     logger.error('Error checking spell seed status:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check spell seed status' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check spell seed status.' });
   }
 });
 
@@ -86,7 +86,7 @@ router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response)
     return res.json({ spells: await listSpells(null) });
   } catch (error) {
     logger.error('Error listing the instance spells:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells.' });
   }
 });
 
@@ -97,7 +97,7 @@ router.get('/:spellId', authenticated, async (req: AuthenticatedRequest, res: Re
     return res.json(spell);
   } catch (error) {
     logger.error('Error reading an instance spell:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the spell.' });
   }
 });
 

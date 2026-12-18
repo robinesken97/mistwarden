@@ -71,7 +71,7 @@ describe('the music on a player\'s page', () => {
     render(<AtmospherePlayer />);
     act(() => useAtmosphereStore.getState().setNowPlaying(playing, Date.now()));
     const pill = await screen.findByRole('status');
-    expect(pill).toHaveTextContent('The DM is playing music');
+    expect(pill).toHaveTextContent('The DM is playing music.');
     expect(socket.emitAtmosphereListening).toHaveBeenLastCalledWith(false);
 
     refuse = false;

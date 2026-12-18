@@ -802,14 +802,14 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
     const newErrors: Record<string, string> = {};
     const blank = (value: string | undefined) => (value ?? '').trim() === '';
     if (!formData.characterName || formData.characterName.trim() === '') {
-      newErrors.characterName = 'Character name is required';
+      newErrors.characterName = 'Character name is required.';
     }
     if (!formData.level || formData.level < 1 || formData.level > 20) {
-      newErrors.level = 'Level must be between 1 and 20';
+      newErrors.level = 'Level must be between 1 and 20.';
     }
-    if (blank(formData.ancestry)) newErrors.ancestry = 'Ancestry is required';
-    if (blank(formData.heritage)) newErrors.heritage = 'Heritage is required';
-    if (blank(formData.class)) newErrors.class = 'Class is required';
+    if (blank(formData.ancestry)) newErrors.ancestry = 'Ancestry is required.';
+    if (blank(formData.heritage)) newErrors.heritage = 'Heritage is required.';
+    if (blank(formData.class)) newErrors.class = 'Class is required.';
 
     // Each row starts named; one whose name was cleared is the player's to
     // name again or remove.
@@ -888,7 +888,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors({ ...errors, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' });
+          setErrors({ ...errors, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image.' });
           setIsSaving(false);
           return;
         }
@@ -1204,7 +1204,7 @@ aria-label={`Item bonus to lore skill ${index + 1}`} min={FANTASY_D20_ITEM_BONUS
             </div>
           ))}
           {(!formData.loreSkills || formData.loreSkills.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No lore skills added yet</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">No lore skills added yet.</div>
           )}
         </div>
       </div>
@@ -1437,7 +1437,7 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
             </div>
           ))}
           {(!formData.strikes || formData.strikes.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No strikes added yet</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">No strikes added yet.</div>
           )}
         </div>
       </div>
@@ -1557,7 +1557,7 @@ aria-label="Spell DC item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D
               </div>
             ))}
             {(!formData.spellcasting!.cantrips || formData.spellcasting!.cantrips.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No cantrips added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No cantrips added yet.</div>
             )}
           </div>
         </div>
@@ -1617,7 +1617,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
               </div>
             ))}
             {(!formData.spellcasting!.spells || formData.spellcasting!.spells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No spells added yet.</div>
             )}
           </div>
         </div>
@@ -1676,7 +1676,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
               </div>
             ))}
             {(!formData.spellcasting!.focusSpells?.spells || formData.spellcasting!.focusSpells.spells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No focus spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No focus spells added yet.</div>
             )}
           </div>
         </div>
@@ -1705,7 +1705,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
               </div>
             ))}
             {(!formData.spellcasting!.innateSpells || formData.spellcasting!.innateSpells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No innate spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No innate spells added yet.</div>
             )}
           </div>
         </div>
@@ -1735,7 +1735,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
               </div>
             ))}
             {(!formData.spellcasting!.rituals || formData.spellcasting!.rituals.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No rituals added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No rituals added yet.</div>
             )}
           </div>
         </div>
@@ -1808,7 +1808,7 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
             </div>
           ))}
           {(!formData.inventory || formData.inventory.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No items in inventory</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">No items in inventory.</div>
           )}
         </div>
       </div>
@@ -1868,7 +1868,7 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
               </div>
             ))}
             {classFeatureRows.length === 0 && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No class features added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">No class features added yet.</div>
             )}
           </div>
         </div>

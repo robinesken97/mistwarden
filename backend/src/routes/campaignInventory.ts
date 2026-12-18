@@ -28,7 +28,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     return res.status(200).json({ ...given.body, character: characterForReader(given.character, true) });
   } catch (error) {
     logger.error('Error giving an item:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to give the item' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to give the item.' });
   }
 });
 

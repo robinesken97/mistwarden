@@ -676,8 +676,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const shown: MenuItem[] = active ? [] : [
       { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active…' } },
       preparing
-        ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on', run: () => { void handleBackToTable(); } }
-        : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening…' } },
+        ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); } }
+        : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening…' } },
     ];
     const pin: MenuItem = map.pinnedAt
       ? { kind: 'command', id: 'pin', label: 'Unpin', icon: PinOff, run: () => { void togglePin(map); } }
@@ -730,10 +730,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const active = map.id === activeMapId;
     const preparing = map.id === preparedMapId;
     const tap = active
-      ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on', run: () => { void handleBackToTable(); }, busy: false } : undefined)
+      ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
       : preparing
         ? undefined
-        : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
+        : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
     return (
       <div key={map.id} className="flex shrink-0 flex-col gap-2">
         <SceneCard
@@ -797,7 +797,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       type="button"
       onClick={() => { void handleUseTemplate(map); }}
       disabled={openingId === map.id}
-      title="Makes a fresh copy of this template and opens it on your screen only, to prepare"
+      title="Makes a fresh copy of this template and opens it on your screen only, to prepare."
       className={cn(SCENE_BUTTON_SECONDARY, 'col-span-2')}
     >
       {openingId === map.id && spinner}
@@ -871,7 +871,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             <IconButton
               icon={flat ? List : Folder}
               label="All scenes"
-              title={flat ? 'All scenes in one list: press for the folders' : 'Folders: press for all scenes in one list'}
+              title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'}
               aria-pressed={flat}
               active={flat}
               onClick={toggleFlat}

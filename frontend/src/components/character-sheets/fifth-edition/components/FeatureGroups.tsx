@@ -83,7 +83,7 @@ function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSe
   const giveBack = () => { if (uses.used > 0) onSet(uses.used - 1); };
   const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   return (
-    <Tooltip content="Tap to spend a use, hold to get one back">
+    <Tooltip content="Tap to spend a use, hold to get one back.">
       <button type="button" aria-disabled={left === 0 || undefined} aria-label={`Spend a use of ${name}, ${left} of ${uses.max} left`} aria-keyshortcuts="Backspace"
         className={cn(look, 'z-10 cursor-pointer touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}
         onPointerDown={() => { held.current = false; stop(); timer.current = setTimeout(() => { held.current = true; giveBack(); }, LONG_PRESS_MS); }}
