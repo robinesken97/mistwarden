@@ -22,7 +22,7 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { Info } from 'lucide-react';
+import { Info, MapPin } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -138,6 +138,7 @@ export default function PreparingBanner() {
   );
   const confirm = (
     <Modal
+      icon={MapPin}
       open={tableSwitch.pending !== null}
       onClose={tableSwitch.cancel}
       title="Bring everyone here"

@@ -290,6 +290,7 @@ export default function GmCharacterOverviewModal({
 
   return (
     <Modal
+      icon={Users}
       open={open}
       onClose={onClose}
       title="Party overview"

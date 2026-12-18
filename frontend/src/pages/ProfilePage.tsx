@@ -30,6 +30,7 @@ import {
   ZoomIn,
   ZoomOut,
   Move,
+  Crop,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -228,7 +229,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
   // above them at most 176, so the picture takes 90dvh less 18rem (288), and
   // at most the width there is. The test of this window holds the classes.
   return (
-    <Modal open onClose={onClose} title="Crop Avatar" size={sideways ? 'lg' : 'sm'}>
+    <Modal icon={Crop} open onClose={onClose} title="Crop Avatar" size={sideways ? 'lg' : 'sm'}>
       <div className={sideways ? 'flex items-center gap-4' : 'space-y-4'}>
         <div className={sideways ? 'shrink-0' : 'flex justify-center'}>
           {/* A surface of its own for the arrow keys, as the map is: a screen

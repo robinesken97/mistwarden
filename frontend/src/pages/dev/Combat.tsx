@@ -40,7 +40,7 @@ import { PanelHeader } from '@/components/ui/PanelHeader';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Info } from 'lucide-react';
 import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
@@ -172,7 +172,7 @@ function Tools() {
 
 function Info() {
   return (
-    <Modal open onClose={noop} title="Campaign info" size="sm">
+    <Modal icon={Info} open onClose={noop} title="Campaign info" size="sm">
       <CampaignInfo onLeft={noop} />
     </Modal>
   );

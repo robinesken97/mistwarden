@@ -400,6 +400,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   return (
     <Modal
+      icon={ChevronsUp}
       open
       onClose={onClose}
       title="Level up"

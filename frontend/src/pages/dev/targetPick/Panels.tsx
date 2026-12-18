@@ -8,7 +8,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, Shirt, Sparkles, WandSparkles, X } from 'lucide-react';
+import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, ShieldCheck, Shirt, Sparkles, WandSparkles, X } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -181,6 +181,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
   return (
     <PromptCard
       title="Saving throw"
+      icon={ShieldCheck}
       countdown={{ left, total: 60 }}
       lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</>}
       note={<><AbilityWord ability={ability} /> save against DC {dc}. {s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}</>}
@@ -341,6 +342,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
   return (
     <PromptCard
       title={auto ? `${s.name}, applied` : s.name}
+      icon={WandSparkles}
       lead={lead}
       note={auto
         ? <span><Check aria-hidden="true" strokeWidth={1.8} className="mr-1 inline-block size-3.5 text-success-ink [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" /><span className="font-semibold text-success-ink">Applied</span>{s.damage ? `, ${total} damage to ${event.targets.length} targets` : `, Paralyzed on ${conditions}`}</span>

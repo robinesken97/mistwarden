@@ -215,7 +215,7 @@ function SpellLibraryContent() {
 
   return (
     <>
-      <SlideOverHeader title="Spell Library" count={shown.length} countLabel={`${shown.length} spell${shown.length === 1 ? '' : 's'}`} />
+      <SlideOverHeader icon={Sparkles} title="Spell Library" count={shown.length} countLabel={`${shown.length} spell${shown.length === 1 ? '' : 's'}`} />
 
       {message && (
         <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>

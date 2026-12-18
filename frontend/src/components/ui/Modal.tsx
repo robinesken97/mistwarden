@@ -14,6 +14,7 @@ import { useMotionExit } from '@/utils/motion';
 import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
+import TitleTile from './TitleTile';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -26,7 +27,7 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
-  /** Optional lucide icon shown beside the title in a soft brand chip. */
+  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.). */
   icon?: LucideIcon;
   /**
    * A small icon inside the title, before its first line and centred on it
@@ -181,7 +182,7 @@ export default function Modal({
               {handle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
-                  its first line: a line is 32 px, the icon chip 40, and the
+                  its first line: a line is 32 px, the icon tile 40, and the
                   X's 36-px box is centred on whichever the first line is
                   centred on. Its icon ends on the right padding edge, where
                   the footer's buttons end, as the title starts on the left
@@ -193,6 +194,8 @@ export default function Modal({
                   {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
+                      {/* The tile 12 px from the title, as in the plain head: the row's gap (8, 10 from sm) and the rest as its margin. */}
+                      {Icon && <TitleTile icon={Icon} className="mr-u4 sm:mr-0.5" />}
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
@@ -210,14 +213,11 @@ export default function Modal({
                 </div>
               ) : (
               <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
-                <div data-modal-head="" className="flex items-start gap-u12 min-w-0">
-                  {/* The decorative chip is left out below sm: the title has the room, and wraps without a chip beside it. */}
-                  {Icon && (
-                    <div data-modal-chip="" className="p-2 rounded-lg bg-fill shrink-0 max-sm:hidden" aria-hidden="true">
-                      <Icon className="w-6 h-6 text-brand-ink" />
-                    </div>
-                  )}
-                  <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'mt-2 sm:mt-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
+                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
+                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
+                <div data-modal-head="" className={cn('flex gap-u12 min-w-0', Icon ? 'items-center' : 'items-start')}>
+                  {Icon && <TitleTile icon={Icon} />}
+                  <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
                       {/* As tall as the title's first line, so the icon sits on its middle. */}
                       <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
@@ -226,14 +226,14 @@ export default function Modal({
                   </h2>
                 </div>
 
-                {/* 44 px for every pointer, its middle on the title's first line: below sm a 28 px line 8 px down, with no chip; from sm up the icon chip's
-                    middle or the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
+                {/* 44 px for every pointer, its middle on the title's first line: with a tile the tile's middle (-2 px), else below sm a 28 px line
+                    8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
                   data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && 'sm:-my-0.5')}
+                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem] text-ink" aria-hidden="true" />

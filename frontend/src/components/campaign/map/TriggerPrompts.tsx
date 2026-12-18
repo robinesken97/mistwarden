@@ -24,6 +24,7 @@ import type { AreaDamageEvent, TriggerFiredEvent } from '@/types/areas';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { Bomb } from 'lucide-react';
 import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
@@ -98,6 +99,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     return (
       <PromptCard
         title="Trigger"
+      icon={Bomb}
         aria-label={`Trigger ${fired.name}, resolved`}
         lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</>}
         note={gone}
@@ -118,6 +120,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   return (
     <PromptCard
       title="Trigger"
+      icon={Bomb}
       aria-label={`Trigger ${fired.name}`}
       lead={<><Who>{fired.tokenName}</Who> enters the <What>{fired.name}</What> square.</>}
       row={(

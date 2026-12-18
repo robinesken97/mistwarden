@@ -754,7 +754,7 @@ export default function DesktopTable({
         {docked && tabs}
       </div>
 
-      <Modal open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
+      <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
     </>

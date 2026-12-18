@@ -477,7 +477,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* ── Header ── */}
-      <SlideOverHeader title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
+      <SlideOverHeader icon={Skull} title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
 
       {/* ── The list, with its search and filters: out of sight while the
           form is a step of its own, and kept mounted, so the control that

@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShoppingBag } from 'lucide-react';
+import { ShoppingBag, Gift } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -47,6 +47,7 @@ import { armorClassPart } from '@/utils/libraryRows';
 import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
+import { LIBRARY_ICONS } from './libraryIcons';
 
 // shortcut: the first 200 matches are drawn, as in the sheet's picker, so thousands of imported items stay light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
@@ -197,7 +198,7 @@ function ItemLibraryContent() {
 
   return (
     <>
-      <SlideOverHeader title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
+      <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
 
       <LibrarySearchRow noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} />
 
@@ -444,6 +445,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
     <PickerDialog
       campaignId={campaignId}
       title={`Choose a base ${noun}`}
+      icon={LIBRARY_ICONS.items}
       what="items"
       search={search}
       onSearch={setSearch}
@@ -506,6 +508,7 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
 
   return (
     <Modal
+      icon={Gift}
       open
       onClose={onClose}
       closeDisabled={giving}

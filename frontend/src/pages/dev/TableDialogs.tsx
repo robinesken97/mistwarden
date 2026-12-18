@@ -28,6 +28,7 @@ import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import PaintStrip from '@/components/campaign/PaintStrip';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
 import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
+import { MapPin } from 'lucide-react';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const WHICH = QUERY.get('c') ?? 'hp';
@@ -92,7 +93,7 @@ function Transfer() {
   if (STATE === 'modal') {
     // The host in PreparingBanner: a Modal around the card.
     return (
-      <Modal open onClose={noop} title="Bring everyone here" size="sm">
+      <Modal icon={MapPin} open onClose={noop} title="Bring everyone here" size="sm">
         <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} />
       </Modal>
     );
