@@ -48,6 +48,7 @@ const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ri
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
@@ -227,6 +228,7 @@ function App() {
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
