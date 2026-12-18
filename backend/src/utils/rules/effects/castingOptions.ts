@@ -1,0 +1,222 @@
+// Added for Mistwarden on 2026-12-18. Duplicated directory: see model.ts.
+/**
+ * Options a caster adds to one cast (SRD 5.1, 5E 2014): the sorcerer's
+ * Metamagic, the evocation wizard's Sculpt Spells and Overchannel, and casting
+ * a spell as a ritual. Pure, on both sides: the sheet's cast path spends the
+ * sorcery points and says the cast (frontend useSheetActions), the server
+ * checks a combat request's options against the actor's sheet and acts them on
+ * the saves and the damage (services/combatEvents.ts).
+ *
+ * What each option does, in short:
+ * - Careful: chosen creatures (up to the Charisma modifier, at least one) pass the save by themselves.
+ * - Distant: the range doubles; a touch spell reaches 30 feet.
+ * - Empowered: damage dice up to the Charisma modifier (at least one) are rolled again; may join another option.
+ * - Extended: a duration of a minute or more doubles, to 24 hours at most.
+ * - Heightened: one target makes its first save against the spell with disadvantage.
+ * - Quickened: a casting time of one action becomes one bonus action.
+ * - Subtle: no verbal or somatic component.
+ * - Twinned: a spell on one creature (not self) takes a second one; costs the spell's level, 1 for a cantrip.
+ * - Sculpt Spells: on an evocation spell, 1 + the spell's level chosen creatures pass the save and take nothing on it.
+ * - Overchannel: a wizard spell of 1st to 5th level deals its most damage; after the first time between long
+ *   rests, each use hurts the caster with necrotic d12s (2 per spell level the second time, one more per level
+ *   each time after), which nothing reduces.
+ */
+
+import { collectSheetFeatures } from '../../featureEntries';
+import { readChoicePicks } from './choices';
+import { baseFeatureName } from './srdFeatures';
+import { sheetAbilityModifier, sheetClassLevels } from '../fifthEdition';
+
+export const METAMAGIC = ['Careful Spell', 'Distant Spell', 'Empowered Spell', 'Extended Spell', 'Heightened Spell', 'Quickened Spell', 'Subtle Spell', 'Twinned Spell'] as const;
+export type Metamagic = (typeof METAMAGIC)[number];
+/** The choice the sorcerer picks its options with (srdFeatures.choices.ts). */
+export const METAMAGIC_CHOICE = 'class:sorcerer:metamagic';
+/** The features that hold the sorcery points (Font of Magic's pool). */
+export const SORCERY_POINTS = ['Font of Magic', 'Sorcery Points'];
+export const SCULPT_SPELLS = 'Sculpt Spells';
+export const OVERCHANNEL = 'Overchannel';
+
+const COST: Record<Metamagic, number> = {
+  'Careful Spell': 1, 'Distant Spell': 1, 'Empowered Spell': 1, 'Extended Spell': 1, 'Heightened Spell': 3, 'Quickened Spell': 2, 'Subtle Spell': 1, 'Twinned Spell': 1,
+};
+
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const named = (name: string): Metamagic | undefined => METAMAGIC.find((m) => m.toLowerCase() === name.trim().toLowerCase());
+
+/** Whether the sheet lists a feature by this name (its parenthesis aside). */
+export const hasFeature = (sheet: unknown, name: string): boolean => collectSheetFeatures(sheet).some((f) => baseFeatureName(f.name) === baseFeatureName(name));
+
+/**
+ * The Metamagic options the sheet knows: its picks of the Metamagic choice, and the options named in a "Metamagic (...)" entry
+ * typed by hand.
+ */
+export function knownMetamagic(sheet: unknown): Metamagic[] {
+  const picked = readChoicePicks(rec(sheet).choices).filter((p) => p.feature === METAMAGIC_CHOICE).map((p) => named(p.option));
+  const typed = collectSheetFeatures(sheet)
+    .filter((f) => baseFeatureName(f.name) === 'metamagic')
+    .flatMap((f) => /\(([^)]*)\)\s*$/.exec(f.name)?.[1].split(',').map(named) ?? []);
+  return METAMAGIC.filter((m) => [...picked, ...typed].includes(m));
+}
+
+/** The sorcery points an option costs on a spell of `spellLevel` (0 for a cantrip). */
+export const metamagicCost = (option: Metamagic, spellLevel: number): number => (option === 'Twinned Spell' ? Math.max(1, spellLevel) : COST[option]);
+
+/** What a set of options costs together. */
+export const metamagicTotal = (options: readonly Metamagic[], spellLevel: number): number => options.reduce((sum, o) => sum + metamagicCost(o, spellLevel), 0);
+
+/** Creatures Careful Spell protects, and damage dice Empowered Spell rolls again: the Charisma modifier, at least one. */
+export const charismaCount = (sheet: unknown): number => Math.max(1, sheetAbilityModifier(sheet, 'charisma'));
+/** Creatures Sculpt Spells protects: 1 + the spell's level (the slot's level where it is cast higher). */
+export const sculptCount = (spellLevel: number): number => 1 + spellLevel;
+
+/** What an option needs to know of the spell. Strings as the library row holds them. */
+export interface CastFacts {
+  level: number;
+  range?: string | null;
+  duration?: string | null;
+  castingTime?: string | null;
+  components?: string | null;
+  /** It asks for a save. */
+  save?: boolean;
+  /** It deals damage. */
+  damage?: boolean;
+  /** It covers an area (a cone, a sphere): not a spell on one creature. */
+  area?: boolean;
+}
+
+const FEET = /^(\d+)\s*(feet|foot|ft\.?)$/i;
+const MILES = /^(\d+)\s*(miles?)$/i;
+const SPAN = /(\d+)\s*(minutes?|hours?)/i;
+
+/** Distant Spell's range: doubled, a touch spell 30 feet; null where the range is neither (self, sight, unlimited). */
+export function distantRange(range: string | null | undefined): string | null {
+  const text = (range ?? '').trim();
+  if (/^touch$/i.test(text)) return '30 feet';
+  const feet = FEET.exec(text);
+  if (feet && Number(feet[1]) >= 5) return `${Number(feet[1]) * 2} feet`;
+  const miles = MILES.exec(text);
+  return miles ? `${Number(miles[1]) * 2} miles` : null;
+}
+
+/** Extended Spell's duration: a span of a minute or more doubled, to 24 hours at most; null for any other (instantaneous, a round, until dispelled, days). */
+export function extendedDuration(duration: string | null | undefined): string | null {
+  const text = (duration ?? '').trim();
+  const span = SPAN.exec(text);
+  if (!span || /day/i.test(text)) return null;
+  const minutes = Number(span[1]) * (/hour/i.test(span[2]) ? 60 : 1);
+  if (minutes < 1 || minutes >= 24 * 60) return null;
+  const doubled = Math.min(24 * 60, minutes * 2);
+  const words = doubled % 60 === 0 ? `${doubled / 60} hour${doubled === 60 ? '' : 's'}` : `${doubled} minute${doubled === 1 ? '' : 's'}`;
+  return text.slice(0, span.index) + words + text.slice(span.index + span[0].length);
+}
+
+/** Subtle Spell's components: the material one alone, or none. */
+export function subtleComponents(components: string | null | undefined): string {
+  const material = /\bM\b.*$/.exec(components ?? '');
+  return material ? material[0].trim() : 'none';
+}
+
+/** Why `option` cannot go on this spell, or null. */
+export function metamagicProblem(option: Metamagic, spell: CastFacts): string | null {
+  switch (option) {
+    case 'Careful Spell':
+    case 'Heightened Spell':
+      return spell.save ? null : `${option} needs a spell that asks for a save`;
+    case 'Distant Spell':
+      return distantRange(spell.range) ? null : `${option} needs a range of 5 feet or more, or touch`;
+    case 'Empowered Spell':
+      return spell.damage ? null : `${option} needs a spell that deals damage`;
+    case 'Extended Spell':
+      return extendedDuration(spell.duration) ? null : `${option} needs a duration of a minute or more, below 24 hours`;
+    case 'Quickened Spell':
+      return /^1\s*action$/i.test((spell.castingTime ?? '').trim()) ? null : `${option} needs a casting time of 1 action`;
+    case 'Twinned Spell':
+      return spell.area || /^self/i.test((spell.range ?? '').trim()) ? `${option} needs a spell on one creature, not self` : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Why this set of options cannot go on one cast, or null: each known, each fitting the spell, and one option per
+ * cast, Empowered Spell aside, which may join another.
+ */
+export function metamagicSetProblem(options: readonly Metamagic[], known: readonly Metamagic[], spell: CastFacts): string | null {
+  if (new Set(options).size !== options.length) return 'Each Metamagic option once';
+  const unknown = options.find((o) => !known.includes(o));
+  if (unknown) return `${unknown} is not one of the sheet's Metamagic options`;
+  if (options.filter((o) => o !== 'Empowered Spell').length > 1) return 'One Metamagic option per spell, Empowered Spell aside';
+  for (const option of options) {
+    const problem = metamagicProblem(option, spell);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+/** What the options change of the cast: the range, duration, casting time and components as said, `bonus` where Quickened. */
+export function metamagicCast(options: readonly Metamagic[], spell: CastFacts): { range?: string; duration?: string; components?: string; bonusAction?: true } {
+  return {
+    ...(options.includes('Distant Spell') && { range: distantRange(spell.range) ?? undefined }),
+    ...(options.includes('Extended Spell') && { duration: extendedDuration(spell.duration) ?? undefined }),
+    ...(options.includes('Subtle Spell') && { components: subtleComponents(spell.components) }),
+    ...(options.includes('Quickened Spell') && { bonusAction: true as const }),
+  };
+}
+
+/** Why Sculpt Spells cannot go on this spell, or null: the sheet has the feature, and the spell is an evocation. */
+export function sculptProblem(sheet: unknown, school: string | null | undefined): string | null {
+  if (!hasFeature(sheet, SCULPT_SPELLS)) return `${SCULPT_SPELLS} is not on the sheet`;
+  return (school ?? '').trim().toLowerCase() === 'evocation' ? null : `${SCULPT_SPELLS} needs an evocation spell`;
+}
+
+/**
+ * Why Overchannel cannot go on this spell, or null: the sheet has the feature, the spell is of 1st to 5th level and
+ * deals damage, and is a wizard spell where the spell names its classes.
+ */
+export function overchannelProblem(sheet: unknown, spell: { level: number; damage?: boolean; classes?: readonly string[] | null }): string | null {
+  if (!hasFeature(sheet, OVERCHANNEL)) return `${OVERCHANNEL} is not on the sheet`;
+  if (spell.level < 1 || spell.level > 5) return `${OVERCHANNEL} needs a spell of 1st to 5th level`;
+  if (!spell.damage) return `${OVERCHANNEL} needs a spell that deals damage`;
+  if (spell.classes?.length && !spell.classes.some((c) => c.trim().toLowerCase() === 'wizard')) return `${OVERCHANNEL} needs a wizard spell`;
+  return null;
+}
+
+/** The necrotic dice Overchannel deals the caster: none the first time after a long rest (`usedBefore` 0), then 2d12 per spell level, one d12 per level more each time after. */
+export function overchannelSelfDamage(spellLevel: number, usedBefore: number): string | null {
+  return usedBefore < 1 ? null : `${(usedBefore + 1) * spellLevel}d12`;
+}
+
+/**
+ * Empowered Spell's reroll, as the dice parser takes one (utils/dice-parser.ts RerollRule): a die at or below its
+ * middle is rolled again, until `count` are.
+ * shortcut: the server picks the dice (the lowest half, in the order rolled); the player cannot pick them. A pick per die
+ * needs the roll shown before the reroll.
+ */
+export function empoweredReroll(count: number, reason = 'Empowered Spell'): (sides: number, value: number) => string | null {
+  let left = count;
+  return (sides, value) => {
+    if (left < 1 || value > sides / 2) return null;
+    left -= 1;
+    return reason;
+  };
+}
+
+// ── Rituals ──
+
+/** The classes that cast rituals (each a Ritual Casting feature in SRD 5.1), and which of their spells: any listed, or only those prepared. */
+const RITUAL_CLASSES: Record<string, 'listed' | 'prepared'> = { bard: 'listed', wizard: 'listed', cleric: 'prepared', druid: 'prepared' };
+
+/**
+ * Whether a spell on the sheet may be cast as a ritual (10 minutes longer, no slot): it has the ritual tag, and the
+ * class it is listed for (else any of the sheet's classes) casts rituals of it: a wizard any in its spellbook, a bard any
+ * it knows, a cleric or druid only those prepared. A sheet without such a class casts it as a ritual where it lists a
+ * feature named Ritual Casting (a feat or homebrew written that way), any listed spell.
+ */
+export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepared?: boolean; alwaysPrepared?: boolean; class?: string }): boolean {
+  if (!spell.ritual) return false;
+  const own = spell.class?.trim().toLowerCase();
+  const classes = sheetClassLevels(sheet).map((c) => c.name.trim().toLowerCase()).filter((c) => !own || c === own);
+  const rules = classes.flatMap((c) => (RITUAL_CLASSES[c] ? [RITUAL_CLASSES[c]] : []));
+  if (rules.length === 0) return hasFeature(sheet, 'Ritual Casting');
+  return rules.some((rule) => rule === 'listed' || !!spell.prepared || !!spell.alwaysPrepared);
+}

@@ -79,9 +79,17 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
 export function featureCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
   const cost = features[index]?.cost;
   if (!cost) return { problem: `${features[index]?.name ?? 'The feature'} costs nothing` };
-  const payer = namedPayer(features, costPayerNames(cost));
+  return namedCostAfter(features, costPayerNames(cost), costAmount(cost, sheet), sheet);
+}
+
+/**
+ * The sheet's features after `amount` is paid by the first feature going by one of `names` (Metamagic's sorcery points:
+ * castingOptions.ts): from its pool, else from its uses. A problem in words where it is not on the sheet, counts nothing,
+ * or has too little left.
+ */
+export function namedCostAfter(features: readonly FeatureEntry[], names: readonly string[], amount: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
+  const payer = namedPayer(features, names);
   if (typeof payer === 'string') return { problem: payer };
-  const amount = costAmount(cost, sheet);
   const charged = charge(features, payer, amount, sheet);
   if (!charged) return { problem: `${payer.name} counts no uses` };
   if ('problem' in charged) return charged;
