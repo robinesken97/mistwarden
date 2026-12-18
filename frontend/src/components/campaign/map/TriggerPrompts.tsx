@@ -44,13 +44,12 @@ export interface TriggerCardState {
   outcome: AreaDamageEvent | null;
 }
 
-/** The save as the log says it: "DEX save 9 against DC 14 fails", or the one to roll. */
+/** The save as the log says it, DC first: "DC 14 DEX save 9 fails", or the one to roll. */
 function saveWords(save: AreaDamageEvent['save']): string | null {
   if (!save) return null;
-  const ability = save.ability.toUpperCase();
-  const against = save.dc !== null ? ` against DC ${save.dc}` : '';
-  if (save.total === undefined || save.total === null) return `${ability} save${against}`;
-  return `${ability} save ${save.total}${against} ${save.passed ? 'succeeds' : 'fails'}`;
+  const head = `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()} save`;
+  if (save.total === undefined || save.total === null) return head;
+  return `${head} ${save.total} ${save.passed ? 'succeeds' : 'fails'}`;
 }
 
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. */
