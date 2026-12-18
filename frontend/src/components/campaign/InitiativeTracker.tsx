@@ -537,9 +537,11 @@ function CombatantRow({
           {entry.hp && <span>{isGM && token ? (
             <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
               className="touch-hit min-h-0! whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
-              {`HP ${entry.hp.current}/${entry.hp.max}`}
+              {`HP ${(entry.hp.form ?? entry.hp).current}/${(entry.hp.form ?? entry.hp).max}`}
             </button>
-          ) : `HP ${entry.hp.current}/${entry.hp.max}`}</span>}
+          ) : `HP ${(entry.hp.form ?? entry.hp).current}/${(entry.hp.form ?? entry.hp).max}`}</span>}
+          {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
+          {entry.hp?.form && <span>{`${entry.hp.current} own`}</span>}
         </span>
       )}
       trailing={(

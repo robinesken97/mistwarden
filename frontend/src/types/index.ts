@@ -2188,7 +2188,8 @@ export interface CombatantEntry {
   name: string;
   imageUrl: string;
   initiative: number | null;
-  hp: { current: number; max: number; temp: number } | null;
+  /** `form`: the character is in a form (Wild Shape, Polymorph); its hit points are the ones in play, `current` and `max` the character's own, kept (as `character.hp.updated` sends them). */
+  hp: { current: number; max: number; temp: number; form?: { current: number; max: number } } | null;
   type: 'player' | 'npc' | 'object';
   disposition: 'friendly' | 'neutral' | 'hostile' | null;
   /** The token's character, as this viewer may know it; null for a creature. */

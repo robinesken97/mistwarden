@@ -219,10 +219,11 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
-                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
+                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
                   {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                 </span>
               )}
+              {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current}</b></span>}
               {down && downPill}
               {bloodied && bloodiedPill}
               {inTurnOrder && (
@@ -280,10 +281,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               {hp && (
                 <Row label="HP">
                   <span className="font-mono">
-                    {hp.current}/{hp.max}
+                    {(hp.form ?? hp).current}/{(hp.form ?? hp).max}
                     {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                   </span>
                 </Row>
+              )}
+              {hp?.form && (
+                <Row label="Own HP"><span className="font-mono">{hp.current}/{hp.max}</span></Row>
               )}
 
               {down && <Row label="Status">{downPill}</Row>}
