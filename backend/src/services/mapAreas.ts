@@ -13,7 +13,7 @@
 
 import { Prisma, type MapArea } from '@prisma/client';
 import { prisma } from '../config/database';
-import { getSocketInstance, emitToMapReadersAs } from '../websocket/utils';
+import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/utils';
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
@@ -23,7 +23,7 @@ import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { concentrationRefusal } from './areaConcentration';
+import { concentrationRefusal, endDispelledConcentration } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -325,6 +325,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   const casters = await casterPlayers(prisma, [row]);
   const io = getSocketInstance();
   await announceRemoved(actor.campaignId, mapId, dispelled);
+  await bestEffort('areas.dispelConcentration', () => endDispelledConcentration(actor.campaignId, dispelled));
   const sight = await followSight(actor.campaignId, [row]);
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader, userId) =>
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null

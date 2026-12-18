@@ -12,6 +12,9 @@
  *   sheet saved, a concentration save failed, a rest), each area it holds
  *   whose spell the sheet no longer concentrates on ends, as a clock that ran
  *   out ends one (areaZones.ts endAreas).
+ * - Dispelled: an area another spell dispels (Daylight over Darkness) is gone
+ *   with its spell, so the caster's concentration on it ends as a failed
+ *   save ends it (endDispelledConcentration).
  * - The spell: the sheet's `concentration.librarySpellId` against the area's
  *   `spellId` where both are known, else its `concentration.spell` against the
  *   spell's name (the library's, else the area's label, which a burning side
@@ -25,7 +28,8 @@
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { bestEffort, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { endSheetConcentration } from './sheetConcentration';
 import type { Server } from 'socket.io';
 
 /** The sheet's concentration as the 5E sheet keeps it (SpellcastingBlock's cast). */
@@ -106,6 +110,19 @@ export async function areasLetGo(campaignId: string, characterId: string, sheet:
   if (areas.length === 0) return [];
   const names = await spellNames(prisma, areas.map((a) => a.spellId));
   return areas.filter((a) => !holdsArea(sheet, a, a.spellId ? names.get(a.spellId) ?? null : null));
+}
+
+/** The areas just dispelled: each caster's concentration on that spell ends too (the sheet is sent, and the effects it held end). */
+export async function endDispelledConcentration(campaignId: string, areas: ReadonlyArray<MapArea>): Promise<void> {
+  const held = areas.filter((a) => a.concentrationOf);
+  const names = await spellNames(prisma, held.map((a) => a.spellId));
+  for (const area of held) {
+    const caster = await prisma.character.findFirst({ where: { id: area.concentrationOf!, campaignId }, select: { gameSystem: true } });
+    if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
+    const name = area.spellId ? names.get(area.spellId) ?? null : null;
+    const { character, ended } = await endSheetConcentration(campaignId, area.concentrationOf!, (sheet) => holdsArea(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue), area, name));
+    if (ended) await emitCharacterUpdated(campaignId, character, { characterId: character.id, tokensChanged: false });
+  }
 }
 
 type EndAreas = (io: Server, campaignId: string, rows: MapArea[]) => Promise<void>;
