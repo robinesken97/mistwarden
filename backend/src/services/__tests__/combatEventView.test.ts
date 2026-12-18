@@ -48,7 +48,7 @@ const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
 });
 
 const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
-  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, readsSave: () => true,
+  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, readsSave: () => true, readByAll: () => false,
   seeTargetNumbers: false, seeDefenses: false, ...over,
 });
 
@@ -142,6 +142,24 @@ describe('projectCombatEvent', () => {
     expect(bob.roll).toBeUndefined();
     expect(bob.outcome).toBe('fail');
     expect(projectCombatEvent(save(), player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.roll).toEqual({ rollId: 'r2', total: 9, face: 7 });
+  });
+
+  it('shows another player\'s character\'s amount and defense marks once applied, the switches off; an NPC\'s stays hidden', () => {
+    const applied = (): CombatEvent => ({ ...save(), stage: 'applied', targets: [
+      { creature: creature('bob', 'Brannoc'), outcome: 'fail', damage: { amount: 8471, applied: true, defenses: ['resistance'] } },
+      { creature: creature('orc', 'Orc'), outcome: 'fail', damage: { amount: 8471, applied: true, defenses: ['resistance'] } },
+    ] });
+    // What viewersFor gives for Brannoc's PC sheet: every member reads its hit points and reads it whole.
+    const pc = player({ readsHp: (id) => id === 'bob', readByAll: (id) => id === 'bob' });
+    const [bob, orc] = projectCombatEvent(applied(), pc)!.targets;
+    expect(bob.damage).toEqual({ applied: true, amount: 8471, defenses: ['resistance'] });
+    expect(orc.damage).toEqual({ applied: true });
+    // Before the GM applies it: the marks, no amount.
+    expect(projectCombatEvent({ ...applied(), stage: 'resolved' }, pc)!.targets[0].damage).toEqual({ applied: true, defenses: ['resistance'] });
+    // A GM-only effect among the sources keeps the marks from the table on a PC too.
+    const secret = applied();
+    secret.targets[0].damage!.secret = true;
+    expect(projectCombatEvent(secret, pc)!.targets[0].damage).toEqual({ applied: true, amount: 8471 });
   });
 
   it('sends a secret event to the actor\'s player alone', () => {
