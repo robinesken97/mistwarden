@@ -207,6 +207,11 @@ export interface NpcStatBlock {
   reactions?: Array<{ name: string; description: string }>;
   /** Legendary actions */
   legendaryActions?: Array<{ name: string; description: string }>;
+  /** Mistwarden, 2026-12-18: the words before the legendary actions, which say how many it can take */
+  legendaryDescription?: string;
+  /** The creature's lair, as an import keeps it */
+  lairActions?: Array<{ name: string; description: string }>;
+  regionalEffects?: Array<{ name: string; description: string }>;
   /** Creature type, e.g. "Medium humanoid (goblinoid)" */
   creatureType?: string;
   /** Alignment, e.g. "neutral evil" */
@@ -243,9 +248,9 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;

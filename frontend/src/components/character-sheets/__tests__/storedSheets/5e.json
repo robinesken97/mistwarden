@@ -209,6 +209,31 @@
     "temporaryFrom": {
       "effectId": "effectId 9001",
       "amount": 9002
+    },
+    "form": {
+      "creatureId": "creatureId 9101",
+      "name": "form name 9102",
+      "current": 9103,
+      "maximum": 9104,
+      "source": {
+        "kind": "spell",
+        "name": "form source 9105"
+      },
+      "mind": "own",
+      "effectId": "form effectId 9106",
+      "permanentAfterFull": true,
+      "permanent": true,
+      "spellLevel": 9,
+      "looks": [
+        {
+          "tokenId": "form tokenId 9107",
+          "imageUrl": "form imageUrl 9108",
+          "size": {
+            "width": 2,
+            "height": 3
+          }
+        }
+      ]
     }
   },
   "conditions": [
@@ -308,7 +333,26 @@
       ],
       "bonus": 3,
       "hands": 2,
-      "hand": "off"
+      "hand": "off",
+      "ammoSpent": 4,
+      "itemSpells": {
+        "spells": [
+          {
+            "name": "name 3920",
+            "level": 3,
+            "charges": 2,
+            "perCharge": true,
+            "maxLevel": 5
+          }
+        ],
+        "from": "wielder",
+        "saveDc": 15,
+        "attackBonus": 7
+      },
+      "scroll": {
+        "spell": "spell 3921",
+        "level": 2
+      }
     }
   ],
   "proficiencies": {
@@ -607,6 +651,13 @@
       "4": 0,
       "5": 1
     },
+    "innate": [
+      {
+        "key": "infernal legacy|hellish rebuke",
+        "used": 1,
+        "spell": "Innate stored spell"
+      }
+    ],
     "spells": [
       {
         "level": 5,
@@ -724,6 +775,15 @@
       "on": [
         "check"
       ]
+    }
+  ],
+  "choices": [
+    {
+      "feature": "feature 9101",
+      "option": "option 9102",
+      "level": 3,
+      "detail": "detail 9103",
+      "replaced": "replaced 9104"
     }
   ]
 }

@@ -42,6 +42,7 @@ import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
+import { setInnateUsed, spendInnate } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
@@ -345,15 +346,18 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
+    const innate = request.innate;
     const spends = request.spend && request.slotLevel !== null;
-    const how = request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
+    const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
+      : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
     const change = (sheet: FifthEditionCharacterData) => {
-      const spent = spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
+      // An innate spell spends its own use, not a slot.
+      const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
       return concentrates ? startConcentration(spent, concentrates).sheet : spent;
     };
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
     // Returned, so the Cast button waits for it (a double click casts once).
-    return (spends || concentrates ? move(change, 'The spell slot could not be spent.') : Promise.resolve(true))
+    return (spends || concentrates || (innate && request.spend) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
@@ -459,6 +463,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
+    setInnateUsed: (key, used) => void move((sheet) => setInnateUsed(sheet, key, used), 'The uses could not be saved.'),
     cast,
     slotsOnCast,
     concentrationMode: concentrationRule,
