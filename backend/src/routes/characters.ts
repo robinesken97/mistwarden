@@ -95,12 +95,14 @@ async function announceCharacter(
   action: 'character.assigned' | 'character.unassigned' | 'character.deleted',
   characterId: string,
   userId: string,
+  npc?: boolean | null,
 ): Promise<void> {
   try {
     // campaignId as every roster.updated carries it: a page follows the event
     // only for its own campaign.
     const payload = { action, characterId, userId, campaignId };
-    const sheet = { id: characterId, userId };
+    // `npc` for a sheet already deleted, whose mark the rule can no longer read.
+    const sheet = { id: characterId, userId, ...(npc !== undefined && { npc }) };
     if (await sheetReadByAll(campaignId, sheet)) broadcastToCampaign(campaignId, 'roster.updated', payload);
     else await emitSheetRosterChange(getSocketInstance(), campaignId, sheet, payload);
   } catch (error) {
@@ -191,7 +193,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, campaignId } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, campaignId, npc } = parsed.data;
 
     // Determine final gameSystem value
     let finalGameSystem = gameSystem;
@@ -327,6 +329,10 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // GM's Notes are written only by the GM of the campaign
     // the character is created in. Anyone else's are not stored.
     const isGm = await isGmOf(userId, campaignId || null);
+    // The NPC mark (Character.npc) is the campaign GM's to give; a player's own is always a player's character.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
+    }
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
@@ -345,6 +351,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           tokenImageUrl: normalizedTokenImageUrl,
           campaignId: campaignId || null,
           gameSystem: finalGameSystem || null,
+          // Made in a campaign: by its GM an NPC unless they say otherwise, by anyone else a player's character.
+          ...(campaignId && { npc: npc ?? isGm }),
         },
       });
 
@@ -651,7 +659,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, updatedAt: loadedAt } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -699,6 +707,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         error: 'Forbidden',
         message: 'You do not have permission to edit this character',
       });
+    }
+    // The NPC mark (Character.npc) is the GM's of the character's campaign alone, never its owner's as a player.
+    if (npc !== undefined && !isGm) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
     }
 
     // Prevent changing gameSystem after creation. Checked after the permission
@@ -757,7 +769,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       data?: Prisma.InputJsonValue;
       tokenImageUrl?: string | null;
       levelUpApproved?: boolean;
+      npc?: boolean;
     } = {};
+    if (npc !== undefined) updateData.npc = npc;
 
     // Level-up approval enforcement (Mistwarden, 2026-12-06):
     // When Campaign.requireLevelUpApproval is on, a player cannot apply a
@@ -1209,6 +1223,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     } catch (error) {
       logger.error('Failed to broadcast token repaint', { err: error });
     }
+    // Marked NPC or player's character anew: who reads it changed, so the whole table refetches the roster (as a PC
+    // they knew it, as a PC now they may).
+    if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
+      broadcastToCampaign(sheetCampaignId, 'roster.updated', { action: 'character.assigned', characterId: id, userId: updatedCharacter.userId, campaignId: sheetCampaignId });
+    }
 
     return res.status(200).json({
       message: 'Character updated successfully',
@@ -1433,7 +1452,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       await tx.character.delete({ where: { id } });
       return held?.campaignId ?? null;
     });
-    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId);
+    if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1629,7 +1648,8 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       }
       const updatedCharacter = await tx.character.update({
         where: { id },
-        data: { campaignId },
+        // Entering a campaign, it is marked by who brings it: its GM's an NPC, anyone else's a player's character.
+        data: { campaignId, ...(fromCampaignId !== campaignId && { npc: membership.role === 'GM' }) },
         include: {
           campaign: {
             select: {

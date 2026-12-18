@@ -77,6 +77,7 @@ import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTIC
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { combatRollsKeptFrom } from '../services/combatEvents';
+import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
 
 /**
@@ -471,11 +472,12 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
     const characters = owned.filter((c) => readable(reader, c));
+    const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({
       campaign: {
         ...campaignRest,
-        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader)),
+        memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
         characters,
         activeSession: (_sessions && _sessions.length > 0) ? _sessions[0] : null,
@@ -1871,6 +1873,21 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { userId_campaignId: { userId: incomingId, campaignId } },
         data: { role: 'GM' },
       });
+      // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
+      // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
+      // is one he kept as GM: an NPC. His marked player characters stay his.
+      // shortcut: the new GM may pass MAX_CHARACTERS_PER_USER this way; count it in if a table ever gets near.
+      const npcs = await tx.character.findMany({
+        where: { campaignId, userId: { in: sitting.map((m) => m.userId) }, OR: [{ npc: true }, { npc: null }] },
+        select: { id: true, userId: true },
+      });
+      if (npcs.length > 0) {
+        await tx.character.updateMany({ where: { id: { in: npcs.map((c) => c.id) } }, data: { userId: incomingId, npc: true } });
+        for (const c of npcs) {
+          await removeFromMemberCharacters(tx, c.userId, campaignId, c.id);
+          await addToMemberCharacters(tx, incomingId, campaignId, c.id);
+        }
+      }
       return { ok: true, steppedDown: sitting.map((m) => m.userId) } as const;
     });
     if (!transfer.ok) {
