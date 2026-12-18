@@ -78,7 +78,7 @@ interface AttacksListProps {
   /** The attack whose damage last brought a creature to 0 hit points, by name: its `after: 'critOrKill'` notes are said now. */
   killFor?: string | null;
   /**
-   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/attackAutomation.ts):
+   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/rules/attackAutomation.ts):
    * `roll` rolls its first damage line once with the riders that are on (auto, a hit), `offer` says to roll it (suggest, or a hit the
    * sheet cannot tell). `at` tells one roll from the next.
    */
