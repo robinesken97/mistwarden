@@ -21,8 +21,9 @@
  * the token has a sheet. Hit points are never part of an event.
  */
 
-import type { AbilityKey, DamageType, EffectCondition } from './model';
-import type { DefenseLevel, HitPart, PartDefense } from './res';
+import type { DamageRollPart } from './damageParts';
+import type { AbilityKey, EffectCondition } from './model';
+import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
 /** The word the log names an entry by. A spell cast is `cast` whether it asks for a save or makes an attack; `against` says which. */
 export const COMBAT_EVENT_KINDS = ['attack', 'save', 'check', 'damage', 'heal', 'effect', 'cast'] as const;
@@ -144,7 +145,7 @@ export interface CombatEvent {
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
   onSuccess?: CombatOnSuccess;
-  /** The fight's round and whose turn it was; null outside a fight (websocket/initiativeState.ts). */
+  /** The fight's round and whose turn it was; null outside a fight (websocket/initiativeState.ts; 0 before the first turn). */
   round: number | null;
   turn: CombatCreature | null;
   /** Display only, never read to decide anything: the to-hit and damage parts as the sheet built them (#328 AttackPart[]); typed once that lands. */
@@ -155,8 +156,9 @@ export interface CombatEvent {
 }
 
 /** A target as one viewer is sent it: withheld numbers absent, GM-only fields absent. A target the viewer is not sent the token of is left out of `targets` entirely. */
-export type CombatTargetSent = Omit<CombatTarget, 'damage'> & {
+export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal'> & {
   damage?: Omit<CombatDamageTaken, 'amount' | 'defenses'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
+  heal?: Omit<CombatHealTaken, 'amount'> & { amount?: number };
 };
 
 /** The event as one viewer is sent it. A DC is withheld from a player except on their own target's save (CombatAgainst `dc` then present). */
@@ -174,9 +176,9 @@ export interface CombatAttackRequest {
   /** The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the actor's token). */
   roll: { expression: string };
   /** The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. */
-  damage?: { expression: string; parts?: Array<{ expression: string; type: DamageType | null }>; weapon?: boolean };
-  /** What the hit is made with, for the defenses (res.ts HitTraits). */
-  traits?: { magical?: boolean; silvered?: boolean; adamantine?: boolean };
+  damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  /** What the hit is made with, for the defenses. */
+  traits?: HitTraits;
   /** A melee attack (an automatic critical hit within 5 feet of a paralyzed or unconscious target). */
   melee: boolean;
   spell?: { id?: string; name: string; slotLevel?: number };
@@ -194,7 +196,7 @@ export interface CombatSaveRequest {
   ability: AbilityKey;
   /** GM only; a player's DC is their sheet's spell save DC, read by the server. */
   dc?: number;
-  damage?: { expression: string; parts?: Array<{ expression: string; type: DamageType | null }> };
+  damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none';
   spell?: { id?: string; name: string; slotLevel?: number };

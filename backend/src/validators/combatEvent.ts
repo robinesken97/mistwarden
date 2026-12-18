@@ -146,7 +146,7 @@ export const CombatEventSchema = z.object({
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
-  round: whole(1, 100_000).nullable(),
+  round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),

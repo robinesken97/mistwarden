@@ -102,11 +102,14 @@ describe('CombatEventSchema', () => {
 });
 
 describe('CombatEventSent', () => {
-  it('lets a player copy leave out the Armor Class, the DC, the damage taken and the defenses', () => {
+  it('lets a player copy leave out the Armor Class, the DC, the damage and healing taken and the defenses', () => {
     const sent: CombatEventSent = {
       ...base, kind: 'cast', actor: wizard, against: { kind: 'dc', ability: 'wis' },
       spell: { id: null, name: 'Hold Person', slotLevel: 2 },
-      targets: [{ creature: fighter, outcome: 'fail', damage: { applied: true }, consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'applied' }] }],
+      targets: [
+        { creature: fighter, outcome: 'fail', damage: { applied: true }, consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'applied' }] },
+        { creature: goblin, heal: { applied: true } },
+      ],
     };
     // A stored event is also a valid sent one (the GM's copy is the whole event).
     const whole: CombatEventSent = CombatEventSchema.parse({ ...base, kind: 'effect', actor: null, against: null, targets: [] }) as CombatEvent;
