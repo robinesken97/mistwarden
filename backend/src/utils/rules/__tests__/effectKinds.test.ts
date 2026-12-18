@@ -221,8 +221,8 @@ describe('Aura of Protection and Aura of Courage: feature auras (SRD Paladin)', 
   });
 
   it('gives Aura of Protection at 10 feet from 6th, Aura of Courage from 10th, both 30 feet at 18th', () => {
-    expect(auras(6)).toEqual([{ effect: 'protection', feet: 10, name: 'Aura of Protection' }]);
-    expect(auras(10)).toEqual([{ effect: 'protection', feet: 10, name: 'Aura of Protection' }, { effect: 'courage', feet: 10, name: 'Aura of Courage' }]);
+    expect(auras(6)).toEqual([{ effect: 'protection', key: 'protection', feet: 10, name: 'Aura of Protection' }]);
+    expect(auras(10)).toEqual([{ effect: 'protection', key: 'protection', feet: 10, name: 'Aura of Protection' }, { effect: 'courage', key: 'courage', feet: 10, name: 'Aura of Courage' }]);
     expect(auras(18).map((a) => a.feet)).toEqual([30, 30]);
   });
 

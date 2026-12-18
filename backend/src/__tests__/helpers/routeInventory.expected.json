@@ -1475,6 +1475,22 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/characters/:id/choices",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/characters/:id/choices",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/characters/:id",
       "handlers": [

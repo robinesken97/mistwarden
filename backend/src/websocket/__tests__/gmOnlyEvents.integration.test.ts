@@ -50,13 +50,22 @@ const resolvedEventId = randomUUID();
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
+/** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
+const creatureB = () => ({
+  ...token(tokenB),
+  statBlock: {
+    ac: 10, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    legendaryDescription: 'The creature can take 3 legendary actions, choosing from the options below.',
+    legendaryActions: [{ name: 'Detect', description: 'The creature makes a Wisdom (Perception) check.' }],
+  },
+});
 const entry = (tokenId: string, initiative: number): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc', disposition: null, characterId: null,
 });
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
+  tokens: toJson([token(tokenA), creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
   wallSegments: toJson([wall]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
@@ -92,6 +101,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'time.pass': () => ({ minutes: 1 }),
+  'token.creature.get': () => ({ mapId, tokenId: tokenB }),
+  'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
@@ -139,6 +150,13 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'wall:remove': 'wall:removed',
   'walls:replace': 'walls:replaced',
 };
+
+/**
+ * GM-only events the table never hears of: the GM's own view and change of a
+ * stat block creature's state (handlers/creatureCombat.ts), which no player is
+ * ever sent. Answered to the GM and sent to the GM's pages alone.
+ */
+const GM_ALONE = ['token.creature.get', 'token.creature.update'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -197,7 +215,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }, { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }, { ...token(tokenD), layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
@@ -237,7 +255,7 @@ it('has a payload for every event the guide marks DM only, and none for any othe
 });
 
 it('knows what the table hears from the DM for every one of those events', () => {
-  expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
+  expect([...Object.keys(REACHES_TABLE_AS), ...GM_ALONE].sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
@@ -291,6 +309,14 @@ describe('the DM, sending the same payloads', () => {
     });
     gm.emit(event, PAYLOADS[event]());
     expect(await outcome).toBe(broadcast);
+  });
+
+  it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
+    const heard = record(player);
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    expect(answer).toMatchObject({ ok: true });
+    await expectNoEvent(player, 'never-sent', 400);
+    expect(heard).toEqual([]);
   });
 
   it('initiative.reorder puts the combatants in the order sent', async () => {

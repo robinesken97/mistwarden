@@ -21,8 +21,11 @@ import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap,
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
+// A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
+import { seenBy } from './effects';
 import { concentrationRefusal } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
+import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
 
@@ -136,6 +139,32 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
   return drawingSentTo(role, area) && (role === 'GM' || !area.hiddenFromPlayers);
 }
 
+/** The tokens each non-GM member is sent of the campaign's current map, by user id (followSight). */
+export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy, the filter the
+ * table's effects use), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
+ */
+export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
+  if (!rows.some((r) => r.followTokenId)) return null;
+  const members = only
+    ? [only]
+    : (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })).map((m) => ({ userId: m.userId, role: String(m.role) }));
+  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'));
+  return new Map([...seen].map(([userId, s]) => [userId, s.tokenIds]));
+}
+
+/**
+ * Whether a reader is sent an area for the token it follows: the GM always, anyone else only where they are sent that
+ * token (followSight), so an area never shows where a token is that they are not sent. With areaSentTo on every path that
+ * sends an area itself; an area's removal still goes to everyone areaSentTo names, so nobody keeps one that is gone.
+ */
+export function followSentTo(role: string | undefined, userId: string | undefined, area: { followTokenId: string | null }, sight: FollowSight | null): boolean {
+  if (role === 'GM' || !area.followTokenId) return true;
+  return !!userId && !!sight?.get(userId)?.has(area.followTokenId);
+}
+
 const AREA_ORDER = [{ createdAt: 'asc' }, { id: 'asc' }] as const satisfies Prisma.MapAreaOrderByWithRelationInput[];
 
 /** Whose character holds each of these areas' concentration: character id to its player's user id (null for none). */
@@ -223,7 +252,7 @@ export async function areasFor(mapId: string, role: string | undefined, userId?:
 
 const LOCKED_MAP = {
   campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
-  campaign: { select: { status: true, playersMayDraw: true, currentMapId: true } },
+  campaign: { select: { status: true, playersMayDraw: true, currentMapId: true, gameSystem: true } },
 } as const satisfies Prisma.MapSelect;
 
 /** The map read under the lock, or null when it is not one of this campaign's that this member may read. */
@@ -248,10 +277,12 @@ const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
 /**
  * Place an area: the GM, or a player while Players may draw is on and the
  * session is live (canDraw). A player's is for everyone. `area:added` goes
- * to each reader it may be sent to, the sender included.
+ * to each reader it may be sent to, the sender included. One cast from a
+ * spell ends the areas its spell dispels where they overlap, or is refused
+ * where one already there dispels it (services/spellLight.ts).
  */
 export async function addArea(actor: AreaActor, mapId: string, area: NewArea): Promise<AreaOutcome> {
-  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<MapArea>> => {
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ row: MapArea; dispelled: MapArea[] }>> => {
     const map = await readableMap(tx, mapId, actor);
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
@@ -273,19 +304,32 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     const gmId = await campaignGmId(tx, actor.campaignId);
     const share = drawingShare({ authorId: actor.userId, audience }, gmId);
     if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
+    // Light from spells (D3): the areas its spell dispels.
+    let dispelled: MapArea[] = [];
+    if (placed.spellId) {
+      const others = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
+      const spells = await areaSpells(tx, actor.campaignId, [placed.spellId, ...others.map((o) => o.spellId)]);
+      const spell = spells.get(placed.spellId) ?? null;
+      const plan = dispelPlan(placed, spell, others, (id) => (id ? spells.get(id) ?? null : null), frameOf(map, map.campaign.gameSystem));
+      if ('dispelledBy' in plan) return { refused: dispelledRefusal(plan.dispelledBy) };
+      dispelled = plan.ends;
+      if (dispelled.length > 0) await tx.mapArea.deleteMany({ where: { mapId, id: { in: dispelled.map((d) => d.id) } } });
+    }
     // The id is the server's, so no client's id ever meets another campaign's row.
     const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
-    return { done: row };
+    return { done: { row, dispelled } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
-  const row = outcome.done;
+  const { row, dispelled } = outcome.done;
   const sent = areaSent(row);
   const casters = await casterPlayers(prisma, [row]);
   const io = getSocketInstance();
+  await announceRemoved(actor.campaignId, mapId, dispelled);
+  const sight = await followSight(actor.campaignId, [row]);
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader, userId) =>
-    areaSentTo(reader, row) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
+    areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
-  await afterAreasChanged(actor.campaignId, mapId, changesSight(row));
+  await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
   return { ok: true, id: row.id };
 }
 
@@ -360,16 +404,23 @@ async function afterAreasChanged(campaignId: string, mapId: string, wall: boolea
  * services/areaZones.ts): deleted, and `area:removed` to each reader who had
  * one. The caller works the zones out again.
  */
-export async function dropAreas(campaignId: string, mapId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight' | 'effect' | 'hiddenFromPlayers'>>): Promise<void> {
+export async function dropAreas(campaignId: string, mapId: string, rows: ReadonlyArray<RemovedArea>): Promise<void> {
   if (rows.length === 0) return;
   await withMapsLocked([mapId], (tx) => tx.mapArea.deleteMany({ where: { mapId, id: { in: rows.map((r) => r.id) } } }));
+  await announceRemoved(campaignId, mapId, rows);
+  if (rows.some(changesSight)) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
+}
+
+type RemovedArea = Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight' | 'effect' | 'hiddenFromPlayers'>;
+
+/** `area:removed` for areas already deleted, to each reader who had one. */
+async function announceRemoved(campaignId: string, mapId: string, rows: ReadonlyArray<RemovedArea>): Promise<void> {
   const io = getSocketInstance();
   for (const row of rows) {
     await emitToMapReadersAs(io, campaignId, mapId, 'area:removed', (reader) =>
       areaSentTo(reader, row) ? { event: 'area:removed', data: { mapId, areaId: row.id } satisfies AreaRemovedBroadcast } : null
     );
   }
-  if (rows.some(changesSight)) resendSightAfterChange(io, campaignId, mapId);
 }
 
 /**
@@ -392,6 +443,22 @@ export async function scaleAreas(
 }
 
 /**
+ * The map's areas again, where one follows a token, after the tokens its players are sent may have changed (a token
+ * hidden or shown, a light or wall that changed their sight: websocket/shared.ts broadcastMapData): an area whose token
+ * a player is no longer sent leaves their list, and one whose token they now are joins it (followSentTo). A no-op, one
+ * count, for a map with no following area; best-effort.
+ */
+export async function resendFollowingAreas(campaignId: string, mapId: string): Promise<void> {
+  try {
+    if ((await prisma.mapArea.count({ where: { mapId, followTokenId: { not: null } } })) === 0) return;
+  } catch (error) {
+    logger.warn('Following areas not sent again; the change stands', { err: error, mapId });
+    return;
+  }
+  await resendAreas(campaignId, mapId);
+}
+
+/**
  * Send everyone who may read a map its areas again, as each may be sent
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's
@@ -404,8 +471,10 @@ export async function resendAreas(campaignId: string, mapId: string): Promise<vo
       const all = await areasFor(mapId, 'GM', undefined, tx);
       const casters = await casterPlayers(tx, all);
       const io = getSocketInstance();
+      // Sent again as a followed token moves (areaZones.ts followToken): one that left a player's sight leaves their list.
+      const sight = await followSight(campaignId, all);
       await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ({
-        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a)).map((a) => areaForReader(a, role, userId, casters)) } satisfies AreasStateBroadcast,
+        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters)) } satisfies AreasStateBroadcast,
       }));
     });
   } catch (error) {
