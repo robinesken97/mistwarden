@@ -30,7 +30,7 @@ import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCh
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
+import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -1232,10 +1232,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     } catch (error) {
       logger.error('Failed to broadcast token repaint', { err: error });
     }
-    // Marked NPC or player's character anew: who reads it changed, so the whole table refetches the roster (as a PC
-    // they knew it, as a PC now they may).
+    // Marked NPC or player's character anew: who reads it changed, so those who read it now, or did before, refetch.
     if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
-      broadcastToCampaign(sheetCampaignId, 'roster.updated', { action: 'character.assigned', characterId: id, userId: updatedCharacter.userId, campaignId: sheetCampaignId });
+      await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
     }
 
     return res.status(200).json({

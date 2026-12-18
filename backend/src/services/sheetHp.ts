@@ -210,6 +210,23 @@ export async function emitTokensChanged(io: Server, campaignId: string, sheet: H
 }
 
 /**
+ * `roster.updated` for a sheet whose mark (Character.npc) changed from `before` to `after`: `character.assigned` to
+ * whom reads it whole now, `character.unassigned` to whom did before and does not now, nothing to anyone else, so a
+ * player never learns the id of a sheet they could not read.
+ */
+export async function emitSheetMarkChange(io: Server, campaignId: string, sheet: HpSheet, before: boolean | null, after: boolean | null): Promise<void> {
+  const sockets = await campaignSockets(io, campaignId);
+  const readers = sockets.map(readerOf);
+  const [was, is] = await Promise.all([sheetReadRule(campaignId, [{ ...sheet, npc: before }], readers), sheetReadRule(campaignId, [{ ...sheet, npc: after }], readers)]);
+  const payload = (action: string) => ({ action, characterId: sheet.id, userId: sheet.userId, campaignId });
+  for (const s of stillInCampaign(sockets, campaignId)) {
+    const reader = readerOf(s);
+    if (is.whole(reader, sheet)) s.emit('roster.updated', payload('character.assigned'));
+    else if (was.whole(reader, sheet)) s.emit('roster.updated', payload('character.unassigned'));
+  }
+}
+
+/**
  * `roster.updated` for a sheet that came, went or was deleted: to whom may
  * read it whole, as the roster lists it. A player is not told the GM made or
  * removed an NPC sheet.

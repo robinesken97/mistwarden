@@ -224,8 +224,24 @@ describe('the mark through the API', () => {
     const hero = await agents.bob.post('/api/characters').send({ name: 'Bob Hero', gameSystem: 'FIFTH_EDITION', campaignId, data: sheet('Bob Hero'), npc: false });
     expect(hero.status).toBe(201);
     expect((await agents.alice.get(`/api/characters/${hero.body.character.id}`)).status).toBe(200);
+    clear();
+    const told = waitForEvent(sockets.bob, 'roster.updated');
     expect((await agents.bob.put(`/api/characters/${hero.body.character.id}`).send({ npc: true })).status).toBe(200);
+    expect(await told).toMatchObject({ action: 'character.assigned', characterId: hero.body.character.id });
+    await quiet();
+    // Alice read it before: she is told it went, and nothing else.
+    const rosterTo = (who: Who) => heard[who].filter(([event]) => event === 'roster.updated').map(([, p]) => p);
+    expect(rosterTo('alice')).toEqual([expect.objectContaining({ action: 'character.unassigned', characterId: hero.body.character.id })]);
     expect((await agents.alice.get(`/api/characters/${hero.body.character.id}`)).status).toBe(404);
+    // A sheet she never read, marked NPC: she hears nothing of it.
+    const kept = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Kept', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Kept')) } })).id;
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.bob, campaignId } }, data: { characterIds: { push: kept } } });
+    clear();
+    const toGm = waitForEvent(sockets.bob, 'roster.updated');
+    expect((await agents.bob.put(`/api/characters/${kept}`).send({ npc: true })).status).toBe(200);
+    expect(await toGm).toMatchObject({ characterId: kept });
+    await quiet();
+    for (const who of ['alice', 'gm'] as const) expect(JSON.stringify(heard[who])).not.toContain(kept);
     // Nor does the campaign list name it under the GM.
     expect(JSON.stringify((await agents.alice.get('/api/campaigns')).body)).not.toContain(hero.body.character.id);
   });
