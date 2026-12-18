@@ -130,12 +130,17 @@ describe('damageThroughBuffers', () => {
 describe('SRD spell effects', () => {
   it('lists the SRD 5.1 spells with a mechanic the model carries', () => {
     expect([...SRD_SPELL_EFFECT_NAMES].sort()).toEqual([
-      'aid', 'bane', 'barkskin', 'beacon of hope', 'bless', 'blink', 'blur', 'branding smite', 'charm person', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
+      'aid', 'bane', 'barkskin', 'beacon of hope',
+      'bestow curse (charisma)', 'bestow curse (constitution)', 'bestow curse (dexterity)', 'bestow curse (intelligence)', 'bestow curse (strength)', 'bestow curse (wisdom)',
+      'bless', 'blindness/deafness (blinded)', 'blindness/deafness (deafened)', 'blink', 'blur', 'branding smite', 'charm person', 'confusion', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
       "enhance ability (bear's endurance)", "enhance ability (bull's strength)", "enhance ability (cat's grace)", "enhance ability (eagle's splendor)",
-      "enhance ability (fox's cunning)", "enhance ability (owl's wisdom)", 'enlarge/reduce (enlarge)', 'enlarge/reduce (reduce)',
-      'false life', 'fly', 'foresight', 'greater invisibility', 'haste', 'heroism', "hunter's mark", 'invisibility', 'longstrider', 'mage armor', 'mind blank',
+      "enhance ability (fox's cunning)", "enhance ability (owl's wisdom)", 'enlarge/reduce (enlarge)', 'enlarge/reduce (reduce)', 'entangle', 'enthrall',
+      'faerie fire', 'false life', 'fear', 'fire shield (chill)', 'fire shield (warm)', 'flesh to stone', 'fly', 'foresight', 'gaseous form', 'greater invisibility', 'haste', 'heat metal', "heroes' feast", 'heroism',
+      'hideous laughter', 'hold monster', 'hold person', 'holy aura', "hunter's mark", 'hypnotic pattern', 'invisibility', 'irresistible dance', 'levitate', 'longstrider', 'mage armor', 'mind blank', 'mislead',
+      'pass without trace', 'phantasmal killer', 'power word stun',
       'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',
-      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'regenerate', 'sanctuary', 'shield', 'shield of faith', 'slow', 'spider climb', 'spiritual weapon', 'stoneskin', 'time stop', 'true seeing', 'warding bond',
+      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'ray of frost', 'regenerate', 'sanctuary', 'shield', 'shield of faith', 'sleep', 'slow', 'spider climb', 'spiritual weapon', 'stoneskin', 'sunburst', 'time stop', 'true seeing',
+      'warding bond', 'water breathing', 'water walk', 'web', 'weird',
     ]);
   });
 
