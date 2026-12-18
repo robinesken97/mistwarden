@@ -459,6 +459,31 @@ describe('a save with an area', () => {
     for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain(rollId!);
   });
 
+  it('a choice of ability: the player\'s pick, checked against the list; the best bonus where the server rolls', async () => {
+    // Str 10 (+0), Con 14 (+2) on every sheet here; Dexterity is not offered.
+    const choice = { kind: 'save', mapId, actorTokenId: null, ability: 'str', abilities: ['str', 'con'], dc: 39 };
+    const npc = await ask('gm', 'combat.request', { ...choice, targetTokenIds: ['warden'] });
+    await until(() => last('gm', npc.eventId!)?.stage === 'resolved', 'the NPC\'s save');
+    const warden = last('gm', npc.eventId!)!.targets[0];
+    expect(warden.ability).toBe('con');
+    expect(warden.roll!.total - warden.roll!.face!).toBe(2);
+    expect(last('gm', npc.eventId!)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'str', abilities: ['str', 'con'] });
+
+    const { eventId } = await ask('gm', 'combat.request', { ...choice, targetTokenIds: ['pc', 'bob'] });
+    await until(() => heard.alice.some(([e, p]) => e === 'combat.save.prompt' && (p as { eventId: string }).eventId === eventId), 'Alice\'s prompt');
+    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ ability: 'str', abilities: ['str', 'con'] });
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'face', face: 10, ability: 'dex' })).toEqual({ ok: false, error: 'That save is not made with that ability' });
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'face', face: 10, ability: 'str' })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    const [pc, bob] = last('gm', eventId!)!.targets;
+    expect(pc).toMatchObject({ ability: 'str', roll: { total: 10, face: 10 }, outcome: 'fail' });
+    expect(bob.ability).toBe('con');
+    expect(bob.roll!.total - bob.roll!.face!).toBe(2);
+    // The DC stays with whose save it is; the choice goes to all.
+    expect(last('carl', eventId!)?.against).toEqual({ kind: 'dc', ability: 'str', abilities: ['str', 'con'] });
+  });
+
   it('resolves at once when the GM says so, rolling what still waits', async () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39 });
     await until(() => !!last('gm', eventId!), 'the event');
@@ -515,10 +540,17 @@ describe('another player\'s character in a resolved event', () => {
 
 describe('a form, a spell\'s save effect and extra critical dice', () => {
   const FORM_LEAK = /[^\w-]7713[^\w-]/;
+  // The form's creature: Armor Class 50 against the sheet's 12, Dexterity 30 (+10) and Constitution 20 (+5).
+  let wolfId: string;
+  beforeAll(async () => {
+    wolfId = (await prisma.creatureTemplate.create({
+      data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 50, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 30, con: 20, int: 3, wis: 12, cha: 6 } } },
+    })).id;
+  });
   // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
-  const inForm = (own: number, form: number, temporary = 0) => ({
+  const inForm = (own: number, form: number, temporary = 0, mind: 'form' | 'own' = 'form') => ({
     ...sheet(NPC_NAME),
-    hp: { maximum: 400, current: own, temporary, form: { creatureId: 'wolf', name: 'Wolf', current: form, maximum: 7713, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] } },
+    hp: { maximum: 400, current: own, temporary, form: { creatureId: wolfId, name: 'Wolf', current: form, maximum: 7713, source: mind === 'own' ? { kind: 'feature', name: 'Wild Shape' } : { kind: 'spell', name: 'Polymorph' }, mind, looks: [] } },
   });
   const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; temporary?: number; form?: { current: number } } }).hp;
   const hitWarden = async () => {
@@ -636,5 +668,36 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     // A weapon attack that names no range is not read as melee; a spell attack rolls no weapon dice.
     expect(await crit({})).toBe(21);
     expect(await crit({ range: 5 }, { name: 'Shocking Grasp' })).toBe(21);
+  });
+
+  it('a transformed target is attacked against its form\'s Armor Class, its own once the form is gone', async () => {
+    const strike = async () => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+29' }, damage: undefined });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' || last('gm', eventId!)?.stage === 'applied', 'the event');
+      return last('gm', eventId!)!.targets[0];
+    };
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 30)) } });
+    expect(await strike()).toMatchObject({ ac: 50, outcome: 'miss' });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    const own = await strike();
+    expect(own.outcome).toBe('hit');
+    expect(own.ac).toBeLessThan(30);
+  });
+
+  it('a transformed target saves with its form\'s scores; a Wild Shape keeps its own save proficiencies', async () => {
+    const saveBonus = async (ability: string) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability, dc: 39 });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      const { roll } = last('gm', eventId!)!.targets[0];
+      return roll!.total - roll!.face!;
+    };
+    // Polymorph: the form's Dexterity (+10) against the sheet's (+1).
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 30)) } });
+    expect(await saveBonus('dex')).toBe(10);
+    expect(await saveBonus('con')).toBe(5);
+    // Wild Shape on a sheet proficient in Constitution saves: the form's +5 and the own proficiency (+3).
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } } }) } });
+    expect(await saveBonus('con')).toBe(8);
+    expect(await saveBonus('dex')).toBe(10);
   });
 });

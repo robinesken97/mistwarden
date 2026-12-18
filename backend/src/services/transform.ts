@@ -446,8 +446,17 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!(await sheetReadRule(member.campaignId, [character], [reader])).whole(reader, character)) return refuse('Character not found');
   const form = formOf(character.data);
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null };
-  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
-  const view = creature ? formView(character.data, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(character.data)) : null;
-  return { ok: true, form, view, remainingRounds: row?.remainingRounds ?? null };
+  return { ok: true, form, view: await formViewOf(character.data), remainingRounds: row?.remainingRounds ?? null };
+}
+
+/**
+ * The values of the form a sheet is in (its Armor Class and saves for combat events and saves, services/combatEvents.ts,
+ * effectClock.ts saveRoller), its creature read from the library; null outside a form or where its creature is gone.
+ */
+export async function formViewOf(sheet: unknown): Promise<FormView | null> {
+  const form = formOf(sheet);
+  if (!form) return null;
+  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
+  return creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
 }
