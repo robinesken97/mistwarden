@@ -37,7 +37,16 @@ const ids = {} as Record<Who, string>;
 const sockets = {} as Record<Who, ClientSocket>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 const heard = { gm: [], alice: [], bob: [], carl: [], dina: [] } as Record<Who, Array<[string, unknown]>>;
-let campaignId: string, mapId: string;
+let campaignId: string, mapId: string, bobPc: string;
+
+const stats = {
+  strength: { score: 10, modifier: 0 }, dexterity: { score: 10, modifier: 0 }, constitution: { score: 10, modifier: 0 },
+  intelligence: { score: 10, modifier: 0 }, wisdom: { score: 10, modifier: 0 }, charisma: { score: 10, modifier: 0 },
+};
+const sheet = (name: string) => ({
+  characterName: name, classes: [{ name: 'Fighter', level: 5 }], level: 5, race: 'Human', proficiencyBonus: 3,
+  acMode: 'manual', armorClass: 12, stats, hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
+});
 
 const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 const centre = (x: number, y: number) => tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
@@ -45,7 +54,7 @@ const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadat
 type TestToken = { id: string; position: { x: number; y: number } } & Record<string, unknown>;
 const tokens = (): TestToken[] => [
   { ...base, id: 'ilse', name: 'Ilse', position: { x: 3, y: 5 }, controlledBy: ids.alice, type: 'player', hp: null },
-  { ...base, id: 'bran', name: 'Brannoc', position: { x: 17, y: 5 }, controlledBy: ids.bob, type: 'player', hp: null },
+  { ...base, id: 'bran', name: 'Brannoc', position: { x: 17, y: 5 }, controlledBy: ids.bob, type: 'player', hp: null, ...(bobPc && { characterId: bobPc }) },
   { ...base, id: 'orc', name: 'Grishnak', position: { x: 4, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 50, max: 50, temp: 0 }, statBlock: { ac: 10, savingThrows: { con: -30, dex: -30 }, abilities: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 } } },
 ];
 const setMap = (over: Record<string, (t: TestToken) => TestToken> = {}, lit = true, wall?: number) => prisma.map.update({
@@ -76,12 +85,14 @@ async function barrier(): Promise<void> {
 const history = async (who: Who) => ((await agents[who].get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
 const ZONE = 'Flaming Sphere';
 /** The rolls of one purpose each member was sent, live (a GM's copy of a secret roll included) and in the dice history: `kind name`. */
-async function rollsFor(who: Who, purpose: string): Promise<{ live: string[]; stored: string[] }> {
+async function rollsFor(who: Who, purpose: string): Promise<{ live: string[]; stored: string[]; ai: string[] }> {
   const told = (rolls: Roll[]) => rolls.filter((r) => r.purpose?.includes(purpose)).map((r) => `${r.kind} ${r.characterName}`).sort();
-  return { live: told([...of<Roll>(who, 'dice.rolled'), ...of<Roll>(who, 'dice.rolled.secret')]), stored: told(await history(who)) };
+  // The AI summary holds a line per roll, by the roller's character name: the same rolls as the history.
+  const ai = (await summary(who)).split('\n').filter((l) => l.includes(purpose)).map((l) => /\] (.+?) rolled /.exec(l)![1]).sort();
+  return { live: told([...of<Roll>(who, 'dice.rolled'), ...of<Roll>(who, 'dice.rolled.secret')]), stored: told(await history(who)), ai };
 }
 const zoneRolls = (who: Who) => rollsFor(who, ZONE);
-const both = (rolls: string[]) => ({ live: rolls, stored: rolls });
+const both = (rolls: string[]) => ({ live: rolls, stored: rolls, ai: rolls.map((r) => r.replace(/^\w+ /, '')).sort() });
 const summary = (who: Who) => visibleLog(campaignId, ids[who], who === 'gm', new Date(0), new Date());
 
 const zone = (x: number, y: number) => ({
@@ -89,22 +100,24 @@ const zone = (x: number, y: number) => ({
   saveAbility: 'dex', saveDc: 14, authorId: ids.gm,
 });
 const put = (x: number, y: number) => prisma.mapArea.create({ data: { mapId, ...zone(x, y) } });
-/** The orc walks into the sphere at (4, 8), and the zone's last line, `area.damage`, arrives. */
-const orcWalksIn = async () => {
-  await put(4, 8);
+/** A token walks into a sphere at (x, y), and the zone's last line, `area.damage`, arrives. */
+const walksIn = async (tokenId: string, x: number, y: number) => {
+  await put(x, y);
   const moved = new Promise<void>((resolve) => { sockets.gm.once('token.moved', () => resolve()); });
-  sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
-  sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 4, y: 8 });
+  sockets.gm.emit('token.move.start', { tokenId, mapId });
+  sockets.gm.emit('token.move.end', { tokenId, mapId, x, y });
   await moved;
   await until(() => of('gm', 'area.damage').length === 1, 'area.damage');
   await barrier();
 };
+const orcWalksIn = () => walksIn('orc', 4, 8);
 
 beforeAll(async () => {
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Dice ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `ZoneDice ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  bobPc = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Brannoc')) } })).id;
   await prisma.campaignMembership.createMany({ data: [
-    { userId: ids.gm, campaignId, role: 'GM' }, { userId: ids.alice, campaignId, role: 'PLAYER' }, { userId: ids.bob, campaignId, role: 'PLAYER' },
+    { userId: ids.gm, campaignId, role: 'GM' }, { userId: ids.alice, campaignId, role: 'PLAYER' }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobPc] },
     { userId: ids.carl, campaignId, role: 'SPECTATOR' }, { userId: ids.dina, campaignId, role: 'PLAYER' },
   ] });
   mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
@@ -129,6 +142,7 @@ afterAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
 });
@@ -170,6 +184,22 @@ describe('a zone\'s dice on a lit map, per member', () => {
     for (const who of ['alice', 'bob'] as const) expect(await zoneRolls(who)).toEqual(both(['damage Grishnak']));
     for (const who of ['carl', 'dina'] as const) expect(await zoneRolls(who)).toEqual(both([]));
     expect(await zoneRolls('gm')).toEqual(both(['damage Grishnak', 'save Grishnak']));
+  });
+
+  it('a player character\'s dice and its public save go to every player who is sent it, a spectator or a tokenless player or not', async () => {
+    await walksIn('bran', 17, 8);
+    for (const who of ['alice', 'bob'] as const) expect(await zoneRolls(who)).toEqual(both(['damage Brannoc', 'save Brannoc']));
+    for (const who of ['carl', 'dina'] as const) expect(await zoneRolls(who)).toEqual(both([]));
+    expect(await zoneRolls('gm')).toEqual(both(['damage Brannoc', 'save Brannoc']));
+    // The DC is the GM's to read in the label; a player who is sent the roll reads "the save DC".
+    expect(JSON.stringify(heard.alice)).not.toMatch(/DC 14/);
+  });
+
+  it('a player character only its player is sent keeps its dice and its save to that player', async () => {
+    await setMap({}, true, 600);
+    await walksIn('bran', 17, 8);
+    expect(await zoneRolls('bob')).toEqual(both(['damage Brannoc', 'save Brannoc']));
+    for (const who of ['alice', 'carl', 'dina'] as const) expect(await zoneRolls(who)).toEqual(both([]));
   });
 
   it('a split party: who is sent the orc gets its dice, who is not gets none', async () => {

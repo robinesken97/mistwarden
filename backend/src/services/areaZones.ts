@@ -480,13 +480,14 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const sight = row.hidden ? null : await playersSeeing(campaignId, token.id);
   const kept = !!sight && !sight.every;
   const keeper = kept && token.visible !== false ? await playerController(campaignId, token.controlledBy ?? null) : null;
+  const audience = kept && token.visible !== false && sight ? sightAudience(sight) : undefined;
   const rolled = await rollForMember(io, keeper ?? gm, {
     expression: rolls, characterName: token.name, purpose: `${name} damage${type ? ` (${type})` : ''}`, kind: 'damage',
     tokenId: token.id, mapId: area.mapId, ...((row.hidden || kept) && { secret: true }),
-  }, undefined, undefined, undefined, kept && token.visible !== false ? sightAudience(sight) : undefined);
+  }, undefined, undefined, undefined, audience);
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper } : undefined) : null;
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper, ...(audience && { audience }) } : undefined) : null;
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
   const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
