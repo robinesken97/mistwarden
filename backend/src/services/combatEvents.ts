@@ -692,7 +692,11 @@ async function resolveAttack(
   return true;
 }
 
-/** The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. */
+/**
+ * The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. In a
+ * secret event the GM rolls them all: its player is sent no event to answer (services/combatEventView.ts), so a prompt
+ * would stay open and its answer be refused.
+ */
 async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null): Promise<void> {
   const campaignId = asked.member.campaignId;
   if (request.damage && mode !== 'manual') {
@@ -706,7 +710,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
     if (target.passedBy) {
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
-    } else if (token.controlledBy && players.has(token.controlledBy)) target.pending = true;
+    } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret) target.pending = true;
     else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
   }
   await storeEvent(campaignId, event);
@@ -1114,7 +1118,8 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
     const tokens = await eventTokens(campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
-      if (token && (role === 'GM' || (role === 'PLAYER' && !!userId && token.controlledBy === userId))) prompts.push(await promptOf(campaignId, event, target, token));
+      // A secret event's saves are the GM's (askSaves): one stored waiting from before that is not a player's to answer.
+      if (token && (role === 'GM' || (role === 'PLAYER' && !!userId && token.controlledBy === userId && !event.secret))) prompts.push(await promptOf(campaignId, event, target, token));
     }
   }
   return prompts;

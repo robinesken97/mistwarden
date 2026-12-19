@@ -474,6 +474,35 @@ describe('refusals', () => {
 });
 
 describe('a save with an area', () => {
+  it('rolls a secret save of a player\'s creature on the server: no prompt its player could not answer, none again on a reload', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'orc'], ability: 'dex', dc: 39, secret: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    const pc = last('gm', eventId!)!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'pc');
+    expect(pc?.pending).toBeUndefined();
+    expect(pc?.outcome).toMatch(/^(success|fail)$/);
+    sockets.alice.emit('reactions.request_state');
+    await quiet();
+    expect(heard.alice.some(([e]) => e === 'combat.save.prompt')).toBe(false);
+    expect(eventsOf('alice', eventId!)).toEqual([]);
+  });
+
+  it('sends no player the prompt of a secret save stored waiting from before, and the GM\'s resolve rolls it', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39 });
+    await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'Alice\'s prompt');
+    // As a secret event stored before the server rolled those itself: Alice's creature still waiting.
+    const row = await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } });
+    await prisma.combatEvent.update({ where: { id: eventId! }, data: { secret: true, data: toJson({ ...(row.data as object), secret: true }) } });
+    heard.alice = [];
+    sockets.alice.emit('reactions.request_state');
+    const gmPrompt = new Promise<void>((resolve) => { sockets.gm.once('combat.save.prompt', () => resolve()); });
+    sockets.gm.emit('reactions.request_state');
+    await gmPrompt;
+    await quiet();
+    expect(heard.alice.some(([e]) => e === 'combat.save.prompt')).toBe(false);
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+  });
+
   it('waits for the players\' creatures, rolls the others, adds a hidden one for the GM alone, and keeps the DC to whose save it is', async () => {
     const answer = await ask('gm', 'combat.request', {
       kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'bob'], ability: 'dex', dc: 39,
