@@ -73,6 +73,7 @@ import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { playedGameSystem } from '@/constants/game-systems';
 import FramedPicture from '@/components/assets/FramedPicture';
+import CombatantPicture, { combatantDown } from './CombatantPicture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -171,45 +172,8 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 /** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
 const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 [.finger-controls_&]:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
 
-/** Whose turn it is, round the picture: 2 px of the row's own fill, then a 2 px ring in the accent. Drawn outside the picture, so a downed fighter's dimmed picture leaves it at full strength. */
-const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-accent)]';
-
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down' | 'menu';
-
-/** From the hit points this viewer sees, else from what the server says in their place. */
-function combatantDown(entry: CombatantEntry): boolean {
-  return entry.hp ? entry.hp.current <= 0 : entry.down === true;
-}
-
-/**
- * A combatant's picture, one block for the combat list and the Start Combat dialog: the token's picture in a round frame, else its symbol,
- * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) stands outside the picture.
- */
-function CombatantPicture({ entry, token, active = false, down, coarsePointer = false }: {
-  entry: CombatantEntry; token?: Token; active?: boolean; down: boolean; coarsePointer?: boolean;
-}) {
-  return entry.imageUrl ? (
-    // A flex box, so the picture (an inline <img>) leaves no line-height gap under it: the ring is a circle round the picture.
-    <span className={cn('flex rounded-full', active && TURN_RING)}>
-      <FramedPicture
-        src={entry.imageUrl}
-        alt={entry.name}
-        // A picture is a drag of its own to a browser: on a touch screen
-        // only the grip drags.
-        draggable={coarsePointer ? false : undefined}
-        className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 border-moss-green/20${down ? ' opacity-50' : ''}`}
-      />
-    </span>
-  ) : (
-    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
-    <div className="rounded-full border-2 border-transparent">
-      <span className={cn('block rounded-full', active && TURN_RING)}>
-        <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
-      </span>
-    </div>
-  );
-}
 
 interface CombatantRowProps {
   /** The token on screen, for its symbol; absent for a combatant on another map. */
@@ -1271,8 +1235,8 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
           {combatState.combatants.map((c) => (
             <Row
               key={c.tokenId}
-              // The combat list's picture and masked name; a creature someone else controls (Dominate Person) carries the same badge as there.
-              lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} />}
+              // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
+              lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
               title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
               pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
               trailing={(
