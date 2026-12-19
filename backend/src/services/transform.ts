@@ -49,6 +49,7 @@ import {
   type FormCreature, type FormView, type LimitsAtLevel, type TransformRule,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
+import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { TokenSizeSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
@@ -458,6 +459,16 @@ export async function formViewOf(sheet: unknown): Promise<FormView | null> {
   const form = formOf(sheet);
   const creature = await formCreatureOf(sheet);
   return form && creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
+}
+
+/**
+ * What of a sheet still counts on a creature in a form (its Armor Class, saves and defenses; services/combatEvents.ts,
+ * effectClock.ts saveRoller): the effects on the creature itself (the sheet's own active effects, source kind `manual`:
+ * Shield of Faith, Barkskin) always; where the form keeps its mind (Wild Shape) its features too, all but its items
+ * (gear that merges into the form is the GM's call). The table's effects (ActiveEffect rows) are the caller's to add.
+ */
+export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind']): SourcedModifier[] {
+  return collectModifiers({ sheet }).filter((m) => m.source.kind === 'manual' || (mind === 'own' && m.source.kind !== 'item'));
 }
 
 /** The library creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind; null outside a form or where it is gone. */

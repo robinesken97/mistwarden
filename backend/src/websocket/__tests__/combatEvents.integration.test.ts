@@ -671,6 +671,8 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
   });
 
   it('a transformed target is attacked against its form\'s Armor Class, its own once the form is gone', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
     const strike = async () => {
       const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+29' }, damage: undefined });
       await until(() => last('gm', eventId!)?.stage === 'resolved' || last('gm', eventId!)?.stage === 'applied', 'the event');
@@ -682,6 +684,13 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     const own = await strike();
     expect(own.outcome).toBe('hit');
     expect(own.ac).toBeLessThan(30);
+    // An effect on the creature itself (the sheet's own Shield of Faith) stays in any form; an item (a Cloak of
+    // Protection, +1; that it counts on the sheet is shown on the saves below) stays out of a Wild Shape.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), activeEffects: [{ name: 'Shield of Faith', acBonus: 2 }] }) } });
+    expect((await strike()).ac).toBe(52);
+    const cloak = { inventory: [{ name: 'Cloak of Protection', equipped: true }] };
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), ...cloak }) } });
+    expect((await strike()).ac).toBe(50);
   });
 
   it('a transformed target saves with its form\'s scores; a Wild Shape keeps its own save proficiencies', async () => {
@@ -691,12 +700,15 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
       const { roll } = last('gm', eventId!)!.targets[0];
       return roll!.total - roll!.face!;
     };
-    // Polymorph: the form's Dexterity (+10) against the sheet's (+1).
-    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 30)) } });
+    // Polymorph: the form's Dexterity (+10) against the sheet's (+1); the sheet's Constitution proficiency is not kept.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), savingThrows: { constitution: { proficient: true } } }) } });
     expect(await saveBonus('dex')).toBe(10);
     expect(await saveBonus('con')).toBe(5);
     // Wild Shape on a sheet proficient in Constitution saves: the form's +5 and the own proficiency (+3).
-    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } } }) } });
+    // A Cloak of Protection (+1 to saves) stays out of it, though it counts on the sheet (Constitution +2, +1).
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...sheet(NPC_NAME), inventory: [{ name: 'Cloak of Protection', equipped: true }] }) } });
+    expect(await saveBonus('con')).toBe(3);
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } }, inventory: [{ name: 'Cloak of Protection', equipped: true }] }) } });
     expect(await saveBonus('con')).toBe(8);
     expect(await saveBonus('dex')).toBe(10);
     // A choice of Dexterity (+10) or Constitution (+8) while paralyzed: Dexterity fails on its own, so the best is Constitution.

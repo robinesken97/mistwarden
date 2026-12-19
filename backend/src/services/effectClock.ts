@@ -70,7 +70,7 @@ import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
-import { formOf, formViewOf } from './transform';
+import { formOf, formSheetModifiers, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -223,10 +223,10 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * A character in a form (services/transform.ts) saves with the form's bonus
  * (rules/transform.ts formView: the form's scores, the character's own save
  * proficiencies kept where the rule keeps its mind, the higher bonus counting)
- * plus the table's effects on it, as a stat block does: the sheet's armor and
- * items do not add to it. Its conditions stay the sheet's; its features'
- * advantage and rolled bonuses too where the form keeps its mind (Wild Shape),
- * not where the form replaces it (Polymorph). A form whose creature is gone
+ * plus the table's effects on it and what of the sheet still counts
+ * (transform.ts formSheetModifiers: its own active effects; in a Wild Shape its
+ * features, never its items), for the bonus, the advantage and the rolled
+ * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
  */
 async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey): Promise<SaveRoller | null> {
@@ -238,7 +238,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
     const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown } | null;
     const inForm = formOf(sheet);
-    const mods = collectModifiers({ ...(inForm?.mind !== 'form' && { sheet }), applied: live });
+    const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied: live })] : collectModifiers({ sheet, applied: live });
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       extra: sheetRollReasons(sheet, sel, mods),
@@ -247,7 +247,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const form = inForm ? await formViewOf(sheet) : null;
     if (inForm && !form) return null;
     const bonus = form
-      ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, collectModifiers({ applied: live }))!.value
+      ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
       : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
     return {
       bonus, dice, mode, characterName: character.name,

@@ -72,7 +72,7 @@ import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { emitToTokenPeople } from './turnEconomy';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
-import { formCreatureOf, formOf, formViewOf } from './transform';
+import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -165,15 +165,17 @@ const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campa
 
 /**
  * A target's Armor Class: its sheet's, else its stat block's, each with the table's effects on it; null where neither
- * gives one. A sheet in a form has the form's, with the table's effects on it as a stat block has: the sheet's armor,
- * shield and items do not count (null where the form's creature is gone from the library: the GM's call).
+ * gives one. A sheet in a form has the form's, with the table's effects and what of the sheet still counts
+ * (formSheetModifiers) as bonuses on a stat block: the sheet's armor, shield and items do not (null where the form's
+ * creature is gone from the library: the GM's call).
  */
 async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
-  if (sheet && formOf(sheet.data)) {
+  const inForm = sheet && formOf(sheet.data);
+  if (inForm) {
     const form = await formViewOf(sheet.data);
-    return form?.ac == null ? null : npcStatValue({ ac: form.ac }, 'ac', collectModifiers({ applied: held }))?.value ?? null;
+    return form?.ac == null ? null : npcStatValue({ ac: form.ac }, 'ac', [...formSheetModifiers(sheet.data, inForm.mind), ...collectModifiers({ applied: held })])?.value ?? null;
   }
   if (sheet) return fifthEditionArmorClass(sheet.data, collectModifiers({ sheet: sheet.data, applied: held })).value ?? null;
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
@@ -201,8 +203,9 @@ async function zeroRuleOf(campaignId: string, token: Token): Promise<ZeroRule> {
 
 /**
  * What a hit comes to on a target: its defenses and the table's effects on it, unless the campaign keeps effects by hand.
- * A sheet in a form has the form's stat block defenses and the table's effects; where the form keeps its mind (Wild
- * Shape) the sheet's features' too (source kind `feature`), never its items'. A form whose creature is gone keeps the sheet's.
+ * A sheet in a form has the form's stat block defenses, the table's effects and what of the sheet still counts
+ * (formSheetModifiers: its own active effects; in a Wild Shape its features, never its items). A form whose creature is
+ * gone keeps the sheet's.
  */
 async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
@@ -213,7 +216,7 @@ async function defend(campaignId: string, token: Token, parts: HitPart[], traits
     ? {
       ...hitAfterDefenses(parts, traits, [
         ...printed.modifiers, ...collectModifiers({ applied: held.map((h) => h.effect) }),
-        ...(form.mind === 'own' ? collectModifiers({ sheet: sheet!.data }).filter((m) => m.source.kind === 'feature') : []),
+        ...formSheetModifiers(sheet!.data, form.mind),
       ]),
       unread: printed.unread,
     }
