@@ -1007,15 +1007,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
 
     // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts). One
-    // that moved to another spell or was cast again ends those of the spell it held before. The effects of the new cast are applied
-    // after the sheet is saved (a script that applies them first loses them).
+    // that moved to another spell or was cast again ends those of the spell it held before. The effects of a cast made through a combat
+    // event are on before the sheet is saved (the client sends the request first): effectsOfConcentration leaves those of the cast this
+    // save belongs to. A script that applies an effect first by hand loses it, as before.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
       const campaignId = updatedCharacter.campaignId;
       const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
       const moved = concentrationChange(character.data, sheetData);
       if (concentrating(character.data) && (!concentrating(sheetData) || moved)) {
         const ended: EndedRow[] = [];
-        const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data) } } : { campaignId, concentrationOf: id };
+        const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data, sheetData) } } : { campaignId, concentrationOf: id };
         await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
         await clearEffectConditions(ended);
       }

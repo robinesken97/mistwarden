@@ -24,6 +24,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { seenBy } from '../../services/effects';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
@@ -460,6 +461,45 @@ describe('what a player is told of an effect on a creature they are not sent', (
   });
 });
 
+describe('a spell cast again while it is held (the client saves the sheet after it sent the request)', () => {
+  const putSheet = (data: object) => aliceRest.put(`/api/characters/${wizardId}`).send({ data });
+  const savedAt = () => new Date().toISOString();
+
+  it('ends the rows of the cast before and keeps those of the cast the sheet is saved for, then every one when the concentration ends', async () => {
+    await sheet(wizardId, concentrating('Hold Person', '2026-12-18T10:00:00.000Z'));
+    // The first cast's row, still held.
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'earlier', concentrationOf: wizardId, effect: toJson(srdSpellEffect('hold person')) } });
+    await save('gm');
+    expect(await rows()).toHaveLength(3);
+    const recast = await putSheet(concentrating('Hold Person', savedAt()));
+    expect(recast.status).toBe(200);
+    expect((await rows()).map((r) => r.targetTokenId).sort()).toEqual(['orc', 'orc2']);
+    expect(await cond('orc')).toEqual(['Paralyzed']);
+    const dropped = await putSheet({ ...getBlankCharacterTemplate(GameSystem.FIFTH_EDITION), concentration: null });
+    expect(dropped.status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+    expect(await cond('orc')).toEqual([]);
+  });
+
+  it('keeps the rows of the new spell where the sheet switches to it from another, and ends them with its concentration', async () => {
+    await sheet(wizardId, concentrating('Bless', '2026-12-18T10:00:00.000Z'));
+    await save('gm');
+    expect((await putSheet(concentrating('Hold Person', savedAt()))).status).toBe(200);
+    expect(await rows()).toHaveLength(2);
+    expect((await putSheet({ ...getBlankCharacterTemplate(GameSystem.FIFTH_EDITION), concentration: null })).status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+    expect(await cond('orc2')).toEqual([]);
+  });
+
+  it('ends the rows of a cast whose event is older than the save (30 seconds): a recast by hand', async () => {
+    await sheet(wizardId, concentrating('Hold Person', '2026-12-18T10:00:00.000Z'));
+    await save('gm');
+    await prisma.combatEvent.updateMany({ where: { campaignId }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    expect((await putSheet(concentrating('Hold Person', savedAt()))).status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
 describe('hit points read again when the event is applied', () => {
   /** Orc hit points, so a hit of 20 takes it to 0 or not. */
   const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
@@ -495,4 +535,4 @@ describe('hit points read again when the event is applied', () => {
 });
 
 // The fixtures below serve the tests of the commits that follow.
-void [concentrating, AC];
+void [AC];
