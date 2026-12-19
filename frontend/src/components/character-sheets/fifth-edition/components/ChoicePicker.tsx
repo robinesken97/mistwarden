@@ -5,6 +5,13 @@
  * the picked options, checked, and the ones still on offer, each with its prerequisites on the second line and a
  * Choose button that is off where the server says an option cannot be taken. Nothing is worked out here: a press is one
  * request, and what comes back is what is drawn. The count ("2 of 3 chosen") stands under the search field, which a short list leaves out.
+ *
+ * Where the server offers a swap (`swapOpen`: Eldritch Invocations on a warlock level) the count has a Replace one button:
+ * the picked options are listed to choose the one to drop, then the others for its replacement, their prerequisites as ever;
+ * the server makes it one request (`swap`) and allows one per class level.
+ *
+ * LearnPicker: the spells a picked option lets the character pick (Pact of the Tome: three cantrips from any class's list),
+ * as the shared spell picker over the library, the chosen ones checked, with the count the server gives (`learn`).
  */
 
 import { useState } from 'react';
@@ -13,9 +20,9 @@ import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { apiErrorMessage } from '@/utils/errors';
-import type { ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
+import type { ChoiceLearnView, ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
-import { PickerDialog } from './LibraryPicker';
+import { PickerDialog, SpellPicker } from './LibraryPicker';
 
 /** From this many options the search field is drawn (rules §4: a search from about 8). */
 const SEARCH_FROM = 8;
@@ -33,17 +40,30 @@ export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
   return parts;
 }
 
-/** "2 of 3 chosen", and when no pick is left to make, how to make room. */
-export function choiceSummary(choice: ChoiceView): string {
-  const count = `${choice.picked.length} of ${choice.count} chosen`;
-  return choice.open === 0 && choice.options.length > 0 ? `${count}. Take one back to choose another.` : count;
+/** "2 of 3 chosen", and when no pick is left to make but there is more to choose from, how to make room. */
+const countLine = (picked: number, count: number, more: boolean): string => {
+  const line = `${picked} of ${count} chosen`;
+  return picked >= count && more ? `${line}. Take one back to choose another.` : line;
+};
+export const choiceSummary = (choice: ChoiceView): string => countLine(choice.picked.length, choice.count, choice.open === 0 && choice.options.length > 0);
+export const learnSummary = (learn: ChoiceLearnView): string => countLine(learn.spells.length, learn.count, learn.open === 0);
+
+/** The count line, with a button at its right (Replace one, Cancel): the button keeps its own width, the line wraps beside it. */
+function CountLine({ text, button }: { text: string; button?: React.ReactNode }) {
+  const line = <p className="text-sm leading-5 text-ink-muted lining-nums">{text}</p>;
+  return button ? <div className="flex items-center justify-between gap-3">{line}<div className="shrink-0">{button}</div></div> : line;
 }
 
-export function ChoicePicker({ choice, change, onClose }: {
+/** The server's refusal, or the generic line where it gives none. */
+const refusal = (error: unknown) => apiErrorMessage(error) ?? 'The choice could not be saved.';
+
+export function ChoicePicker({ choice, change, onClose, replacing: startReplacing = false }: {
   choice: ChoiceView;
   /** One change; answers the choice as it now stands or throws the server's refusal. */
   change: (change: ChoiceChange) => Promise<unknown>;
   onClose: () => void;
+  /** Opens in the Replace one mode where the choice offers a swap (the dev page's picture of it). */
+  replacing?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -51,6 +71,8 @@ export function ChoicePicker({ choice, change, onClose }: {
   const [asking, setAsking] = useState<ChoiceOptionView | null>(null);
   const [detail, setDetail] = useState('');
   const [search, setSearch] = useState('');
+  // Replace one: null in the ordinary mode; without `out` the option to drop is being chosen, with it its replacement.
+  const [replace, setReplace] = useState<{ out?: string } | null>(startReplacing && choice.swapOpen ? {} : null);
   const run = async (body: ChoiceChange) => {
     setBusy(true);
     setProblem(undefined);
@@ -58,56 +80,123 @@ export function ChoicePicker({ choice, change, onClose }: {
       await change(body);
       setAsking(null);
       setDetail('');
+      setReplace(null);
     } catch (error) {
-      setProblem(apiErrorMessage(error) ?? 'The choice could not be saved.');
+      setProblem(refusal(error));
     } finally {
       setBusy(false);
     }
   };
-  const all = [
-    ...choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }), chosen: true, disabled: busy })),
-    ...choice.options.map((o) => ({ id: o.option, name: o.name, parts: optionParts(o), disabled: busy || !o.available })),
-  ].sort((a, b) => a.name.localeCompare(b.name));
+  const out = replace?.out ? choice.picked.find((p) => p.option === replace.out) : undefined;
+  // One option given, with its text where it needs one: a pick, or the replacement of the option going out.
+  const give = (option: ChoiceOptionView, text?: string) => void run(out
+    ? { action: 'swap', feature: choice.feature, out: out.name, option: option.name, ...(text && { detail: text }) }
+    : { action: 'pick', feature: choice.feature, option: option.name, ...(text && { detail: text }) });
+  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }) }));
+  // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available) }));
+  const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
+    : replace ? offered
+      : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const cancel = <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace(null); setAsking(null); setDetail(''); setProblem(undefined); }}>Cancel</Button>;
+  const line = !replace
+    ? <CountLine text={choiceSummary(choice)} button={choice.swapOpen && <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace({}); setAsking(null); setProblem(undefined); }}>Replace one</Button>} />
+    : <CountLine text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
   return (
     <PickerDialog
       title={choice.name}
       // [C] The Features tab's own icon (FifthEditionCharacterEditor), for a feature's option.
       icon={BookOpen}
       what="options"
-      action="Choose"
+      action={replace && !out ? 'Replace' : 'Choose'}
       search={search}
       onSearch={setSearch}
       filters={null}
       query={{ isLoading: false, isError: false, error: null }}
-      total={all.length}
+      // Each step's own list: the hit count and the empty line speak of what is listed.
+      total={choice.picked.length + choice.options.length}
       rows={rows}
       onPick={(id) => {
+        if (replace && !out) { setReplace({ out: id }); setProblem(undefined); return ''; }
         const option = choice.options.find((o) => o.option === id)!;
-        if (option.detail === 'required') { setAsking(option); setProblem(undefined); } else void run({ action: 'pick', feature: choice.feature, option: option.name });
+        if (option.detail === 'required') { setAsking(option); setProblem(undefined); } else give(option);
         return '';
       }}
       onClose={onClose}
       toggles={{
         onUnpick: (id) => void run({ action: 'unpick', feature: choice.feature, option: choice.picked.find((p) => p.option === id)!.name }),
         problem,
-        noSearch: all.length < SEARCH_FROM,
+        noSearch: choice.picked.length + choice.options.length < SEARCH_FROM,
         summary: (
           <>
-            <p className="text-sm leading-5 text-ink-muted lining-nums">{choiceSummary(choice)}</p>
+            {line}
             {asking && (
-              <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (detail.trim()) void run({ action: 'pick', feature: choice.feature, option: asking.name, detail: detail.trim() }); }}>
+              <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (detail.trim()) give(asking, detail.trim()); }}>
                 <Field label={`Which ${asking.name.toLowerCase()}?`}>
                   {(props) => <Input {...props} value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={100} autoFocus />}
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Button type="button" variant="soft" onClick={() => { setAsking(null); setDetail(''); }}>Cancel</Button>
+                  <Button type="button" variant="soft" onClick={() => { setAsking(null); setDetail(''); }}>{out ? 'Back' : 'Cancel'}</Button>
                   <Button type="submit" variant="soft-accent" disabled={busy || !detail.trim()}>Choose</Button>
                 </div>
               </form>
             )}
           </>
         ),
+      }}
+    />
+  );
+}
+
+/**
+ * The spells a picked option lets the character pick (`learn`: Pact of the Tome's three cantrips from any class's list): the
+ * shared spell picker over the campaign's library, up to the level the server gives (0: cantrips only) and on the list it names
+ * (any where none), the chosen ones checked and taken back by their check. A press is one request (`learn` by the library id,
+ * `forget` by name); the count and the refusals are the server's.
+ */
+export function LearnPicker({ choice, option, campaignId, change, onClose }: {
+  choice: ChoiceView;
+  /** The picked option (its id) whose spells these are. */
+  option: string;
+  campaignId: string | null;
+  change: (change: ChoiceChange) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const pick = choice.picked.find((p) => p.option === option);
+  const learn = pick?.learn;
+  if (!pick || !learn) return null;
+  const run = async (body: ChoiceChange) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await change(body);
+    } catch (error) {
+      setProblem(refusal(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chosen = new Set(learn.spells.map((n) => n.toLowerCase()));
+  return (
+    <SpellPicker
+      campaignId={campaignId}
+      title={pick.name}
+      action="Choose"
+      maxLevel={learn.level}
+      classLists={learn.list ? [learn.list] : undefined}
+      onPick={(spell) => { void run({ action: 'learn', feature: choice.feature, option: pick.name, spellId: spell.id }); return ''; }}
+      onClose={onClose}
+      rowState={(spell) => {
+        const is = chosen.has(spell.name.toLowerCase());
+        return { chosen: is, disabled: busy || (!is && learn.open === 0) };
+      }}
+      toggles={{
+        onUnpick: (spell) => void run({ action: 'forget', feature: choice.feature, option: pick.name, spell: spell.name }),
+        problem,
+        summary: <CountLine text={learnSummary(learn)} />,
       }}
     />
   );
