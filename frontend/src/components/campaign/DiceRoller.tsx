@@ -17,7 +17,7 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
-import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
+import DiceResult, { LOG_AIR, rollColumns, type ModeLook } from './DiceResult';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -97,7 +97,8 @@ const SPECIAL_ROLLS = [
 /**
  * Dice roller component with carousel navigation and secret rolls
  */
-export default function DiceRoller() {
+/** `modeLook`: how a log entry marks advantage and disadvantage (DiceResult); the dev page's ?adv= sets it, the app keeps the default. */
+export default function DiceRoller({ modeLook }: { modeLook?: ModeLook } = {}) {
   const { socket, joinedEpoch, status } = useWebSocket();
   // Joins after the first; see the history load below.
   const rejoins = Math.max(0, joinedEpoch - 1);
@@ -972,6 +973,7 @@ export default function DiceRoller() {
                 rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
                 dense
                 damageByType={damageByType(roll)}
+                modeLook={modeLook}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pb-u8">

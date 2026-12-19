@@ -117,10 +117,14 @@ it('reads an old row\'s kind and label off its purpose', () => {
   expect(what).toHaveTextContent('Save Dexterity');
 });
 
-it('shows both d20s of an advantage roll, the dropped one struck, with the mode pill and 1d20 as the expression', () => {
+it('shows both d20s of an advantage roll, the dropped one struck, with the mode mark and 1d20 as the expression', () => {
   const entry = renderDense(advantage([17, 6], 17));
   const { what, expr, dice } = parts(entry);
-  expect(within(what).getByText('Advantage').className).toContain('text-success-ink');
+  // The mode is the big arrow and "ADV" in the success ink (r14a, B21), the full word for a screen reader; no pill.
+  const mark = what.querySelector('[data-dice-mode="advantage"]')!;
+  expect(mark.className).toContain('text-success-ink');
+  expect(mark).toHaveTextContent('AdvAdvantage');
+  expect(mark.querySelector('svg')).not.toBeNull();
   const [kept, dropped] = [...dice.children] as HTMLElement[];
   expect(kept).toHaveTextContent('17');
   expect(kept.className).toContain('border-success');

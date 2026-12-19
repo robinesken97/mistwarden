@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, EyeOff, PartyPopper, Skull, Target, User } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Dices, EyeOff, PartyPopper, Skull, Target, User } from 'lucide-react';
+import Tooltip from '@/components/ui/Tooltip';
 import { StatusPill } from '@/components/ui';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
@@ -28,12 +29,11 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label and the pill 1 px (--row-lift) up, and the lowercase time .25 px over the name's middle.
-const MID_12 = '[vertical-align:.119em]';
+// then the label 1 px (--row-lift) up, and the lowercase time .25 px over the name's middle.
 /** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
 export const TIME_LINE = '[vertical-align:.069em]';
 // The small word is centred on the label's capitals (its 12 px capitals hang .119 em under the label's 16 px ones) and stands --row-lift under that
-// centre: the label and the pill are 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
+// centre: the label is 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
 const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 // One word of the kind or damage column of an entry's label line.
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
@@ -152,12 +152,42 @@ interface DiceResultProps {
   damageByType?: readonly HitPart[] | null;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
+  /** How advantage and disadvantage are marked (ModeLook). */
+  modeLook?: ModeLook;
+}
+
+/**
+ * Advantage and disadvantage in an entry's label line (Robin 19.12., B21; rules 5: the big arrows, rules 6: a state is a word in its colour, never a pill):
+ * `label` (default) the arrow and "ADV" / "DIS" in the kind word's style, `icon` the arrow alone with the word in a tooltip.
+ */
+export type ModeLook = 'label' | 'icon';
+
+/** The arrow on the cap band of the 12 px small word (the damage type's in the label line). */
+const MODE_ICON = 'inline-block size-3.5 [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: ModeLook }) {
+  const adv = mode === 'advantage';
+  const Arrow = adv ? ArrowBigUp : ArrowBigDown;
+  const word = adv ? 'Advantage' : 'Disadvantage';
+  const ink = adv ? 'text-success-ink' : 'text-danger-ink';
+  if (look === 'icon') {
+    return (
+      <span data-dice-mode={mode} className={cn(SMALL_WORD, SMALL_DROP, ink)}>
+        <Tooltip content={`${word}.`} tap><Arrow aria-label={word} role="img" strokeWidth={2} className={MODE_ICON} /></Tooltip>
+      </span>
+    );
+  }
+  return (
+    <span data-dice-mode={mode} className={cn(SMALL_WORD, SMALL_DROP, ink)}>
+      <Arrow aria-hidden="true" strokeWidth={2} className={cn('mr-1', MODE_ICON)} />
+      <span aria-hidden="true">{adv ? 'Adv' : 'Dis'}</span><span className="sr-only">{word}</span>
+    </span>
+  );
 }
 
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, modeLook = 'label' }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -337,9 +367,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 {mode && (
                   <>
                     {' '}
-                    <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12)}>
-                      <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
-                    </span>
+                    <ModeMark mode={mode} look={modeLook} />
                   </>
                 )}
               </span>

@@ -259,16 +259,16 @@ export default function RailDice() {
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const flow = params.has('flow');
   const panel = (
-    // ?flow: the log's scroller must not scroll. Its content is the -mb-3 wrapper 12 px past its box, which the real panel scrolls to
-    // the end; without a scroller those 12 px would run into the controls (4 px of air instead of 16), so the scroller keeps them as padding.
-    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible [&_.overflow-y-auto]:pb-3' : 'relative min-h-0 flex-1'}>
+    // ?flow: the log's scroller must not scroll. Its content is the -mb-4 wrapper 16 px past its box, which the real panel scrolls to
+    // the end; without a scroller those 16 px would run into the controls, so the scroller keeps them as padding.
+    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible [&_.overflow-y-auto]:pb-4' : 'relative min-h-0 flex-1'}>
       <div className={cn(compact ? 'finger-controls px-4 py-2' : 'p-4', !flow && 'absolute inset-0 overflow-clip')}>
         {name === 'footer' ? (
           // The pickers' footer runs the full width of its sheet or panel, so it bleeds out of this stage's padding.
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller />}
+        ) : <DiceRoller modeLook={params.get('adv') === 'icon' ? 'icon' : 'label'} />}
       </div>
     </div>
   );
