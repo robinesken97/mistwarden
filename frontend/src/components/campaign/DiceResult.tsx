@@ -6,6 +6,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import OnLine from '@/components/ui/OnLine';
 import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -82,6 +83,41 @@ export function SlotSymbol({ type, flow = false }: { type?: DamageType | null; f
 /** A number of the right column with its symbol in the slot, centred in the number column. `flow`: the group of symbol and number centred as one (the result column's, under the word). */
 export function TotalLine({ type, children, flow = false }: { type?: DamageType | null; children: ReactNode; flow?: boolean }) {
   return <span className={flow ? 'flex items-center justify-center' : 'relative flex justify-center'}><SlotSymbol type={type} flow={flow} />{children}</span>;
+}
+
+/**
+ * The slot of a figure's symbol in a value column (OnLine): the 16 px symbol and ONE box gap for every symbol (6 px, the plain dice's
+ * SYMBOL_GAP), so the symbols of a column share one middle whatever their type (round 13b; SYMBOL_GAP's 4 px beside a damage symbol moved it
+ * 2 px off the dice).
+ */
+export const SLOT_FIGURE = '1.375rem';
+
+/** A figure's symbol in the slot: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative (OnLine hides its slot). */
+export function FigureSymbol({ type }: { type?: DamageType | null }) {
+  return <span className="mr-1.5 flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>;
+}
+
+/**
+ * A total of the right column on the column's own line (Robin 18.12., 05ck, round 13b): the figure centred in the list's one box
+ * (--roll-total, in ch: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot left of it.
+ */
+export function TotalOnLine({ type, className, children }: { type?: DamageType | null; className?: string; children: ReactNode }) {
+  return <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={className}><span className={TOTAL}>{children}</span></OnLine>;
+}
+
+/**
+ * A typed sum over the total (a roll of several damage types): the 16 px sum in the total's box (`total`, laid in it unseen, no height), so
+ * its figure stands on the total's line and its symbol in the total's slot. The line is as tall as the sum's capitals.
+ */
+export function SumOnLine({ type, amount, total, className }: { type?: DamageType | null; amount: number; total: ReactNode; className?: string }) {
+  return (
+    <span data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base">
+      {type && <span className="sr-only">{damageTypeName(type)}</span>}
+      <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={className} widest={[<span key="t" className={TOTAL}>{total}</span>]}>
+        <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
+      </OnLine>
+    </span>
+  );
 }
 
 /**

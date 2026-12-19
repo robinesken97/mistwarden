@@ -20,16 +20,17 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Dices, WandSparkles } from 'lucide-react';
-import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
 import IconButton from '@/components/ui/IconButton';
-import { TOTAL, KIND_INK, RESULT_COLUMN, OutcomeWord, SYMBOL_GAP } from '@/components/campaign/DiceResult';
+import { KIND_INK, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
+import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, ICON_ON_CAPS_16, OnLine, Parts, WaitingWord } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, ICON_ON_CAPS_16, Parts, WaitingWord } from './parts';
 import { damageLines, FACTS, SPELLS, sentTo, tokenById, type SpellKey, type TableFlags, type Viewer } from './data';
 
 export type LogForm = 'narrow' | 'wide';
@@ -66,21 +67,11 @@ const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window
 /** Variant of a giant spell's head (Robin 18.12., 06i): ?dice=sums shows a sum per type in the right column and folds the boxes behind a chevron. */
 const DICE_SUMS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dice') === 'sums';
 
-// The slots of OnLine: a 16 px symbol and its gap. Beside a figure ONE box gap for every symbol (6 px, the plain dice's SYMBOL_GAP), so the
-// symbols of a column share one middle whatever their type (brief 13b; SYMBOL_GAP's 4 px beside a damage symbol moved it 2 px off the dice).
+// The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
 // digits, as the dice symbol's 6 px: Robin 18.12., 06b "the same gap on both sides"), which keeps the phone's narrow column at 3.875 rem.
-const SLOT_FIGURE = '1.375rem';
 const SLOT_AMOUNT = '1.25rem';
 const SLOT_WORD = '1.5rem';
-/** A figure's symbol in the slot: the damage type's, else the plain dice (a roll without a solid, as SlotSymbol). Decorative. */
-function FigureSymbol({ type }: { type?: DamageType | null }) {
-  return <span className="mr-1.5 flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>;
-}
-/** A total of the right column on its line: the figure centred in the list's one box (--roll-total, in ch: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot (Robin 18.12., 05ck, brief 13b). */
-function TotalOnLine({ type, className, children }: { type?: DamageType | null; className?: string; children: ReactNode }) {
-  return <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={className}><span className={TOTAL}>{children}</span></OnLine>;
-}
 /** A damage amount on its column's line: the figure centred in the list's one box (--dmg-digits, in ch), the type's symbol in the slot. */
 function AmountOnLine({ type, applied, children }: { type: DamageType; applied: boolean; children: ReactNode }) {
   return (
@@ -318,14 +309,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   // unseen, no height), so its symbol stands in the same slot as the total's.
   const totalNode = total === undefined ? null : folded ? (
     <>
-      {sums.map(({ type, amount }) => (
-        <span key={type ?? 'none'} data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base">
-          {type && <span className="sr-only">{damageTypeName(type)}</span>}
-          <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={CAST_LINE} widest={[<span key="t" className={TOTAL}>{total}</span>]}>
-            <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
-          </OnLine>
-        </span>
-      ))}
+      {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} total={total} className={CAST_LINE} />)}
       <TotalOnLine className={CAST_LINE}>{total}</TotalOnLine>
     </>
   ) : <TotalOnLine type={totalType} className={CAST_LINE}>{total}</TotalOnLine>;

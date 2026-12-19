@@ -30,7 +30,8 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, OnLine, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
+import OnLine from '@/components/ui/OnLine';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
 import { DamageOnLine } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
