@@ -274,7 +274,7 @@ const AttackEntry: React.FC<{
       // table, which says why it cannot roll it and sends nothing (useTableRoll).
       return (
         // In the roll entries' text column (44 px die + 12 px gap), with no die: it is no roll.
-        <div key={key} className="min-w-0 pl-14">
+        <div key={key} className={cn('min-w-0 pl-14', compact && 'col-span-2')}>
           <div className="text-xl leading-6 font-bold text-ink [overflow-wrap:anywhere]">
             <span className="cursor-default" onClick={onRollDamage ? () => onRollDamage(roll, damagePurpose(attack.name, label)) : undefined} {...notARoll(problem)}>{roll}</span>
           </div>
@@ -329,7 +329,8 @@ const AttackEntry: React.FC<{
           {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
         </p>
       )}
-      <div className={cn('flex flex-col gap-3', compact ? 'mt-3' : 'mt-4')}>
+      {/* Compact (a form's attacks): the to-hit and the damage side by side under the name, one row of two roll entries; notes and offers span both. */}
+      <div className={compact ? 'mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3' : 'mt-4 flex flex-col gap-3'}>
         <RollEntry
           expression={expression}
           headline={formatBonus(toHit)}
@@ -343,12 +344,12 @@ const AttackEntry: React.FC<{
         {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
         {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
         {/* In the roll entries' text column: a 44 px die slot, then the 12 px gap. */}
-        {critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>)}
+        {critNotes.map((line) => <div key={line} className={cn('grid grid-cols-[2.75rem_1fr] gap-x-3', compact && 'col-span-2')}><Hint className="col-start-2">{line}</Hint></div>)}
         {hit?.then === 'offer' && firstLine && onRollDamage && (
-          <div data-attack-offer className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">Roll the damage if it hits.</AutomationHint></div></div>
+          <div data-attack-offer className={cn('grid grid-cols-[2.75rem_1fr] gap-x-3', compact && 'col-span-2')}><div className="col-start-2"><AutomationHint ruleKey="attackDamage">Roll the damage if it hits.</AutomationHint></div></div>
         )}
         {hit?.then === 'roll' && firstLine && onRollDamage && (
-          <div data-attack-rolled className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">A hit: the app rolled the damage.</AutomationHint></div></div>
+          <div data-attack-rolled className={cn('grid grid-cols-[2.75rem_1fr] gap-x-3', compact && 'col-span-2')}><div className="col-start-2"><AutomationHint ruleKey="attackDamage">A hit: the app rolled the damage.</AutomationHint></div></div>
         )}
       </div>
       {derived && (
