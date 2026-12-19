@@ -274,8 +274,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The campaign's encumbrance variant (rules/tableRules.ts): the load takes feet off the speed, and a heavy one gives disadvantage on Strength, Dexterity and Constitution tests.
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
-  const loadFeet = loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
-  const heavy = heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  // In a form (Wild Shape, Polymorph) the gear merges or falls: no load, on the speed (the server reads none either) or on rolls.
+  const inForm = typeof (data.hp as { form?: { current?: unknown } } | undefined)?.form?.current === 'number';
+  const loadFeet = inForm ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const heavy = !inForm && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);

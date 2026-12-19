@@ -323,7 +323,8 @@ export function resolveCharacterInitiative(
         conditions: [...(Array.isArray(d?.conditions) ? d.conditions : []), ...(table.tokenConditions ?? [])],
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
-        heavyLoad: heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
+        // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
+        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
         extra: sheetRollReasons(data, INITIATIVE_ROLL, sheetModifiers(data)),
       });

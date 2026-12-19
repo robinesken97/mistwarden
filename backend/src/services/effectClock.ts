@@ -245,7 +245,8 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const strength = sheet?.stats?.strength?.score;
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
-      heavyLoad: heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
+      // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
+      heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
       extra: sheetRollReasons(sheet, sel, mods),
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
