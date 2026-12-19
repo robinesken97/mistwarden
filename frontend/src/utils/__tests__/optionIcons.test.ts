@@ -1,6 +1,9 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
-import { choiceSymbol, optionIconKey, OPTION_RING, SRD_SPECIES_NAMES } from '../optionIcons';
+import { readdirSync } from 'node:fs';
+import { choiceSymbol, optionIconKey, optionSymbol, OPTION_RING, SRD_SPECIES_NAMES } from '../optionIcons';
+import { spellSymbol } from '../libraryRowContent';
+import { SRD_CHOICE_FEATURES } from '../rules/effects/srdFeatures.choices';
 
 describe('optionIconKey', () => {
   it('finds each SRD species by name', () => {
@@ -28,8 +31,82 @@ describe('optionIconKey', () => {
 
 describe('choiceSymbol', () => {
   it('shows the class’s symbol for any option of its feature, the generic class symbol for a class with none', () => {
-    expect(choiceSymbol('warlock', 'Agonizing Blast').src).toBe(choiceSymbol('Warlock').src);
+    expect(choiceSymbol('warlock', 'class:warlock:eldritch invocations', 'Homebrew Invocation').src).toBe(choiceSymbol('Warlock').src);
     expect(choiceSymbol('warlock').src).not.toBe(choiceSymbol('homebrew class').src);
     expect(choiceSymbol(undefined).src).toBe(choiceSymbol('homebrew class').src);
+  });
+});
+
+/** Every option of every SRD choice, once per feature name and option ("fighting style:archery"): the Paladin's and the Ranger's lists are the Fighter's. */
+const SRD_OPTIONS = [...new Map(Object.entries(SRD_CHOICE_FEATURES).flatMap(([key, m]) => (m.choice ? m.choice.options.map((o) => [`${key.slice(key.lastIndexOf(':') + 1).replace('additional ', '').replace('dragon ancestor', 'draconic ancestry')}:${o.name}`, { key, name: o.name }] as const) : [])))];
+
+describe('option symbols', () => {
+  const library = readdirSync(`${__dirname}/../../assets/library-icons`);
+
+  it('gives each of the 80 SRD options a symbol of its own, none the same as another', () => {
+    expect(SRD_OPTIONS).toHaveLength(80);
+    const looks = SRD_OPTIONS.map(([, { key, name }]) => {
+      const s = optionSymbol(key, name);
+      expect(s, `${key} ${name}`).toBeDefined();
+      expect(!!(s!.src || s!.icon || s!.damage), `${key} ${name} draws nothing`).toBe(true);
+      return [s!.src, s!.icon?.displayName, s!.damage, s!.ring].join('|');
+    });
+    expect(new Set(looks).size).toBe(80);
+  });
+
+  it('draws every choice file of the library folder, once, and no picture that is not there', () => {
+    // A small file is inlined by the build (a data URL), so the files are counted, not matched by name.
+    const schools = new Set(['conjuration', 'enchantment', 'divination'].map((school) => spellSymbol(school).src));
+    const drawn = new Set(SRD_OPTIONS.map(([, { key, name }]) => optionSymbol(key, name)!.src).filter((src): src is string => !!src && !schools.has(src)));
+    const files = library.filter((f) => /^choice-/.test(f));
+    expect(files.length).toBeGreaterThan(50);
+    // The files, and the two spell drawings (glyph-robe, glyph-imprisoned) the spell-icon set names the same.
+    expect(drawn.size).toBe(files.length + 2);
+    expect(library).toContain('glyph-robe.svg');
+    expect(library).toContain('glyph-imprisoned.svg');
+  });
+
+  it('keeps a name to its own feature: Black, Dragons and Desert never reach another list', () => {
+    expect(choiceSymbol('ranger', 'class:ranger:natural explorer', 'Desert').src).not.toBe(choiceSymbol('ranger').src);
+    expect(choiceSymbol('druid', 'class:druid:circle of the land', 'Desert').src).toBe(choiceSymbol('druid').src);
+    expect(choiceSymbol('ranger', 'class:ranger:favored enemy', 'Desert').src).toBe(choiceSymbol('ranger').src);
+    expect(choiceSymbol('ranger', 'class:ranger:natural explorer', 'Dragons').src).toBe(choiceSymbol('ranger').src);
+    expect(choiceSymbol('ranger', 'class:ranger:favored enemy', 'Black')).toEqual(choiceSymbol('ranger'));
+    expect(choiceSymbol(undefined, 'species:dragonborn:draconic ancestry', 'Dragons')).toEqual(choiceSymbol(undefined));
+    expect(choiceSymbol('sorcerer', 'class:sorcerer:metamagic', 'Black')).toEqual(choiceSymbol('sorcerer'));
+    expect(optionSymbol(undefined, 'Archery')).toBeUndefined();
+    expect(optionSymbol('class:fighter:fighting style', 'Dragons')).toBeUndefined();
+  });
+
+  it('gives an option of another name, or none, its class’s symbol', () => {
+    expect(choiceSymbol('fighter', 'class:fighter:fighting style', 'Homebrew Style')).toEqual(choiceSymbol('fighter'));
+    expect(choiceSymbol('fighter', 'class:fighter:fighting style', 'constructor')).toEqual(choiceSymbol('fighter'));
+    expect(choiceSymbol('fighter', 'class:fighter:fighting style')).toEqual(choiceSymbol('fighter'));
+    expect(choiceSymbol('fighter', undefined, 'Archery')).toEqual(choiceSymbol('fighter'));
+  });
+
+  it('reads a fighting style by its feature, the Champion’s second one and every class’s alike', () => {
+    const archery = optionSymbol('class:fighter:fighting style', 'archery');
+    expect(archery?.src).toBeTruthy();
+    for (const key of ['class:ranger:fighting style', 'class:paladin:fighting style', 'subclass:champion:additional fighting style']) expect(optionSymbol(key, 'Archery')).toEqual(archery);
+  });
+
+  it('draws a spell’s option in its school’s ring, the others in the class ring', () => {
+    const INV = 'class:warlock:eldritch invocations';
+    expect(optionSymbol(INV, 'Minions of Chaos')?.ring).toBe(spellSymbol('conjuration').ring);
+    expect(optionSymbol(INV, 'Armor of Shadows')?.ring).toBe(spellSymbol('abjuration').ring);
+    expect(optionSymbol(INV, 'Chains of Carceri')?.ring).toBe(spellSymbol('enchantment').ring);
+    expect(optionSymbol(INV, 'Eldritch Spear')?.ring).toBe(choiceSymbol('warlock').ring);
+  });
+
+  it('draws a dragon as its damage symbol on a disc in its colour, dark on the light ones', () => {
+    const dragon = (name: string) => optionSymbol('species:dragonborn:draconic ancestry', name)!;
+    expect(dragon('Red').damage).toBe('fire');
+    expect(dragon('Silver').damage).toBe('cold');
+    expect(dragon('Bronze').damage).toBe('lightning');
+    expect(dragon('White').tint?.ink).toBe('#15141c');
+    expect(dragon('Black').tint?.ink).toBe('#fff');
+    expect(optionSymbol('subclass:draconic bloodline:dragon ancestor', 'Red')).toEqual(dragon('Red'));
+    expect(choiceSymbol('sorcerer', 'subclass:draconic bloodline:dragon ancestor', 'Red').src).toBe(choiceSymbol('sorcerer').src);
   });
 });
