@@ -4,6 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the tapped spell area's card on the push card's block)
+- The card that opens when a placed area is tapped (Flaming Sphere, Moonbeam, any template) has the prompt card's look: 16 px padding, the title tile and the serif title (a long name wraps), the ghost X, and one line of parts under the title: the size with its ruler, the area's dice with their damage symbol and type, the look, and "DM only", with short hairlines instead of middle dots.
+- "Covers" is an accent sub-header with its count over one row per token, in a list that scrolls; the card has one width and stays inside the map by its own measured height.
+- Move has three looks: idle, armed (the accent, no longer dimmed while it waits for a pick) and refused (off, the server's reason as a red alert line, as a surprised caster's). Delete area is a 44 px soft button at the very end, only for who may erase the area. Close, Covers, Move and Delete work as before.
+- Dev page `/dev/forced-move?area` (dev builds only) shows the card in its states.
+- While Move is armed the card shrinks, at every width, to its head, Move in its armed look and the line under it; the parts line, Covers and Delete area come back when the move is done or put away. On a map narrower than 480 px the small card also docks across the edge (top or bottom) farther from the area, chosen when Move is armed and kept until it is done, so the squares around the area stay free to tap.
+- Each creature under Covers carries its token picture (or symbol) in the row's leading slot, as in the combat list; the list scrolls after about three rows.
+- The card keeps to the room beside the map's tool rail, so its X and buttons are no longer under the rail on a phone.
+- The empty Covers note sits 12 px under its sub-header through the shared group spacing (`.group-empty`), not a nudge. Move while it waits for a pick or the preview is `aria-disabled` (a second press does nothing), as before.
+
 ### Changed (the shared picker: the closing button, refusals, class lists)
 - A picker with a target number (a feature's choice, Pact of the Tome's cantrips) has its closing button off until the choice is complete, then lilac. Complete: no pick is open, or nothing is left that can be chosen. Off, the count line is the button's description, and the X always works. The word stays Done: every Choose saves at once. The level-up's spell step and the "Add" and "Use" pickers have no number and stay as they were.
 - The footer's buttons of a narrow dialog (size sm or md) fill the row at every screen size, one full width, two in halves; a wide dialog keeps them at the right (`DIALOG_ACTIONS`, `data-narrow` on the panel).
