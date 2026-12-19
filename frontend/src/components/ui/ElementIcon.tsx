@@ -20,6 +20,9 @@ export const ELEMENT_LUCIDE: Record<'immune' | 'vulnerable' | 'upcast' | 'langua
   languages: Languages,
 };
 
+/** Units the drawing is moved up on its 24 grid so its ink, not its box, is centred (heart-crack's point hangs below its heart's middle). */
+const ELEMENT_LUCIDE_RISE: Partial<Record<keyof typeof ELEMENT_LUCIDE, number>> = { vulnerable: 0.5 };
+
 export type ElementIconName = keyof typeof ELEMENT_LUCIDE | keyof typeof ELEMENT_ICON_GLYPHS;
 
 export interface ElementIconProps {
@@ -37,6 +40,7 @@ export default function ElementIcon({ name, size = 16, label, className }: Eleme
     const svg = (
       <Icon
         strokeWidth={1.6}
+        viewBox={`0 ${ELEMENT_LUCIDE_RISE[name as keyof typeof ELEMENT_LUCIDE] ?? 0} 24 24`}
         absoluteStrokeWidth
         {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
         className={className}
