@@ -18,7 +18,10 @@
  * - the DM's own drop past the speed of the creature whose turn it is
  *   (`token.move.refused`): the token is back where it stood, Place anyway
  *   sends the drop again, uncounted. A player reads the reason as a message.
- * Asks for the open cards again on mount (`reactions.request_state`).
+ * The reaction cards are read from stores/combatEventsStore (useCombatEventsSync
+ * listens for them), so other screens read them too. Asks for the open cards,
+ * contests, save prompts and combat events again on mount and each rejoin
+ * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
 import { useEffect, useState } from 'react';
@@ -29,6 +32,7 @@ import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext'
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
 import type { Contest, ContestSide, ContestSkill, ReactionOffer } from '@/types/economy';
@@ -337,7 +341,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boolean }) {
   // The table page always has the socket (as TableCharacterNotices reads it).
   const { socket, joinedEpoch } = useWebSocket();
-  const [offers, setOffers] = useState<ReactionOffer[]>([]);
+  const offers = Object.values(useCombatEvents((s) => s.offers));
   const [contests, setContests] = useState<Contest[]>([]);
   const [refusedMove, setRefusedMove] = useState<TokenMoveRefusedEvent | null>(null);
   const currentTokenId = useGameStore((s) => s.combat.currentTokenId);
@@ -355,22 +359,17 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     };
   }, [socket]);
   useEffect(() => {
-    const offered = (o: ReactionOffer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]);
-    const resolved = ({ id }: { id: string }) => setOffers((list) => list.filter((x) => x.id !== id));
     const contested = (c: Contest) => setContests((list) => [...list.filter((x) => x.id !== c.id), c]);
-    socket.onReactionOffer(offered);
-    socket.onReactionResolved(resolved);
     socket.onContestState(contested);
     return () => {
-      socket.off('reaction.offer', offered);
-      socket.off('reaction.resolved', resolved);
       socket.off('contest.state', contested);
     };
   }, [socket]);
-  // On the first join and after every rejoin: what was open while away is dropped, the server sends what is open now.
+  // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
+  // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the contest
+  // listener is: this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
-    setOffers([]);
     setContests([]);
     socket.emitReactionsRequestState();
   }, [socket, joinedEpoch]);

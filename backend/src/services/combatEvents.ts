@@ -76,7 +76,7 @@ import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { reactionEffect, reactionOptions, type ReactionOption } from '../utils/rules/effects/reactions';
 import { slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
 import type {
-  CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
+  CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
@@ -342,51 +342,67 @@ async function storeEvent(campaignId: string, event: CombatEvent): Promise<void>
   });
 }
 
+type Member = { userId?: string; role?: string };
+
 /** Who looks, for each member socket of the campaign: what the map sends them and whose hit points they may read. */
-async function viewersFor(campaignId: string, event: CombatEvent, members: ReadonlyArray<{ userId?: string; role?: string }>): Promise<(m: { userId?: string; role?: string }) => CombatViewer> {
-  const located = event.actor ?? event.targets[0]?.creature;
-  const table = located ? await tableMap(campaignId, located.mapId) : null;
-  const raw = new Map((table?.tokens ?? []).map((t) => [t.id, t]));
+async function viewersFor(campaignId: string, event: CombatEvent, members: ReadonlyArray<Member>): Promise<(m: Member) => CombatViewer> {
+  return (await viewersForEvents(campaignId, [event], members))(event);
+}
+
+/**
+ * viewersFor for several events at once (a reload's re-send): each map, what the map sends each member, and the sheets'
+ * rules are read once for all of them, not once per event. Each rule answers per sheet, so reading them for the union
+ * of the events' sheets judges each event as viewersFor alone would.
+ */
+async function viewersForEvents(campaignId: string, events: readonly CombatEvent[], members: ReadonlyArray<Member>): Promise<(event: CombatEvent) => (m: Member) => CombatViewer> {
+  const mapOf = (event: CombatEvent) => (event.actor ?? event.targets[0]?.creature)?.mapId;
+  const mapIds = [...new Set(events.flatMap((e) => mapOf(e) ?? []))];
+  const tables = new Map(await Promise.all(mapIds.map(async (id) => [id, await tableMap(campaignId, id)] as const)));
   const players = new Map(members.flatMap((m) => (m.userId && m.role !== 'GM' ? [[m.userId, m.role ?? 'SPECTATOR'] as const] : [])));
   const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
-    where: { campaignId, id: { in: event.targets.flatMap((t) => (t.creature.characterId ? [t.creature.characterId] : [])) } },
+    where: { campaignId, id: { in: [...new Set(events.flatMap((e) => e.targets.flatMap((t) => (t.creature.characterId ? [t.creature.characterId] : []))))] } },
     select: { id: true, userId: true },
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
   const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
-  const namesSheetOf = await sheetIdsSentTo(campaignId, members, eventSheetIds(event));
-  const flags = table?.map.campaign;
-  const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
-  return (m) => {
-    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true };
-    const mine = m.userId ? seen.get(m.userId) ?? null : null;
-    const reader = { userId: m.userId, role: m.role };
-    const sheetOfTarget = (tokenId: string) => {
-      const target = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
-      return target?.characterId ? sheets.find((s) => s.id === target.characterId) : undefined;
-    };
-    return {
-      isGm: false,
-      seen: mine,
-      controlsActor: m.role === 'PLAYER' && !!m.userId && actorToken?.controlledBy === m.userId,
-      readsHp: (tokenId) => {
-        const sheet = sheetOfTarget(tokenId);
-        return sheet ? sheetRule.hp(reader, sheet) : sentTokenHp(mine ?? undefined, tokenId);
-      },
-      // A sheet's save roll to who reads that sheet whole (rollRowSave makes an NPC sheet's secret); a plain creature's
-      // (stat block) to its controller alone, as an NPC sheet's: the others learn the outcome only.
-      readsSave: (tokenId) => {
-        const sheet = sheetOfTarget(tokenId);
-        return sheet ? sheetRule.whole(reader, sheet) : mine?.controlled.has(tokenId) === true;
-      },
-      readByAll: (tokenId) => {
-        const sheet = sheetOfTarget(tokenId);
-        return !!sheet && sheetRule.whole({}, sheet);
-      },
-      seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
-      seeDefenses: flags?.playersSeeDefenses === true,
-      namesSheet: namesSheetOf(reader),
+  const namesSheetOf = await sheetIdsSentTo(campaignId, members, events.flatMap(eventSheetIds));
+  return (event) => {
+    const mapId = mapOf(event);
+    const table = mapId ? tables.get(mapId) ?? null : null;
+    const raw = new Map((table?.tokens ?? []).map((t) => [t.id, t]));
+    const flags = table?.map.campaign;
+    const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
+    return (m) => {
+      if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true };
+      const mine = m.userId ? seen.get(m.userId) ?? null : null;
+      const reader = { userId: m.userId, role: m.role };
+      const sheetOfTarget = (tokenId: string) => {
+        const target = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
+        return target?.characterId ? sheets.find((s) => s.id === target.characterId) : undefined;
+      };
+      return {
+        isGm: false,
+        seen: mine,
+        controlsActor: m.role === 'PLAYER' && !!m.userId && actorToken?.controlledBy === m.userId,
+        readsHp: (tokenId) => {
+          const sheet = sheetOfTarget(tokenId);
+          return sheet ? sheetRule.hp(reader, sheet) : sentTokenHp(mine ?? undefined, tokenId);
+        },
+        // A sheet's save roll to who reads that sheet whole (rollRowSave makes an NPC sheet's secret); a plain creature's
+        // (stat block) to its controller alone, as an NPC sheet's: the others learn the outcome only.
+        readsSave: (tokenId) => {
+          const sheet = sheetOfTarget(tokenId);
+          return sheet ? sheetRule.whole(reader, sheet) : mine?.controlled.has(tokenId) === true;
+        },
+        readByAll: (tokenId) => {
+          const sheet = sheetOfTarget(tokenId);
+          return !!sheet && sheetRule.whole({}, sheet);
+        },
+        seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
+        seeDefenses: flags?.playersSeeDefenses === true,
+        namesSheet: namesSheetOf(reader),
+      };
     };
   };
 }
@@ -1064,6 +1080,35 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
     }
   }
   return prompts;
+}
+
+/**
+ * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
+ * waiting, reactions open, the GM's apply) and, in a fight, those of its current round.
+ * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
+ * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
+ */
+export async function openCombatEvents(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatEventSent[]> {
+  const now = Date.now();
+  const select = { id: true, createdAt: true, data: true } as const;
+  const open = prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 24 * 3600_000) }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
+    orderBy: { createdAt: 'desc' }, take: 50, select,
+  });
+  const fight = getCombatState(campaignId);
+  const ofRound = fight.active
+    ? prisma.combatEvent.findMany({
+      where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
+      orderBy: { createdAt: 'desc' }, take: 50, select,
+    })
+    : Promise.resolve([]);
+  const rows = new Map([...(await open), ...(await ofRound)].map((r) => [r.id, r]));
+  const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
+  if (events.length === 0) return [];
+  // Judged as the member stands now (what they see and control, the campaign's switches), as the dice history is (combatRollsKeptFrom).
+  const viewerOf = await viewersForEvents(campaignId, events, [{ userId, role }]);
+  return events.flatMap((event) => projectCombatEvent(event, viewerOf(event)({ userId, role })) ?? []);
 }
 
 /**

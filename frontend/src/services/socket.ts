@@ -8,6 +8,8 @@ import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { FormView } from '@/utils/rules/transform';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
   CampaignMap,
@@ -80,6 +82,35 @@ import type {
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
   TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
+
+/** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null } | { ok: false; error: string };
+
+/**
+ * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
+ * spell (Polymorph), from the Creature Library. `form` is the sheet's stored form (`hp.form`).
+ * shortcut: `form` and `creature` (backend utils/creatureState.ts CreatureView) are untyped here, as no client copy of
+ * those types exists; type them from a shared copy when a screen reads them.
+ */
+export interface FormStartRequest {
+  characterId: string;
+  creatureId: string;
+  source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
+}
+export type FormStartAck = { ok: true; form: unknown; view: FormView } | { ok: false; error: string };
+export type FormViewAck = { ok: true; form: unknown | null; view: FormView | null; remainingRounds: number | null } | { ok: false; error: string };
+
+/** GM: a stat block creature's legendary actions, Legendary Resistance and recharges by hand (backend validators/creatureCombat.ts). At least one change. */
+export interface CreatureUpdateRequest {
+  mapId: string;
+  tokenId: string;
+  recharge?: { key: string; ready: boolean };
+  legendary?: { spend: string } | { used: number };
+  legendaryMax?: number | null;
+  resistance?: { spend: true } | { used: number };
+  clearDamage?: true;
+}
+export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 
 // ============================================
 // WebSocket Client Configuration
@@ -1032,9 +1063,9 @@ class SocketClient {
     return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
-  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. */
-  resolveReaction(id: string, choice: 'use' | 'skip'): Promise<DoneAck> {
-    return this.askFor<DoneAck>('reaction.resolve', { id, choice }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, and a spell's `slotLevel`. */
+  resolveReaction(id: string, choice: 'use' | 'skip', pick?: { option?: string; slotLevel?: number }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('reaction.resolve', { id, choice, ...pick }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The DM says a token's readied trigger happened: its player gets the reaction card. */
@@ -1057,6 +1088,76 @@ class SocketClient {
 
   onReactionResolved(callback: EventCallback<ReactionResolved>) {
     this.addListener('reaction.resolved', callback);
+  }
+
+  // ============================================
+  // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
+  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again.
+  // ============================================
+
+  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
+  requestCombat(request: CombatRequest): Promise<CombatRequestAck> {
+    return this.askAndSayRefusal<{ ok: true; eventId: string; groupId: string | null }>('combat.request', request);
+  }
+
+  /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */
+  answerSave(answer: CombatSaveAnswer): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.save', answer);
+  }
+
+  /** GM: resolve an event at once, rolling every save still pending and skipping open reaction cards. */
+  resolveCombatEvent(eventId: string): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.resolve', { eventId });
+  }
+
+  /** GM: accept a resolved event; its damage goes on. */
+  applyCombatEvent(eventId: string): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
+  }
+
+  /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */
+  onCombatEvent(callback: EventCallback<CombatEventSent>) {
+    this.addListener('combat.event', callback);
+  }
+
+  /** A save this member answers (their creature's; every one for a GM); sent again with `reactions.request_state`. */
+  onCombatSavePrompt(callback: EventCallback<CombatSavePrompt>) {
+    this.addListener('combat.save.prompt', callback);
+  }
+
+  // ============================================
+  // A character's form, a creature's legendary actions (backend handlers/transform.ts, handlers/creatureCombat.ts)
+  // A refusal is said once through the `error` listeners, as for the combat events.
+  // ============================================
+
+  /** The character takes a creature's shape; the sheet comes again as `character.updated`. */
+  startForm(request: FormStartRequest): Promise<FormStartAck> {
+    return this.askAndSayRefusal<Extract<FormStartAck, { ok: true }>>('character.form.start', request);
+  }
+
+  /** Back to the character's own shape. */
+  revertForm(characterId: string): Promise<DoneAck> {
+    return this.askAndSayRefusal<{ ok: true }>('character.form.revert', { characterId });
+  }
+
+  /** The form and its values over the sheet, for whoever reads the sheet whole; nothing said on a refusal (a read). */
+  viewForm(characterId: string): Promise<FormViewAck> {
+    return this.askFor<Extract<FormViewAck, { ok: true }>>('character.form.view', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: what a creature's stat block gives in combat and what of it is left; nothing said on a refusal (a read). */
+  getCreature(mapId: string, tokenId: string): Promise<CreatureAck> {
+    return this.askFor<Extract<CreatureAck, { ok: true }>>('token.creature.get', { mapId, tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: change a creature's state by hand; the GM's pages are sent `token.creature.state`. */
+  updateCreature(request: CreatureUpdateRequest): Promise<CreatureAck> {
+    return this.askAndSayRefusal<Extract<CreatureAck, { ok: true }>>('token.creature.update', request);
+  }
+
+  /** GM: a creature's state changed (by hand, or at its turn: a recharge, regeneration). */
+  onCreatureState(callback: EventCallback<{ mapId: string; tokenId: string; creature: unknown }>) {
+    this.addListener('token.creature.state', callback);
   }
 
   // ============================================
