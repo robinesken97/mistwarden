@@ -9,8 +9,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { rollDice } from '@/utils/dice-parser';
+import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
+import { FOLD_AT } from '@/components/ui/DiceFold';
 import {
-  MARK_LETTER, combatColumns, combatEventRows, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, mergeEventRolls, rowCreature,
+  MARK_LETTER, combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, mergeEventRolls, rowCreature,
   saveState, targetRow, withoutEventRolls,
 } from '@/utils/combatEventRows';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
@@ -168,14 +171,14 @@ describe('the GM\'s copy and a player\'s', () => {
     expect(eventHead(event('r', { stage: 'rolled' })).notApplied).toBe(false);
   });
 
-  it('marks a resistance and a vulnerability that met as both, each once, and drops consequence kinds it does not know', () => {
+  it('gives a resistance and a vulnerability that met (`both`) no mark, as Log.tsx marksOf, each other mark once, and drops consequence kinds it does not know', () => {
     const t = target('a', {
       outcome: 'fail',
       damage: { amount: 10, applied: true, defenses: ['both', 'resistance'] },
       consequences: [{ kind: 'condition', condition: 'prone', status: 'applied' }, { kind: 'levitated', status: 'applied' } as never],
     });
     const row = targetRow(event('x', { damage: { rollId: null, parts: [], total: 10 } }), t, 0);
-    expect(row.damage?.marks).toEqual(['resistance', 'vulnerability']);
+    expect(row.damage?.marks).toEqual(['resistance']);
     expect(row.damage?.changed).toBe(false);
     expect(row.consequences.map((c) => c.kind)).toEqual(['condition']);
   });
@@ -186,7 +189,7 @@ describe('an event with no targets, and a secret one', () => {
     const { head, rows } = combatEventRows(event('empty', { targets: [] }));
     expect(rows).toEqual([]);
     expect(head).toMatchObject({ waiting: 0, gmCalls: 0, eventId: 'empty' });
-    expect(combatColumns([event('empty', { targets: [] })])).toEqual({ totals: [], digits: 2, damage: 'none', amountDigits: 1, conditions: [] });
+    expect(combatColumns([event('empty', { targets: [] })])).toEqual({ totals: [], digits: 2, damage: 'none', amountDigits: 1, maxMarks: 0, conditions: [] });
   });
 
   it('is absent from a player\'s events (the server does not send it): no entry, its rolls stay ordinary if any came', () => {
@@ -201,7 +204,7 @@ describe('an event with no targets, and a secret one', () => {
 
 describe('the columns (from the copy as sent)', () => {
   it('counts the GM\'s totals and the changed damage column', () => {
-    expect(combatColumns([GM_COPY])).toEqual({ totals: ['28', '7', '18'], digits: 2, damage: 'changed', amountDigits: 2, conditions: [] });
+    expect(combatColumns([GM_COPY])).toEqual({ totals: ['28', '7', '18'], digits: 2, damage: 'changed', amountDigits: 2, maxMarks: 2, conditions: [] });
   });
 
   it('never widens a player\'s columns by a total or amount they were not sent', () => {
@@ -212,7 +215,7 @@ describe('the columns (from the copy as sent)', () => {
     });
     const player = event('big', { stage: 'applied', damage: { rollId: null, parts: [], total: 12 }, targets: [{ creature: creature('boss'), outcome: 'success', damage: { applied: true } }] });
     expect(combatColumns([gm])).toMatchObject({ digits: 3, damage: 'changed', amountDigits: 3 });
-    expect(combatColumns([player])).toEqual({ totals: ['12'], digits: 2, damage: 'none', amountDigits: 1, conditions: [] });
+    expect(combatColumns([player])).toEqual({ totals: ['12'], digits: 2, damage: 'none', amountDigits: 1, maxMarks: 0, conditions: [] });
   });
 
   it('sizes an amount column without marks as "amount", and takes the widest over a list', () => {
@@ -220,6 +223,12 @@ describe('the columns (from the copy as sent)', () => {
     expect(combatColumns([plain]).damage).toBe('amount');
     expect(combatColumns([plain, GM_COPY]).damage).toBe('changed');
     expect(combatColumns([event('a', { roll: { rollId: null, total: 1234, face: 20 } }), plain]).digits).toBe(4);
+  });
+
+  it('counts the most marks under one amount: two fit the narrow column, three (half and two defenses of two types) do not', () => {
+    const three = event('t', { stage: 'applied', damage: { rollId: null, parts: [], total: 30 }, targets: [target('a', { outcome: 'success', damage: { amount: 7, applied: true, half: true, defenses: ['resistance', 'vulnerability'] } })] });
+    expect(combatColumns([three]).maxMarks).toBe(3);
+    expect(combatColumns([three]).amountDigits).toBe(1);
   });
 
   it('lists each condition sent once, and none withheld from the viewer', () => {
@@ -276,6 +285,58 @@ describe('the dice log\'s double rolls', () => {
     const items = mergeEventRolls([roll(undefined, '2026-12-19T10:00:00.000Z')], []);
     expect(items).toHaveLength(1);
     expect(items[0].key).toBe('roll:0:2026-12-19T10:00:00.000Z');
+  });
+});
+
+describe('the head\'s dice', () => {
+  const part = (expression: string, type: DamageRollPart['type']): DamageRollPart => ({ expression, type });
+  /** Dice that show these values in turn (all of `sides`). */
+  const showing = (sides: number, values: number[]) => { let i = 0; return () => (values[i++] - 0.5) / sides; };
+  /** A damage roll as the server stores and sends it for an event (`combatEventId`), made by the real parser. */
+  const damageRoll = (id: string, parts: DamageRollPart[], random: () => number, more: Partial<DiceRolledEvent> = {}): DiceRolledEvent => {
+    const expression = parts.map((p) => p.expression).join('+');
+    const breakdown = withDamageParts(rollDice(expression, random), parts);
+    return roll(id, '2026-12-19T10:00:01.000Z', { expression, result: breakdown.total, kind: 'damage', breakdown, combatEventId: 'fb', ...more });
+  };
+
+  it('reads one type\'s faces off the event\'s damage roll, its sum beside them, no fold', () => {
+    const r = damageRoll('r-dmg', [part('8d6', 'fire')], showing(6, [6, 2, 5, 3, 4, 4, 1, 3]));
+    const e = event('fb', { damage: { rollId: 'r-dmg', parts: [{ amount: 28, type: 'fire' }], total: 28 } });
+    expect(eventDamageDice(e, [roll('other', '2026-12-19T10:00:00.000Z'), r])).toEqual({
+      lines: [{ type: 'fire', expression: '8d6', faces: [6, 2, 5, 3, 4, 4, 1, 3], sum: 28 }], count: 8, folded: false, foldFace: 6, sums: [],
+    });
+  });
+
+  it('gives a giant roll of two types a DieRow per type, folded past FOLD_AT, with the sums per type for the right column', () => {
+    const faces = Array.from({ length: 40 }, (_, i) => (i % 6) + 1);
+    const r = damageRoll('r-big', [part('20d6', 'fire'), part('20d6', 'bludgeoning')], showing(6, faces));
+    const fire = faces.slice(0, 20).reduce((a, b) => a + b, 0);
+    const blunt = faces.slice(20).reduce((a, b) => a + b, 0);
+    const parts = [{ amount: fire, type: 'fire' as const }, { amount: blunt, type: 'bludgeoning' as const }];
+    const e = event('fb', { spell: { id: null, name: 'Meteor Swarm', slotLevel: 9 }, damage: { rollId: 'r-big', parts, total: fire + blunt } });
+    const dice = eventDamageDice(e, [r]);
+    expect(dice?.count).toBe(40);
+    expect(dice?.count).toBeGreaterThan(FOLD_AT);
+    expect(dice?.folded).toBe(true);
+    expect(dice?.foldFace).toBe(6);
+    expect(dice?.lines.map((l) => [l.type, l.expression, l.faces.length, l.sum])).toEqual([['fire', '20d6', 20, fire], ['bludgeoning', '20d6', 20, blunt]]);
+    expect(dice?.sums).toEqual(parts);
+  });
+
+  it('finds the roll by the event when the event names no roll id, and folds mixed dice with no single symbol', () => {
+    const faces = [...Array.from({ length: 10 }, () => 3), ...Array.from({ length: 4 }, () => 5)];
+    let i = 0;
+    const random = () => { const v = faces[i]; const sides = i < 10 ? 6 : 8; i++; return (v - 0.5) / sides; };
+    const r = damageRoll('r-x', [part('10d6+4d8', 'force')], random);
+    const e = event('fb', { damage: { rollId: null, parts: [{ amount: 50, type: 'force' }], total: 50 } });
+    const dice = eventDamageDice(e, [roll('save', '2026-12-19T10:00:00.000Z', { combatEventId: 'fb', kind: 'save' }), r]);
+    expect(dice?.lines).toEqual([{ type: 'force', expression: '10d6+4d8', faces, sum: 50 }]);
+    expect(dice).toMatchObject({ count: 14, folded: true, foldFace: null, sums: [] });
+  });
+
+  it('is null with no damage rolled, or its roll not in the list (the head shows its total alone)', () => {
+    expect(eventDamageDice(event('fb'), [])).toBeNull();
+    expect(eventDamageDice(event('fb', { damage: { rollId: 'r-dmg', parts: [], total: 28 } }), [roll('own', '2026-12-19T10:00:00.000Z')])).toBeNull();
   });
 });
 

@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The combat events (stores/combatEventsStore.ts) as the rows a log draws: the
-// Dice tab, the sheet's wide log, the target pick's log (row shapes read from
-// branch ui-title-tiles, PR #422: pages/dev/targetPick/Log.tsx, DiceResult's
-// widestTotal, SpellAndLevel, DcPart). Pure: no component,
+// Dice tab, the sheet's wide log, the target pick's log (row shapes as landed
+// with PR #422: pages/dev/targetPick/Log.tsx DamageOnLine and CastEntry,
+// ui/DieBox.tsx DieRow, ui/DiceFold.tsx, DiceResult's widestTotal,
+// SpellAndLevel, DcPart). Pure: no component,
 // no store, no token lookup. A screen passes in the events it read from the
 // store and the rolls of its own dice log; nothing here knows the viewer
 // beyond what the server sent them.
@@ -21,6 +22,9 @@
 // ============================================
 
 import type { DiceRolledEvent } from '@/types';
+import { FOLD_AT } from '@/components/ui/DiceFold';
+import { dieForExpression, type DieFace } from '@/utils/rollFormula';
+import { damageTermTypes } from '@/utils/rollKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { COMBAT_CONSEQUENCE_KINDS } from '@/utils/rules/effects/combatEvent';
 import type {
@@ -33,7 +37,7 @@ import type {
   CombatOutcome,
   CombatTargetSent,
 } from '@/utils/rules/effects/combatEvent';
-import type { AbilityKey } from '@/utils/rules/effects/model';
+import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 
 // ── Creatures ──
@@ -144,9 +148,10 @@ export type DamageMark = 'half' | 'resistance' | 'immunity' | 'vulnerability';
 export const MARK_LETTER: Record<DamageMark, 'H' | 'R' | 'I' | 'V'> = { half: 'H', resistance: 'R', immunity: 'I', vulnerability: 'V' };
 
 export interface RowDamage {
-  /** The hit point change; null where the viewer is not sent it (not applied yet, or withheld). */
+  /** The hit point change; null where the viewer is not sent it (not applied yet, or withheld): the row shows no amount, no lone symbol, no marks line. */
   amount: number | null;
   applied: boolean;
+  /** Half, then each defense, each once. A row with an amount keeps the marks line even when this is empty (Log.tsx DamageOnLine, r14a2 B4). */
   marks: DamageMark[];
   /** The event's rolled sum; null where none was rolled. */
   rolled: number | null;
@@ -182,13 +187,10 @@ export interface CombatTargetRow {
 
 const KNOWN_CONSEQUENCES: ReadonlySet<string> = new Set(COMBAT_CONSEQUENCE_KINDS);
 
+/** Log.tsx marksOf: half, then each defense; 'both' (a resistance and a vulnerability that met) has no mark of its own. */
 function damageMarks(d: NonNullable<CombatTargetSent['damage']>): DamageMark[] {
   const marks: DamageMark[] = d.half ? ['half'] : [];
-  for (const level of d.defenses ?? []) {
-    // 'both': a resistance and a vulnerability met, both applied (res.ts FACTOR '×½ ×2').
-    const add: DamageMark[] = level === 'both' ? ['resistance', 'vulnerability'] : [level];
-    for (const m of add) if (!marks.includes(m)) marks.push(m);
-  }
+  for (const level of d.defenses ?? []) if (level !== 'both' && !marks.includes(level)) marks.push(level);
   return marks;
 }
 
@@ -254,6 +256,8 @@ export interface CombatColumns {
   damage: 'none' | 'amount' | 'changed';
   /** The longest amount sent, in digits, one at least: the list's one amount box (Log.tsx --dmg-digits). */
   amountDigits: number;
+  /** The most marks under one amount: the narrow damage column is sized for two (H + R); more needs a wider one. */
+  maxMarks: number;
   /** The conditions the list shows, each once, in order: the consequence column's one word box (Log.tsx `words`). */
   conditions: string[];
 }
@@ -269,6 +273,7 @@ export function combatColumns(events: readonly CombatEventSent[]): CombatColumns
   const conditions: string[] = [];
   let damage: CombatColumns['damage'] = 'none';
   let amountDigits = 1;
+  let maxMarks = 0;
   for (const event of events) {
     if (event.damage) totals.push(String(event.damage.total));
     if (event.roll) totals.push(String(event.roll.total));
@@ -278,12 +283,75 @@ export function combatColumns(events: readonly CombatEventSent[]): CombatColumns
       const d = t.damage;
       if (d?.amount === undefined) continue;
       amountDigits = Math.max(amountDigits, String(d.amount).length);
+      maxMarks = Math.max(maxMarks, damageMarks(d).length);
       const changed = d.half === true || (d.defenses?.length ?? 0) > 0 || (event.damage !== undefined && event.damage.total !== d.amount);
       const here = changed ? 'changed' : 'amount';
       if (DAMAGE_RANK[here] > DAMAGE_RANK[damage]) damage = here;
     }
   }
-  return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage, amountDigits, conditions };
+  return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage, amountDigits, maxMarks, conditions };
+}
+
+// ── The head's dice (DieRow, DiceFold, the sums beside their groups) ──
+
+/** One damage type's dice in the head: a DieRow of `faces`; `sum` is the type's sum (with its flat terms) for the raster variant's sum beside the group. */
+export interface DamageDiceLine {
+  type: DamageType | null;
+  /** The type's dice terms as rolled ("8d6", "2d6+1d8"). */
+  expression: string;
+  faces: number[];
+  sum: number | null;
+}
+
+export interface DamageDice {
+  lines: DamageDiceLine[];
+  /** Every die rolled. */
+  count: number;
+  /** More than FOLD_AT dice: the boxes fold to "[die] 40 dice" (DiceFold). */
+  folded: boolean;
+  /** The fold's die symbol: the one die size rolled, null for mixed sizes. */
+  foldFace: DieFace | null;
+  /** A folded roll of several types: its sums per type over the total in the right column (Log.tsx CastEntry). */
+  sums: HitPart[];
+}
+
+/**
+ * The head's rolled dice, from the event's damage roll as the dice log has it: the event names its sums only, the faces are in that
+ * `dice.rolled` (by `damage.rollId`, else the event's damage roll by `combatEventId`). Null where that roll is not in the list (the history
+ * not read that far): the head shows its total and sums alone. Types per dice term as DiceResult reads them (damageTermTypes).
+ */
+export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRolledEvent[]): DamageDice | null {
+  const damage = event.damage;
+  if (!damage) return null;
+  const roll = (damage.rollId !== null ? rolls.find((r) => r.id === damage.rollId) : undefined)
+    ?? rolls.find((r) => r.combatEventId === event.id && r.kind === 'damage');
+  if (!roll) return null;
+  const groups = (Array.isArray(roll.breakdown?.rolls) ? roll.breakdown.rolls : []).filter((g) => g.type === 'dice');
+  const termTypes = damageTermTypes(roll);
+  // Unread types: one type rolled is every term's; several, none (the sums stay the head's).
+  const fallback = damage.parts.length === 1 ? damage.parts[0].type ?? null : null;
+  const lines: DamageDiceLine[] = [];
+  groups.forEach((g, i) => {
+    const type = termTypes?.length === groups.length ? termTypes[i] : fallback;
+    const term = g.notation ?? `${g.count ?? g.results?.length ?? 0}d${g.sides ?? 0}`;
+    const line = lines.find((l) => l.type === type);
+    if (line) {
+      line.expression += `+${term}`;
+      line.faces.push(...(g.results ?? []));
+    } else {
+      lines.push({ type, expression: term, faces: [...(g.results ?? [])], sum: damage.parts.find((p) => (p.type ?? null) === type)?.amount ?? null });
+    }
+  });
+  const count = lines.reduce((n, l) => n + l.faces.length, 0);
+  const sides = new Set(groups.flatMap((g) => (g.sides !== undefined ? [g.sides] : [])));
+  const folded = count > FOLD_AT;
+  return {
+    lines,
+    count,
+    folded,
+    foldFace: sides.size === 1 ? dieForExpression(`1d${[...sides][0]}`) : null,
+    sums: folded && lines.length > 1 ? damage.parts : [],
+  };
 }
 
 // ── The dice log's double rolls (rule 4) ──
