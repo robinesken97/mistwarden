@@ -1,18 +1,17 @@
 // Dev only (/dev/turn-ring): the token rings and badges on the real token layer (drawTokens), for pictures.
-// ?bg=dark|light picks the map picture, ?v=a|b the ring thickness (A the first version's, B the thicker one),
+// ?bg=dark|light picks the map picture,
 // ?cell=<px> the cell's size on screen (64 by default, a normal zoom), ?sel=acting also selects the acting token.
 // The tokens are pictures (generated placeholder portraits, no book art), as on a real map.
 // One map scene, drawn by one drawTokens call as the GM sees it: one token acting, one selected, one with
 // 2 buffs, 2 debuffs and 1 other state, one hidden from the players, one pointed at from the tracker, one plain.
 import { useEffect, useRef } from 'react';
-import { drawTokens, type RingWeight, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
+import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 
 const GRID = 50;
 const query = new URLSearchParams(window.location.search);
 const BG = query.get('bg') === 'light' ? 'light' : 'dark';
-const WEIGHT: RingWeight = query.get('v')?.toLowerCase() === 'b' ? 'B' : 'A';
 const CELL_PX = Number(query.get('cell')) || 64;
 // ?pair=1 adds two tokens in vertically adjacent cells (a plate meets a bar).
 const PAIR = query.get('pair') === '1';
@@ -182,7 +181,7 @@ export default function TurnRing() {
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
         peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
-        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, ringWeight: WEIGHT, dispositionCue: DISPOSITION_SCENE && CUE,
+        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
     };
@@ -191,7 +190,7 @@ export default function TurnRing() {
   }, []);
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
-      <h1 className="mb-4 text-xl font-semibold">Token rings, variant {WEIGHT} ({BG} map, cell {CELL_PX} px)</h1>
+      <h1 className="mb-4 text-xl font-semibold">Token rings ({BG} map, cell {CELL_PX} px)</h1>
       <canvas ref={ref} aria-label="Map scene" data-cell={CELL_PX} data-acting-col={ACTING_AT.col} data-acting-row={ACTING_AT.row} data-ghoul-col={col(0.55)} data-wraith-col={col(0.8)} data-pair-col={col(0.35)} data-pair-row={row(0.7)} className="block rounded-[10px]" style={{ width: COLS * CELL_PX, height: ROWS * CELL_PX }} />
     </main>
   );

@@ -72,8 +72,6 @@ export interface TokenDrawState {
   currentTurnTokenId: string | null;
   /** Turn-ring breath. Unused since the ring stands still (Robin 18.12.); kept so callers need no change. */
   pulsePhase: number;
-  /** Ring thickness (Robin 18.12., round 2): A the first version's, B the thicker one. Only the dev page sets it; A until Robin picks. */
-  ringWeight?: RingWeight;
   /** A creature's disposition as a glyph disc on its name plate, beside the rim's colour (colour alone fails colour blindness). Only the dev page sets it until Robin picks. */
   dispositionCue?: boolean;
   /**
@@ -177,15 +175,11 @@ export function linkPath(S: { x: number; y: number }, T: { x: number; y: number 
 //
 // All ring widths are screen pixels measured outward from `base`: the token's
 // outer ink, or what the selection ring takes. State badges hang over the rings (drawn last), they do not push them out.
-/** Ring thickness in screen px: dark `turnGap` between the token (or the ring inside) and the gold, `turn` gold, then `TURN_RING_EDGE`; the selection ring's `selectGap` and `select`. */
-export type RingWeight = 'A' | 'B';
-const RING_WEIGHTS: Readonly<Record<RingWeight, { turnGap: number; turn: number; selectGap: number; select: number }>> = {
-  A: { turnGap: 4, turn: 3, selectGap: 2, select: 2.5 },
-  B: { turnGap: 3, turn: 5, selectGap: 2, select: 4 },
-};
+/** Ring thickness in screen px (Robin 19.12., thicker): dark `turnGap` between the token (or the ring inside) and the gold, `turn` gold, then `TURN_RING_EDGE`; the selection ring's `selectGap` and `select`. */
+const RING = { turnGap: 3, turn: 5, selectGap: 2, select: 4 } as const;
 /** Dark edge outside the gold. */
 const TURN_RING_EDGE = 1;
-const turnReach = (w: RingWeight): number => RING_WEIGHTS[w].turnGap + RING_WEIGHTS[w].turn + TURN_RING_EDGE;
+const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 
 // ── Pointed-at highlight ────────────────────────────────────────────────────
 // The token the initiative tracker points at: a light wash over its art and a small pointer mark at its upper left
@@ -292,11 +286,11 @@ function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: str
 }
 
 /** How far out the selection ring reaches past the token's outline, in map units: the turn and tracker rings start beyond it. */
-const selectionReach = (outer: number, zoom: number, w: RingWeight) => outer + (RING_WEIGHTS[w].selectGap + RING_WEIGHTS[w].select) / zoom;
+const selectionReach = (outer: number, zoom: number) => outer + (RING.selectGap + RING.select) / zoom;
 
 /** The selection ring: the background band, then the accent ring, outside `outer` (the disposition ring's width), in screen pixels at any zoom. */
-function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0, w: RingWeight = 'A'): void {
-  const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING_WEIGHTS[w];
+function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0): void {
+  const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
   ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
@@ -685,20 +679,18 @@ export function drawTokens(
     // (its disposition ring), each only as wide as it is, so a token with neither stays tight.
     const selected = isSelected(token.id);
     const active = state.currentTurnTokenId === token.id;
-    const weight = state.ringWeight ?? 'A';
-    const w = RING_WEIGHTS[weight];
     // Only the token's own border (its disposition ring) lies inside the rings; the GM's marks and the badges hang over them.
     const rimWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
-    const turnBase = selected ? selectionReach(rimWidth, zoom, weight) : rimWidth;
-    const reach = turnReach(weight) / zoom;
+    const turnBase = selected ? selectionReach(rimWidth, zoom) : rimWidth;
+    const reach = TURN_REACH / zoom;
     if (active) {
-      drawRingBand(ctx, displayMode, zoom, geom, turnBase, [0, turnReach(weight)], [w.turnGap, w.turnGap + w.turn], ringDark(), turnGold());
+      drawRingBand(ctx, displayMode, zoom, geom, turnBase, [0, TURN_REACH], [RING.turnGap, RING.turnGap + RING.turn], ringDark(), turnGold());
     }
 
     // Selection ring, inside the turn ring, drawn inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
     if (selected) {
-      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth, weight);
+      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth);
     }
 
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;
@@ -892,7 +884,7 @@ export function drawTokens(
     if (isSelected(draggedToken.id)) {
       drawSelectionRing(ctx, ghostDisplayMode, zoom, {
         tokenX: ghostX, tokenY: ghostY, tokenWidth: ghostW, tokenHeight: ghostH, centerX: ghostCX, centerY: ghostCY, radius: ghostR,
-      }, 0, state.ringWeight ?? 'A');
+      }, 0);
     }
   }
 }
