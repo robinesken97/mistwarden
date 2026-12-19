@@ -26,6 +26,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { KIND_INK, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
+import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -46,10 +47,6 @@ export function AutoLog({ event, spell, viewer = 'gm', flags }: { event: CombatE
 
 const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
-/** The dice boxes of DiceResult after its class string (its 4 px inset too), at the log rule's size (R2): 20 px high, the digits 16 px like the formula. */
-function DieBox({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-ink/20 bg-fill px-u4 font-mono text-base lining-nums text-ink">{children}</span>;
-}
 /** A line of boxes or symbols: 16 px of visible air to the line above and below, the boxes counted (rules R2, Robin 18.12.). */
 const NEXT_LINE = 'mt-(--row-l2)';
 
@@ -227,7 +224,7 @@ function DiceLines({ spell }: { spell: SpellKey }) {
         // A giant spell's types: the type's symbol (18 px, a damage symbol in a second line) stands BEFORE its group and beside its first row of boxes, the boxes wrap beside it, never under it.
         <div key={line.type} className="flex items-start gap-u8">
           {lines.length > 1 && <span className="flex h-5 shrink-0 items-center"><DamageTypeIcon type={line.type} size={18} /></span>}
-          <span className="flex min-w-0 flex-wrap items-center gap-u4 gap-y-(--row-l2)">{line.dice.map((d, i) => <DieBox key={i}>{d}</DieBox>)}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-u4 gap-y-(--row-l2)">{line.dice.map((d, i) => <DieBox key={i} className="border border-ink/20">{d}</DieBox>)}</span>
         </div>
       ))}
     </div>
@@ -357,7 +354,7 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
   const dice = roll && (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
       {/* One slot wide for the widest face (two digits), the box centred in it: the d20 term after it stands on one line whatever was rolled. */}
-      <span className="inline-flex w-8 shrink-0 items-center justify-center"><DieBox>{roll.face}</DieBox></span>
+      <span className="inline-flex w-8 shrink-0 items-center justify-center"><DieBox className="border border-ink/20">{roll.face}</DieBox></span>
       <D20Term bonus={bonus} />
     </div>
   );

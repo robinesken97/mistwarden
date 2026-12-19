@@ -58,7 +58,7 @@ it('puts the formula after the dice on their line, in the one readable form', ()
   const { text } = draw();
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
-  expect(expr.parentElement).toContainElement(text.querySelector('.h-6'));
+  expect(expr.parentElement).toContainElement(text.querySelector('.h-5'));
   expect(expr.parentElement!.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
   // The old layout a has no second place for it.
   expect(text.querySelectorAll('[data-dice-line="expr"]')).toHaveLength(1);

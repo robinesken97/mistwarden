@@ -182,7 +182,7 @@ it('writes the formula on its own line, then each die as a chip, the bonus in th
 it('has the same formula on every layout, a phone included, and no bonus beside the dice', () => {
   for (const compact of [false, true]) {
     const entry = renderDense(roll(), true, false, compact);
-    expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
+    expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-5');
     expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
     expect(parts(entry).dice).not.toHaveTextContent('+');
   }

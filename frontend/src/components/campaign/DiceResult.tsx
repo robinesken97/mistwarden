@@ -6,6 +6,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
@@ -348,10 +349,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                   // off a marked die: the stylesheet order would decide otherwise.
                   const marked = isCrit || (mode !== null && kept[i]);
                   return (
-                    <span
+                    <DieBox
                       key={`${g}-${i}`}
                       className={cn(
-                        'inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
                         !marked && 'border border-ink/20',
                         mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                         !kept[i] && 'text-ink-muted line-through',
@@ -361,7 +361,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                     >
                       {face}
                       {!kept[i] && <span className="sr-only"> dropped</span>}
-                    </span>
+                    </DieBox>
                   );
                 });
               })}
