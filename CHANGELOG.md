@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dialog heads, round 2)
+- The dialog X's hover fill and keyboard ring are now a 26 px square centred on the glyph, not the 44 px box: on a phone the box ran to the card's edge, the fill and ring now stand 9 px from it (17 px from tablet up). The 44 px hit area and the glyph's place do not change.
+- "Start Combat" and "Your painting was not saved" have a title tile (swords, paintbrush).
+- The token details card (floating and docked) uses the same ghost X instead of its own bordered or filled one.
+- Dev page `/dev/modal-x?c=paint` shows the painting dialog.
+
 ### Changed (the dialog's X is a ghost icon button)
 - The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
 - The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.
