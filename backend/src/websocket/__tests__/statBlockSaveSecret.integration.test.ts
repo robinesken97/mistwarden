@@ -75,7 +75,15 @@ async function until(check: () => boolean, what: string): Promise<void> {
   }
   throw new Error(`timed out waiting for ${what}`);
 }
-const settle = () => new Promise((r) => setTimeout(r, 500));
+/**
+ * Before a check that a socket was sent nothing: the GM makes a public roll now, and every socket is waited for until it
+ * has it. A socket's emits arrive in the order they were sent, so whatever the save sent a socket has arrived by then.
+ */
+async function barrier(): Promise<void> {
+  const label = `barrier ${randomUUID().slice(0, 8)}`;
+  expect(await ask('gm', 'dice.roll', { expression: '1d1', label })).toMatchObject({ ok: true });
+  await until(() => WHO.every((who) => heard[who].some(([e, p]) => e === 'dice.rolled' && (p as Roll).label === label)), 'the barrier roll on every socket');
+}
 const switchTo = (on: boolean) => prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: on } });
 const shownTrigger = (tokenId: string, y: number, name: string) => triggerSave(tokenId, y, name, true);
 
@@ -158,7 +166,7 @@ describe('a plain creature no player controls', () => {
     const name = `Rune ${randomUUID().slice(0, 6)}`;
     await roll('orc', y, name);
     await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
-    await settle();
+    await barrier();
     expect(savesTo('gm', name)).toEqual([expect.objectContaining({ expression: expect.stringContaining('+23'), label: expect.stringContaining('DC 27'), secret: true })]);
     for (const who of ['alice', 'carl', 'spec'] as const) {
       expect(savesTo(who, name)).toEqual([]);
@@ -179,7 +187,7 @@ describe('a plain creature a player controls', () => {
     const name = `Ward ${randomUUID().slice(0, 6)}`;
     await roll('wolf', y, name);
     await until(() => savesTo('alice', name).length > 0 && savesTo('gm', name, 'dice.rolled.secret').length > 0, 'Alice\'s and the GM\'s copies');
-    await settle();
+    await barrier();
     // Rolled as Alice's: hers live, the GM's audit copy. playersSeeTargetNumbers is off: the label names no DC.
     expect(savesTo('alice', name)).toEqual([expect.objectContaining({ userId: ids.alice, expression: expect.stringContaining('+17'), secret: true })]);
     expect(savesTo('alice', name)[0].label).not.toMatch(/DC 27/);
@@ -204,7 +212,7 @@ describe('a plain creature a player controls', () => {
     const name = `Glyph ${randomUUID().slice(0, 6)}`;
     await triggerSave('wolf', 10, name);
     await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
-    await settle();
+    await barrier();
     expect(savesTo('gm', name)).toEqual([expect.objectContaining({ userId: ids.gm, expression: expect.stringContaining('+17'), label: expect.stringContaining('DC 27'), secret: true })]);
     for (const who of ['alice', 'carl', 'spec'] as const) {
       expect(JSON.stringify(heard[who])).not.toContain(name);
@@ -228,7 +236,7 @@ describe('a PC, a sheet every member reads', () => {
     const name = `Glyph ${randomUUID().slice(0, 6)}`;
     await triggerSave('pc', 12, name);
     await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
-    await settle();
+    await barrier();
     for (const who of ['alice', 'carl', 'spec'] as const) {
       expect(JSON.stringify(heard[who])).not.toContain(name);
       expect(await historyOf(who, name)).toEqual([]);
@@ -243,7 +251,7 @@ describe('what the first round of tests left out', () => {
     const name = `Rune ${randomUUID().slice(0, 6)}`;
     await shownTrigger('orc', 14, name);
     await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
-    await settle();
+    await barrier();
     expect(savesTo('gm', name)).toEqual([expect.objectContaining({ userId: ids.gm, expression: expect.stringContaining('+23'), label: expect.stringContaining('DC 27'), secret: true })]);
     for (const who of ['alice', 'carl', 'spec'] as const) {
       expect(savesTo(who, name)).toEqual([]);
@@ -264,7 +272,7 @@ describe('what the first round of tests left out', () => {
     try {
       sockets.gm.emit('initiative.start'); // the wolf's turn starts: its Wisdom save
       await until(() => savesTo('alice', name).length > 0 && savesTo('gm', name, 'dice.rolled.secret').length > 0, 'Alice\'s and the GM\'s copies');
-      await settle();
+      await barrier();
       expect(savesTo('alice', name)).toEqual([expect.objectContaining({ userId: ids.alice, expression: expect.stringContaining('+17'), secret: true })]);
       expect(savesTo('alice', name)[0].label).not.toMatch(/DC 27/);
       for (const who of ['carl', 'spec'] as const) {
@@ -284,7 +292,7 @@ describe('what the first round of tests left out', () => {
     // A Wisdom save: a Dexterity save of the wolf, paralyzed if the Hold Person above held, fails with no roll.
     await zoneSave('wolf', 16, name, { audience: 'GM', saveAbility: 'wis' });
     await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
-    await settle();
+    await barrier();
     expect(savesTo('gm', name)).toEqual([expect.objectContaining({ userId: ids.gm, expression: expect.stringContaining('+17'), label: expect.stringContaining('DC 27'), secret: true })]);
     for (const who of ['alice', 'carl', 'spec'] as const) {
       expect(JSON.stringify(heard[who])).not.toContain(name);

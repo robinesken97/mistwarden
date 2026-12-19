@@ -1,7 +1,9 @@
 // Added for Mistwarden on 2026-12-19.
 /**
  * A leak sweep before a live deploy: one realistic stretch of a session, driven over real sockets, with every emit each
- * member's socket receives captured (onAny, attached before `authenticate`) and checked per role.
+ * member's socket receives captured (onAny, attached before `authenticate`, every argument) and checked per role, the
+ * answers to the member's own requests (acks) too. No step waits a fixed time: each waits for the events it causes, and
+ * a capture is read only after a public roll made last has reached every socket (barrier()).
  *
  * Roles: the GM; Alice, a player who owns token A (her wizard, Shield prepared); Bob, a player who owns another token;
  * Carl, a player who owns nothing; a spectator.
@@ -22,7 +24,8 @@
  *   services/areaTriggers.ts openTriggers, are re-sent through `trigger.fired`);
  * - the REST reads a page makes on load: the campaign, the roster, the map, its areas, the dice history, another
  *   player's sheet (read by all members, by design: services/sheetHp.ts), NPC sheets and another's choices (404).
- * The GM is checked to receive each sentinel, so a sentinel that never left the server cannot make a check pass.
+ * The GM is checked to receive each sentinel in each form a member's check looks for (AC_FORMS and the rest), in both
+ * stretches, so a sentinel that never left the server cannot make a check pass.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -37,7 +40,8 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { clearState } from '../initiativeState';
-import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
+import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
@@ -69,13 +73,27 @@ const TRIGGER_NAME = `Glyph ${runId}`;
 /** The hidden trigger's save DC (an area's DC is at most 30). */
 const TRIGGER_DC = 27;
 
-const AC_LEAK = new RegExp(`"ac":${NPC_AC}\\b|"armorClass":${NPC_AC}\\b|AC ${NPC_AC}\\b`);
-const DC_LEAK = new RegExp(`"dc":${DC}\\b|DC ${DC}\\b`);
-const TRIGGER_DC_LEAK = new RegExp(`"dc":${TRIGGER_DC}\\b|"saveDc":${TRIGGER_DC}\\b|DC ${TRIGGER_DC}\\b`);
-const SAVE_LEAK = new RegExp(`"savingThrows"|"saveBonus"|"dex":${NPC_SAVE}\\b|\\+ ?${NPC_SAVE}\\b|"value":${NPC_SAVE}\\b`);
+/**
+ * Each sentinel in every form the stretch sends it in, one pattern a form: a member's check is that no form matches, the
+ * GM's that every form does, so a form that never leaves the server cannot make a member's check pass. Forms no payload
+ * carries, even the GM's (`"armorClass":87`, `AC 87`, `DC 39`, `"saveBonus"`), are left out for that reason: a new field
+ * that would carry one fails the allowlist instead.
+ */
+type Forms = Record<string, RegExp>;
+const AC_FORMS: Forms = { 'json ac': new RegExp(`"ac":${NPC_AC}\\b`) };
+const DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${DC}\\b`) };
+const TRIGGER_DC_FORMS: Forms = {
+  'json dc': new RegExp(`"dc":${TRIGGER_DC}\\b`), 'json saveDc': new RegExp(`"saveDc":${TRIGGER_DC}\\b`), 'label DC': new RegExp(`DC ${TRIGGER_DC}\\b`),
+};
+const SAVE_FORMS: Forms = {
+  'json savingThrows': /"savingThrows"/, 'json dex': new RegExp(`"dex":${NPC_SAVE}\\b`), 'json value': new RegExp(`"value":${NPC_SAVE}\\b`), 'expression +': new RegExp(`\\+ ?${NPC_SAVE}\\b`),
+};
 // Bounded as sheetHpPrivacy's are: a bare number can sit inside a UUID.
-const HP_LEAK = new RegExp(`[^\\w-]${NPC_HP}[^\\w-]`);
-const HIDDEN_LEAK = new RegExp(`${HIDDEN_NAME}|${HIDDEN_SHEET_NAME}|${HIDDEN_TOKEN}`);
+const HP_FORMS: Forms = { 'number': new RegExp(`[^\\w-]${NPC_HP}[^\\w-]`) };
+const HIDDEN_FORMS: Forms = { 'token name': new RegExp(HIDDEN_NAME), 'sheet name': new RegExp(HIDDEN_SHEET_NAME), 'token id': new RegExp(HIDDEN_TOKEN) };
+/** The forms of a sentinel the text holds. */
+const found = (text: string, forms: Forms) => Object.keys(forms).filter((form) => forms[form].test(text));
+const every = (forms: Forms) => Object.keys(forms);
 
 /**
  * What each member may be sent: event → every field path (paths() below) its payloads may hold. Built from a run of this
@@ -158,6 +176,12 @@ const OWN_SAVE: Record<string, string[]> = {
 };
 /** Their own sheet's open death save proposals (services/deathSaveProposals.ts: the owner and the GM). */
 const OWN_SHEET: Record<string, string[]> = { 'deathSave.proposals': ['characterId', 'proposals'] };
+/** The answers to Alice's own requests (ask() captures them as `ack:<event>`); no other member makes one. */
+const OWN_REQUESTS: Record<string, string[]> = {
+  'ack:combat.request': ['eventId', 'groupId', 'ok'],
+  'ack:combat.save': ['ok'],
+  'ack:dice.roll': ['id', 'ok'],
+};
 /** Alice's Shield card, and its close once she skips it. */
 const OWN_REACTION: Record<string, string[]> = {
   'reaction.offer': [
@@ -177,7 +201,7 @@ function merged(...lists: Array<Record<string, string[]>>): Record<string, Set<s
 const ALLOWED = (switchOn: boolean): Record<Member, Record<string, Set<string>>> => {
   const numbers = switchOn ? [TARGET_NUMBERS] : [];
   return {
-    alice: merged(SHARED, OWN_SHEET, OWN_SAVE, OWN_REACTION, ...numbers),
+    alice: merged(SHARED, OWN_SHEET, OWN_SAVE, OWN_REACTION, OWN_REQUESTS, ...numbers),
     bob: merged(SHARED, OWN_SHEET, OWN_SAVE, ...numbers),
     carl: merged(SHARED, ...numbers),
     spec: merged(SHARED, ...numbers),
@@ -241,25 +265,37 @@ const tokens = () => [
 ];
 const NPC_TOKENS = new Set(['orc', 'warden', HIDDEN_TOKEN]);
 
-const ask = (who: Who, event: string, payload?: unknown) =>
-  sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; eventId?: string; id?: string }>;
+type Reply = { ok: boolean; error?: string; eventId?: string; id?: string };
+/** A request with an answer: the answer is captured too, as `ack:<event>`, and checked as any emit is. */
+async function ask(who: Who, event: string, payload?: unknown): Promise<Reply> {
+  const reply = (await sockets[who].timeout(10000).emitWithAck(event, payload)) as Reply;
+  heard[who].push([`ack:${event}`, reply]);
+  return reply;
+}
 const combatEvents = (list: Array<[string, unknown]>, id: string) => list.filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent);
 const last = (who: Who, id: string) => combatEvents(heard[who], id).at(-1);
 const of = (who: Who, event: string) => heard[who].filter(([e]) => e === event).map(([, p]) => p);
-async function until(check: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 150; i++) {
+/** Waits for a condition on what was captured; no step waits a fixed time. */
+async function until(check: () => boolean, what: string, missing?: () => string[]): Promise<void> {
+  for (let i = 0; i < 300; i++) {
     if (check()) return;
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error(`timed out waiting for ${what}`);
+  throw new Error(`timed out waiting for ${what}${missing ? `: ${missing().join(', ')}` : ''}`);
 }
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const quiet = () => sleep(500);
+type Order = { active?: boolean; combatants?: Array<{ tokenId: string; initiative: number | null }> };
+/** The last initiative order a socket was sent. */
+const order = (who: Who) => of(who, 'initiative.state').at(-1) as Order | undefined;
+const initiativeOf = (who: Who, tokenId: string) => order(who)?.combatants?.find((c) => c.tokenId === tokenId)?.initiative;
 
 /** Connect and authenticate, capturing every emit from the first one after the server's `connected`. */
 async function join(who: Who): Promise<void> {
   const client = await server.connectClient(cookies[who]);
-  client.onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
+  // Every argument: a second one (none is sent today) is captured as an event of its own, `<event>#1`, which no allowlist holds.
+  client.onAny((event: string, ...args: unknown[]) => {
+    heard[who].push([event, args[0]]);
+    args.slice(1).forEach((extra, i) => heard[who].push([`${event}#${i + 1}`, extra]));
+  });
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${who}: no "authenticated" within 5s`)), 5000);
     client.once('authenticated', () => { clearTimeout(timer); resolve(); });
@@ -268,9 +304,25 @@ async function join(who: Who): Promise<void> {
   sockets[who] = client;
 }
 
-/** What a page asks for once it has joined (frontend: the stores' request events). */
-function loadPage(who: Who): void {
+/** The answer each of the page's requests has whatever is open (reactions.request_state and the death saves aside). */
+const PAGE_ANSWERS = (who: Who) => [
+  'presence.state', 'initiative.state', 'effects.state', 'atmosphere.state', 'areas:state', 'walls:replaced', 'lights:replaced',
+  // handlers/fog.ts: the GM is sent the whole fog, a member the revealed cells.
+  who === 'gm' ? 'fog:updated' : 'fog:cells', 'drawings:state', 'exploration:state',
+];
+const ROLE: Record<Who, string> = { gm: 'GM', alice: 'PLAYER', bob: 'PLAYER', carl: 'PLAYER', spec: 'SPECTATOR' };
+
+/**
+ * What a page asks for once it has joined (frontend: the stores' request events), and the wait for every answer:
+ * reactions.request_state sends what is open (none of it when nothing is), so the same reads the handler makes
+ * (handlers/economy.ts) say what to wait for; each death save request is answered with the proposals or a refusal.
+ */
+async function loadPage(who: Who): Promise<void> {
   const s = sockets[who];
+  const from = heard[who].length;
+  const offers = openFor(campaignId, ROLE[who], ids[who]).offers.map((o) => o.id);
+  const prompts = (await openSavePrompts(campaignId, ROLE[who], ids[who])).length;
+  const events = (await openCombatEvents(campaignId, ROLE[who], ids[who])).map((e) => e.id);
   s.emit('presence.request');
   s.emit('initiative.request_state');
   s.emit('effects.request_state');
@@ -283,13 +335,35 @@ function loadPage(who: Who): void {
   s.emit('drawings:request', { mapId });
   s.emit('exploration:request', { mapId });
   for (const characterId of [wizardId, bobPcId]) s.emit('deathSave.proposals.request', { characterId });
+  const got = () => heard[who].slice(from);
+  const named = (event: string) => got().filter(([e]) => e === event).map(([, p]) => (p as { id: string }).id);
+  const missing = () => [
+    ...PAGE_ANSWERS(who).filter((answer) => !got().some(([e]) => e === answer)),
+    ...(got().filter(([e]) => e === 'deathSave.proposals' || e === 'error').length >= 2 ? [] : ['the death save answers']),
+    ...offers.filter((id) => !named('reaction.offer').includes(id)).map((id) => `reaction.offer ${id}`),
+    ...(got().filter(([e]) => e === 'combat.save.prompt').length >= prompts ? [] : ['the save prompts']),
+    ...events.filter((id) => !named('combat.event').includes(id)).map((id) => `combat.event ${id}`),
+  ];
+  await until(() => missing().length === 0, `${who}'s page`, missing);
 }
 
+/**
+ * Before a capture is read: the GM makes a public roll now, and every socket is waited for until it has it. A socket's
+ * emits arrive in the order they were sent, so whatever the stretch sent a socket before has arrived by then.
+ */
+async function barrier(): Promise<void> {
+  const label = `barrier ${randomUUID().slice(0, 8)}`;
+  expect(await ask('gm', 'dice.roll', { expression: '1d1', label })).toMatchObject({ ok: true });
+  await until(() => WHO.every((who) => of(who, 'dice.rolled').some((p) => (p as { label?: string }).label === label)), 'the barrier roll on every socket');
+}
+
+/** The GM moves a visible creature; done once every socket is sent the move. */
 async function move(tokenId: string, x: number, y: number): Promise<void> {
-  const moved = new Promise<void>((resolve) => sockets.gm.once('token.moved', () => resolve()));
+  const moves = (who: Who) => of(who, 'token.moved').filter((p) => (p as { tokenId: string }).tokenId === tokenId).length;
+  const before = Object.fromEntries(WHO.map((who) => [who, moves(who)])) as Record<Who, number>;
   sockets.gm.emit('token.move.start', { tokenId, mapId });
   sockets.gm.emit('token.move.end', { tokenId, mapId, x, y });
-  await moved;
+  await until(() => WHO.every((who) => moves(who) > before[who]), `the move of ${tokenId} on every socket`);
 }
 
 const attack = (actorTokenId: string, targetTokenId: string, total: number, extra: Record<string, unknown> = {}) => ({
@@ -330,23 +404,24 @@ beforeAll(async () => {
   for (const who of WHO) cookies[who] = await server.loginAs(ids[who]);
 
   for (const who of WHO) await join(who);
-  for (const who of WHO) loadPage(who);
-  await quiet();
+  await Promise.all(WHO.map(loadPage));
 
   // Initiative: the GM adds everyone (the hidden creature too) and sets the NPCs', Alice rolls her own, the GM starts.
-  for (const tokenId of ['orc', 'pc', 'bob', 'warden', HIDDEN_TOKEN]) sockets.gm.emit('initiative.add', { tokenId, mapId });
-  await sleep(300);
+  const everyone = ['orc', 'pc', 'bob', 'warden', HIDDEN_TOKEN];
+  for (const tokenId of everyone) sockets.gm.emit('initiative.add', { tokenId, mapId });
+  await until(() => everyone.every((tokenId) => initiativeOf('gm', tokenId) !== undefined), 'the GM\'s order with everyone in it');
   sockets.gm.emit('initiative.set', { tokenId: 'orc', mapId, value: 20 });
   sockets.gm.emit('initiative.set', { tokenId: 'bob', mapId, value: 12 });
   sockets.gm.emit('initiative.set', { tokenId: 'warden', mapId, value: 8 });
   sockets.gm.emit('initiative.roll', { tokenId: HIDDEN_TOKEN, mapId });
   sockets.alice.emit('initiative.roll', { tokenId: 'pc', mapId });
-  await sleep(500);
+  await until(() => initiativeOf('gm', 'orc') === 20 && initiativeOf('gm', 'bob') === 12 && initiativeOf('gm', 'warden') === 8
+    && initiativeOf('gm', HIDDEN_TOKEN) != null && initiativeOf('gm', 'pc') != null, 'the set and rolled initiatives');
   // The hidden creature's roll was rolled (secret, for a hidden token); its place is set so the orc acts first.
   sockets.gm.emit('initiative.set', { tokenId: HIDDEN_TOKEN, mapId, value: 3 });
-  await sleep(300);
+  await until(() => initiativeOf('gm', HIDDEN_TOKEN) === 3, 'the hidden creature\'s place');
   expect(await ask('gm', 'initiative.start', {})).toMatchObject({ ok: true });
-  await quiet();
+  await until(() => WHO.every((who) => order(who)?.active === true), 'the started order on every socket');
 
   // A player's attack on the orc.
   const playerAttack = await ask('alice', 'combat.request', attack('pc', 'orc', 110));
@@ -374,7 +449,9 @@ beforeAll(async () => {
   expect(await ask('alice', 'combat.save', { eventId: made.fireball, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
   // Bob's is rolled by the GM's Resolve; effects auto applies the GM's own event once resolved.
   expect(await ask('gm', 'combat.resolve', { eventId: made.fireball })).toMatchObject({ ok: true });
-  await until(() => last('carl', made.fireball)?.stage === 'applied', 'the applied Fireball');
+  // Applied on every socket, and the hidden creature's save (its sheet's name on the roll) rolled for the GM.
+  await until(() => WHO.every((who) => last(who, made.fireball)?.stage === 'applied')
+    && of('gm', 'dice.rolled').some((p) => JSON.stringify(p).includes(HIDDEN_SHEET_NAME)), 'the applied Fireball');
 
   // A hidden trigger (once only) the orc walks into; the GM resolves its card.
   const { x, y } = tokenCentre({ position: { x: 5, y: 6 }, size: { width: 1, height: 1 } }, FRAME);
@@ -402,17 +479,16 @@ beforeAll(async () => {
   const shield = await ask('gm', 'combat.request', attack('orc', 'pc', 15));
   expect(shield).toMatchObject({ ok: true });
   made.shieldAttack = shield.eventId!;
-  await until(() => of('alice', 'reaction.offer').length > 0, 'Alice\'s Shield card');
-  await quiet();
+  await until(() => of('alice', 'reaction.offer').length > 0 && WHO.every((who) => !!last(who, made.shieldAttack)), 'Alice\'s Shield card and the attack on every socket');
 
   // Everyone reloads: a fresh socket and the page's requests; the open card and events are sent again.
+  await barrier();
   for (const who of WHO) {
     sockets[who].disconnect();
     await join(who);
-    loadPage(who);
+    await loadPage(who);
   }
-  await until(() => of('alice', 'reaction.offer').length > 1, 'Alice\'s Shield card again');
-  await sleep(1000);
+  await barrier();
   for (const who of WHO) firstStretch[who] = [...heard[who]];
 });
 
@@ -441,7 +517,7 @@ const afterReload = (list: Array<[string, unknown]>) => list.slice(list.map(([e]
 describe('a session with playersSeeTargetNumbers off', () => {
   it('sends the GM every sentinel the other checks look for, so their absence is meaningful', () => {
     const gm = JSON.stringify(firstStretch.gm);
-    for (const re of [AC_LEAK, DC_LEAK, TRIGGER_DC_LEAK, SAVE_LEAK, HP_LEAK, HIDDEN_LEAK]) expect(gm).toMatch(re);
+    for (const forms of [AC_FORMS, DC_FORMS, TRIGGER_DC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(gm, forms)).toEqual(every(forms));
     for (const text of [NPC_NAME, npcId, hiddenSheetId, SECRET_LABEL, TRIGGER_NAME, made.gmSecretRoll, made.aliceSecretRoll]) expect(gm).toContain(text);
     const events = new Set(firstStretch.gm.map(([e]) => e));
     for (const e of ['trigger.fired', 'trigger.resolved', 'dice.rolled.secret', 'reaction.offer']) expect({ e, got: events.has(e) }).toEqual({ e, got: true });
@@ -464,15 +540,12 @@ describe('a session with playersSeeTargetNumbers off', () => {
 
   it.each(MEMBERS)('%s receives no NPC Armor Class, save bonus, hit points or hidden creature; the DC only on their own save', (who) => {
     const all = sweepText(who);
-    expect(all).not.toMatch(AC_LEAK);
-    expect(all).not.toMatch(SAVE_LEAK);
-    expect(all).not.toMatch(HP_LEAK);
-    expect(all).not.toMatch(HIDDEN_LEAK);
+    for (const forms of [AC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(hiddenSheetId);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(npcId);
-    if (who === 'carl' || who === 'spec') expect(all).not.toMatch(DC_LEAK);
-    else expect(all).toMatch(DC_LEAK);
+    if (who === 'carl' || who === 'spec') expect(found(all, DC_FORMS)).toEqual([]);
+    else expect(found(all, DC_FORMS)).not.toEqual([]);
   });
 
   it.each(MEMBERS)('%s receives no secret event, no secret roll but their own, and no GM-only trigger data', (who) => {
@@ -480,7 +553,7 @@ describe('a session with playersSeeTargetNumbers off', () => {
     const events = new Set(firstStretch[who].map(([e]) => e));
     for (const e of ['trigger.fired', 'trigger.resolved', 'dice.rolled.secret', 'area:added', 'area:removed', 'area.damage', 'token.damaged']) expect({ e, got: events.has(e) }).toEqual({ e, got: false });
     const all = sweepText(who);
-    expect(all).not.toMatch(TRIGGER_DC_LEAK);
+    expect(found(all, TRIGGER_DC_FORMS)).toEqual([]);
     expect(all).not.toContain(made.gmSecretRoll);
     expect(all).not.toContain('openTriggers');
     if (who === 'alice') {
@@ -533,9 +606,12 @@ describe('the same table once the GM turns playersSeeTargetNumbers on', () => {
   const second = {} as Record<Who, Array<[string, unknown]>>;
   let secretAgain = '';
   beforeAll(async () => {
+    // Alice skips her card: the card closes and the attack goes on, on every socket, before the capture starts again.
+    const before = Object.fromEntries(WHO.map((who) => [who, combatEvents(heard[who], made.shieldAttack).length])) as Record<Who, number>;
     expect(await ask('alice', 'reaction.resolve', { id: (of('alice', 'reaction.offer')[0] as ReactionOffer).id, choice: 'skip' })).toMatchObject({ ok: true });
+    await until(() => of('alice', 'reaction.resolved').length > 0
+      && WHO.every((who) => combatEvents(heard[who], made.shieldAttack).length > before[who]), 'the closed card and the attack going on');
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
-    await quiet();
     for (const who of WHO) heard[who] = [];
     const hit = await ask('alice', 'combat.request', attack('pc', 'orc', 110));
     expect(hit).toMatchObject({ ok: true });
@@ -544,24 +620,39 @@ describe('the same table once the GM turns playersSeeTargetNumbers on', () => {
     const secret = await ask('gm', 'combat.request', attack('orc', 'bob', 2, { secret: true }));
     expect(secret).toMatchObject({ ok: true });
     secretAgain = secret.eventId!;
-    await until(() => MEMBERS.every((who) => !!last(who, hit.eventId!) && !!last(who, save.eventId!)) && !!last('gm', secretAgain), 'the events');
-    for (const who of MEMBERS) loadPage(who);
-    await sleep(1000);
+    // The orc's and the Warden's saves are rolled for the GM (dice.rolled with the event's id).
+    const savesRolled = () => of('gm', 'dice.rolled').filter((p) => (p as { combatEventId?: string }).combatEventId === save.eventId).length;
+    await until(() => MEMBERS.every((who) => !!last(who, hit.eventId!) && !!last(who, save.eventId!)) && !!last('gm', secretAgain) && savesRolled() >= 2, 'the events');
+    await Promise.all(WHO.map(loadPage));
+    await barrier();
     for (const who of WHO) second[who] = [...heard[who]];
+  });
+
+  it('sends the GM the sentinels the checks below look for, so their absence is meaningful here too', () => {
+    const gm = JSON.stringify(second.gm);
+    // The forms this stretch sends (no map is sent, no sheet's roll is made): the members' checks test every form.
+    expect(found(gm, AC_FORMS)).toEqual(['json ac']);
+    expect(found(gm, DC_FORMS)).toEqual(['json dc']);
+    expect(found(gm, SAVE_FORMS)).toEqual(['json value', 'expression +']);
+    expect(found(gm, HP_FORMS)).toEqual(['number']);
+    expect(found(gm, HIDDEN_FORMS)).toEqual(['token name', 'token id']);
+    for (const text of [NPC_NAME, npcId]) expect(gm).toContain(text);
+    expect(combatEvents(second.gm, secretAgain).length).toBeGreaterThan(0);
+    const npcRolls = second.gm.filter(([e]) => e === 'combat.event').flatMap(([, p]) => (p as CombatEventSent).targets)
+      .filter((t) => 'tokenId' in t.creature && NPC_TOKENS.has(t.creature.tokenId) && 'roll' in t);
+    expect(npcRolls.length).toBeGreaterThan(0);
   });
 
   it.each(MEMBERS)('%s now reads the Armor Class and the DC, and still no field outside their allowlist', (who) => {
     expect(outsideAllowlist(second[who], ALLOWED(true)[who])).toEqual([]);
     const all = JSON.stringify(second[who]);
-    expect(all).toMatch(AC_LEAK);
-    expect(all).toMatch(DC_LEAK);
+    expect(found(all, AC_FORMS)).not.toEqual([]);
+    expect(found(all, DC_FORMS)).not.toEqual([]);
   });
 
   it.each(MEMBERS)('%s still receives no save bonus, hit points, hidden creature, NPC sheet or secret event', (who) => {
     const all = JSON.stringify(second[who]);
-    expect(all).not.toMatch(SAVE_LEAK);
-    expect(all).not.toMatch(HP_LEAK);
-    expect(all).not.toMatch(HIDDEN_LEAK);
+    for (const forms of [SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(npcId);
     expect(combatEvents(second[who], secretAgain)).toEqual([]);
@@ -600,10 +691,7 @@ describe('the REST reads a page makes on load', () => {
     }
     expect((bodies.dice as { rolls: unknown[] }).rolls.length).toBeGreaterThan(0);
     const all = JSON.stringify(bodies);
-    expect(all).not.toMatch(SAVE_LEAK);
-    expect(all).not.toMatch(HP_LEAK);
-    expect(all).not.toMatch(HIDDEN_LEAK);
-    expect(all).not.toMatch(TRIGGER_DC_LEAK);
+    for (const forms of [SAVE_FORMS, HP_FORMS, HIDDEN_FORMS, TRIGGER_DC_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(hiddenSheetId);
     expect(all).not.toContain(npcId);
     expect(all).not.toContain(NPC_NAME);
@@ -623,8 +711,9 @@ describe('the REST reads a page makes on load', () => {
 
   it('answers the GM the sentinels the checks above look for', async () => {
     const all = JSON.stringify(await Promise.all(Object.values(loadUrls()).map(async (url) => (await get('gm', url)).body)));
-    expect(all).toMatch(HIDDEN_LEAK);
-    expect(all).toMatch(HP_LEAK);
+    for (const forms of [SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual(every(forms));
+    // The once-only trigger is gone once fired; its DC stays in its save roll's label in the dice history.
+    expect(found(all, TRIGGER_DC_FORMS)).toEqual(['label DC']);
     expect(all).toContain(npcId);
     expect(all).toContain(hiddenSheetId);
     expect(all).toContain(made.gmSecretRoll);
