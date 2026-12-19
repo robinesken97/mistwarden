@@ -82,3 +82,23 @@ it('clears all walls on the second press only', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Confirm clear all?' }));
   expect(props.onClearAll).toHaveBeenCalledTimes(1);
 });
+
+it('shows one selected door\'s lock: its DC, and Arcane Lock with the DC it makes (D3)', () => {
+  const props = renderTab({
+    wallMode: 'wall-select', selectedCount: 1, selectedSegmentType: 'door-locked',
+    selectedDoorLock: { lockDc: 15, arcaneLock: true, suppressedRounds: 0 }, onSelectedDoorLockChange: vi.fn(),
+  });
+  expect(screen.getByText('DC 25 with the spell')).toBeTruthy();
+  chooseOption(screen.getByRole('combobox', { name: 'Lock DC' }), '20');
+  expect(props.onSelectedDoorLockChange).toHaveBeenLastCalledWith({ lockDc: 20 });
+  chooseOption(screen.getByRole('combobox', { name: 'Lock DC' }), '');
+  expect(props.onSelectedDoorLockChange).toHaveBeenLastCalledWith({ lockDc: null });
+  fireEvent.click(screen.getByRole('switch', { name: 'Arcane Lock' }));
+  expect(props.onSelectedDoorLockChange).toHaveBeenLastCalledWith({ arcaneLock: false });
+});
+
+it('shows no lock for a selection that is no single door', () => {
+  renderTab({ wallMode: 'wall-select', selectedCount: 2, selectedSegmentType: 'wall', selectedDoorLock: null });
+  expect(screen.queryByRole('combobox', { name: 'Lock DC' })).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Arcane Lock' })).toBeNull();
+});

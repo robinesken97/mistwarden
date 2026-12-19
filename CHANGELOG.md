@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)
+- Open trigger cards are kept in the database (new table `TriggerCard`) instead of in memory, so a restart of the server loses none; the GM's page gets them back with the map's areas. A campaign keeps its newest 50.
+- A trigger can be set off by a creature moving in (as before), by its door being opened (`triggerOn: 'door'`, `triggerDoorId`) or by the GM (`trigger.fire`); explosive runes deal to every creature in their burst (`burstFt`); a spell glyph holds a spell (`storedSpellName`, `storedSpellLevel`, `storedSpellId`) of 3rd level or lower, or up to the slot the glyph is cast with (`glyphSlotLevel`, 3 to 9), that the GM casts from the card. A player may place a glyph as its caster, hidden from every player until it goes off. New `MapArea` columns, all additive.
+- A door can carry a lock DC and Arcane Lock (+10 to the DC; its caster and named creatures pass, `lockPasses`), set in the Walls panel's Select mode. A player can neither open a locked door nor move a token through one; the GM can. `door.knock` casts Knock: a lock unlocked, an Arcane Lock suppressed for 10 minutes. Players are sent nothing of a lock.
+
 ### Changed (a token bound to an NPC sheet no longer names the sheet to players)
 - A player is sent a token's `characterId` only where that sheet is theirs to know of: one they read whole (a player character, their own, one whose token they control) or one whose hit points they are sent (a bound token's bar is on, which names it in `character.hp.updated` anyway). Anyone else gets `characterId: null` on the map, in a live token update, in `initiative.state`, and no `characterId` on a `combat.event` creature. The GM is sent every id as before.
 - `effects.state` follows: an effect on, from, or marking such a sheet reaches that player with the bound token they are sent (`targetTokenId`, `sourceTokenId`, `markTargetId`) in place of the sheet's id, so badges, links, marks and attack modifiers still find the creature. `character.updated` with `tokensChanged` reaches them without the sheet's id, `character.hp.updated { hp: null }` goes only to who had the hit points before, and the `effect.mark` answer names such a creature by the token picked.
