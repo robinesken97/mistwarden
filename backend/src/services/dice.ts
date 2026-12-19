@@ -45,6 +45,15 @@
  * summary read it), and the sheet's name in the breakdown's `sheet`, which
  * the history route reads and never sends.
  *
+ * A roll made for a creature is named to each member by the rule a combat
+ * event names its actor by (services/combatEventView.ts, Mistwarden,
+ * 2026-12-19): a member the map does not send that token by name reads
+ * "Unknown creature", in the purpose and label too. Who is sent it is read
+ * when it is rolled and stored as `namedTo` (utils/logVisibility.ts
+ * rollNamedTo), so the history, a rejoin and the players' AI summary read
+ * what the live copy said. Its roller and the GMs read it whole; so does
+ * everyone a GM's own public roll that is no combat roll, as the GM made it.
+ *
  * `damageParts` (Mistwarden, 2026-12-16) says which part of a damage roll is
  * of which type: kept in the breakdown as `parts` where they are sound for
  * the expression rolled, dropped without a word otherwise and for a roll
@@ -64,7 +73,8 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
-import type { RollAudience } from '../utils/logVisibility';
+import { unnamedTo, withoutNames, type RollAudience } from '../utils/logVisibility';
+import { seenBy } from './effects';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
@@ -148,6 +158,17 @@ async function rolledToken(roller: DiceRoller, tokenId: string | null | undefine
   if (!token || roller.role === 'GM') return token;
   const spiritVisible = await getSpiritVisibility(roller.campaignId, roller.userId);
   return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? token : undefined;
+}
+
+/**
+ * The members, GMs aside, the map sends this token by name now (services/effects.ts seenBy `tokenIds`: an obscured one
+ * only to its controller), as a combat event judges who may read its actor's name. Null where every member is.
+ */
+async function namedToOf(campaignId: string, tokenId: string): Promise<string[] | null> {
+  const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+  const seen = await seenBy(campaignId, members);
+  const named = members.filter((m) => seen.get(m.userId)?.tokenIds.has(tokenId) === true).map((m) => m.userId);
+  return named.length === members.length ? null : named;
 }
 
 /**
@@ -238,6 +259,9 @@ export async function rollForMember(
   // A hidden token's roll would tell the table something hidden acts: secret
   // unless the roller said otherwise (Mistwarden, 2026-12-04).
   const secret = parsed.data.secret ?? token?.visible === false;
+  // Who may read the creature's name (namedToOf); a secret roll goes to its roller and the GMs, and a GM's own public roll
+  // that is no combat roll goes out as the GM made it.
+  const namedTo = token && !secret && (combat || roller.role !== 'GM') ? await namedToOf(roller.campaignId, token.id) : null;
 
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
@@ -283,7 +307,7 @@ export async function rollForMember(
       expression,
       result: rollResult.total,
       // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
-      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience) }),
+      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }) }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
@@ -377,6 +401,7 @@ export async function rollForMember(
   const copyFor = (reader: HpReader): RollSent => {
     const copy = reader.role === 'GM' ? gmData : rollData;
     const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+    if (namedTo && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName]);
     if (!toMembers || reader.role === 'GM') return named;
     const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
@@ -411,7 +436,7 @@ export async function rollForMember(
       const reader = readerOf(s);
       if (reader.role === 'GM' || combat.audience(reader.userId, reader.role)) s.emit('dice.rolled', copyFor(reader));
     }
-  } else if (!realName && !nameFor) {
+  } else if (!realName && !nameFor && !namedTo) {
     // Normal roll - broadcast to all campaign members
     io.to(roller.campaignId).emit('dice.rolled', rollData);
   } else {

@@ -26,7 +26,8 @@
  *   with nothing to send has no `consequences` field at all (an empty list would say something waits).
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
- *   to GMs; the breakdown also to the actor's controller.
+ *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
+ *   too, as on their own roll: services/dice.ts).
  * - A creature's `characterId` only where its token may name that sheet to the viewer (`namesSheet`: services/sheetHp.ts
  *   sheetIdsSentTo, as the map sends the token); left out otherwise, as for a creature with no sheet (Mistwarden,
  *   2026-12-18).
@@ -156,7 +157,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(maskStage && { stage: 'rolled' as const }),
     against,
     targets,
-    actor: event.actor && (viewer.controlsActor ? stripReal(viewer, event.actor) : creatureFor(viewer, event.actor)),
+    actor: event.actor && (viewer.controlsActor ? { ...stripReal(viewer, event.actor), name: event.actor.realName ?? event.actor.name } : creatureFor(viewer, event.actor)),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

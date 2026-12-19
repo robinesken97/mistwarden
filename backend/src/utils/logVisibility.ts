@@ -22,7 +22,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sentTo', 'shapeOnly'] as const;
+const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -39,15 +39,52 @@ export function withoutAudience<T>(breakdown: T): T {
 }
 
 /**
- * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included
- * (not their GM's audit view), and one they are sent as a shape names no creature and no roller (`anonymous`).
+ * A roll made for a creature (services/dice.ts) that some member is not sent by name when it is rolled is stored with
+ * `namedTo` in its `breakdown`: the members (GMs aside) the map sent that token whole then, as a combat event judges its
+ * actor (services/combatEventView.ts: tokenPublicName, and "is this token sent to this reader"). Every other member
+ * reads it as "Unknown creature", with that name taken out of its purpose and label too; the roller and the GMs read it
+ * as stored. A roll without the key (every member was sent the creature, or no rule applies) is read as stored.
  */
-export function rollAsSentTo(roll: { userId: string | null; secret: boolean; characterName: string | null; breakdown: unknown }, viewerId: string, isGM: boolean): { secret: boolean; characterName: string | null; anonymous: boolean } {
-  const as = { secret: roll.secret, characterName: roll.characterName, anonymous: false };
+export function rollNamedTo(breakdown: unknown): string[] | null {
+  const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
+  return Array.isArray(b.namedTo) ? b.namedTo.filter((x): x is string => typeof x === 'string') : null;
+}
+
+/** Whether this viewer reads the roll's creature as "Unknown creature" (rollNamedTo). */
+export function unnamedTo(roll: { userId: string | null; breakdown: unknown }, viewerId: string | undefined, isGM: boolean): boolean {
+  const named = rollNamedTo(roll.breakdown);
+  return !!named && !isGM && (!viewerId || (viewerId !== roll.userId && !named.includes(viewerId)));
+}
+
+/** A roll's words with these names taken out: the creature as "Unknown creature", and the names out of purpose and label. */
+export function withoutNames<T extends { characterName: string | null; purpose: string | null; label: string | null }>(roll: T, names: ReadonlyArray<string | null | undefined>): T {
+  const kept = [...new Set(names.filter((n): n is string => !!n && n.trim() !== '' && n !== UNKNOWN_CREATURE))].sort((a, b) => b.length - a.length);
+  const out = (text: string | null) => (text ? kept.reduce((t, n) => t.split(n).join(UNKNOWN_CREATURE), text) : text);
+  return { ...roll, characterName: UNKNOWN_CREATURE, purpose: out(roll.purpose), label: out(roll.label) };
+}
+
+/** The sheet's name a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts). */
+export const rollSheet = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
+
+/**
+ * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included
+ * (not their GM's audit view), and one they are sent as a shape names no creature and no roller (`anonymous`). A roll
+ * whose creature they are not sent by name (rollNamedTo) names it "Unknown creature", in its purpose and label too
+ * (`unnamed`).
+ */
+export function rollAsSentTo(
+  roll: { userId: string | null; secret: boolean; characterName: string | null; breakdown: unknown; purpose?: string | null; label?: string | null },
+  viewerId: string,
+  isGM: boolean,
+): { secret: boolean; characterName: string | null; anonymous: boolean; unnamed: boolean; purpose: string | null; label: string | null } {
+  const words = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
+  const unnamed = unnamedTo(roll, viewerId, isGM);
+  const told = unnamed ? withoutNames(words, [roll.characterName, rollSheet(roll.breakdown)?.name]) : words;
+  const as = { secret: roll.secret, ...told, anonymous: false, unnamed };
   const { sentTo, shapeOnly } = rollAudience(roll.breakdown);
   if (isGM || !roll.secret || sentTo.length === 0) return as;
   const shape = roll.userId !== viewerId && shapeOnly.includes(viewerId);
-  return { secret: false, characterName: shape ? UNKNOWN_CREATURE : roll.characterName, anonymous: shape };
+  return { ...as, secret: false, characterName: shape ? UNKNOWN_CREATURE : as.characterName, anonymous: shape };
 }
 
 /** A GM sees every roll, everyone else the public ones, their own secret ones and a zone's roll on a creature they were sent. */

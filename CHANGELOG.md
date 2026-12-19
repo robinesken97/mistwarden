@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a roll names its creature per reader)
+- A roll made for a creature names it to each member as the combat event names its actor: a member the map does not send that creature reads "Unknown creature", in the roll's purpose and label too. Live, in the dice history, after a rejoin and in the players' AI summary alike; the export holds no rolls and stays the GM's.
+- The roller and the GM read the roll as before. An obscured creature a player controls keeps its name on that player's own roll, and now in the combat event they are sent of it too. A GM's own public roll that is no combat roll goes out as the GM made it.
+- Turning "Players see AC and DC" on or off during a session sends the map's spell areas again, with or without their DC.
+- A player sees the DC of a spell area their own character concentrates on, also where the GM placed it.
+
 ### Added (the combat log reads the server's combat events)
 - The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
 - A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.

@@ -197,13 +197,15 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
  * when it does.
  *
  * `saveDc` is a target number like the DC of a combat event (combatEventView.ts): it goes to the GM, to a player on their
- * own area, and to everyone where the campaign's `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null.
+ * own area or on one their character concentrates on (their own spell's), and to everyone where the campaign's
+ * `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null.
  */
 export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
   if (role === 'GM') return area;
   // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
   const known = 'triggerOn' in area ? { ...area, ...GLYPH_UNSENT } : area;
-  const seen = seeNumbers || (!!userId && area.authorId === userId) || area.saveDc === null ? known : { ...known, saveDc: null };
+  const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
+  const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
   if (!seen.concentrationOf) return seen;
   const player = casters.get(seen.concentrationOf);
   return player && player === userId ? seen : { ...seen, concentrationOf: null };
