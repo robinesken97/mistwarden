@@ -72,6 +72,17 @@ describe('the DM\'s trigger card', () => {
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
   });
 
+  it('manual: the lead says what to roll, the save line holds the DC and the ability only', async () => {
+    send('trigger.fired', { ...fired, mode: 'manual' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+    send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
+    const { rolled: _r, amount: _a, ...manual } = dealt;
+    send('area.damage', { ...manual, mode: 'manual', save: { ability: 'dex', dc: 14 } });
+    const card = screen.getByRole('region', { name: 'Trigger Glyph of Warding, resolved' });
+    expect(card).toHaveTextContent('Brann set off Glyph of Warding. Roll 5d8.');
+    expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX');
+  });
+
   it('closes a card the server no longer holds', async () => {
     socket.resolveTrigger.mockResolvedValueOnce({ ok: false, error: 'That trigger is no longer waiting' } as never);
     send('trigger.fired', { ...fired, mode: 'auto', hidden: false });

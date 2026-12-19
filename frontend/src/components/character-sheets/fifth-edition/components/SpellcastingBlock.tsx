@@ -232,7 +232,7 @@ function CastPicker({ spell, spellcasting, live, held, build, preview, cantrip, 
   const noteId = `cast-note-${spell.name.replace(/\W+/g, '-')}`;
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   return (
-    <div data-cast-picker className="@container mt-4 pb-3 ml-13 pointer-coarse:ml-11.5 text-sm text-ink">
+    <div data-cast-picker className="@container mt-4 pb-3 ml-13 text-sm text-ink">
       {step.kind === 'level' && (
         <BlockStack>
           <Block>
@@ -665,7 +665,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
         // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-        <div className={cn('mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink empty:hidden', live && 'pointer-coarse:ml-11.5')}>
+        <div className="mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink empty:hidden">
           {kind && <p className="text-ink-secondary">{kind}</p>}
           {hasTags && <div className="flex items-center gap-2 @min-[40rem]:hidden"><Tags spell={spell} /></div>}
           {innate?.uses && (
