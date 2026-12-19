@@ -131,7 +131,8 @@ export type ContestAck = { ok: true; contest: Contest } | { ok: false; error: st
 /** A reaction card, `reaction.offer`: to the DM and the player of the reacting token. */
 export interface ReactionOffer {
   id: string;
-  kind: 'opportunityAttack' | 'ready';
+  /** `event`: a combat event's reaction window (an attack hits the reactor); `options` lists what it can take. */
+  kind: 'opportunityAttack' | 'ready' | 'event';
   reactorTokenId: string;
   mapId: string;
   reactorName: string;
@@ -144,6 +145,9 @@ export interface ReactionOffer {
   mode: 'auto' | 'suggest' | 'manual';
   /** When it counts as Skip (ms since the epoch), or null for no limit. */
   expiresAt: number | null;
+  /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
+  eventId?: string;
+  options?: Array<{ key: string; name: string; slotLevels?: number[] }>;
 }
 
 /** `reaction.resolved`: the card closed. */

@@ -172,6 +172,8 @@ export type Modifier =
   | { kind: 'turn'; hook: FeatureTurnHook }
   /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
   | { kind: 'kill'; hook: KillHook }
+  /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
+  | { kind: 'reaction'; reaction: ReactionHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
@@ -247,7 +249,7 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction'];
 
 /**
  * A spell modifier, by what it does:
@@ -298,6 +300,16 @@ export type FeatureTurnHook =
  *   `hostile`: only where the creature was hostile (a token marked hostile).
  */
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
+
+/**
+ * A reaction, by what it does when its trigger `on` happens to the holder (the trigger words are `Trigger`'s;
+ * `hit`: an attack hits it, before the damage is applied):
+ * - `ac`: `amount` more Armor Class against the triggering attack, and an effect with it on the holder for `rounds`
+ *   on the holder's own clock, so it ends as its next turn starts at 1 (Shield: 5, 1);
+ * - `halve`: the triggering attack's damage halved (Uncanny Dodge).
+ * A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ */
+export type ReactionHook = { on: 'hit'; do: 'ac'; amount: number; rounds: number } | { on: 'hit'; do: 'halve' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
