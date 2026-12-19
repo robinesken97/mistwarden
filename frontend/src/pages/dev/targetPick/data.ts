@@ -9,7 +9,9 @@
 // Names: SRD 5.1 or invented.
 // ============================================
 
-import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import { TokenDisposition, TokenLayer, TokenType, type DiceRolledEvent, type Token } from '@/types';
+import { rollDice } from '@/utils/dice-parser';
+import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
@@ -204,7 +206,7 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
     const id = token.id;
     const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
     const face = FACES[spell][id];
-    if (waiting.includes(id) || face === undefined) return { creature: creature(id), outcome: null };
+    if (waiting.includes(id) || face === undefined) return { creature: creature(id), pending: true };
     const total = face + bonus;
     const outcome = total >= s.dc ? 'success' : 'fail';
     const base: CombatTarget = { creature: creature(id), roll: { rollId: `r-${id}`, total, face }, outcome };
@@ -223,13 +225,32 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
     return base;
   });
   return {
-    id: `ev-${spell}`, kind: 'cast', stage, groupId: null, actor: creature('maren'), targets,
+    id: `ev-${spell}`, kind: 'cast', stage, groupId: null, actor: { ...creature('maren'), name: s.caster }, targets,
     against: { kind: 'dc', dc: s.dc, ability: s.ability },
     ...(rolledDamage && { damage: rolledDamage }),
     spell: { id: spell, name: s.name, slotLevel: s.slot },
     ...(s.damage && { onSuccess: { damage: s.onSuccess, from: 'spell' as const } }),
     round: 2, turn: creature('maren'), secret: false, createdAt: '2026-12-18T10:00:00.000Z',
   };
+}
+
+/** The event's rolls as the dice log holds them (`dice.rolled`): the damage and each save made, by the real parser with the fixture's faces. */
+export function rollsOf(spell: SpellKey, event: CombatEvent): DiceRolledEvent[] {
+  const s = SPELLS[spell];
+  const made = (id: string, name: string, kind: 'damage' | 'save', expression: string, sides: number, faces: number[], parts?: DamageRollPart[]): DiceRolledEvent => {
+    let at = 0;
+    const breakdown = withDamageParts(rollDice(expression, () => (faces[at++] - 0.5) / sides), parts);
+    return { id, combatEventId: event.id, userId: 'u', userName: name, characterName: name, expression, result: breakdown.total, breakdown, purpose: null, kind, timestamp: event.createdAt, secret: false };
+  };
+  const lines = damageLines(s);
+  return [
+    ...(event.damage ? [made('r-dmg', s.caster, 'damage', lines.map((l) => l.expression).join('+'), 6, lines.flatMap((l) => l.dice), lines.map((l) => ({ expression: l.expression, type: l.type })))] : []),
+    ...event.targets.flatMap((t) => {
+      if (!t.roll) return [];
+      const bonus = t.roll.total - t.roll.face!;
+      return [made(t.roll.rollId!, t.creature.name, 'save', `1d20${bonus < 0 ? bonus : `+${bonus}`}`, 20, [t.roll.face!])];
+    }),
+  ];
 }
 
 /** The campaign's two switches of what players are sent (Rules tab; both off by default). */

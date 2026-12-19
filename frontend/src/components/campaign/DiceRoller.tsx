@@ -18,6 +18,9 @@ import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
 import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
+import EventEntry from './combat/EventLog';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { combatColumns, loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -73,6 +76,9 @@ function rollLocally(
     secret: false,
   };
 }
+
+/** Rolls kept in the list; the oldest go first. */
+const KEPT_ROLLS = 50;
 
 /** The dice, d20 first: the die rolled most. */
 const QUICK_ROLLS = [
@@ -138,6 +144,10 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
 
   // Roll history state
   const [rolls, setRolls] = useState<DiceRolledEvent[]>([]);
+  /** The table's combat events (useCombatEventsSync), each drawn as one entry with its rolls in it. */
+  const events = useCombatEvents((s) => s.events);
+  /** The events kept when the history was cleared: they go with their rolls. */
+  const [clearedEvents, setClearedEvents] = useState<ReadonlySet<string>>(() => new Set());
   const [isRolling, setIsRolling] = useState(false);
 
   /**
@@ -230,7 +240,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
     const loadHistory = async () => {
       setHistoryIn(false);
       try {
-        const fetched = await getDiceRolls(campaign.id, 50);
+        const fetched = await getDiceRolls(campaign.id, KEPT_ROLLS);
         if (cancelled) return;
         const visible = fetched.filter((r) => mayDisplayRoll(r, user?.id, userRole === 'GM'));
         const arrivedLive = liveDuringRead.current ?? new Set<string>();
@@ -250,7 +260,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
           merged.sort(
             (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
           );
-          return merged.slice(0, 50);
+          return merged.slice(0, KEPT_ROLLS);
         });
       } catch (err) {
         console.error('[DiceRoller] Failed to load roll history:', errorSummary(err));
@@ -322,7 +332,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
       // Newest first in state; the list renders oldest-first, chat style.
       // A roll already listed (sent twice, or loaded with the history while
       // it was on its way) is not added again.
-      setRolls((prev) => (prev.some((r) => rollKey(r) === rollKey(data)) ? prev : [data, ...prev].slice(0, 50)));
+      setRolls((prev) => (prev.some((r) => rollKey(r) === rollKey(data)) ? prev : [data, ...prev].slice(0, KEPT_ROLLS)));
     };
 
     socket.onDiceRolled(handleDiceRolled);
@@ -349,7 +359,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
       };
       liveDuringRead.current?.add(rollKey(auditRoll));
 
-      setRolls((prev) => (prev.some((r) => rollKey(r) === rollKey(auditRoll)) ? prev : [auditRoll, ...prev].slice(0, 50)));
+      setRolls((prev) => (prev.some((r) => rollKey(r) === rollKey(auditRoll)) ? prev : [auditRoll, ...prev].slice(0, KEPT_ROLLS)));
     };
 
     socket.onDiceRolledSecret(handleSecretRollAudit);
@@ -388,6 +398,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
     const handleHistoryCleared = () => {
       console.log('[DiceRoller] Dice history cleared by DM');
       setRolls([]);
+      setClearedEvents(new Set(Object.keys(useCombatEvents.getState().events)));
     };
 
     socket.onDiceHistoryCleared(handleHistoryCleared);
@@ -501,6 +512,14 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
    */
   const shownRolls = visibleRolls(rolls, user?.id, userRole === 'GM', showSecretRolls);
 
+  // The log's entries, newest first as the rolls are: an event with its rolls in it, every other roll as it is. A secret event goes with the secret rolls.
+  const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret));
+  const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
+  const columns = combatColumns(
+    shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
+    shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
+  );
+
   // "Reroll (Inspiration)" under my newest roll, for a 5E character of mine
   // (or, for the GM, any) that holds inspiration, when the campaign's
   // inspiration effect rerolls. The list carries no sheets, so that
@@ -581,7 +600,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
   /** Any secret roll this viewer could see — decides whether to offer the toggle. */
   const hasSecretRolls = rolls.some(
     (roll) => roll.secret && mayDisplayRoll(roll, user?.id, userRole === 'GM')
-  );
+  ) || Object.values(events).some((e) => e.secret);
 
   /**
    * Follow new rolls to the bottom, unless the reader has scrolled up to look
@@ -597,9 +616,9 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
    * scrollIntoView, which would drag the whole sidebar with it — same reason
    * the chat panel does.
    */
-  const newestRoll = shownRolls[0];
-  const newestRollKey = newestRoll ? rollKey(newestRoll) : null;
-  const newestIsMine = newestRoll !== undefined && newestRoll.userId === user?.id;
+  const newest = shown[0];
+  const newestRollKey = !newest ? null : newest.kind === 'roll' ? rollKey(newest.roll) : newest.key;
+  const newestIsMine = newest !== undefined && (newest.kind === 'roll' ? [newest.roll] : newest.rolls).some((roll) => roll.userId === user?.id);
   useLayoutEffect(() => {
     const container = rollsContainerRef.current;
     if (!container || newestRollKey === null) return;
@@ -611,6 +630,11 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
     wasAtBottomRef.current = true;
     setNewBelow(false);
   }, [newestRollKey, newestIsMine]);
+  // An event's entry grows in place as its saves come in: a reader at the bottom stays there.
+  useLayoutEffect(() => {
+    const container = rollsContainerRef.current;
+    if (wasAtBottomRef.current && Object.keys(events).length > 0) container?.scrollTo({ top: container.scrollHeight });
+  }, [events]);
 
   /**
    * A reader at the newest roll stays there as the log's box changes size: a
@@ -949,7 +973,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
         aria-relevant="additions"
         className="flex-1 overflow-y-auto min-h-0"
       >
-        {rolls.length === 0 ? (
+        {rolls.length === 0 && shown.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 h-full text-center p-4">
             <span aria-hidden="true" className="grid size-10 place-items-center rounded-full ring-2 ring-inset ring-ink-muted">
               <Dices className="size-5 text-ink-muted" />
@@ -960,12 +984,15 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
           </div>
         ) : (
           // Oldest at the top, newest at the bottom, like the chat panel beside
-          // it. `shownRolls` is newest-first in state, so this reverses a copy
+          // it. `shown` is newest-first as the state is, so this reverses a copy
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
           // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className={cn('row-list', LOG_AIR)} style={rollColumns(shownRolls)}>
-            {[...shownRolls].reverse().map((roll) => (
+          <div className={cn('row-list', LOG_AIR)} style={rollColumns(shownRolls, columns.totals)}>
+            {[...shown].reverse().map((item) => {
+              if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} />;
+              const { roll } = item;
+              return (
               <Fragment key={rollKey(roll)}>
               <DiceResult
                 roll={roll}
@@ -989,8 +1016,9 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
                 </div>
               )}
               </Fragment>
-            ))}
-            {shownRolls.length === 0 && (
+              );
+            })}
+            {shown.length === 0 && (
               <p className="text-sm leading-5 text-ink-muted text-center py-6">
                 Secret rolls are hidden. Use the eye button to show them.
               </p>

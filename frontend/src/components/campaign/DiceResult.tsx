@@ -132,11 +132,16 @@ export const ON_TEXT_LINES = '[&>.row-text]:self-start [&>.row-text]:text-base [
  */
 export const RESULT_COLUMN = 'flex w-[var(--roll-result,6rem)] shrink-0 flex-col items-center justify-center gap-y-(--row-l2)';
 
-/** The outcome of a roll against a number, as the log words it (rules: Hit / Miss, Critical written out, Success / Fail): 16 px bold in its colour, on its capitals. */
-export function OutcomeWord({ outcome }: { outcome: 'success' | 'fail' | 'hit' | 'miss' | 'critical' | null | undefined }) {
+/**
+ * The outcome of a roll against a number, as the log words it (rules: Hit / Miss, Critical written out, Success / Fail): 16 px bold in its
+ * colour, on its capitals. `critical`: "Critical" over its word, in the word's colour, the two centred on each other.
+ */
+export function OutcomeWord({ outcome, critical = false }: { outcome: 'success' | 'fail' | 'hit' | 'miss' | 'critical' | null | undefined; critical?: boolean }) {
   if (!outcome) return null;
   const good = outcome === 'success' || outcome === 'hit' || outcome === 'critical';
-  return <span data-outcome={outcome} className={cn('text-base leading-5 font-bold whitespace-nowrap capitalize', good ? 'text-success-ink' : 'text-danger-ink', CAP)}>{outcome}</span>;
+  const word = cn('text-base leading-5 font-bold whitespace-nowrap capitalize', good ? 'text-success-ink' : 'text-danger-ink', CAP);
+  if (!critical) return <span data-outcome={outcome} className={word}>{outcome}</span>;
+  return <span data-outcome={outcome} data-critical="" className="flex flex-col items-center gap-y-(--row-l2)"><span className={word}>Critical</span><span className={word}>{outcome}</span></span>;
 }
 
 /** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */
@@ -385,33 +390,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* The dice, as the numbers they rolled, and the formula after them (16/20 muted like the title, rules §6), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
-            {foldDice(<DieRow className="empty:hidden">
-              {detail.flatMap((group, g) => {
-                if (group.type !== 'dice') return [];
-                const kept = keptMarks(group);
-                return (group.results ?? []).map((face, i) => {
-                  const isCrit = crit !== null && kept[i] && face === crit.face;
-                  // cn does not merge classes, so the plain border colour is left
-                  // off a marked die: the stylesheet order would decide otherwise.
-                  const marked = isCrit || (mode !== null && kept[i]);
-                  return (
-                    <DieBox
-                      key={`${g}-${i}`}
-                      className={cn(
-                        !marked && 'border border-ink/20',
-                        mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
-                        !kept[i] && 'text-ink-muted line-through',
-                        isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
-                        isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
-                      )}
-                    >
-                      {face}
-                      {!kept[i] && <span className="sr-only"> dropped</span>}
-                    </DieBox>
-                  );
-                });
-              })}
-            </DieRow>)}
+            {foldDice(<RolledBoxes roll={roll} kind={kind} />)}
             {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}
@@ -606,6 +585,42 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </motion.div>
       )}
     </motion.div>
+  );
+}
+
+/** A roll's dice as boxes, as the log draws them: the kept die of advantage and disadvantage in the state's colour, a dropped one struck through, a critical's marked. `kind`: the roll's, as rollKindLabel reads it. */
+export function RolledBoxes({ roll: { breakdown }, kind }: { roll: Pick<DiceRolledEvent, 'breakdown'>; kind: RollKind | null }) {
+  const detail = Array.isArray(breakdown?.rolls) ? breakdown.rolls : [];
+  const mode = rollMode(breakdown);
+  const crit = critText(kind, breakdown);
+  return (
+    <DieRow className="empty:hidden">
+      {detail.flatMap((group, g) => {
+        if (group.type !== 'dice') return [];
+        const kept = keptMarks(group);
+        return (group.results ?? []).map((face, i) => {
+          const isCrit = crit !== null && kept[i] && face === crit.face;
+          // cn does not merge classes, so the plain border colour is left
+          // off a marked die: the stylesheet order would decide otherwise.
+          const marked = isCrit || (mode !== null && kept[i]);
+          return (
+            <DieBox
+              key={`${g}-${i}`}
+              className={cn(
+                !marked && 'border border-ink/20',
+                mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
+                !kept[i] && 'text-ink-muted line-through',
+                isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
+                isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
+              )}
+            >
+              {face}
+              {!kept[i] && <span className="sr-only"> dropped</span>}
+            </DieBox>
+          );
+        });
+      })}
+    </DieRow>
   );
 }
 
