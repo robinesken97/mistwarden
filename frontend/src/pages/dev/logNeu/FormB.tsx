@@ -9,7 +9,7 @@ import { RolledBoxes } from '@/components/campaign/DiceResult';
 import { cn } from '@/utils/cn';
 import type { CombatTargetRow } from '@/utils/combatEventRows';
 import { figureOf, ownFigure, type Act } from './model';
-import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Level, LINE, Name, notes, outcomeOf, Parts, Rolled, SMALL, Time } from './parts';
+import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Level, LINE, Name, NAME_FIRST, notes, outcomeOf, Parts, Rolled, SMALL, Time } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
 
@@ -22,7 +22,7 @@ function CreatureLine({ act, row, open, saves }: { act: Act; row: CombatTargetRo
   const save = act.item.kind === 'event' && row.roll ? act.item.rolls.find((r) => r.id === row.roll?.rollId) : undefined;
   return (
     <div data-target={row.key} className={cn('grid items-center gap-x-u8', saves ? 'grid-cols-[minmax(0,1fr)_1.5rem_4.5rem_auto]' : 'grid-cols-[minmax(0,1fr)_4.5rem_auto]')}>
-      <Parts className="min-w-0 [&>.library-row-parts]:items-center" parts={[<span key="name" className={cn('row-title', LINE)}><Name creature={row.creature} /></span>, ...notes({ ...row, ac: null })]} />
+      <Parts className={cn('min-w-0', NAME_FIRST)} parts={[<Name key="name" creature={row.creature} />, ...notes({ ...row, ac: null })]} />
       {saves && <span className={cn('text-center text-base leading-5 text-ink-muted lining-nums', CAP)} data-save-total="">{row.roll?.total}</span>}
       <span className={cn('flex justify-center text-center text-base leading-(--row-l2-lh) font-bold', OUTCOME, outcome?.ink)}><span className={CAP} data-outcome="">{outcome?.word}</span></span>
       <FigureOnLine figure={figureOf(act, row)} />
@@ -39,7 +39,7 @@ export function EntryB({ act, dice, time }: { act: Act; dice: DiceMode; time: bo
       {(open) => (
         <>
           <div className={HEAD}>
-            <DeedIcon act={act} />
+            <DeedIcon act={act} className="-my-1 size-5" />
             <span className={cn('row-title font-normal', LINE)}>{!act.own && <><Name creature={act.who} />{' '}</>}<DeedName act={act} /><Level act={act} />{time && !act.turn && <Time at={act.time} />}</span>
             {act.kind === 'check' || act.kind === 'save' ? (
               <FigureOnLine figure={own} before={dice === 'd20' && !open && act.roll ? <RolledBoxes roll={act.roll} kind={act.kind} /> : undefined} />

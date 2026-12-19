@@ -69,13 +69,13 @@ const Hidden = () => <>{' '}<span className="font-normal whitespace-nowrap text-
 export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <Hidden />}</>;
 
 /** The symbol of what was done: sword, wand, heart, or the die that was rolled. */
-export function DeedIcon({ act, className = 'size-5' }: { act: Act; className?: string }) {
+export function DeedIcon({ act, className = 'size-5', die = 20 }: { act: Act; className?: string; die?: number }) {
   const cls = cn('shrink-0 text-brand-ink', className);
   if (act.kind === 'attack') return <Sword aria-hidden="true" strokeWidth={1.8} className={cls} />;
   if (act.kind === 'cast') return <WandSparkles aria-hidden="true" strokeWidth={1.8} className={cls} />;
   if (act.kind === 'heal') return <Heart aria-hidden="true" strokeWidth={1.8} className={cls} />;
   const face = dieForExpression(displayExpression(act.roll?.expression ?? '', act.roll?.breakdown));
-  return face === null ? <Dices aria-hidden="true" strokeWidth={1.8} className={cls} /> : <DieIcon face={face} size={20} className="shrink-0" />;
+  return face === null ? <Dices aria-hidden="true" strokeWidth={1.8} className={cls} /> : <DieIcon face={face} size={die} className={cn('shrink-0', className.replace(/size-\S+/, ''))} />;
 }
 
 /** "Longsword [up]", "Perception check", "Stealth check [Secret]": what was done, with its mode. */
@@ -93,9 +93,16 @@ export function DeedName({ act, mode: shown = true }: { act: Act; /** Off where 
 
 /** Parts of one 14 px line with the short hairlines between them; a part that does not fit goes whole to the next line (the library rows' own line 2). */
 export const Parts = ({ parts, className }: { parts: ReactNode[]; className?: string }) => {
-  const shown = parts.filter(Boolean);
-  return shown.length === 0 ? null : <div className={cn('parts-line text-sm leading-5', className)}><span className="library-row-parts">{shown.map((part, i) => <span key={i}>{part}</span>)}</span></div>;
+  const line = partsOf(parts);
+  return line && <div className={cn('parts-line text-sm leading-5', className)}>{line}</div>;
 };
+/** The same parts for a ui/Row's second line, which brings their air; null without one. */
+export const partsOf = (parts: ReactNode[]) => {
+  const shown = parts.filter(Boolean);
+  return shown.length === 0 ? null : <span className="library-row-parts">{shown.map((part, i) => <span key={i}>{part}</span>)}</span>;
+};
+/** The first part as the line's name, 16 px; set on the part itself, so its own capitals are the ones trimmed and centred on. */
+export const NAME_FIRST = '[&_.library-row-parts]:items-center! [&_.library-row-parts>:first-child]:text-base';
 
 /** What a cast's saves are against: "[target] DC 15 [symbol] DEX save", without the DC where the viewer is not sent it. */
 export function AgainstDc({ act }: { act: Act }) {
@@ -165,7 +172,7 @@ export function FigureOnLine({ figure, before }: { figure: Figure | null; /** In
   const value = <span className={cn(FIGURE, figure?.open ? 'font-medium text-ink-muted' : figure?.heal ? 'font-extrabold text-success-ink' : 'font-extrabold text-ink')}>{figure?.amount}</span>;
   return (
     <span data-figure="" className={cn('flex', !figure && 'invisible')} aria-hidden={figure ? undefined : true}>
-      <OnLine end slot="var(--fig-slot)" symbol={before ? <span className="mr-u8 flex">{before}</span> : figure && <span className="mr-1.5 flex"><Symbols figure={figure} /></span>} widest={[<span key="w" className={cn(FIGURE, 'font-extrabold text-center after:whitespace-pre after:content-(--fig-widest)')} />]}>
+      <OnLine end slot="var(--fig-slot)" symbol={before ? <span className="mr-u8 flex">{before}</span> : figure && <span className="-my-1 mr-1.5 flex"><Symbols figure={figure} /></span>} widest={[<span key="w" className={cn(FIGURE, 'font-extrabold text-center after:whitespace-pre after:content-(--fig-widest)')} />]}>
         {figure?.tip ? <Tooltip content={figure.tip} side="bottom" tap>{value}</Tooltip> : value}
       </OnLine>
     </span>
