@@ -434,10 +434,11 @@ describe('the combat state the server sends and the client reads', () => {
   const client = read('frontend/src/types/index.ts');
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
+  // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
   const serverOnly = new Set(['turnsBegun?: Record<string, number>;']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
-    expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => !serverOnly.has(line)));
+    expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
   });
 });
 
