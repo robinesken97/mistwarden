@@ -7,7 +7,8 @@
  * - Uncanny Dodge (SRD 5.1, rogue 5th level): the attack's damage halved;
  * - no card where the reaction is used, the creature is at 0 hit points or incapacitated (its sheet), the attack is secret,
  *   the reactions automation is manual, or for another player's creature; no Uncanny Dodge without rolled damage;
- * - a reaction spent on one event closes the creature's card on another as Skip;
+ * - a reaction spent on one event closes the creature's card on another as Skip, and so does a drop to 0 hit points through another event;
+ * - a creature in a form: no sheet reaction in Polymorph, no spell's (Shield) in Wild Shape but its class features (Uncanny Dodge), and no cast.
  * - the GM skips every card at once (`combat.resolve`), a card's timeout counts as Skip, and so does a fight that ends.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -31,7 +32,7 @@ type Who = 'gm' | 'alice' | 'bob';
 const WHO: Who[] = ['gm', 'alice', 'bob'];
 let server: WsTestServer;
 const ids = {} as Record<Who, string>;
-let campaignId: string, mapId: string, wizardId: string, rogueId: string;
+let campaignId: string, mapId: string, wizardId: string, rogueId: string, wolfId: string;
 const sockets = {} as Record<Who, ClientSocket>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
 
@@ -97,6 +98,9 @@ beforeAll(async () => {
       { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [rogueId] },
     ],
   });
+  wolfId = (await prisma.creatureTemplate.create({
+    data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } },
+  })).id;
   mapId = (await prisma.map.create({
     data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
   })).id;
@@ -118,6 +122,7 @@ afterAll(async () => {
   await prisma.combatEvent.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.creatureTemplate.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
@@ -305,7 +310,88 @@ describe('who is asked', () => {
   });
 });
 
+describe('a creature in a form', () => {
+  /** A sheet in a form of the wolf: Wild Shape keeps its mind ('own'), Polymorph's is the form's. */
+  const formed = (sheet: object, mind: 'own' | 'form') => ({
+    ...sheet,
+    hp: { maximum: 300, current: 300, temporary: 0, form: { creatureId: wolfId, name: 'Wolf', current: 100, maximum: 100, source: mind === 'own' ? { kind: 'feature', name: 'Wild Shape' } : { kind: 'spell', name: 'Polymorph' }, mind, looks: [] } },
+  });
+  const setSheet = (id: string, data: object) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+
+  it('offers a Wild Shape wizard no Shield and a Polymorphed one none', async () => {
+    for (const mind of ['own', 'form'] as const) {
+      await setSheet(wizardId, formed(wizard(), mind));
+      const { eventId } = await orcAttack('pc', 30);
+      await until(() => last('gm', eventId!)?.stage === 'applied', `the applied event (${mind})`);
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
+    }
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    expect(offersTo('gm')).toEqual([]);
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+  });
+
+  it('refuses a Shield card taken once the creature is in a form', async () => {
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: false, error: 'That reaction cannot be taken now' });
+    expect(economy('pc')?.reaction).not.toBe(true);
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+  });
+
+  it('offers a Wild Shape rogue Uncanny Dodge and a Polymorphed one nothing', async () => {
+    await setSheet(rogueId, formed(rogue(), 'own'));
+    await orcAttack('bob', 30);
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    expect(offersTo('bob')[0].options).toEqual([{ key: 'feature:uncanny dodge', name: 'Uncanny Dodge' }]);
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'skip' })).toMatchObject({ ok: true });
+
+    heard.bob = [];
+    clearOffers();
+    fight();
+    await setSheet(rogueId, formed(rogue(), 'form'));
+    const { eventId } = await orcAttack('bob', 30);
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    await quiet();
+    expect(offersTo('bob')).toEqual([]);
+  });
+
+  it('takes Uncanny Dodge in Wild Shape: the form\'s damage halved, the reaction marked', async () => {
+    await setSheet(rogueId, formed(rogue(), 'own'));
+    const { eventId } = await orcAttack('bob', 30);
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 10, applied: true }, reactions: [{ name: 'Uncanny Dodge', damage: 'half' }] });
+    expect(economy('bob')).toMatchObject({ reaction: true });
+    // The form took it: 10 of its 100, the own 300 untouched.
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data).toMatchObject({ hp: { current: 300, form: { current: 90 } } });
+  });
+
+  it('refuses a cast by a creature in a form, with or without casting options', async () => {
+    for (const mind of ['own', 'form'] as const) {
+      await setSheet(wizardId, formed(wizard(), mind));
+      const request = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Fire Bolt' } };
+      expect(await ask('gm', 'combat.request', request)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+      expect(await ask('gm', 'combat.request', { ...request, casting: { metamagic: ['Quickened Spell'] } })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+    }
+    await setSheet(wizardId, wizard());
+    expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Fire Bolt' } })).toMatchObject({ ok: true });
+  });
+});
+
 describe('closing the window without a reaction', () => {
+  it('closes a card as Skip when its holder drops to 0 hit points through another event', async () => {
+    const first = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    // A secret attack asks no card, and applies at once: 300 damage on 300 hit points.
+    await orcAttack('pc', AC, { secret: true, damage: 300 });
+    await until(() => last('gm', first.eventId!)?.stage === 'applied', 'the first event, closed with its holder');
+    expect((await sheetOf(wizardId)).hp.current).toBe(0);
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+  });
+
   it('lets the GM skip every card at once with combat.resolve', async () => {
     const { eventId } = await orcAttack('pc', AC);
     await until(() => offersTo('alice').length === 1, "Aldra's card");

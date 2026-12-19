@@ -277,15 +277,17 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
 
 /**
  * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
- * (services/combatEvents.ts): one it passes on its own first, then the highest bonus, then one with no bonus (the GM's
+ * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
+ * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
  * call), one it fails on its own last; the first listed where they tie.
  */
-export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[]): Promise<AbilityKey> {
+export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string): Promise<AbilityKey> {
   let best = abilities[0];
   let score = -Infinity;
   for (const ability of abilities) {
-    const r = await saveRoller(campaignId, row, ability);
-    const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier;
+    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : []);
+    // Advantage or disadvantage is worth about 3.3 on a d20 (the mean of the better of two rolls over one).
+    const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier + (r.mode.mode === 'advantage' ? 3.3 : r.mode.mode === 'disadvantage' ? -3.3 : 0);
     if (s > score) [best, score] = [ability, s];
   }
   return best;
