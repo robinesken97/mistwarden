@@ -136,9 +136,16 @@ describe('a change', () => {
     expect(data.featuresAndTraits).toEqual(warlockSheet().featuresAndTraits);
   });
 
-  it('a swap at a level, once', async () => {
+  it('a swap only once a level is gained, and once at that level', async () => {
     await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' });
     await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' });
+    // Called directly at the level both were picked at: refused, whatever the client shows.
+    const sameLevel = await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' });
+    expect([sameLevel.status, sameLevel.body.message]).toEqual([400, 'Eldritch Invocations: none known from before level 4 to replace']);
+    expect((await list(owner)).body.choices[0]).toMatchObject({ feature: INVOCATIONS, swapOpen: false });
+    // A level gained (warlock 5): now one, and only one.
+    await prisma.character.update({ where: { id: warlockId }, data: { data: toJson({ ...(await stored()), classes: [{ name: 'Warlock', level: 5 }], level: 5 }) } });
+    expect((await list(owner)).body.choices[0]).toMatchObject({ feature: INVOCATIONS, swapOpen: true });
     expect((await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' })).status).toBe(200);
     const again = await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Armor of Shadows' });
     expect(again.status).toBe(400);
@@ -190,6 +197,34 @@ describe('a change', () => {
 
     expect((await change(owner, { action: 'forget', feature: pact, option: 'Pact of the Tome', spell: 'Testing Glint' })).status).toBe(200);
     expect((await stored()).spellcasting).toMatchObject({ cantrips: ['Eldritch Blast'], spells: [] });
+
+    // The GM may learn one for the character too.
+    const byGm = await change(gm, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: glint.id });
+    expect(byGm.status).toBe(200);
+    expect(byGm.body.choice.picked[0].learn.spells).toEqual(['Testing Glint']);
+  });
+
+  it("Pact of the Tome: a spell of a source the campaign does not list is refused, as the player's library leaves it out", async () => {
+    const campaignId = (await prisma.character.findUniqueOrThrow({ where: { id: warlockId } })).campaignId!;
+    const tag = 'custom:testing-hidden-book';
+    await prisma.librarySource.upsert({ where: { tag }, create: { tag, edition: '2014' }, update: {} });
+    await prisma.campaignSource.create({ data: { campaignId, tag, allowed: false } });
+    // Invented: an instance spell (campaignId null) of that source.
+    const hidden = await prisma.spellTemplate.create({ data: { name: 'Testing Veiled Spark', level: 0, source: tag, classes: ['Wizard'] } });
+    spellIds.push(hidden.id);
+    try {
+      await prisma.character.update({ where: { id: warlockId }, data: { data: toJson({ ...warlockSheet(), classes: [{ name: 'Warlock', level: 3 }], level: 3 }) } });
+      const pact = 'class:warlock:pact boon';
+      expect((await change(owner, { action: 'pick', feature: pact, option: 'Pact of the Tome' })).status).toBe(200);
+      const before = await stored();
+      for (const who of [owner, gm]) {
+        const res = await change(who, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: hidden.id });
+        expect([res.status, res.body.message]).toEqual([400, 'That spell is not in the library']);
+      }
+      expect(await stored()).toEqual(before);
+    } finally {
+      await prisma.librarySource.delete({ where: { tag } });
+    }
   });
 
   it('refuses a malformed request', async () => {

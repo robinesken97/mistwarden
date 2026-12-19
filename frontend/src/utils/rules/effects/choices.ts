@@ -222,6 +222,17 @@ function sheetChoiceFeatures(sheet: Record<string, unknown>, rows: readonly Mapp
   });
 }
 
+/**
+ * Why no option of `r` may be replaced now, or null: one per class level, and only on a level gained, that is while a pick
+ * of an earlier class level is known ("when you gain a level in this class"). The view's `swapOpen` and `swapChoice` both read it.
+ */
+function swapRefusal(r: Resolved, picks: readonly ChoicePick[]): string | null {
+  const mine = picks.filter((p) => p.feature === r.key);
+  if (mine.some((p) => p.replaced && p.level === r.classLevel)) return `${r.choice.name}: one replaced already at level ${r.classLevel}`;
+  if (!mine.some((p) => (p.level ?? 0) < r.classLevel)) return `${r.choice.name}: none known from before level ${r.classLevel} to replace`;
+  return null;
+}
+
 /** The learn block of a picked option: the spells its mapping lets the character pick, with those it has. */
 function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly MappingRow[]): ChoiceLearnView | undefined {
   const learn = optionMapping(r, name, rows)?.mapping.learn?.pick;
@@ -258,7 +269,7 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     }),
     ...(r.choice.swap && {
       swap: r.choice.swap,
-      swapOpen: mine.some((p) => (p.level ?? 0) < r.classLevel) && !mine.some((p) => p.replaced && p.level === r.classLevel),
+      swapOpen: swapRefusal(r, picks) === null,
     }),
   };
 }
@@ -381,7 +392,8 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
 /**
  * The sheet with option `out` of `feature` replaced by `option`, for a choice that allows it (Eldritch Invocations:
  * "when you gain a level in this class, you can choose one of the invocations you know and replace it with another
- * invocation that you could learn at that level"): one swap per class level, the new option's prerequisites met at it.
+ * invocation that you could learn at that level"): one swap per class level, on a level gained (a pick of an earlier class
+ * level is known), the new option's prerequisites met at it.
  */
 export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; out: string; option: string; detail?: string }): ChoiceResult {
   const sheet = rec(data);
@@ -389,9 +401,8 @@ export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { 
   if (!found) return refuse(`The character has no choice ${input.feature}`);
   const { r, all } = found;
   if (r.choice.swap !== 'classLevel') return refuse(`${r.choice.name} options are not replaced`);
-  if (readChoicePicks(sheet.choices).some((p) => p.feature === r.key && p.replaced && p.level === r.classLevel)) {
-    return refuse(`${r.choice.name}: one replaced already at level ${r.classLevel}`);
-  }
+  const notNow = swapRefusal(r, readChoicePicks(sheet.choices));
+  if (notNow) return refuse(notNow);
   if (optionId(input.out) === optionId(input.option)) return refuse('An option is replaced by another');
   const taken = unpickChoice(sheet, rows, { feature: input.feature, option: input.out });
   if (!taken.ok) return taken;

@@ -16,6 +16,9 @@ import type { ChoiceChange } from '@/services/api';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from '@/pages/dev/choicesSample';
+import { appliedSpell } from '@/utils/libraryRows';
+import { setPrepared } from '@/utils/sheetMechanics';
+import type { FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 
 const api = vi.hoisted(() => ({ listCampaignSpells: vi.fn(), getCampaignSpell: vi.fn() }));
 vi.mock('@/services/api', () => ({ api, default: api }));
@@ -196,3 +199,15 @@ describe('Replace one (a swap on a class level)', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Testing Oath', detail: 'the moon' }));
   });
 });
+
+describe("the Tome's row keeps the pick's mark through the sheet's own spell writers", () => {
+  // The editor's save of a stored sheet holding `fromChoice` is held to its saved copy (storedSheetUntouched); these are the writers that rebuild a row.
+  const row = () => ((sample('tome').spellcasting as { spells: FifthEditionSpell[] }).spells[0]);
+  it('applying the library spell anew, and the prepared toggle', () => {
+    expect(appliedSpell(row(), SAMPLE_SPELLS.find((s) => s.name === 'Guidance')!).fromChoice).toEqual({ feature: PACT, option: TOME });
+    const sheet = { ...sample('tome'), spellcasting: { cantrips: [], spells: [{ ...row(), level: 1 }] } } as unknown as Parameters<typeof setPrepared>[0];
+    const toggled = setPrepared(sheet, 0, 'Guidance', true) as unknown as { spellcasting: { spells: FifthEditionSpell[] } };
+    expect(toggled.spellcasting.spells[0]).toMatchObject({ prepared: true, fromChoice: { feature: PACT, option: TOME } });
+  });
+});
+

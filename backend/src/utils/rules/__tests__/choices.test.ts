@@ -196,19 +196,29 @@ describe('mechanics of other options', () => {
 });
 
 describe('swapping an invocation on a level', () => {
-  const three = () => {
+  /** Three known at warlock 5, then a level gained: the 6th is the level a swap is made at. */
+  const picked = () => {
     let data: Record<string, unknown> = warlock(5);
     for (const option of ['Armor of Shadows', 'Beast Speech', 'Eldritch Sight']) data = ok(pickChoice(data, NO_ROWS, { feature: INVOCATIONS, option }));
     return data;
   };
+  const three = () => withClassLevel(picked(), 'Warlock', 6);
 
   it('one known replaced by one learnable at the level, once per class level', () => {
     const swapped = ok(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }));
     expect(names(swapped)).toEqual(['Armor of Shadows', 'Eldritch Sight', 'Mire the Mind']);
-    expect(readChoicePicks(swapped.choices)[2]).toEqual({ feature: INVOCATIONS, option: 'mire the mind', level: 5, replaced: 'beast speech' });
-    expect(error(swapChoice(swapped, NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }))).toBe('Eldritch Invocations: one replaced already at level 5');
+    expect(readChoicePicks(swapped.choices)[2]).toEqual({ feature: INVOCATIONS, option: 'mire the mind', level: 6, replaced: 'beast speech' });
+    expect(error(swapChoice(swapped, NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }))).toBe('Eldritch Invocations: one replaced already at level 6');
     // At the next level, another.
-    expect(swapChoice(withClassLevel(swapped, 'Warlock', 6), NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }).ok).toBe(true);
+    expect(swapChoice(withClassLevel(swapped, 'Warlock', 7), NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }).ok).toBe(true);
+  });
+
+  it('refuses a swap called directly at the level every pick was made at (no level gained since), as swapOpen says', () => {
+    expect(view(picked(), INVOCATIONS)!.swapOpen).toBe(false);
+    expect(error(swapChoice(picked(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }))).toBe('Eldritch Invocations: none known from before level 5 to replace');
+    // An old sheet's pick without a level counts as earlier.
+    const unlevelled = { ...picked(), choices: readChoicePicks(picked().choices).map(({ level: _l, ...p }, i) => (i === 0 ? p : { ...p, level: 5 })) };
+    expect(swapChoice(unlevelled, NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }).ok).toBe(true);
   });
 
   it('refuses an option not learnable at the level, a choice without swaps, an option not known', () => {
