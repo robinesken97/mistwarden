@@ -127,7 +127,7 @@ export const CombatEventIdSchema = z.object({ eventId: id }).strict();
 // ---- A stored event read back ----
 
 const creature = z.object({ tokenId: id, mapId: id, characterId: id.optional(), name, realName: name.optional() }).strict();
-const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable() }).strict();
+const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable(), secret: z.literal(true).optional() }).strict();
 const amount = whole(0, DAMAGE_AMOUNT_MAX);
 const defenseLevel = z.enum(['immunity', 'resistance', 'vulnerability']);
 const defense = z.union([defenseLevel, z.literal('both')]);

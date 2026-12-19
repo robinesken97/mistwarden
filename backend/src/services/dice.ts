@@ -64,6 +64,7 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
+import type { RollAudience } from '../utils/logVisibility';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
@@ -89,8 +90,9 @@ export async function gmRoller(campaignId: string): Promise<DiceRoller | null> {
 /** A roll as `dice.rolled` sends it. */
 export interface RollSent {
   id: string;
-  userId: string;
-  userName: string;
+  /** Null for a member sent the roller's creature only as a shape: who controls it is not told. */
+  userId: string | null;
+  userName: string | null;
   characterName: string | null;
   expression: string;
   result: number;
@@ -161,6 +163,8 @@ export async function rollForMember(
   rollerSocket?: { emit(event: string, data: unknown): unknown },
   random?: () => number,
   combat?: CombatRoll,
+  /** A secret roll that also goes to these members, by sight (utils/logVisibility.ts RollAudience): a zone's dice on a creature only some players are sent. */
+  audience?: RollAudience,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -278,7 +282,8 @@ export async function rollForMember(
       userId: roller.userId,
       expression,
       result: rollResult.total,
-      breakdown: toJson(sheet ? { ...breakdown, sheet: { characterId: sheet.id, name: characterName } } : breakdown), // Store full RollResult
+      // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
+      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience) }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
@@ -366,9 +371,15 @@ export async function rollForMember(
     const names = await tokenNamesSentTo(roller.campaignId, readers.filter((r) => !rule.whole(r, sheet)), sheet.id, { tokenId: token?.id });
     nameFor = (reader) => (rule.whole(reader, sheet) ? characterName : names.get(reader.userId ?? '') ?? UNKNOWN_CREATURE);
   }
+  // A roll sent to members by sight (`audience`) is no secret to them, the roller included, whatever the GM's audit copy says;
+  // one sent only as a shape names neither the creature nor who controls it (utils/logVisibility.ts rollAsSentTo).
+  const toMembers = secret && !!audience && audience.sentTo.length > 0;
   const copyFor = (reader: HpReader): RollSent => {
     const copy = reader.role === 'GM' ? gmData : rollData;
-    return nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+    const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+    if (!toMembers || reader.role === 'GM') return named;
+    const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
+    return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
 
@@ -390,6 +401,9 @@ export async function rollForMember(
           originalRoller: roller.userId,
           isAuditView: true, // Flag so DM UI can style differently
         });
+      } else if (authedSocket.userId && audience?.sentTo.includes(authedSocket.userId)) {
+        // A member sent the creature: the roll is a public one to them, and a shape names none.
+        s.emit('dice.rolled', copyFor(readerOf(s)));
       }
     }
   } else if (combat) {

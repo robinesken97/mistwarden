@@ -43,6 +43,7 @@ import { tokenCentre } from '../../utils/tokenCentre';
 import { clearState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
+import { visibleLog } from '../../services/playerAi';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
@@ -214,8 +215,8 @@ const ALLOWED = (switchOn: boolean): Record<Member, Record<string, Set<string>>>
 
 /** The lit map's stretch: the sphere itself, placed for everyone; nothing of whom it met. */
 const ZONES: Record<string, string[]> = {
-  // An area for everyone as the map draws it. `saveDc` goes out with it whatever playersSeeTargetNumbers says (as before
-  // this stretch: services/mapAreas.ts); `concentrationOf` is null to all but the GM and its caster's player.
+  // An area for everyone as the map draws it. `area.saveDc` is a path of it (null to a player: its value is checked below,
+  // the DC of the stretch is in no payload a member is sent); `concentrationOf` is null to all but the GM and its caster's player.
   'area:added': [
     'area.angle', 'area.anchorX', 'area.anchorY', 'area.animated', 'area.audience', 'area.authorId', 'area.blocksMovement',
     'area.blocksSight', 'area.burstFt', 'area.concentrationOf', 'area.createdAt', 'area.damage', 'area.damageType',
@@ -543,6 +544,9 @@ describe('a session with playersSeeTargetNumbers off', () => {
     const gm = JSON.stringify(firstStretch.gm);
     for (const forms of [AC_FORMS, DC_FORMS, TRIGGER_DC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(gm, forms)).toEqual(every(forms));
     for (const text of [NPC_NAME, npcId, hiddenSheetId, SECRET_LABEL, TRIGGER_NAME, made.gmSecretRoll, made.aliceSecretRoll]) expect(gm).toContain(text);
+    // A roll stored as secret is marked so for the GM alone: the secret attack's, and the Fireball saves of NPC sheets (the allowlists hold no `roll.secret` path for a player).
+    expect(last('gm', made.secretEvent)!.roll).toMatchObject({ secret: true });
+    expect(last('gm', made.fireball)!.targets.some((t) => t.roll && 'secret' in t.roll && t.roll.secret === true)).toBe(true);
     const events = new Set(firstStretch.gm.map(([e]) => e));
     for (const e of ['trigger.fired', 'trigger.resolved', 'dice.rolled.secret', 'reaction.offer']) expect({ e, got: events.has(e) }).toEqual({ e, got: true });
     expect(combatEvents(firstStretch.gm, made.secretEvent).length).toBeGreaterThan(0);
@@ -794,13 +798,17 @@ describe('a hidden trigger\'s save on a plain creature', () => {
 /**
  * The stretch the first one left out (2026-12-19): a lit map. Bob's token stands with the orc east of a wall, Alice's
  * west of it; Carl and the spectator have no token, so a lit map shows them none. A Flaming Sphere burns the orc as its turn ends
- * and is rammed into it, then the GM pushes the orc. Some player is not sent the orc, so its dice and the push's line are the GM's.
+ * and is rammed into it, then the GM pushes the orc. Only Bob is sent the orc: its damage dice go to him and the GM (the saves are the
+ * GM's), and the push's line, which has no way per member, is the GM's.
  */
 describe('a lit map with a creature only Bob is sent', () => {
   const ZONE = 'Flaming Sphere';
   const lit = {} as Record<Who, Array<[string, unknown]>>;
   const zoneRolls = (list: unknown[]) => list.filter((p) => (p as { purpose?: string | null }).purpose?.includes(ZONE));
   const rollsOf = (who: Who) => zoneRolls(lit[who].filter(([e]) => e === 'dice.rolled' || e === 'dice.rolled.secret').map(([, p]) => p));
+  /** The grapple check the GM rolls for the orc: a roll names its creature to whoever it goes to. */
+  const GRAPPLE = 'Grapple';
+  const contestRolls = (who: Who) => lit[who].filter(([e, p]) => (e === 'dice.rolled' || e === 'dice.rolled.secret') && (p as { purpose?: string | null }).purpose?.includes(GRAPPLE)).map(([, p]) => (p as { kind: string }).kind);
   beforeAll(async () => {
     const at: Record<string, [number, number]> = { pc: [1, 1], bob: [9, 9], orc: [7, 6], warden: [9, 1] };
     await prisma.map.update({
@@ -826,28 +834,47 @@ describe('a lit map with a creature only Bob is sent', () => {
     await until(() => dealt('ram'), 'the ram\'s dice');
     expect(await ask('gm', 'token.push', { mapId, tokenId: 'orc', fromTokenId: 'warden', feet: 10, direction: 'toward' })).toMatchObject({ ok: true, moved: true });
     await until(() => of('gm', 'chat.system').length > 0, 'the push\'s line');
+    const contest = await ask('gm', 'contest.start', { tokenId: 'orc', targetTokenId: 'warden', mapId, kind: 'grapple', spend: false }) as Reply & { contest?: { id: string } };
+    expect(contest).toMatchObject({ ok: true });
+    expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20+4' })).toMatchObject({ ok: true });
     await barrier();
     for (const who of WHO) lit[who] = [...heard[who]];
   });
 
-  it('sends the GM the dice, the saves and the push\'s line the checks below look for', () => {
+  it('sends the GM the dice, the saves, the DC in every form and the push\'s line the checks below look for', () => {
     expect(rollsOf('gm')).toHaveLength(4);
     expect(lit.gm.filter(([e]) => e === 'chat.system').map(([, p]) => (p as { content: string }).content)).toEqual([expect.stringMatching(/^Orc is pulled 10 ft toward Warden/)]);
+    expect(found(JSON.stringify(lit.gm), TRIGGER_DC_FORMS)).toEqual(every(TRIGGER_DC_FORMS));
   });
 
   it.each(MEMBERS)('%s receives no event and no field outside their allowlist', (who) => {
     expect(outsideAllowlist(lit[who], ALLOWED_LIT(who))).toEqual([]);
   });
 
-  it.each(MEMBERS)('%s is sent neither the zone\'s dice nor the push\'s line, live or in the history', async (who) => {
-    expect(rollsOf(who)).toEqual([]);
+  it.each(MEMBERS)('%s is sent the sphere\'s DC in no form: its field is null', (who) => {
+    const all = JSON.stringify(lit[who]);
+    expect(found(all, TRIGGER_DC_FORMS)).toEqual([]);
+    const added = lit[who].filter(([e]) => e === 'area:added').map(([, p]) => (p as { area: { saveDc: number | null } }).area.saveDc);
+    expect(added).toEqual([null]);
+  });
+
+  // Bob stands east of the wall with the orc, so the sight rule itself sends him the damage (per member: zoneDiceMembers.integration.test.ts); the saves are the GM's.
+  it.each(MEMBERS)('%s is sent the zone\'s dice only where they are sent the orc, never the push\'s line, live or in the history', async (who) => {
+    const sentDamage = who === 'bob' ? ['damage', 'damage'] : [];
+    expect(rollsOf(who).map((p) => (p as { kind: string }).kind)).toEqual(sentDamage);
+    expect(contestRolls(who)).toEqual(who === 'bob' ? ['check'] : []);
     expect(lit[who].filter(([e]) => e === 'chat.system')).toEqual([]);
     const all = JSON.stringify(lit[who]);
     for (const forms of [AC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual([]);
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     const get = async (path: string) => (await agent.get(`/api/campaigns/${campaignId}/${path}`).expect(200)).body as { rolls: unknown[]; messages: Array<{ content: string }> };
-    expect(zoneRolls((await get('dice-rolls?limit=100')).rolls)).toEqual([]);
+    expect(zoneRolls((await get('dice-rolls?limit=100')).rolls).map((p) => (p as { kind: string }).kind)).toEqual(sentDamage);
+    const grapples = (await get('dice-rolls?limit=100')).rolls.filter((p) => (p as { purpose?: string | null }).purpose?.includes(GRAPPLE));
+    expect(grapples).toHaveLength(who === 'bob' ? 1 : 0);
+    // The players' AI summary holds the same rolls as the history, no more.
+    const ai = (await visibleLog(campaignId, ids[who], false, new Date(0), new Date())).split('\n').filter((l) => l.includes(ZONE) || l.includes(GRAPPLE));
+    expect(ai).toHaveLength(who === 'bob' ? 3 : 0);
     expect((await get('messages')).messages.filter((m) => /pulled|^$/.test(m.content))).toEqual([]);
   });
 
@@ -855,5 +882,94 @@ describe('a lit map with a creature only Bob is sent', () => {
     const naming = lit[who].filter(([e, p]) => e !== 'initiative.state' && /"orc"|"Orc"/.test(JSON.stringify(p))).map(([e]) => e);
     if (who === 'bob') expect(naming).not.toEqual([]);
     else expect(naming).toEqual([]);
+  });
+});
+
+/**
+ * A spell's effect on who failed its save (a combat event, services/combatEvents.ts): Alice's Fear, naming the orc, by area over
+ * the hidden creature standing next to it, her sheet concentrating on it, the GM applies. Frightened lands on both
+ * through `applyEffect`: the orc's reaches the table as a map condition and an `effects.state` row (without its hooks, so
+ * without the save's DC), the hidden creature's reaches no player in any form, live or after the reload.
+ */
+describe('a spell\'s effect on a creature that failed its save, one of them hidden', () => {
+  const FEAR_DC = 33;
+  const FEAR_DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${FEAR_DC}\\b`) };
+  const feared = {} as Record<Who, Array<[string, unknown]>>;
+  let eventId = '';
+  /**
+   * What this stretch adds for a player, each path read before it was listed: the consequence's kind, condition and status
+   * (never `effectId`, never `hidden`), the orc's condition on the map, and the orc's row in `effects.state` as
+   * `projectEffects` shows it to a player: `concentration` is only whether a caster holds it, the row has no `hooks` (where
+   * the save's DC stands), no `clockTokenId`, no `concentrationOf`; the caster's sheet is a PC's, which every member reads.
+   */
+  const ALLOWED_EFFECT: Record<string, string[]> = {
+    'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status'],
+    'map.changed': ['mapData.tokens[].conditions[]'],
+    'effects.state': [
+      'effects[].canAccept', 'effects[].canEnd', 'effects[].concentration', 'effects[].effect.concentration', 'effects[].effect.duration.rounds',
+      'effects[].effect.modifiers[].condition', 'effects[].effect.modifiers[].kind', 'effects[].effect.name', 'effects[].effect.source.kind',
+      'effects[].effect.source.name', 'effects[].effect.spellLevel', 'effects[].effect.tone', 'effects[].id', 'effects[].pending',
+      'effects[].remainingRounds', 'effects[].sourceCharacterId', 'effects[].targetTokenId',
+    ],
+  };
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [9, 9], orc: [3, 6], warden: [9, 1], [HIDDEN_TOKEN]: [3, 7] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    // Her save DC is her sheet's (33 here, read back from the event below), over any save either creature can roll (a flat +0 and a sheet's +1).
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), proficiencyBonus: 25, concentration: { spell: 'Fear' } }) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre({ position: { x: 3, y: 7 }, size: { width: 1, height: 1 } }, FRAME);
+    const cast = await ask('alice', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', spell: { name: 'Fear', slotLevel: 3 },
+      area: { shape: 'sphere', anchorX: x, anchorY: y, sizeFt: 5 },
+    });
+    expect(cast).toMatchObject({ ok: true });
+    eventId = cast.eventId!;
+    await until(() => last('gm', eventId)?.stage === 'resolved' && last('gm', eventId)!.targets.length === 2, 'the resolved Fear', () => [JSON.stringify(last('gm', eventId))]);
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId)?.stage === 'applied' && of('gm', 'effects.state').some((p) => (p as { effects: unknown[] }).effects.length === 2), 'Fear put on both creatures');
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
+    await barrier();
+    for (const who of WHO) feared[who] = [...heard[who]];
+  });
+
+  it('puts Frightened on both creatures and sends the GM every form the checks below look for', () => {
+    const gm = JSON.stringify(feared.gm);
+    expect(last('gm', eventId)!.targets.map((t) => t.consequences?.[0])).toEqual([
+      expect.objectContaining({ kind: 'condition', condition: 'frightened', status: 'applied' }), expect.objectContaining({ kind: 'condition', condition: 'frightened', status: 'applied' }),
+    ]);
+    expect(last('gm', eventId)!.against).toMatchObject({ kind: 'dc', dc: FEAR_DC });
+    expect(found(gm, FEAR_DC_FORMS)).toEqual(every(FEAR_DC_FORMS));
+    expect(found(gm, HIDDEN_FORMS)).toEqual(every(HIDDEN_FORMS));
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist', (who) => {
+    // The reload re-sends the stretch's open events and cards, so the first stretch's allowlist holds too.
+    const allowed = ALLOWED(false)[who];
+    for (const [event, list] of Object.entries(ALLOWED_EFFECT)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
+    expect(outsideAllowlist(feared[who], allowed)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is sent one row, on the orc, and an event that names one creature: no masked row of the hidden one', (who) => {
+    const states = feared[who].filter(([e]) => e === 'effects.state').map(([, p]) => (p as { effects: Array<{ targetTokenId?: string }> }).effects);
+    expect(states.at(-1)!.map((r) => r.targetTokenId)).toEqual(['orc']);
+    for (const rows of states) expect(rows.every((r) => r.targetTokenId === 'orc')).toBe(true);
+    const copies = combatEvents(feared[who], eventId);
+    expect(copies.length).toBeGreaterThan(0);
+    for (const copy of copies) expect(copy.targets.map((t) => (t.creature as { tokenId?: string }).tokenId)).toEqual(['orc']);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the hidden creature or of the DC they may not read', (who) => {
+    const all = JSON.stringify(feared[who]);
+    expect(found(all, HIDDEN_FORMS)).toEqual([]);
+    if (who !== 'alice') expect(found(all, FEAR_DC_FORMS)).toEqual([]);
+    // The row carries the save's hooks (where the DC stands) for the GM alone.
+    expect(all).not.toMatch(/"hooks"|"sourceSpellDC"/);
   });
 });

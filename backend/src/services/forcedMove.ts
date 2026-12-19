@@ -64,7 +64,8 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { seenBy } from './effects';
+import { seenBy, type Seen } from './effects';
+import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
 import type { EconomyActor } from './turnEconomy';
 import { markPushMade, pushMade, readGrant, unmarkPush, type PushGrant } from './pushGrants';
@@ -199,11 +200,27 @@ export async function memberSent(campaignId: string, member: { userId: string; r
   return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.sent.has(tokenId) ?? false;
 }
 
-/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
-export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
+/**
+ * Which players of the campaign, connected or not, are sent the token on the table's map (seenBy): `full` those who are
+ * sent it whole, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
+ * pass; `seen` is what it read, for a caller that needs more of it.
+ */
+export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; shape: string[]; seen: Map<string, Seen> }> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const seen = await seenBy(campaignId, players);
-  return players.every((p) => seen.get(p.userId)?.tokenIds.has(tokenId) ?? false);
+  const full = players.filter((p) => seen.get(p.userId)?.tokenIds.has(tokenId)).map((p) => p.userId);
+  const shape = players.filter((p) => !full.includes(p.userId) && seen.get(p.userId)?.sent.has(tokenId)).map((p) => p.userId);
+  return { every: full.length === players.length, full, shape, seen };
+}
+
+/** The roll's audience for these players (utils/logVisibility.ts RollAudience), none where no player is sent the creature. */
+export function sightAudience(sight: { full: string[]; shape: string[] }): RollAudience | undefined {
+  return sight.full.length + sight.shape.length > 0 ? { sentTo: [...sight.full, ...sight.shape], shapeOnly: sight.shape } : undefined;
+}
+
+/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
+export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
+  return (await playersSeeing(campaignId, tokenId)).every;
 }
 
 /** A walk as a reader is sent it: no blocker, and a creature the reader is not sent stops it `'early'`. */
