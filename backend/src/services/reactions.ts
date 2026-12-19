@@ -15,6 +15,11 @@
  *   no card and cannot use one until its first turn ends.
  * - A readied action (`economy.use` Ready) is offered when the DM fires it
  *   (`ready.fire`).
+ * - A combat event's reaction window (services/combatEvents.ts) offers one
+ *   card per reacting creature (`kind: 'event'`, its `eventId`), listing the
+ *   reactions it can take (`options`); `use` names one (`option`) where it
+ *   lists several, and a spell's slot level (`slotLevel`, else the lowest left).
+ *   Closing such a card is the event's own work, handed in with the card.
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
@@ -47,7 +52,7 @@ import type { Token } from '../websocket/shared';
 /** A reaction card, as `reaction.offer` sends it. */
 export interface ReactionOffer {
   id: string;
-  kind: 'opportunityAttack' | 'ready';
+  kind: 'opportunityAttack' | 'ready' | 'event';
   /** The creature that may react, and its map. */
   reactorTokenId: string;
   mapId: string;
@@ -61,12 +66,24 @@ export interface ReactionOffer {
   mode: AutomationMode;
   /** When it counts as Skip (ms since the epoch), or null for no limit. */
   expiresAt: number | null;
+  /** An event card's: the combat event it answers, and the reactions the creature can take. */
+  eventId?: string;
+  options?: ReactionChoice[];
 }
+
+/** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
+export interface ReactionChoice { key: string; name: string; slotLevels?: number[] }
+
+/** What a `use` names on an event card. */
+export interface ReactionAnswer { option?: string; slotLevel?: number }
+
+/** Closes an event card: the event's own work (services/combatEvents.ts), which ends the card itself (endOffer). */
+export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer, actor?: EconomyActor) => Promise<Outcome>;
 
 /** What `reaction.resolved` sends. `by`: the holder's side, the DM, or the time running out. */
 export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'player' | 'dm' | 'timeout' }
 
-interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null }
+interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -75,12 +92,18 @@ export function reactionTimeoutMs(automation: Record<string, unknown>): number |
   return automation.reactionTimeout === '30s' ? 30_000 : automation.reactionTimeout === '60s' ? 60_000 : null;
 }
 
-/** The open offers of a campaign; those of a fight that has ended are dropped here. */
+/**
+ * The open offers of a campaign. Those of a fight that has ended are dropped here, except a combat event's card: it
+ * goes on as Skip, so its event does not stay waiting (services/combatEvents.ts).
+ */
 function campaignOffers(campaignId: string): HeldOffer[] {
   const active = getState(campaignId).active;
   const held = [...offers.values()].filter((h) => h.campaignId === campaignId);
   if (active) return held;
-  for (const h of held) drop(h);
+  for (const h of held) {
+    if (h.close) void finish(getSocketInstance(), h, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }));
+    else drop(h);
+  }
   return [];
 }
 
@@ -90,11 +113,11 @@ function drop(held: HeldOffer): void {
 }
 
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
-export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null): Promise<ReactionOffer | null> {
-  const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId);
+export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose): Promise<ReactionOffer | null> {
+  const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId);
   if (same) return null;
   const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
-  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null };
+  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }) };
   if (timeoutMs !== null) {
     held.timer = setTimeout(() => {
       void finish(io, held, 'skip', 'timeout').catch((err) => logger.warn('reaction timeout failed', { err }));
@@ -107,9 +130,10 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
 }
 
 /** Close an offer: `use` spends the reaction (and a readied action), then everyone it was offered to is told. */
-async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<Outcome> {
+async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer = {}, actor?: EconomyActor): Promise<Outcome> {
   const over = () => offers.get(held.offer.id) !== held;
   if (over()) return { ok: false, error: 'That reaction is over' };
+  if (held.close) return held.close(io, held.offer, choice, by, answer, actor);
   if (choice === 'use') {
     const { rules } = await campaignSettings(held.campaignId);
     // A skip (or the timeout) may have closed it during the read: from here to the drop nothing waits.
@@ -124,6 +148,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     });
     if (!changed.ok) return changed;
     drop(held);
+    skipEventCardsOf(held.campaignId, held.offer.reactorTokenId);
     await resendInitiativeState(io, held.campaignId);
   }
   drop(held);
@@ -133,11 +158,39 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
 }
 
 /** The holder's controller or the DM answers a card. */
-export async function resolveReaction(io: Server, actor: EconomyActor, id: string, choice: 'use' | 'skip'): Promise<Outcome> {
+export async function resolveReaction(io: Server, actor: EconomyActor, id: string, choice: 'use' | 'skip', answer: ReactionAnswer = {}): Promise<Outcome> {
   const held = offers.get(id);
   if (!held || held.campaignId !== actor.campaignId || !campaignOffers(actor.campaignId).includes(held)) return { ok: false, error: 'That reaction is over' };
   if (!canControlToken(actor.role, held.controlledBy, actor.userId)) return { ok: false, error: 'Only the creature\'s player or the DM can answer this' };
-  return finish(io, held, choice, actor.role === 'GM' ? 'dm' : 'player');
+  return finish(io, held, choice, actor.role === 'GM' ? 'dm' : 'player', answer, actor);
+}
+
+/** Whether a card is still open. */
+export const offerOpen = (id: string): boolean => offers.has(id);
+
+/** The open cards of one combat event, whether or not its fight still runs. */
+export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
+  [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
+
+/**
+ * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no
+ * longer take. Not awaited: each closes in its own event's turn (services/combatEvents.ts), never inside another's.
+ */
+export function skipEventCardsOf(campaignId: string, tokenId: string, exceptId?: string): void {
+  for (const held of [...offers.values()]) {
+    if (!held.close || held.campaignId !== campaignId || held.offer.reactorTokenId !== tokenId || held.offer.id === exceptId) continue;
+    void finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }));
+  }
+}
+
+/** Close an open card and tell everyone it was offered to (`reaction.resolved`); false where it was closed already. */
+export async function endOffer(io: Server, id: string, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<boolean> {
+  const held = offers.get(id);
+  if (!held) return false;
+  drop(held);
+  const resolved: ReactionResolved = { id, choice, by };
+  await emitToTokenPeople(io, held.campaignId, [held.controlledBy], 'reaction.resolved', resolved);
+  return true;
 }
 
 /** The DM says a readied trigger happened: its holder is offered the reaction. */
