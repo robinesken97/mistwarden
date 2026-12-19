@@ -440,4 +440,19 @@ describe('a granted push and the turns that pass', () => {
     expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'lock' });
     for (const who of ['alice', 'gm'] as const) expect(await push(who, eventId)).toEqual({ ok: false, error: OVER });
   });
+
+  it('outside a fight, the beams of one cast do not end each other\'s push; any other event does', async () => {
+    const one = await ask('alice', 'combat.request', blast());
+    await resolved('alice', one.eventId!);
+    const miss = await ask('alice', 'combat.request', blast({ groupId: one.groupId, roll: { expression: '1d1+1' } }));
+    expect(miss).toMatchObject({ ok: true, groupId: one.groupId });
+    await resolved('alice', miss.eventId!);
+    expect(last('alice', miss.eventId!)?.targets[0].outcome).toBe('miss');
+    expect(await push('alice', one.eventId!, 'mage', true)).toMatchObject({ ok: true });
+    // A later event of no group: the next action at the table has happened.
+    const other = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'con', dc: 10 });
+    await resolved('gm', other.eventId!);
+    expect((await prisma.combatEvent.findUniqueOrThrow({ where: { id: other.eventId! } })).groupId).toBeNull();
+    expect(await push('alice', one.eventId!)).toEqual({ ok: false, error: 'That push has passed: another roll was resolved since.' });
+  });
 });

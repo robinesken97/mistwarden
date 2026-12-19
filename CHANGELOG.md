@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A push's chat line went to every player of a visible token, also one who is not sent it, and named the spell and the caster of a secret combat event. It goes to the players only where every one of them is sent the pushed creature, else to the GM alone (live and in the chat history); a pusher some player is not sent is "a point" in it, and a secret event's spell and caster are left out.
 - A surprised caster's player could still move its area (`area.move`, Flaming Sphere, Moonbeam) on the turn it may not act: refused as any other action is.
 - A granted push was lost when its event resolved as the round turned (a reaction card skipped after the caster's End turn, a save another player rolled late, the GM's Skip and pass). It holds until the caster's own next turn begins, on the server and in the push cards.
+- Outside a fight, the second beam of an Eldritch Blast ended the push of the first: an event of the same cast (`groupId`) no longer does.
 
 ### Fixed (the server's secret rolls follow the GM seat; a zone's caster learns the outcome)
 - The server's "GM alone" rolls (a plain creature's save, a hidden zone's or trigger's dice, a recharge) were made as the campaign's owner. After a GM-seat hand-over the owner is a player and was sent them live and in the dice history. They are made as the member who holds the GM seat now (the one seated first if an older version left two, none: left to the GM by hand).

@@ -15,7 +15,8 @@
  * begins (combatEvent.ts casterTurnBegan), as a reaction card or a save may
  * keep it open past the caster's turn; outside one,
  * made outside a fight, within OUTSIDE_FIGHT_MS and before a later combat
- * event of the campaign is resolved or applied (there are no turns to count).
+ * event of the campaign, another ray of the same cast aside, is resolved or
+ * applied (there are no turns to count).
  * The event must be resolved or applied and not cancelled by a reaction; the
  * target must be on the map named, with a failed save (or a hit); the push
  * goes away from the event's actor, at most the feet granted, once per event
@@ -39,7 +40,7 @@ export const OUTSIDE_FIGHT_MS = 60_000;
 export interface GrantClock extends FightOrder {
   active: boolean;
   now: number;
-  /** Outside a fight: a later combat event of the campaign has been resolved or applied since. */
+  /** Outside a fight: a later combat event of the campaign, of another cast, has been resolved or applied since. */
   laterResolved?: boolean;
 }
 
@@ -134,7 +135,7 @@ export function clearPushesMade(): void {
 
 /** Read the stored event and the grant it gives (grantIn), or the sentence why not. */
 export async function readGrant(campaignId: string, eventId: string, tokenId: string, mapId: string): Promise<PushGrant | string> {
-  const row = await prisma.combatEvent.findUnique({ where: { id: eventId }, select: { campaignId: true, data: true, createdAt: true } });
+  const row = await prisma.combatEvent.findUnique({ where: { id: eventId }, select: { campaignId: true, groupId: true, data: true, createdAt: true } });
   const parsed = row && row.campaignId === campaignId ? CombatEventSchema.safeParse(row.data) : null;
   if (!parsed?.success) return 'That event is not in this campaign.';
   const event = parsed.data;
@@ -146,11 +147,13 @@ export async function readGrant(campaignId: string, eventId: string, tokenId: st
     features = collectSheetFeatures(sheet?.data).map((f) => f.name.trim().toLowerCase());
   }
   const fight = getState(campaignId);
-  // Outside a fight, a later event resolved or applied ends it (the next action at the table has happened).
+  // Outside a fight, a later event resolved or applied ends it (the next action at the table has happened), but not another ray of the same cast.
   const laterResolved = !fight.active && !!(await prisma.combatEvent.findFirst({
     where: {
       campaignId, id: { not: eventId }, createdAt: { gt: row!.createdAt },
       OR: (['resolved', 'applied'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })),
+      // `not` alone would skip the events of no group (SQL null).
+      ...(row!.groupId && { AND: [{ OR: [{ groupId: null }, { groupId: { not: row!.groupId } }] }] }),
     },
     select: { id: true },
   }));
