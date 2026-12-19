@@ -7,9 +7,12 @@
 //   /dev/choices?state=fighter                     a Fighting Style no feature row carries: its own row under "Choices"
 //   /dev/choices?state=sorcerer                    Metamagic all chosen: the button reads Change
 //   /dev/choices?state=ranger                      three rows, the humanoids asking for their races
+//   /dev/choices?state=tome                        Pact of the Tome: Choose on its row, 1 of 3 cantrips; Invocations full, Change, a swap open
 //   /dev/choices?reader                            any sample read-only (a player who does not own it, a print): no Choose, the rows as every feature row
 //   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
+//   /dev/choices?picker=tome                       the Tome's cantrip picker (the shared spell picker): 1 of 3 chosen, cantrips of every class
+//   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
 // ============================================
 
 import { useState } from 'react';
@@ -18,17 +21,19 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
-import { ChoicePicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
+import { ChoicePicker, LearnPicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import type { ChoiceView } from '@/utils/rules/effects';
-import { CHOICE_SAMPLES, choiceServer } from './choicesSample';
+import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const STATE = QUERY.get('state') ?? 'warlock';
 const PICKER = QUERY.get('picker');
+// The Tome's pickers are the tome sample's.
+const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : 'warlock');
 const READER = QUERY.has('reader');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
   metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
+  tome: 'class:warlock:pact boon', swap: 'class:warlock:eldritch invocations',
 };
 
 const SERVERS = new Map(CHOICE_SAMPLES.map((s) => [s.id, choiceServer(s.data)]));
@@ -43,6 +48,8 @@ Object.assign(api, {
   getCharacter: async (id: string) => ({ character: STORED.get(id)! }),
   updateCharacter: async (id: string, { data }: { data: Character['data'] }) => ({ message: 'ok', character: saved(id, data as unknown as Record<string, unknown>) }),
   getCharacterChoices: async (id: string) => ({ choices: SERVERS.get(id)!.list() }),
+  listCampaignSpells: async () => SAMPLE_SPELLS,
+  getCampaignSpell: async (_campaignId: string | null, spellId: string) => ({ ...SAMPLE_SPELLS.find((s) => s.id === spellId)!, description: 'A sample spell.', createdById: null, createdAt: '2026-12-19T00:00:00.000Z' }),
   changeCharacterChoice: async (id: string, change: Parameters<typeof api.changeCharacterChoice>[1]) => {
     const { sheet, choice } = SERVERS.get(id)!.change(change);
     return { character: saved(id, sheet), choice };
@@ -62,7 +69,8 @@ function Picker({ id, feature }: { id: string; feature: string }) {
     setChoice(answer.choice);
     return answer.choice;
   };
-  return <ChoicePicker choice={choice} change={change} onClose={() => {}} />;
+  if (PICKER === 'tome') return <LearnPicker choice={choice} option="pact of the tome" campaignId={null} change={change} onClose={() => {}} />;
+  return <ChoicePicker choice={choice} change={change} onClose={() => {}} replacing={PICKER === 'swap'} />;
 }
 
 export default function Choices() {
