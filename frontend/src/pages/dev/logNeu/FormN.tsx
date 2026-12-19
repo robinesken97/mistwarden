@@ -7,7 +7,7 @@
 // waiting save to its last line in the log.
 // ============================================
 
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { EyeOff } from 'lucide-react';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { Who } from '@/components/ui/FeedLine';
@@ -71,7 +71,7 @@ function Tile({ act, row }: { act: Act; row: CombatTargetRow }) {
       <div className="flex min-h-8 flex-col justify-center gap-y-u12">
         <span className={cn('text-base leading-[calc(1cap+.5rem)] [overflow-wrap:anywhere]', CAP)}><NameN creature={row.creature} /></span>
         <span className="flex flex-wrap items-center gap-x-u8 gap-y-u12">
-          {figure && <span className="flex items-center gap-u4"><Symbols figure={figure} size={14} /><span className={cn('text-base leading-5 lining-nums', CAP, figure.open ? 'text-ink-muted' : 'font-extrabold text-ink')}>{figure.amount}</span></span>}
+          {figure && <span className="flex items-center gap-u4"><span className="-my-1 flex"><Symbols figure={figure} size={14} /></span><span className={cn('text-base leading-5 lining-nums', CAP, figure.open ? 'text-ink-muted' : 'font-extrabold text-ink')}>{figure.amount}</span></span>}
           {outcome && <span className={cn(WORD, outcome.ink)} data-outcome="">{outcome.word}</span>}
           {rest.map((note, i) => <span key={i} className={cn('text-sm leading-5 text-ink-muted', CAP)}>{note}</span>)}
         </span>
@@ -124,18 +124,25 @@ function SaveRow({ act, row }: { act: Act; row: CombatTargetRow }) {
   return (
     <Row
       flush data-target={row.key} lead={<Token creature={row.creature} />} title={<NameN creature={row.creature} />}
+      className="[&_.library-row-parts]:items-center!"
       line={partsOf([save && row.roll && <SaveProof key="save" save={save} face={row.roll.face} total={row.roll.total} />, ...notes(row)])}
       trailing={<><span className={cn('w-[4.5rem] text-center text-base leading-5 font-bold whitespace-nowrap', CAP, outcome?.ink)} data-outcome="">{outcome?.word}</span><FigureOnLine figure={figureOf(act, row)} /></>}
     />
   );
 }
 
-/** What was done, as a line of parts: "[wand] Fireball | 3rd level", "[sword] Longsword | 2 attacks". */
+/** What the attacker rolled, in the attacker's line and in the order of the outcomes: "22 and 11 to hit". */
+function toHit({ acts }: Deed): ReactNode {
+  const totals = acts.filter((a) => a.kind === 'attack' && a.total !== null);
+  return totals.length > 0 && <>{totals.map((a, i) => <Fragment key={a.key}>{i > 0 && (i === totals.length - 1 ? ' and ' : ', ')}<b className="font-semibold text-ink lining-nums">{a.total}</b></Fragment>)} to hit</>;
+}
+
+/** What was done, as a line of parts: "[wand] Fireball | 3rd level", "[sword] Longsword | 22 and 11 to hit". */
 const deedParts = (deed: Deed) => {
   const act = deed.acts[0];
   return partsOf([
     <span key="what" className="text-ink"><DeedIcon act={act} die={16} className="mr-1.5 inline-block size-4 [vertical-align:calc(.5cap-.5rem)]" /><DeedName act={act} mode={deed.acts.length === 1} /></span>,
-    act.head?.spell?.level, deed.acts.length > 1 && `${deed.acts.length} attacks`, act.noTarget && 'No target',
+    act.head?.spell?.level, toHit(deed), act.noTarget && 'No target',
   ]);
 };
 /** At the right of a deed's line: a check's total, a shot's damage, or what a cast over several creatures rolled. */
@@ -176,7 +183,7 @@ export function BlocksN({ run, dice, now }: { run: Run; dice: DiceMode; now: boo
     const turn = first.own ? run.turn : null;
     const [main, ...more] = deedsOf(acts);
     return (
-      <Press key={first.key} label={turn ? `${turn.name}, turn` : first.who.name} always={dice === 'open'} className="border-t border-ink/12 py-4 first:border-t-0" data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="">
+      <Press key={first.key} label={turn ? `${turn.realName ?? turn.name}, turn` : first.who.realName ?? first.who.name} always={dice === 'open'} className="border-t border-ink/12 py-4 first:border-t-0" data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="" data-row="">
         {(open) => (
           <div className="flex flex-col gap-y-4 [--row-l2:.75rem] [--row-ring:2rem]">
             <Row
@@ -184,7 +191,7 @@ export function BlocksN({ run, dice, now }: { run: Run; dice: DiceMode; now: boo
               title={<>{turn ? <TurnName turn={turn} /> : <Name creature={first.who} />}<Time at={first.time} now={now} /></>}
               line={deedParts(main)} trailing={<DeedFigure deed={main} />}
             />
-            <div className="flex flex-col gap-y-4 pl-11 empty:hidden">
+            <div className="flex flex-col gap-y-4 pl-11 [--row-lead-gap:.5rem] empty:hidden">
               <DeedBody deed={main} open={open} />
               {more.map((deed) => (
                 <Fragment key={deed.key}>

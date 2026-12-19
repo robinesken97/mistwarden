@@ -24,4 +24,13 @@ describe('/dev/log-neu', () => {
     expect(acts.filter((a) => a.noTarget).map((a) => [a.what, a.total, a.rolled?.total])).toEqual([['Longbow', 20, 8]]);
     expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Longsword', 'Longsword', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
   });
+
+  it('form N says what the attacker rolled in the attacker\'s line, never in the target\'s row', () => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form="N" dice="closed" />);
+    const turn = container.querySelector('[data-entry~="event:ev-hit"]');
+    expect(turn?.textContent).toContain('22 and 11 to hit');
+    const target = turn?.querySelector('[data-target]')?.textContent;
+    expect(target).toContain('HitMiss');
+    expect(target).not.toMatch(/22|11/);
+  });
 });

@@ -35,7 +35,7 @@ export function EntryB({ act, dice, time }: { act: Act; dice: DiceMode; time: bo
   const own = ownFigure(act);
   const saves = act.rows.some((r) => r.roll);
   return (
-    <Press label={act.what} always={dice === 'open'} className="py-4" data-entry={act.key} data-log-entry="">
+    <Press label={act.what} always={dice === 'open'} className="py-4" data-entry={act.key} data-log-entry="" data-row="">
       {(open) => (
         <>
           <div className={HEAD}>
