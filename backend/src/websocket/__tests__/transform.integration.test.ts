@@ -1,0 +1,388 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * A character's form (services/transform.ts): Wild Shape and the spells.
+ * Start (a use spent, the tokens' picture and size, the row that times it),
+ * the two layers of hit points through `character.hp.update`, and every way
+ * it ends: Revert, 0 hit points with the rest carried over, its rounds, the
+ * row ended by hand; True Polymorph lasting once it ran its whole hour; an
+ * instance mapping that widens the limits.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { speedsOfTokens } from '../../services/creatureSpeeds';
+import { withStoredForm } from '../../services/transform';
+import { getState, setState } from '../initiativeState';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let ownerId: string;
+let otherId: string;
+let campaignId: string;
+let mapId: string;
+let druid: string;
+let wizard: string;
+let wolf: string;
+let hawk: string;
+let bear: string;
+let gm: ClientSocket;
+let owner: ClientSocket;
+let other: ClientSocket;
+
+type Answer = { ok: boolean; error?: string; form?: Record<string, unknown>; view?: Record<string, unknown>; remainingRounds?: number | null };
+const callOnce = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+// The server lets one user start or revert a form ten times a second, whatever sockets they use (shared.ts SOCKET_CEILINGS),
+// and a fast run passes that across tests. A refused event is not counted, so ask again until it is answered for real.
+const SHAPE_CEILING = /^Too many shape changes/;
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const answer = await callOnce(socket, event, payload);
+    if (!SHAPE_CEILING.test(answer.error ?? '') || Date.now() > deadline) return answer;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+const druidSheet = (level: number, uses = 0) => toJson({
+  characterName: 'Fern', class: 'Druid', level, race: 'Human', proficiencyBonus: 2, classes: [{ name: 'Druid', level, subclass: 'Circle of Test' }],
+  stats: {
+    strength: { score: 8, modifier: -1 }, dexterity: { score: 14, modifier: 2 }, constitution: { score: 13, modifier: 1 },
+    intelligence: { score: 12, modifier: 1 }, wisdom: { score: 16, modifier: 3 }, charisma: { score: 10, modifier: 0 },
+  },
+  hp: { current: 20, maximum: 27, temporary: 0 },
+  featuresAndTraits: [{ name: 'Wild Shape', uses: { max: 2, used: uses, recharge: 'short' } }],
+});
+const beast = (name: string, cr: string, hpMax: number, speed: string, imageUrl: string | null, size = { width: 1, height: 1 }) => prisma.creatureTemplate.create({
+  data: {
+    name, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: cr, creatureType: `${size.width > 1 ? 'Large' : 'Medium'} beast`, imageUrl, size,
+    statBlock: { ac: 13, hpMax, speed, abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, actions: [{ name: 'Bite', description: 'Bite.' }] },
+  },
+});
+const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as {
+  hp: { current: number; maximum: number; temporary: number; form?: { current: number; maximum: number; effectId?: string; permanent?: true } };
+  featuresAndTraits?: Array<{ uses?: { used: number } }>;
+};
+const tokens = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+const druidToken = async () => (await tokens()).find((t) => t.id === 'fern')!;
+const rows = () => prisma.activeEffect.findMany({ where: { campaignId } });
+const reset = async (level = 4, uses = 0) => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.update({ where: { id: druid }, data: { data: druidSheet(level, uses) } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+};
+const startTokens = [
+  { id: 'fern', name: 'Fern', imageUrl: '/api/assets/tokens/fern', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: '', type: 'player' },
+];
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'owner', 'other'].map((name) =>
+    prisma.user.create({ data: { email: `form-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Form ${name}` } })));
+  [gmId, ownerId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Forms ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
+  druid = (await prisma.character.create({ data: { userId: ownerId, campaignId, name: 'Fern', gameSystem: 'FIFTH_EDITION', data: druidSheet(4) } })).id;
+  wizard = (await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Wren', level: 9, concentration: null, hp: { current: 40, maximum: 40, temporary: 0 } }) } })).id;
+  startTokens[0].characterId = druid;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: ownerId, campaignId, role: 'PLAYER', characterIds: [druid] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [wizard] },
+  ] });
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(startTokens),
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  wolf = (await beast(`Wolf ${runId}`, '1/4', 11, '40 ft.', '/api/assets/tokens/wolf')).id;
+  hawk = (await beast(`Hawk ${runId}`, '0', 1, '10 ft., fly 60 ft.', null)).id;
+  bear = (await beast(`Bear ${runId}`, '1', 34, '40 ft., climb 30 ft.', '/api/assets/tokens/bear', { width: 2, height: 2 })).id;
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  owner = await server.connectAndAuth(await server.loginAs(ownerId), campaignId);
+  other = await server.connectAndAuth(await server.loginAs(otherId), campaignId);
+});
+
+afterAll(async () => {
+  for (const s of [gm, owner, other]) s?.disconnect();
+  await server?.close();
+  await prisma.featureMapping.deleteMany({ where: { owner: 'circle of test' } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.creatureTemplate.deleteMany({ where: { id: { in: [wolf, hawk, bear] } } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, ownerId, otherId] } } });
+});
+
+describe('Wild Shape', () => {
+  beforeEach(() => reset());
+
+  it('starts: a use spent, the form\'s hit points on top, the token\'s picture, a row for its hours, the table told', async () => {
+    const started = waitForEvent<{ characterId: string; name: string }>(gm, 'character.form.started');
+    const answer = await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } });
+    expect(answer).toMatchObject({ ok: true, form: { name: `Wolf ${runId}`, current: 11, maximum: 11, mind: 'own', source: { kind: 'feature', name: 'Wild Shape' } } });
+    expect(await started).toMatchObject({ characterId: druid, name: `Wolf ${runId}` });
+    const sheet = await sheetOf(druid);
+    expect(sheet.hp).toMatchObject({ current: 20, maximum: 27, form: { current: 11, maximum: 11 } });
+    expect(sheet.featuresAndTraits?.[0].uses?.used).toBe(1);
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/wolf');
+    const [row] = await rows();
+    // Half of druid level 4: two hours.
+    expect(row).toMatchObject({ id: sheet.hp.form!.effectId, targetCharacterId: druid, remainingRounds: 1200, concentrationOf: null });
+    expect(answer.view).toMatchObject({ abilities: { str: { score: 12, from: 'form' }, wis: { score: 16, from: 'own' } }, ac: 13 });
+  });
+
+  it('refuses a creature over the challenge rating, a speed not allowed yet, a use none is left of, and a second form', async () => {
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/above the 1\/2/) });
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: hawk, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/flying speed/) });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/in a form already/) });
+    await reset(4, 2);
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/No uses of Wild Shape left/) });
+    expect(await rows()).toHaveLength(0);
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+  });
+
+  it('refuses a creature of a library source the campaign does not list, as one that is not there', async () => {
+    const tag = `custom:hidden-${runId}`;
+    await prisma.librarySource.create({ data: { tag, edition: '2014' } });
+    await prisma.campaignSource.create({ data: { campaignId, tag, allowed: false } });
+    const hidden = await prisma.creatureTemplate.create({ data: { ...(await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })), id: undefined, statBlock: { ac: 13, hpMax: 11, speed: '40 ft.' }, size: { width: 1, height: 1 }, name: `Hidden Wolf ${runId}`, source: tag } });
+    try {
+      // The GM's call: the owner's are capped at ten a second, and the next tests spend them.
+      expect(await call(gm, 'character.form.start', { characterId: druid, creatureId: hidden.id, source: { kind: 'feature' } })).toEqual({ ok: false, error: 'Creature not found' });
+      expect(await rows()).toHaveLength(0);
+    } finally {
+      await prisma.creatureTemplate.delete({ where: { id: hidden.id } });
+      await prisma.librarySource.delete({ where: { tag } });
+    }
+  });
+
+  it('is another player\'s to start on their own character only', async () => {
+    expect(await call(other, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toMatchObject({ ok: false, error: expect.stringMatching(/your own character/) });
+  });
+
+  it('damage takes the form first; past 0 the rest reaches the own hit points and the form ends', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const first = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId: druid, delta: -4 });
+    expect((await first).hp).toEqual({ current: 20, max: 27, temp: 0, form: { current: 7, max: 11 } });
+    expect((await sheetOf(druid)).hp).toMatchObject({ current: 20, form: { current: 7 } });
+
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    const second = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId: druid, delta: -10 });
+    expect((await second).hp).toEqual({ current: 17, max: 27, temp: 0 });
+    expect(await ended).toMatchObject({ reason: 'zero' });
+    expect((await sheetOf(druid)).hp.form).toBeUndefined();
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('healing heals the form, not the own hit points', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const hurt = waitForEvent(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId: druid, delta: -6 });
+    await hurt;
+    const healed = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId: druid, delta: 3 });
+    expect((await healed).hp).toMatchObject({ current: 20, form: { current: 8 } });
+  });
+
+  it('Revert puts the token and the own hit points back as they were and ends the row', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    expect(await ended).toMatchObject({ reason: 'revert' });
+    expect((await sheetOf(druid)).hp).toEqual({ current: 20, maximum: 27, temporary: 0 });
+    expect(await druidToken()).toMatchObject({ imageUrl: '/api/assets/tokens/fern', size: { width: 1, height: 1 } });
+    expect(await rows()).toHaveLength(0);
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toMatchObject({ ok: false });
+  });
+
+  it('ends when its hours run out', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    gm.emit('time.pass', { minutes: 120 }, () => undefined);
+    expect(await ended).toMatchObject({ reason: 'duration' });
+    expect((await sheetOf(druid)).hp.form).toBeUndefined();
+  });
+
+  it('an instance mapping of another feature widens the limits by class level', async () => {
+    await prisma.featureMapping.create({ data: { kind: 'subclass', owner: 'circle of test', name: 'test forms', mapping: { transform: { class: 'druid', maxCr: [{ level: 2, cr: 1 }] } } } });
+    try {
+      // The GM's start: the player's own are past their ceiling of ten a second by now.
+      const answer = await call(gm, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'feature' } });
+      expect(answer).toMatchObject({ ok: true, form: { current: 34 } });
+      // The size follows the form: a Large bear covers two squares by two.
+      expect((await druidToken()).size).toEqual({ width: 2, height: 2 });
+      // And so do its speeds.
+      const speeds = await speedsOfTokens(prisma, campaignId, [await druidToken()], null);
+      expect(speeds.get('fern')).toMatchObject({ walk: 40, climb: 30 });
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { owner: 'circle of test' } });
+    }
+  });
+});
+
+describe('the spells', () => {
+  beforeEach(() => reset());
+
+  it('Polymorph: the caster\'s concentration holds it, the mind is the form\'s, ending the row ends the form', async () => {
+    const answer = await call(other, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } });
+    expect(answer).toMatchObject({ ok: false, error: expect.stringMatching(/your own character/) });
+    const cast = await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } });
+    expect(cast).toMatchObject({ ok: true, form: { mind: 'form', source: { kind: 'spell', name: 'Polymorph' } }, view: { abilities: { wis: { score: 12, from: 'form' } } } });
+    const [row] = await rows();
+    expect(row).toMatchObject({ concentrationOf: wizard, remainingRounds: 600, sourceCharacterId: wizard });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(0);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    expect(await ended).toMatchObject({ reason: 'ended' });
+    expect((await sheetOf(druid)).hp.form).toBeUndefined();
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+  });
+
+  it('Polymorph ends with the caster\'s concentration, a failed save breaking it', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { concentration: 'auto' } } });
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph', pendingSaves: [{ dc: 99, damage: 198 }] } }) } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    other.emit('concentration.roll', { characterId: wizard });
+    expect(await ended).toMatchObject({ reason: 'ended' });
+    expect((await sheetOf(druid)).hp.form).toBeUndefined();
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('True Polymorph held for its whole hour lasts until dispelled: a row with no clock keeps it, and ending that row ends it', async () => {
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const lasting = waitForEvent<{ permanent?: boolean }>(gm, 'character.form.started');
+    gm.emit('time.pass', { minutes: 60 }, () => undefined);
+    expect(await lasting).toMatchObject({ permanent: true });
+    const sheet = await sheetOf(druid);
+    expect(sheet.hp.form).toMatchObject({ permanent: true, current: 34 });
+    const [row] = await rows();
+    expect(row).toMatchObject({ id: sheet.hp.form!.effectId, remainingRounds: null, concentrationOf: null, effect: { spellLevel: 9, form: true } });
+    // Time and rests no longer end it.
+    gm.emit('time.pass', { rest: 'long' }, () => undefined);
+    await new Promise((r) => setTimeout(r, 500));
+    expect((await sheetOf(druid)).hp.form).toMatchObject({ permanent: true });
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/bear');
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    expect(await ended).toMatchObject({ reason: 'ended' });
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+  });
+
+  it('True Polymorph has no effect on a creature with 0 hit points', async () => {
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...(await sheetOf(druid)), hp: { current: 0, maximum: 27, temporary: 0 } }) } });
+    expect(await call(gm, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).toMatchObject({ ok: false, error: expect.stringMatching(/0 hit points/) });
+  });
+
+  it('a spell that does not transform is refused', async () => {
+    expect(await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Fireball' } })).toMatchObject({ ok: false, error: expect.stringMatching(/not a spell that transforms/) });
+  });
+});
+
+describe('who is told', () => {
+  it('a polymorphed NPC: its form, its source and its hit points reach the GM, never a player its sheet is kept from', async () => {
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Hidden', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Hidden', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      const heard: string[] = [];
+      const sheets: unknown[] = [];
+      const listen = (event: string, payload: { characterId?: string; character?: { id?: string; data?: unknown } }) => {
+        // The sheet itself goes to every member, without its hit points for one who may not read them (services/sheetHp.ts).
+        if (event === 'character.updated' && (payload?.characterId === npc || payload?.character?.id === npc)) sheets.push(payload.character?.data);
+        else if (payload?.characterId === npc) heard.push(event);
+      };
+      other.onAny(listen);
+      const started = waitForEvent(gm, 'character.form.started');
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      await started;
+      const hurt = waitForEvent(gm, 'character.form.ended');
+      gm.emit('character.hp.update', { characterId: npc, delta: -15 });
+      await hurt;
+      await new Promise((r) => setTimeout(r, 300));
+      other.offAny(listen);
+      expect(heard).toEqual([]);
+      for (const data of sheets) expect(data).not.toHaveProperty('hp');
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
+  });
+
+  it('a polymorphed NPC whose hit points a player is shown on its token: they hear only that it changed, never the form or its source', async () => {
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Shown', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Shown', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'shown', name: 'Shade', characterId: npc, controlledBy: null, type: 'npc', showHpBar: true, hp: { current: 30, max: 30, temp: 0 } }]) } });
+      const toOther = waitForEvent<Record<string, unknown>>(other, 'character.form.started');
+      const toGm = waitForEvent<Record<string, unknown>>(gm, 'character.form.started');
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect(await toOther).toEqual({ characterId: npc });
+      expect(await toGm).toMatchObject({ characterId: npc, name: expect.any(String), source: { kind: 'spell' } });
+      const endedOther = waitForEvent<Record<string, unknown>>(other, 'character.form.ended');
+      expect((await call(gm, 'character.form.revert', { characterId: npc })).ok).toBe(true);
+      expect(await endedOther).toEqual({ characterId: npc });
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
+  });
+
+  it('a player\'s character: every member is told, as they read its hit points', async () => {
+    await reset();
+    const toOther = waitForEvent<{ characterId: string }>(other, 'character.form.started');
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect((await toOther).characterId).toBe(druid);
+  });
+});
+
+describe('the initiative order', () => {
+  afterEach(() => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [] }));
+
+  it('shows the form\'s picture while it lasts and its own again after; the form\'s hit points are the sheet\'s, beside its own', async () => {
+    await reset();
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'fern', combatants: [
+      { tokenId: 'fern', mapId, name: 'Fern', imageUrl: '/api/assets/tokens/fern', initiative: 12, hp: null, type: 'player', disposition: null, characterId: druid },
+    ] });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect(getState(campaignId).combatants[0].imageUrl).toBe('/api/assets/tokens/wolf');
+    // The combatant names its character; the character's hit points carry both layers.
+    expect((await sheetOf(getState(campaignId).combatants[0].characterId!)).hp).toMatchObject({ current: 20, maximum: 27, form: { current: 11, maximum: 11 } });
+    await call(gm, 'character.form.revert', { characterId: druid });
+    expect(getState(campaignId).combatants[0].imageUrl).toBe('/api/assets/tokens/fern');
+  });
+});
+
+describe('the sheet', () => {
+  it('a whole-sheet save keeps the stored form, whatever it sent', () => {
+    const stored = { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 3, maximum: 11 } } };
+    expect(withStoredForm(stored, { hp: { current: 5, maximum: 9, temporary: 0 } })).toEqual(stored);
+    expect(withStoredForm({ hp: { current: 5, maximum: 9, temporary: 0 } }, { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 99 } } })).toEqual({ hp: { current: 5, maximum: 9, temporary: 0 } });
+  });
+
+  it('form.view answers whoever reads the sheet whole (sheetReadRule): a PC to every member, an NPC to the GM', async () => {
+    await reset();
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect(await call(owner, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 }, remainingRounds: 1200, view: { ac: 13 } });
+    expect(await call(other, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 } });
+    const npc = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Veiled', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Veiled', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    try {
+      expect((await call(gm, 'character.form.start', { characterId: npc, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect(await call(gm, 'character.form.view', { characterId: npc })).toMatchObject({ ok: true, form: { name: expect.any(String) } });
+      expect(await call(other, 'character.form.view', { characterId: npc })).toMatchObject({ ok: false, error: 'Character not found' });
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { targetCharacterId: npc } });
+      await prisma.character.delete({ where: { id: npc } });
+    }
+  });
+});

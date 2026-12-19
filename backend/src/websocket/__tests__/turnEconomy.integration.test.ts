@@ -127,7 +127,7 @@ describe('the turn economy', () => {
   it('refuses a second action, a player acting for another token, and a token not in the fight', async () => {
     await start();
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'help' })).ok).toBe(true);
-    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).toEqual({ ok: false, error: 'The action is used this turn' });
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).toEqual({ ok: false, error: 'The action is used this turn.' });
     // Cunning Action: Disengage as a bonus action.
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'disengage', slot: 'bonus' })).economy).toMatchObject({ bonus: true, disengaged: true });
     expect((await call(player, 'economy.use', { tokenId: 'cultist', action: 'dodge' })).error).toBe('You can only act for your own token');
@@ -272,11 +272,12 @@ describe('Grapple and Shove', () => {
     expect(await effects()).toHaveLength(0);
   });
 
-  it('shoves prone with a Prone effect, or says the push for the DM to move', async () => {
+  it('shoves prone with a Prone effect, or pushes the target 5 feet away (D2: forced movement)', async () => {
     await automation({ effects: 'auto' });
     expect((await contest('attacker', { kind: 'shove', shove: 'prone' })).result).toMatchObject({ effect: 'applied', text: 'Brann knocks Cult Fanatic prone.' });
     expect(await effects()).toMatchObject([{ targetTokenId: 'cultist', setConditions: ['prone'] }]);
-    expect((await contest('attacker', { kind: 'shove', shove: 'push' })).result).toMatchObject({ effect: 'byHand', text: 'Brann pushes Cult Fanatic 5 feet away. Move the token.' });
+    expect((await contest('attacker', { kind: 'shove', shove: 'push' })).result).toMatchObject({ effect: 'applied', text: 'Brann pushes Cult Fanatic 5 feet away.' });
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'cultist')?.position).toEqual({ x: 3, y: 1 });
     expect(await effects()).toHaveLength(1);
   });
 

@@ -14,10 +14,19 @@
  * knows that only where it holds the selected token's stat block (the GM's);
  * a player's target is unknown and offered.
  * shortcut: a character's Armor Class is not on the attacker's client, so an attack on a character is never a known hit; read it once the target context carries the AC.
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — it exists in
+ *   backend/src/utils/rules/attackAutomation.ts
+ *   frontend/src/utils/rules/attackAutomation.ts
+ * byte for byte. backend/src/__tests__/keepInStep.test.ts compares the two.
+ * ---------------------------------------------------------------------------
  */
 
-import type { AutomationMode } from '@/types/librarySources';
-import { autoCritReason, targetContext, type ContextEffect, type ContextMap, type ContextToken } from '@/utils/rules/targetContext';
+import { autoCritReason, targetContext, type ContextEffect, type ContextMap, type ContextToken } from './targetContext';
+
+/** A campaign automation rule's mode (the client's types/librarySources.ts AutomationMode). */
+export type AutomationMode = 'auto' | 'suggest' | 'manual';
 
 export type AttackOutcome = 'hit' | 'miss' | 'unknown';
 /** What follows a weapon attack's roll: its damage rolled, offered, or nothing. */

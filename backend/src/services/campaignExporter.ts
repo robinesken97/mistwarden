@@ -344,6 +344,12 @@ export async function prepareCampaignExport(
     attackType: spell.attackType,
     higherLevel: spell.higherLevel,
     healing: spell.healing,
+    projectiles: spell.projectiles,
+    projectilesPerSlot: spell.projectilesPerSlot,
+    delayedDamage: spell.delayedDamage,
+    missEffect: spell.missEffect,
+    hpPool: spell.hpPool,
+    saveEffect: spell.saveEffect,
     classes: spell.classes,
   }));
 
@@ -454,6 +460,7 @@ export async function prepareCampaignExport(
     trackEncumbrance: campaign.trackEncumbrance,
     playersReadImportedTexts: campaign.playersReadImportedTexts,
     playersSeeDefenses: campaign.playersSeeDefenses,
+    playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
     requireLevelUpApproval: campaign.requireLevelUpApproval,
     inspirationAsPoints: campaign.inspirationAsPoints,
     inspirationEffect: campaign.inspirationEffect,

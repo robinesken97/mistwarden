@@ -60,6 +60,26 @@ export const TokenHpSchema = z.object({
 });
 
 /**
+ * A change to a token's hit points, made by the server to the hit points
+ * stored at the moment of the write (F13), for a creature without a sheet.
+ * Exactly one of:
+ * - `delta`: damage (negative, temporary hit points first) or healing
+ *   (positive, never past the maximum);
+ * - `temp`: the temporary hit points, which do not add up: the number takes
+ *   the place of any the creature has;
+ * - `current`: the GM's "set hit points to", the maximum and the temporary
+ *   ones kept as stored.
+ * `hp` on the same request stays the GM's whole replacement (the maximum, or
+ * tracking turned on); the two are never sent together.
+ */
+export const TokenHpChangeSchema = z.union([
+  z.strictObject({ delta: z.number().int().min(-99999).max(99999) }),
+  z.strictObject({ temp: z.number().int().min(0).max(MAX_TEMPORARY_HIT_POINTS) }),
+  z.strictObject({ current: z.number().int().min(0).max(99999) }),
+], { message: 'hpChange must be exactly one of { delta }, { temp } or { current }, each a whole number' });
+export type TokenHpChange = z.infer<typeof TokenHpChangeSchema>;
+
+/**
  * Conditions on a token.
  *
  * Free text rather than an enum: a GM may track something the rules do not name,

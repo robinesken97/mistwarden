@@ -31,11 +31,12 @@ import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
-import { SpellcastingBlock, SpellSlotStrip, spellCounts } from './components/SpellcastingBlock';
+import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
+import { useCharacterChoices } from '@/hooks/useCharacterChoices';
 import { type SheetForetold } from './components/ForetoldRolls';
 import { foretoldRolls } from '@/utils/foretold';
 import type { RestKind } from '@/utils/featureUses';
@@ -54,6 +55,7 @@ import {
   formatModifier,
   fifthEditionArmorClass,
   fifthEditionSpeed,
+  sheetAbilityScore,
   exhaustionHitPointMaximum,
   exhaustionRuleOf,
   conditionsOnRollsMode,
@@ -66,6 +68,7 @@ import {
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
+import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
 import { getModeLabels } from '@/utils/rollModes';
 import { statTerms } from '@/utils/rules/effects/evaluate';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
@@ -73,7 +76,7 @@ import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBloc
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/attackAutomation';
+import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/rules/attackAutomation';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
@@ -188,6 +191,8 @@ interface FifthEditionCharacterViewProps {
    * it the uses are shown and not changed (Mistwarden, 2026-12-06).
    */
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
+  /** Given, a feature that offers a choice (Fighting Style, Invocations, Metamagic ...) has its Choose button; it takes in the character a pick saved. For the owner and the GM. */
+  onChoicesChanged?: (character: Character) => void;
   /** Offers Short rest and Long rest, each confirmed before it changes anything. */
   onRest?: (kind: RestKind) => void;
   /** What the owner and the GM do with the d20s a foretelling feature rolled; without it they are shown to nobody who may not read them. */
@@ -259,7 +264,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -276,8 +281,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The library rows the sheet's names point at, for the feature groups; the groups fall back to the SRD table while it loads or if it fails.
   const origins = originNames(data);
   const originLibrary = useFeatureOriginsQuery(origins, character.campaignId ?? null, origins.classes.length > 0 || !!origins.race || !!origins.background).data;
+  const sheetChoices = useCharacterChoices(character.id, character.updatedAt, onChoicesChanged);
   const spendForAdvantage = inspirationEffect !== 'reroll' && inspirationCount(data.inspiration) > 0 ? onUseInspiration : undefined;
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
+  // The campaign's encumbrance variant (rules/tableRules.ts): the load takes feet off the speed, and a heavy one gives disadvantage on Strength, Dexterity and Constitution tests.
+  const tableRules = tableRulesOf(rollRules?.rules);
+  const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
+  // In a form (Wild Shape, Polymorph) the gear merges or falls: no load, on the speed (the server reads none either) or on rolls.
+  const inForm = typeof (data.hp as { form?: { current?: unknown } } | undefined)?.form?.current === 'number';
+  const loadFeet = inForm ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const heavy = !inForm && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);
@@ -302,7 +315,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const row = (data.attacks ?? []).find((a) => sameAttack(a.name, name)) ?? derivedRows.find((a) => sameAttack(a.name, name));
     return !row || row.range == null || row.range <= 10;
   };
-  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/attackAutomation.ts tableAutoCrit), read from the
+  // A hit on a paralyzed or unconscious creature from within 5 ft is a critical hit (utils/rules/attackAutomation.ts tableAutoCrit), read from the
   // selected token at the moment of the roll: no subscription, so the sheet does not draw again on every token move.
   const viewedMap = useOptionalCampaign()?.viewedMap ?? null;
   const autoCrit = (name: string) => {
@@ -318,7 +331,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     socketService.onCreatureReducedToZero(onKill);
     return () => socketService.off('creature.reducedToZero', onKill);
   }, [character.id]);
-  // The campaign's Attack and damage rule after a weapon attack's roll (utils/attackAutomation.ts): the attack whose damage is rolled at
+  // The campaign's Attack and damage rule after a weapon attack's roll (utils/rules/attackAutomation.ts): the attack whose damage is rolled at
   // once (`roll`, auto on a hit) or offered (`offer`), and the roll it follows (`at`), so each attack roll rolls its damage once.
   const damageRule = attackDamageMode(rollRules?.automation);
   const [hitFor, setHitFor] = useState<{ name: string; then: 'roll' | 'offer'; at: number } | null>(null);
@@ -351,6 +364,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   });
   // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name;
   // an ability's check its ability. The roll menu reads the same, so its die rolls what a click rolls.
+  // A spell attack uses the casting ability: a heavy load (encumbrance variant) does not hinder it.
+  const spellAttackTest = (purpose: string): RollTest | undefined => ((data.spellcasting?.spells ?? []).some((sp) => purpose === attackPurpose(sp.name) || purpose.startsWith(`${attackPurpose(sp.name)} (`)) ? { kind: 'attack', spellAttack: true } : undefined);
   const checkTest = (purpose: string): RollTest | undefined => {
     const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
     if (skill) return { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key };
@@ -360,11 +375,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     return ability ? { kind: 'check', ability } : undefined;
   };
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: checkTest,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
-  const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
+  const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
   const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
@@ -513,7 +528,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const ac = fifthEditionArmorClass(data, tableMods);
-    const speed = fifthEditionSpeed(data, exhaustionRule, tableMods);
+    const worked = fifthEditionSpeed(data, exhaustionRule, tableMods, loadFeet);
+    // A typed speed is the character's own number, the load comes off it here as the server takes it off.
+    const speed = worked.mode === 'manual' && loadFeet > 0 && worked.value !== undefined ? { ...worked, value: Math.max(0, worked.value - loadFeet) } : worked;
     // Worked out and complete is the normal case and says nothing; a typed number or missing armor data gets a flag.
     const statFlag = (stat: EffectiveStat) => {
       if (!stat.computed || (stat.mode === 'computed' && !stat.incomplete)) return undefined;
@@ -571,7 +588,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       });
     }
     // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
-    const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods));
+    const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods, loadFeet));
     if (form && formView) {
       const others = (['fly', 'swim', 'climb', 'burrow'] as const).flatMap((kind) => (formView.speeds[kind] ? [{ kind, feet: formView.speeds[kind]! }] : []));
       if (formView.speeds.walk !== null) tiles.push(tile('speed', 'Speed', formView.speeds.walk, { note: otherSpeedsText(others) || undefined }));
@@ -660,7 +677,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const counted = conditionsOnRollsMode(rollRules?.automation) === 'auto';
               const own = counted ? advantage !== 'none' : advantage === 'advantage';
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
-              const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules };
+              const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
               // rollTarget's title (a native bubble) is dropped: its breakdown goes in the styled tooltip, with the hint in whole sentences.
               const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL));
               const labels = getModeLabels(character.gameSystem);
@@ -887,7 +904,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={SHEET_COLUMN}>
           <SheetAttacksList compact={!!form} data={form ? { ...data, inventory: [] } : data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={form ? [] : data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
-          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} onEdit={onEdit} />
+          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
             <h3 className={SHEET_TITLE}>
               <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
@@ -932,14 +949,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   };
 
   // ── Spells ──
+  // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
+  const innateCount = innateEntries(data).length;
+  const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
-    hasSpellcasting(data) ? (
-      <SpellcastingBlock spellcasting={data.spellcasting!} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+    showsSpells ? (
+      <SpellcastingBlock spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
-      <p className="py-8 text-center text-ink-muted">This character is not a spellcaster</p>
+      <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )
   );
 
@@ -981,7 +1001,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const counts = spellCounts(data.spellcasting);
   const tabs: SheetTab<TabId>[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'spells', label: 'Spells', badge: hasSpellcasting(data) ? String(counts.spells) : undefined },
+    { id: 'spells', label: 'Spells', badge: showsSpells ? String(counts.spells + innateCount) : undefined },
   ];
   // Only these two; anything else held (an older sheet's tab) shows the Overview.
   const shownTab: TabId = tabs.some((tab) => tab.id === activeTab) ? activeTab : 'overview';

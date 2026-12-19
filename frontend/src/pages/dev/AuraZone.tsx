@@ -63,7 +63,8 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   id, authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 15, widthFt: null,
   exact: true, element: 'none', animated: false, label: null, spellId: null,
   followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
-  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
+  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
 

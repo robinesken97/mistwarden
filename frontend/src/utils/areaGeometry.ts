@@ -392,9 +392,9 @@ export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => bool
   return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
 }
 
-/** Whether an area makes its squares difficult terrain: its own switch, or the older `difficult` effect; a trigger never. */
-export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string }): boolean {
-  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult');
+/** Whether an area makes its squares difficult terrain: its own switch, the older `difficult` effect, or a dearer foot (`movementCost`); a trigger never. */
+export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null }): boolean {
+  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult' || (area.movementCost ?? 0) >= 2);
 }
 
 /**
@@ -405,7 +405,7 @@ export function makesDifficult(area: { difficultTerrain?: boolean; effect?: stri
  * agree; square grids only, as the painted squares.
  */
 export function areaDifficultCells(
-  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string }>,
+  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null }>,
   frame: AreaFrame
 ): Set<string> {
   const keys = new Set<string>();
@@ -424,6 +424,26 @@ export function areaDifficultCells(
     }
   }
   return keys;
+}
+
+/**
+ * The squares where a foot costs more than difficult terrain's 2, by "x,y" as
+ * areaDifficultCells counts them: the feet a foot costs there, the dearest
+ * area's (Plant Growth, Wall of Thorns: 4; `movementCost`). Areas every
+ * reader is sent only; square grids only; a trigger never.
+ */
+export function areaMovementCosts(
+  areas: ReadonlyArray<AreaSpec & { audience: string; movementCost?: number | null; kind?: string }>,
+  frame: AreaFrame
+): Map<string, number> {
+  const costs = new Map<string, number>();
+  if (isHexGrid(frame)) return costs;
+  for (const a of areas) {
+    const cost = a.movementCost ?? 0;
+    if (a.audience !== 'ALL' || a.kind === 'trigger' || cost <= 2) continue;
+    for (const key of areaDifficultCells([{ ...a, difficultTerrain: true }], frame)) costs.set(key, Math.max(cost, costs.get(key) ?? 0));
+  }
+  return costs;
 }
 
 /** A wall area's middle line, in map pixels: what it blocks. */

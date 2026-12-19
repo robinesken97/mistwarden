@@ -5,7 +5,7 @@
  * Switching lighting or Global Illumination re-sends the map to the table
  * when it is the map on screen, which first reads the campaign. That read
  * sat outside the guard around the re-send, so an error there answered the
- * GM 500 "Failed to update map" for a change that had been saved.
+ * GM 500 "Failed to update map." for a change that had been saved.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */

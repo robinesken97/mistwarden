@@ -87,7 +87,7 @@ export default function FantasyD20ProficiencyEditor({
           <button
             type="button"
             onClick={() => onChange(setFantasyD20Bonus(statBlock, 'skills', key, null))}
-            title="Remove this skill (creatures are untrained in unlisted skills)"
+            title="Remove this skill (creatures are untrained in unlisted skills)."
             aria-label={`Remove ${label}`}
             className="rounded-sm p-1 text-ink-muted hover:bg-danger/10 hover:text-danger-ink"
           >

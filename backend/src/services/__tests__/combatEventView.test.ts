@@ -1,0 +1,214 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * projectCombatEvent (services/combatEventView.ts), the one filter a combat event passes on its way to a socket.
+ * Sentinels: the targets' Armor Class (37), the DC (29) and the damage amount (8471) are numbers nothing else in the
+ * event holds, so a player copy that contains one of them has leaked it. Pure: no database.
+ */
+
+import { projectCombatEvent, type CombatViewer } from '../combatEventView';
+import type { Seen } from '../effects';
+import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+
+const SENTINEL = /[^\w-](37|29|8471)[^\w-]/;
+const creature = (tokenId: string, name = tokenId) => ({ tokenId, mapId: 'm', name });
+
+const attack = (): CombatEvent => ({
+  id: 'e1', kind: 'attack', stage: 'resolved', groupId: null,
+  actor: creature('pc', 'Aldra'),
+  targets: [{
+    creature: { ...creature('orc', 'Unknown creature'), realName: 'Orc Captain' },
+    ac: 37, outcome: 'hit',
+    damage: { amount: 8471, applied: false, defenses: ['resistance'], parts: [{ amount: 8471, level: 'resistance', sources: ['Stat block'], type: 'fire', from: 16942 }], unread: ['damage from spells'] },
+    consequences: [{ kind: 'killed', status: 'proposed' }, { kind: 'condition', condition: 'prone', status: 'applied', hidden: true }],
+    reactions: [{ name: 'Parry', by: creature('orc'), ac: 37 }],
+  }],
+  against: { kind: 'ac' },
+  roll: { rollId: 'r1', total: 18, face: 12 },
+  round: 2, turn: creature('pc', 'Aldra'),
+  breakdown: [{ label: 'Proficiency', amount: 3 }],
+  secret: false, createdAt: '2026-12-18T10:00:00.000Z',
+});
+
+const save = (): CombatEvent => ({
+  id: 'e2', kind: 'cast', stage: 'rolled', groupId: null,
+  actor: creature('mage', 'Mage'),
+  targets: [
+    { creature: creature('pc', 'Aldra'), pending: true },
+    { creature: creature('bob', 'Brannoc'), outcome: 'fail', roll: { rollId: 'r2', total: 9, face: 7 }, damage: { amount: 8471, applied: false, defenses: [] } },
+    { creature: creature('lurker', 'Lurker'), outcome: 'success', added: true, damage: { amount: 8471, applied: false, half: true, defenses: [] } },
+  ],
+  against: { kind: 'dc', dc: 29, ability: 'dex' },
+  spell: { id: null, name: 'Fireball', slotLevel: 3 },
+  onSuccess: { damage: 'half', from: 'default' },
+  round: null, turn: null, secret: false, createdAt: '2026-12-18T10:00:00.000Z',
+});
+
+const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
+  tokenIds: new Set(tokenIds), characterIds: new Set(), controlled: new Set(controlled), raw: new Map(), sent: new Set(tokenIds),
+});
+
+const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
+  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true,
+  seeTargetNumbers: false, seeDefenses: false, ...over,
+});
+
+describe('projectCombatEvent', () => {
+  it('gives the GM the event whole', () => {
+    expect(projectCombatEvent(attack(), { ...player(), isGm: true })).toEqual(attack());
+  });
+
+  it('keeps every other creature\'s AC, DC, damage, defenses and hit point news from a player with the flags off', () => {
+    for (const event of [attack(), save()]) {
+      const sent = projectCombatEvent(event, player({ seen: seen(['orc', 'bob', 'mage', 'lurker']) }));
+      expect(sent).not.toBeNull();
+      expect(JSON.stringify(sent)).not.toMatch(SENTINEL);
+      expect(JSON.stringify(sent)).not.toMatch(/Orc Captain|Stat block|damage from spells|"killed"|"prone"|"added"/);
+    }
+  });
+
+  it('shows the outcome and the rolled dice, and the breakdown only to the actor\'s player', () => {
+    const sent = projectCombatEvent(attack(), player())!;
+    expect(sent.targets[0]).toMatchObject({ outcome: 'hit', damage: { applied: false } });
+    expect(sent.roll).toEqual({ rollId: 'r1', total: 18, face: 12 });
+    expect(sent.breakdown).toBeUndefined();
+    expect(projectCombatEvent(attack(), player({ controlsActor: true }))!.breakdown).toHaveLength(1);
+    // Who sent it is the GM's to know only.
+    expect(projectCombatEvent({ ...attack(), byPlayer: true }, player({ controlsActor: true }))).not.toHaveProperty('byPlayer');
+  });
+
+  it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points once applied', () => {
+    const numbers = projectCombatEvent(attack(), player({ seeTargetNumbers: true }))!;
+    expect(numbers.targets[0].ac).toBe(37);
+    expect(numbers.targets[0].reactions?.[0]).toMatchObject({ ac: 37 });
+    const applied = () => ({ ...attack(), stage: 'applied' as const });
+    const defenses = projectCombatEvent(applied(), player({ seeDefenses: true }))!;
+    expect(defenses.targets[0].damage).toEqual({ applied: false, amount: 8471, defenses: ['resistance'] });
+    const hp = projectCombatEvent(applied(), player({ readsHp: (id) => id === 'orc' }))!;
+    expect(hp.targets[0].damage?.amount).toBe(8471);
+    // A consequence still waiting for the GM (proposed) is not sent; once applied, it is.
+    expect(hp.targets[0].consequences).toEqual([]);
+    const accepted = applied();
+    accepted.targets[0].consequences = [{ kind: 'killed', status: 'applied' }, { kind: 'condition', condition: 'prone', status: 'proposed' }];
+    expect(projectCombatEvent(accepted, player({ readsHp: (id) => id === 'orc' }))!.targets[0].consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
+    // Before the GM applies it: no amount, no down / killed, whatever the switches.
+    const early = projectCombatEvent(attack(), player({ seeDefenses: true, readsHp: () => true }))!;
+    expect(early.targets[0].damage).toEqual({ applied: false, defenses: ['resistance'] });
+    expect(early.targets[0].consequences).toEqual([]);
+  });
+
+  it('keeps defenses a GM-only effect gave from everyone else, the switch on or not', () => {
+    const event = attack();
+    event.targets[0].damage!.secret = true;
+    expect(projectCombatEvent(event, player({ seeDefenses: true }))!.targets[0].damage).toEqual({ applied: false });
+  });
+
+  it('shows a player the DC of their own save and of their own cast, and no one else\'s', () => {
+    const own = projectCombatEvent(save(), player())!;
+    expect(own.against).toEqual({ kind: 'dc', dc: 29, ability: 'dex' });
+    expect(own.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'pc')).toMatchObject({ pending: true });
+    const caster = projectCombatEvent(save(), player({ seen: seen(['mage', 'bob']), controlsActor: true }))!;
+    expect(caster.against).toEqual({ kind: 'dc', dc: 29, ability: 'dex' });
+    const other = projectCombatEvent(save(), player({ seen: seen(['mage', 'bob']) }))!;
+    expect(other.against).toEqual({ kind: 'dc', ability: 'dex' });
+  });
+
+  it('masks a target the actor\'s player is not sent, leaves out one the server added, and sends others nothing', () => {
+    const event = attack();
+    const caster = projectCombatEvent(event, player({ seen: seen(['pc'], ['pc']), controlsActor: true }))!;
+    expect(caster.targets).toEqual([{ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' }]);
+    expect(JSON.stringify(caster)).not.toMatch(/"orc"/);
+    expect(projectCombatEvent(event, player({ seen: seen(['pc']) }))).toBeNull();
+
+    const area = save();
+    const cast = projectCombatEvent(area, player({ seen: seen(['mage', 'pc'], ['pc']), controlsActor: true }))!;
+    expect(cast.targets.map((t) => t.creature)).toEqual([
+      { tokenId: 'pc', mapId: 'm', name: 'Aldra' },
+      { masked: true, name: 'Unknown creature' },
+    ]);
+    expect(JSON.stringify(cast)).not.toMatch(/lurker|Lurker/);
+  });
+
+  it('sends an event whose only targets the server added out of the caster\'s sight to the GM alone, the caster included', () => {
+    const area = { ...save(), targets: [save().targets[2]] };
+    expect(projectCombatEvent(area, player({ seen: seen(['mage']), controlsActor: true }))).toBeNull();
+    expect(projectCombatEvent(area, { ...player(), isGm: true })).not.toBeNull();
+  });
+
+  it('names an actor or turn the viewer is not sent by a placeholder, without its token id', () => {
+    const sent = projectCombatEvent(save(), player({ seen: seen(['bob']) }))!;
+    expect(sent.actor).toEqual({ masked: true, name: 'Unknown creature' });
+    expect(JSON.stringify(sent)).not.toMatch(/"mage"/);
+  });
+
+  it('sends a target\'s save roll only where the viewer is sent that roll (an NPC sheet\'s: who reads it whole); the outcome always', () => {
+    const kept = projectCombatEvent(save(), player({ readsSave: (id) => id !== 'bob' }))!;
+    const bob = kept.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')!;
+    expect(bob.roll).toBeUndefined();
+    expect(bob.outcome).toBe('fail');
+    expect(projectCombatEvent(save(), player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.roll).toEqual({ rollId: 'r2', total: 9, face: 7 });
+  });
+
+  it('keeps a save\'s choice of abilities with a withheld DC, and a target\'s pick where its roll is kept', () => {
+    const event = save();
+    event.against = { kind: 'dc', dc: 29, ability: 'str', abilities: ['str', 'dex'] };
+    event.targets[1].ability = 'dex';
+    const other = player({ seen: seen(['pc', 'orc', 'bob', 'mage']), readsSave: (id) => id !== 'bob' });
+    const sent = projectCombatEvent(event, other)!;
+    expect(sent.against).toEqual({ kind: 'dc', ability: 'str', abilities: ['str', 'dex'] });
+    expect(sent.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.ability).toBeUndefined();
+    expect(projectCombatEvent(event, player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.ability).toBe('dex');
+  });
+
+  it('shows another player\'s character\'s amount and defense marks once applied, the switches off; an NPC\'s stays hidden', () => {
+    const applied = (): CombatEvent => ({ ...save(), stage: 'applied', targets: [
+      { creature: creature('bob', 'Brannoc'), outcome: 'fail', damage: { amount: 8471, applied: true, defenses: ['resistance'] } },
+      { creature: creature('orc', 'Orc'), outcome: 'fail', damage: { amount: 8471, applied: true, defenses: ['resistance'] } },
+    ] });
+    // What viewersFor gives for Brannoc's PC sheet: every member reads its hit points and reads it whole.
+    const pc = player({ readsHp: (id) => id === 'bob', readByAll: (id) => id === 'bob' });
+    const [bob, orc] = projectCombatEvent(applied(), pc)!.targets;
+    expect(bob.damage).toEqual({ applied: true, amount: 8471, defenses: ['resistance'] });
+    expect(orc.damage).toEqual({ applied: true });
+    // Before the GM applies it: the marks, no amount.
+    expect(projectCombatEvent({ ...applied(), stage: 'resolved' }, pc)!.targets[0].damage).toEqual({ applied: true, defenses: ['resistance'] });
+    // A GM-only effect among the sources keeps the marks from the table on a PC too.
+    const secret = applied();
+    secret.targets[0].damage!.secret = true;
+    expect(projectCombatEvent(secret, pc)!.targets[0].damage).toEqual({ applied: true, amount: 8471 });
+  });
+
+  it('tells a player an event awaits a reaction only for a target whose sheet they read or control', () => {
+    const waiting = (): CombatEvent => ({ ...attack(), stage: 'awaitingReaction' });
+    expect(projectCombatEvent(waiting(), { ...player(), isGm: true })!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player())!.stage).toBe('rolled');
+    expect(projectCombatEvent(waiting(), player({ readByAll: (id) => id === 'orc' }))!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player({ seen: seen(['pc', 'orc'], ['orc']) }))!.stage).toBe('awaitingReaction');
+    // Not a hit: no card, nothing to hide.
+    const miss = { ...waiting(), targets: [{ ...waiting().targets[0], outcome: 'miss' as const }] };
+    expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
+  });
+
+  it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {
+    const cast = (): CombatEvent => {
+      const event = save();
+      event.options = ['Careful Spell', 'Heightened Spell'];
+      Object.assign(event.targets[0], { passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', futureField: 'leak', ac: 37 });
+      return event;
+    };
+    const sent = projectCombatEvent(cast(), player())!;
+    expect(sent.options).toEqual(['Careful Spell', 'Heightened Spell']);
+    expect(sent.targets[0]).toMatchObject({ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', pending: true });
+    expect(JSON.stringify(sent)).not.toMatch(/futureField|leak/);
+    // A target the viewer is not sent but whose roll they made is a masked row: its outcome only, whatever its fields.
+    const masked = projectCombatEvent(cast(), player({ seen: seen(['bob', 'mage']), controlsActor: true }))!;
+    expect(masked.targets[0]).toEqual({ creature: { masked: true, name: 'Unknown creature' }, pending: true });
+    expect(JSON.stringify(masked.targets)).not.toMatch(/passedBy|disadvantage|futureField/);
+    expect(projectCombatEvent(cast(), { ...player(), isGm: true })!.targets[0]).toMatchObject({ futureField: 'leak' });
+  });
+
+  it('sends a secret event to the actor\'s player alone', () => {
+    const event = { ...attack(), secret: true };
+    expect(projectCombatEvent(event, player())).toBeNull();
+    expect(projectCombatEvent(event, player({ controlsActor: true }))).not.toBeNull();
+  });
+});

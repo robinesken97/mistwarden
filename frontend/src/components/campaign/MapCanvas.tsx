@@ -108,7 +108,7 @@ import { createClickSwallow } from './map/clickSwallow';
 import {
   previewOwnFor, previewControlsFor, previewRevealsFor, previewMemoryUser, previewOptions, reconcilePreviewSelection, previewPlane,
   encodePreviewSelection, decodePreviewSelection, resolvePreviewSelection, followStepTokens, type PreviewSelection,
-  type PreviewPlane, previewTokens, tokensShownInPreview,
+  type PreviewPlane, type PreviewSheets, previewTokens, tokensShownInPreview,
 } from './map/previewSelection';
 import { useExploredMemory } from './map/useExploredMemory';
 import { useFogStateRequest } from './map/useFogStateRequest';
@@ -117,7 +117,7 @@ import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -143,6 +143,7 @@ import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type 
 import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { burningSideArea } from './map/spellWalls';
+import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
 
@@ -169,6 +170,8 @@ import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
+import PushDialog from './map/PushDialog';
+import type { ForcedMoveRequest } from '@/types/movement';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { setTokenFlag } from '@/utils/tokenFlags';
@@ -572,6 +575,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [npcRollPicker, setNpcRollPicker] = useState<{ tokenId: string; at: { x: number; y: number } } | null>(null);
   // The token whose Temporary HP... dialog is open.
   const [temporaryHpTokenId, setTemporaryHpTokenId] = useState<string | null>(null);
+  // Push or pull... (D2, map/PushDialog.tsx): the token it moves.
+  const [pushTokenId, setPushTokenId] = useState<string | null>(null);
   /**
    * Where the token menu was last opened. A roll picker its Roll... opens
    * stands there; the items themselves carry no position.
@@ -765,6 +770,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewControls = useMemo(() => previewControlsFor(previewViewer), [previewViewer]);
   // Obscured tokens the GM revealed to the previewed player, sent to them unmasked.
   const previewReveals = useMemo(() => previewRevealsFor(previewViewer), [previewViewer]);
+  // Whose sheets a token names to the previewed viewer, as the server decides it (previewSheetNamed).
+  const previewSheets = useMemo<PreviewSheets>(
+    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null }),
+    [campaign?.characters, campaign?.memberships, previewViewer]
+  );
   const viewerOwn = previewing ? previewOwn : isOwnToken;
   const previewChoices = useMemo(
     () => previewOptions(campaign?.memberships ?? [], tokens),
@@ -961,6 +971,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const spellLights = useMemo(() => (areaFrame ? areaLights(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
   const areaTerrain = useMemo(() => (areaFrame ? areaDifficultCells(mapAreas.areas, areaFrame) : new Set<string>()), [areaFrame, mapAreas.areas]);
+  const areaCosts = useMemo(() => (areaFrame ? areaMovementCosts(mapAreas.areas, areaFrame) : new Map<string, number>()), [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
     if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
@@ -1236,10 +1247,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const effectiveRulerOrigin = isGM ? rulerOrigin : (myToken ? myToken.position : null);
   // p08: a ruler started on a token's square measures that token's move, square by square, against its budget.
   const movementCounted = movementRule(campaign?.automation) === 'auto';
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -2347,6 +2358,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
+  // Forced movement (D2): token.push through the socket, for Push or pull...
+  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected' })), [socket]);
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
   // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.
@@ -2524,7 +2537,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       let drawn = tokens;
       if (previewing) {
         const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-        drawn = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+        drawn = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
       }
 
       // 5. Tokens (+ drag ghost)
@@ -2569,7 +2582,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, characterHpCache, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2983,7 +2996,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ...viewportGrid(currentMap),
     };
     const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-    const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+    const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
     return shown.filter((t) => isTokenVisibleTo(t, {
       isGM: false,
       revealedCells: viewerRevealed,
@@ -2993,7 +3006,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       mapHeight: currentMap.height,
       grid: gridFrame(currentMap),
     }));
-  }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
+  }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewSheets, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
 
   // What the tapped area covers: only tokens this screen draws, never one
@@ -3060,6 +3073,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);
+    // Faerie Fire's outline: a light following each token in the area, on the same clock (map/spellLights.ts).
+    if (isGM && !trigger && areaChoices.tokenLight && areaFrame) for (const light of tokenLightAreas(placed, areaFrame, tokens, areaChoices.tokenLight)) mapAreas.place(light);
   };
 
   /** A spell's area in the AoE panel: its template, look and name, for everyone where the viewer may place one. */
@@ -3094,7 +3109,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         ...viewportGrid(currentMap),
       };
       const rule = (currentMap.lightingEnabled ?? false) ? ruleFor(sightTokens(tokens, viewerOwn), viewport) : null;
-      const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals);
+      const shown = previewTokens(tokens, viewerOwn, previewControls, rule?.canSee ?? null, viewport, previewedPlane, previewReveals, previewSheets);
       return pickTokenAt(shown, gridX, gridY, {
         isGM: false,
         revealedCells: viewerRevealed,
@@ -3105,7 +3120,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         grid: gridFrame(currentMap),
       });
     },
-    [tokens, currentMap, tokenView, previewing, previewedPlane, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, viewerRevealed, gmShowSpiritTokens, previewControls, previewReveals]
+    [tokens, currentMap, tokenView, previewing, previewedPlane, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, viewerRevealed, gmShowSpiritTokens, previewControls, previewReveals, previewSheets]
   );
 
   const getTokenAtPosition = useCallback(
@@ -4255,9 +4270,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return;
     }
     if (!campaign?.id || !currentMap?.id) return;
-    const hp = { ...target.hp, temp: temporary };
     try {
-      await api.updateToken(campaign.id, currentMap.id, target.tokenId, { hp });
+      // Only the temporary hit points, set by the server on those stored then: damage landing meanwhile stays (F13).
+      const saved = await api.updateToken(campaign.id, currentMap.id, target.tokenId, { hpChange: { temp: temporary } });
+      const hp = saved.token?.hp ?? { ...target.hp, temp: temporary };
       useGameStore.getState().patchToken(target.tokenId, { hp }, currentMap.id);
     } catch (err) {
       showToast(apiErrorMessage(err) || 'Could not give the token temporary hit points', 'error');
@@ -4286,6 +4302,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     mayTeleport: canMoveToken(token),
+    // A player pushes from a creature they control (the server's rule, services/forcedMove.ts).
+    mayPush: token.type !== 'object' && (isGM || (campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
+      && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
   });
 
   /**
@@ -4662,6 +4681,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenMenuActions: TokenMenuActions = {
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
+    push: (token) => setPushTokenId(token.id),
     viewSheet: async (token) => {
       if (!token.characterId) return;
       try {
@@ -6561,6 +6581,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onClose={() => setTemporaryHpTokenId(null)}
           />
         );
+      })()}
+
+      {/* Push or pull..., from the token menu (D2). It goes with the token. */}
+      {pushTokenId && socket && currentMap?.id && (() => {
+        const token = tokens.find((t) => t.id === pushTokenId);
+        if (!token) return null;
+        const origins = tokens.filter((t) => t.type !== 'object' && t.layer === token.layer && (isGM || isOwnToken(t)));
+        return <PushDialog token={token} mapId={currentMap.id} origins={origins} push={pushToken} onClose={() => setPushTokenId(null)} />;
       })()}
 
       {/* Character Sheet Viewer (opened from token context menu) */}

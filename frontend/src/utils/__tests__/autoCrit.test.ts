@@ -2,7 +2,7 @@
 /** SRD 5.1, Conditions: a hit on a paralyzed or unconscious creature from within 5 feet is a critical hit. */
 import { describe, expect, it } from 'vitest';
 import { autoCritReason, type ContextToken } from '../rules/targetContext';
-import { tableAutoCrit, type CritTable } from '../attackAutomation';
+import { tableAutoCrit, type CritTable } from '../rules/attackAutomation';
 
 const tok = (id: string, x: number, extra: Partial<ContextToken> = {}): ContextToken => ({
   id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token' as ContextToken['layer'], ...extra,

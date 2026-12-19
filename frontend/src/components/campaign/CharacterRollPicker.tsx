@@ -214,7 +214,7 @@ export default function CharacterRollPicker({
       .then(({ character: c }) => {
         setCharacter(c);
       })
-      .catch(() => setError('Failed to load character data'))
+      .catch(() => setError('Failed to load character data.'))
       .finally(() => setLoading(false));
   }, [initialCharacter, characterId]);  
 

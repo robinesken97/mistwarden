@@ -47,7 +47,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="rounded-lg border border-warm-amber/30 bg-warm-amber/10 p-4">
+    <div className="rounded-lg border border-warm-amber/30 bg-surface p-4">
       <Block>
         {/* The warning stands level with the head's first line: its slot is one cap high at the top, the 20 px icon centred on it, so a head of four lines does not leave it floating in the middle. */}
         <Row
@@ -55,7 +55,7 @@ export default function TokenTransferConfirmation({
           className="[&>.row-ring]:h-[.7em]! supports-[vertical-align:1cap]:[&>.row-ring]:h-[1cap]! [&>.row-ring]:self-start! [&>.row-ring]:[align-content:unsafe_center]!"
           lead={<AlertTriangle className="size-5 text-accent-ink" aria-hidden="true" />}
           title={<>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}</>}
-          line={<>Select which to transfer to <span className="font-medium">{targetMap.name}</span></>}
+          line={<>Select which to transfer to. <span className="font-medium">{targetMap.name}</span></>}
         />
 
         <div className="grid grid-cols-2 gap-3">

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { WallType } from '@/types/walls';
+import { lockDcOf, type DoorLock } from '@/utils/doorLocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ButtonRow, CardButton, CardSelect, ColourGrid, Seg, Sep, Slider, type SegOption } from './map/cardParts';
@@ -46,6 +47,10 @@ export interface GmWallControlsProps {
   onWallColorChange: (color: string) => void;
   selectedSegmentType?: WallType | null;
   onSelectedTypeChange?: (type: WallType) => void;
+  /** The lock of the one door the Select tool holds (backend services/doorLocks.ts); null for anything else. */
+  selectedDoorLock?: DoorLock | null;
+  /** Sets that door's lock: a DC (null takes it off) or whether an Arcane Lock holds it. */
+  onSelectedDoorLockChange?: (lock: Partial<DoorLock>) => void;
   /** How many walls the Select tool holds, of whatever types. */
   selectedCount?: number;
   onDeleteSelected?: () => void;
@@ -75,6 +80,8 @@ const WALL_TYPE_LABELS: Record<WallType, string> = {
 };
 
 const ALL_WALL_TYPES: WallType[] = ['wall', 'door-closed', 'door-open', 'door-locked', 'window'];
+/** The DCs a lock may have (backend validators/walls.ts DOOR_LOCK_LIMITS). */
+const LOCK_DCS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 const MODES: SegOption<Exclude<WallToolMode, null>>[] = [
   { value: 'wall-draw', label: 'Draw' },
@@ -123,6 +130,8 @@ export default function GmWallControls({
   onWallColorChange,
   selectedSegmentType,
   onSelectedTypeChange,
+  selectedDoorLock = null,
+  onSelectedDoorLockChange,
   selectedCount = 0,
   onDeleteSelected,
   addToSelection = false,
@@ -166,17 +175,17 @@ export default function GmWallControls({
       {finishing && (
         <div ref={finishRef} className="grid shrink-0 auto-cols-fr grid-flow-col gap-2">
           {wallMode === 'wall-draw' ? (
-            <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does" pressed>Done</CardButton>
+            <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does." pressed>Done</CardButton>
           ) : (<>
             <CardButton
               onClick={() => onClosePolygon?.()}
               disabled={polygonCorners < 3}
-              title={polygonCorners < 3 ? 'Place at least three corners first' : 'Close the shape, as a double-click does'}
+              title={polygonCorners < 3 ? 'Place at least three corners first.' : 'Close the shape, as a double-click does.'}
               pressed
             >
               Done
             </CardButton>
-            <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does">Cancel</CardButton>
+            <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does.">Cancel</CardButton>
           </>)}
         </div>
       )}
@@ -192,6 +201,27 @@ export default function GmWallControls({
             {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
           </CardSelect>
         )}
+        {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
+        {selectedDoorLock && (<>
+          <CardSelect
+            label="Lock DC"
+            value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
+            onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
+          >
+            <option value="">No DC</option>
+            {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+          </CardSelect>
+          <BlockRows ruleFirst>
+            <BlockRow
+              label="Arcane Lock"
+              hint={selectedDoorLock.arcaneLock
+                ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}`
+                : 'Locks the door to all but its caster and the creatures they name, and adds 10 to the DC'}
+            >
+              <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
+            </BlockRow>
+          </BlockRows>
+        </>)}
         <CardButton
           onClick={() => onDeleteSelected?.()}
           danger
@@ -238,7 +268,7 @@ export default function GmWallControls({
 
       {(onUndo || onRedo) && (
         <ButtonRow>
-          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z)">Undo</CardButton>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z).">Undo</CardButton>
           <CardButton onClick={() => onRedo?.()} disabled={!canRedo} icon={Redo2} title="Redo wall change (Ctrl+Y)">Redo</CardButton>
         </ButtonRow>
       )}
@@ -249,7 +279,7 @@ export default function GmWallControls({
           onClick={handleClearAll}
           onBlur={() => setConfirmClear(false)}
           danger
-          title={confirmClear ? 'Press again to confirm: delete all walls' : 'Delete all wall segments'}
+          title={confirmClear ? 'Press again to confirm: delete all walls.' : 'Delete all wall segments'}
         >
           {confirmClear ? 'Confirm clear all?' : `Clear all (${wallCount})`}
         </CardButton>

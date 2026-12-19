@@ -421,17 +421,39 @@ describe('readStatBlockMarkdown', () => {
     accountsForEveryArmorClass(markdown, { onlyUnderHeading: 'Checked Blocks' });
   });
 
-  it('keeps a paragraph of rules after the last action, and stops at a lair section, which is not part of the stat block', () => {
+  it('keeps a paragraph of rules after the last action, leaves out the description before a lair section, and keeps the lair', () => {
     const markdown = GOBLIN.trimEnd()
       + '\n\nA prone target hit by the shortbow takes 2 (1d4) extra damage.'
       + '\n\nGoblins keep caves.\n\n**Lair Actions**\n\nOn initiative count 20 the lair shakes.\n';
     const row = creature(markdown);
     expect(row.creature.statBlock.actions?.at(-1)?.description).toMatch(/piercing damage\.\nA prone target hit by the shortbow takes 2 \(1d4\) extra damage\.$/);
     expect(row.warnings).toEqual([expect.stringMatching(/^Left out 1 paragraph after "Shortbow" as description, not stat block, from "Goblins keep caves\."/)]);
+    expect(row.creature.statBlock.lairActions).toEqual([{ name: 'Lair Actions', description: 'On initiative count 20 the lair shakes.' }]);
   });
 });
 
 describe('readStatBlockMarkdown, sections', () => {
+  it('keeps the lair: its actions, their items and its regional effects, each section to its own list, as bold lines or #### headings', () => {
+    const markdown = DRAKE.replace(/\nThrumwing drakes nest[\s\S]*$/, '')
+      + '\n**Lair Actions**\n\nOn initiative count 20 (losing initiative ties), the drake takes a lair action to cause one of the following effects:\n\n'
+      + '- Embers fall from the ceiling. Each creature in the lair must succeed on a DC 15 Dexterity saving throw or take 3 (1d6) fire damage.\n\n'
+      + '- Smoke fills a 20-foot-radius sphere until initiative count 20 on the next round.\n\n'
+      + '#### Regional Effects\n\nThe air within 1 mile of the lair smells of smoke.\n\nIf the drake dies, these effects fade over 1d10 days.\n';
+    const row = creature(markdown);
+    const { statBlock } = row.creature;
+    expect(statBlock.legendaryActions?.map((a) => a.name)).toEqual(['Legendary Actions', 'Tail Sweep', 'Rise (Costs 2 Actions)']);
+    expect(statBlock.lairActions).toEqual([{ name: 'Lair Actions', description: expect.stringMatching(/^On initiative count 20 \(losing initiative ties\)[\s\S]*\n- Embers fall[\s\S]*\n- Smoke fills a 20-foot-radius sphere until initiative count 20 on the next round\.$/) }]);
+    expect(statBlock.regionalEffects).toEqual([{ name: 'Regional Effects', description: 'The air within 1 mile of the lair smells of smoke.\nIf the drake dies, these effects fade over 1d10 days.' }]);
+    expect(row.warnings).toEqual([]);
+  });
+
+  it('cuts a lair too long for an entry, and still reads the creature', () => {
+    const long = 'The lair hums. '.repeat(400);
+    const row = creature(GOBLIN.trimEnd() + `\n\n**Lair Actions**\n\n${long}\n`);
+    expect(row.creature.statBlock.lairActions?.[0].description).toHaveLength(5000);
+    expect(row.warnings).toEqual(['"Lair Actions": cut to 5000 characters']);
+  });
+
   it('takes another "… Actions" section as legendary-style actions, with its own words first', () => {
     const markdown = GOBLIN.trimEnd() + '\n\n**Rally Actions**\n\nWhile its banner stands, the goblin can use the options below as legendary actions.\n\n**Regroup.** The goblin moves up to its speed.\n';
     const { creature: c } = creature(markdown);
@@ -483,5 +505,39 @@ describe('normaliseCreatureName', () => {
   it('ignores case, accents, spaces and punctuation', () => {
     expect(normaliseCreatureName('Pebble-Hound')).toBe(normaliseCreatureName(' pebble hound '));
     expect(normaliseCreatureName('Élan Wisp')).toBe('elanwisp');
+  });
+});
+
+// Added for Mistwarden on 2026-12-18.
+describe('readStatBlockMarkdown, what the dry run says', () => {
+  const challenge = '**Challenge** 1/4 (50 XP)';
+
+  it('reads a Challenge line left unbolded or labelled Challenge Rating or CR', () => {
+    for (const line of ['Challenge 1/2 (100 XP)', '**Challenge Rating** 1/2 (100 XP)', '**CR:** 1/2 (100 XP)']) {
+      const row = creature(GOBLIN.replace(challenge, line));
+      expect([row.creature.challengeRating, row.creature.statBlock.xp, row.warnings]).toEqual(['1/2', 100, []]);
+    }
+  });
+
+  it('says a block with no Challenge line, and not one whose rating is a dash', () => {
+    expect(creature(GOBLIN.replace(challenge, '')).warnings).toEqual(['No Challenge line: stored without a rating']);
+    expect(creature(GOBLIN.replace(challenge, '**Challenge** —')).warnings).toEqual([]);
+  });
+
+  it('says an entry that stops mid-sentence and stray characters, by the entry\'s name, changing neither', () => {
+    const markdown = GOBLIN.replace('slashing damage.', 'slashing damage, and the').replace('Hide action', 'Hide ~ action');
+    const row = creature(markdown);
+    expect(row.creature.statBlock.actions?.[0].description).toBe('Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage, and the');
+    expect(row.warnings).toEqual([
+      '"Nimble Escape": Stray characters, not changed: "~"',
+      '"Scimitar": Text ends mid-sentence ("…it: 5 (1d6 + 2) slashing damage, and the"): check the book, nothing was added',
+    ]);
+  });
+
+  it('drops a paragraph of an entry printed twice, and says so', () => {
+    const twice = 'The goblin can take the Disengage or Hide action as a bonus action on each of its turns.';
+    const row = creature(GOBLIN.replace(twice, `${twice}\n\n${twice}`));
+    expect(row.creature.statBlock.traits?.[0].description).toBe(twice);
+    expect(row.warnings).toEqual([expect.stringMatching(/^"Nimble Escape": Dropped a paragraph printed twice/)]);
   });
 });

@@ -16,16 +16,16 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
+import { storedCreatureState, withDamageTaken } from '../../utils/creatureState';
 import { defendedNpcHit } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
-import { campaignEffectsMode, seenBy } from '../../services/effects';
+import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
-import { tokenSentTo, type MaskableToken } from '../../utils/tokenMask';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
@@ -55,11 +55,12 @@ export interface TokenDefense { parts: PartDefense[]; lines: string[]; unread: s
  * or spectator only where the map sends them the token, with the damage
  * taken; its defenses (`defense`) only where the campaign's
  * `playersSeeDefenses` is on and no DM-only effect is among their sources.
- * Where the token's hit points are kept back from them (tokenSentTo sends no
- * `hp`), the amount would give a resistance away, so they are told nothing
+ * Where the token's hit points are kept back from them (sentTokenHp, the
+ * token rule a sheet's hit points follow too: services/sheetHp.ts), the
+ * amount would give a resistance away, so they are told nothing
  * unless they may see the defenses.
  */
-async function sendTokenDamaged(io: Server, campaignId: string, payload: { tokenId: string; mapId: string; amount: number; applied: boolean }, defense: TokenDefense, secret: boolean, token: MaskableToken): Promise<void> {
+async function sendTokenDamaged(io: Server, campaignId: string, payload: { tokenId: string; mapId: string; amount: number; applied: boolean }, defense: TokenDefense, secret: boolean): Promise<void> {
   const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
   const others = sockets.filter((s) => (s as unknown as AuthenticatedFields).role !== 'GM');
   const open = !secret && (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
@@ -71,7 +72,7 @@ async function sendTokenDamaged(io: Server, campaignId: string, payload: { token
     const { userId, role } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('token.damaged', { ...payload, defense });
     else if (userId && seen.get(userId)?.tokenIds.has(payload.tokenId)) {
-      if (!open && tokenSentTo(token, seen.get(userId)!.controlled.has(payload.tokenId)).hp == null) continue;
+      if (!open && !sentTokenHp(seen.get(userId), payload.tokenId)) continue;
       s.emit('token.damaged', { ...payload, ...(open && told.lines.length > 0 && { defense: told }) });
     }
   }
@@ -111,7 +112,9 @@ export async function damageToken(
     const sent = parts.reduce((sum, p) => sum + p.amount, 0);
     const amount = acts ? hitBy.amount : sent;
     const next = applyHitPointChange(hp, -amount);
-    tokens[index] = { ...token, hp: next };
+    // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
+    const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
+    tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
@@ -122,7 +125,7 @@ export async function damageToken(
   if ('error' in written) return { error: written.error as string };
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
   answer?.(outcome);
-  await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret, written.token);
+  await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret);
   // The map on screen and the initiative order carry the token's hit points as each member may see them.
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (current?.currentMapId === mapId) {
@@ -134,6 +137,38 @@ export async function damageToken(
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
   return outcome;
+}
+
+/**
+ * Hit points back to a token without a sheet, as a turn hook's heal gives
+ * them (services/effectClock.ts runHook: Regeneration, the Regenerate spell
+ * on a creature): never above its maximum, under the map's lock. The table is
+ * sent the map and order again, as after damage. Null where the token is on
+ * no map of the campaign, is a character's, or keeps no hit points.
+ */
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number): Promise<{ hp: { current: number; max: number; temp: number }; mapId: string } | null> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
+  if (!mapId) return null;
+  const healed = await withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+    const tokens = readTokens(map?.tokens ?? null);
+    const index = tokens.findIndex((t) => t.id === tokenId);
+    const token = tokens[index];
+    if (!map || index === -1 || token.characterId || !token.hp) return null;
+    const hp = applyHitPointChange(token.hp, Math.max(0, amount));
+    tokens[index] = { ...token, hp };
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    return hp;
+  });
+  if (!healed) return null;
+  const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  if (current?.currentMapId === mapId) {
+    const map = await prisma.map.findUnique({ where: { id: mapId } });
+    if (map) await broadcastMapData(io, campaignId, map);
+  }
+  if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
+  return { hp: healed, mapId };
 }
 
 export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket): void {

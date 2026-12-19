@@ -76,7 +76,7 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
         return;
       }
       logger.error('fog:operation failed', { err: error });
-      socket.emit('error', { message: 'Failed to apply fog operation' });
+      socket.emit('error', { message: 'Failed to apply fog operation.' });
     }
   });
 

@@ -581,6 +581,15 @@ erDiagram
         bool explorationEnabled
     }
 
+    TriggerCard {
+        string id PK
+        string campaignId FK
+        string mapId FK
+        json card
+        json area
+        json token
+    }
+
     DeathSaveProposal {
         string id PK
         string campaignId FK
@@ -703,9 +712,19 @@ erDiagram
         string id PK
         string campaignId FK
         string userId FK
+        string combatEventId FK
         string expression
         int result
         bool secret
+    }
+
+    CombatEvent {
+        string id PK
+        string campaignId FK
+        string groupId
+        json data
+        bool secret
+        datetime createdAt
     }
 
     Session {
@@ -941,12 +960,16 @@ erDiagram
     Map ||--o{ MapDrawing : "is drawn on in"
     User ||--o{ MapDrawing : "draws"
     Map ||--o{ MapArea : "holds spell areas"
+    Campaign ||--o{ TriggerCard : "keeps open trigger cards"
+    Map ||--o{ TriggerCard : "keeps open trigger cards"
     User ||--o{ MapArea : "places"
     Campaign ||--o{ Message : "has"
     User ||--o{ Message : "writes"
     User ||--o{ Message : "receives whispers"
     Campaign ||--o{ DiceRoll : "has"
     User ||--o{ DiceRoll : "rolls"
+    Campaign ||--o{ CombatEvent : "has"
+    CombatEvent ||--o{ DiceRoll : "rolls"
     Campaign ||--o{ Session : "has"
     Campaign ||--o{ DeathSaveProposal : "has"
     Character ||--o{ DeathSaveProposal : "has"

@@ -1,0 +1,398 @@
+// Added for Mistwarden on 2026-12-18. Duplicated directory: see model.ts.
+/**
+ * The choice block: a feature that lets a character choose N options from a
+ * list (Fighting Style, Eldritch Invocations, Pact Boon, Metamagic, Favored
+ * Enemy, Natural Explorer, Draconic Ancestry). Pure, on both sides.
+ *
+ * - The block (`FeatureChoice`) sits on a feature's mapping as `choice`: the
+ *   SRD table in code (srdFeatures.choices.ts) or an instance's own row (the
+ *   FeatureMapping table), which may also add options to an SRD list
+ *   (`extend`). How many picks: `count`, a number or a class-level formula.
+ * - An option is a name. What it does is the mapping of that name, resolved
+ *   as any feature's is (resync.ts resolveMapping): an SRD option's effects
+ *   are read by the evaluation from the SRD table, an instance option's are
+ *   copied onto the entry. Prerequisites are data (`prereq`).
+ * - A pick is stored on the sheet in `choices` (an optional field), and
+ *   written as a feature entry the existing engine reads: its own entry
+ *   ("Fighting Style: Archery", "Agonizing Blast"), or the feature's entry
+ *   named for the picks ("Draconic Ancestry (Red)", "Favored Enemy (Beasts,
+ *   Undead)"), as res.ts and spellMods.ts already read an ancestry.
+ * - `sheetChoices` lists the choices a sheet has, open ones included (fewer
+ *   picks than the count: shown again until chosen); `pickChoice`,
+ *   `unpickChoice` and `swapChoice` change one; `levelUpChoices` lists what
+ *   a new level opens, for the level-up's choice step.
+ *
+ * Rules references: SRD 5.1, Fighter, Paladin and Ranger (Fighting Style),
+ * Champion (Additional Fighting Style), Ranger (Favored Enemy, Natural
+ * Explorer), Sorcerer (Metamagic; Draconic Bloodline: Dragon Ancestor),
+ * Warlock (Eldritch Invocations, Pact Boon), Dragonborn (Draconic Ancestry).
+ */
+
+import { readFeatureEntries, type FeatureEntry } from '../../featureEntries';
+import { sheetClassLevel, sheetClassLevels } from '../fifthEdition';
+import { formulaValue, sheetTotalLevel } from './formula';
+import type { Formula } from './model';
+import { applyMapping, mappingName, resolveMapping, type MappingRow } from './resync';
+import { SRD_FEATURES, mappingKeyParts, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
+
+/** What must hold before an option can be picked. All given parts must hold. */
+export interface ChoicePrereq {
+  /** The level in the choice's class ("A level prerequisite refers to your level in this class"). */
+  level?: number;
+  /** Another option picked (any choice), or a feature of that name listed: "Pact of the Blade". */
+  option?: string;
+  /** A spell the sheet knows, as a cantrip or a spell row: "Eldritch Blast". */
+  spell?: string;
+}
+
+export interface ChoiceOption {
+  name: string;
+  prereq?: ChoicePrereq;
+  /** The pick takes a text too (Favored Enemy's two humanoid races). */
+  detail?: 'required';
+}
+
+/** How picks are written as feature entries: each its own entry (`prefix` + name), or the feature's entry named for them all. */
+export const CHOICE_WRITES = ['entry', 'suffix'] as const;
+export type ChoiceWrite = (typeof CHOICE_WRITES)[number];
+
+export interface FeatureChoice {
+  /** The feature's name as the sheet shows it: "Eldritch Invocations". */
+  name: string;
+  /** Picks the character has: a number, or a formula of the class level (Invocations Known). */
+  count: Formula;
+  options: ChoiceOption[];
+  /** One group's options are taken once across every choice of the group ("You can't take a Fighting Style option more than once"). */
+  group?: string;
+  /** Default `entry`. */
+  write?: ChoiceWrite;
+  /** For `entry`: the entry's name before the option's: "Fighting Style: ". */
+  prefix?: string;
+  /** One option known replaced by another each time the class gains a level (Eldritch Invocations). */
+  swap?: 'classLevel';
+  /** An instance's row only: its options are added to the SRD choice of the same key, its other fields ignored. */
+  extend?: true;
+}
+
+/** One pick as the sheet stores it (`choices`). */
+export interface ChoicePick {
+  /** The choice's mapping key: "class:warlock:eldritch invocations". */
+  feature: string;
+  /** The option's name, lower case. */
+  option: string;
+  /** The class level it was picked at. */
+  level?: number;
+  detail?: string;
+  /** A swap's: the option it replaced. */
+  replaced?: string;
+}
+
+export const CHOICE_PICKS_MAX = 60;
+export const CHOICE_TEXT_MAX = 100;
+
+const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+const lower = (s: unknown): string => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+const optionId = (name: string): string => name.trim().toLowerCase();
+
+/** The sheet's picks as stored, each readable one; none for anything else. */
+export function readChoicePicks(raw: unknown): ChoicePick[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, CHOICE_PICKS_MAX).flatMap((p) => {
+    const r = rec(p);
+    if (typeof r.feature !== 'string' || !r.feature.trim() || typeof r.option !== 'string' || !r.option.trim()) return [];
+    const level = typeof r.level === 'number' && Number.isInteger(r.level) && r.level >= 1 && r.level <= 20 ? r.level : undefined;
+    return [{
+      feature: r.feature.trim().toLowerCase(), option: optionId(r.option),
+      ...(level !== undefined && { level }),
+      ...(typeof r.detail === 'string' && r.detail.trim() && { detail: r.detail.trim() }),
+      ...(typeof r.replaced === 'string' && r.replaced.trim() && { replaced: optionId(r.replaced) }),
+    }];
+  });
+}
+
+// ── The choices a sheet has ──
+
+/** Every mapping with a choice: the SRD table's, an instance row's in its place, or added to it (`extend`). */
+export function choiceMappings(rows: readonly MappingRow[]): Array<{ key: string; mapping: FeatureMapping; choice: FeatureChoice }> {
+  const out = new Map<string, { key: string; mapping: FeatureMapping; choice: FeatureChoice }>();
+  for (const [key, mapping] of Object.entries(SRD_FEATURES)) if (mapping.choice) out.set(key, { key, mapping, choice: mapping.choice });
+  for (const row of rows) {
+    const choice = row.mapping.choice;
+    if (!choice) continue;
+    const key = `${row.kind}:${row.owner}:${row.name}`.toLowerCase();
+    const srd = out.get(key);
+    if (choice.extend && srd) {
+      const known = new Set(srd.choice.options.map((o) => optionId(o.name)));
+      out.set(key, { ...srd, choice: { ...srd.choice, options: [...srd.choice.options, ...choice.options.filter((o) => !known.has(optionId(o.name)))] } });
+    } else if (!choice.extend) {
+      out.set(key, { key, mapping: row.mapping, choice });
+    }
+  }
+  return [...out.values()];
+}
+
+const listedNames = (sheet: Record<string, unknown>): string[] =>
+  [...readFeatureEntries(sheet.featuresAndTraits), ...readFeatureEntries(sheet.features)].map((e) => mappingName(e.name));
+
+/** The class a feature of `kind`/`owner` counts levels in, and that level; undefined where the sheet does not have it. */
+function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: string, name: string, level: number | undefined): { className?: string; classLevel: number } | undefined {
+  if (kind === 'class' && owner !== '*') {
+    const classLevel = sheetClassLevel(sheet, owner);
+    return classLevel >= (level ?? 1) ? { className: owner, classLevel } : undefined;
+  }
+  if (kind === 'subclass') {
+    const row = (Array.isArray(sheet.classes) ? sheet.classes : []).map(rec).find((c) => lower(c.subclass) === owner);
+    const classLevel = row && typeof row.level === 'number' ? row.level : 0;
+    return row && classLevel >= (level ?? 1) ? { className: lower(row.name), classLevel } : undefined;
+  }
+  const race = lower(sheet.race);
+  const listed = listedNames(sheet).includes(name);
+  if (kind === 'species' && (listed || (race && (race === owner || race.split(/\s+/).includes(owner) || race.endsWith(` ${owner}`))))) return { classLevel: sheetTotalLevel(sheet) };
+  return listed ? { classLevel: sheetTotalLevel(sheet) } : undefined;
+}
+
+/** An option as a choice lists it: whether it can be picked now, and why not. */
+export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq }
+
+/** A choice as the sheet lists it. `open`: picks still to make (the sheet's "Choose" marker); `over`: picks past the count. */
+export interface ChoiceView {
+  feature: string;
+  name: string;
+  className?: string;
+  classLevel: number;
+  count: number;
+  picked: Array<{ option: string; name: string; detail?: string }>;
+  open: number;
+  over: number;
+  options: ChoiceOptionView[];
+  swap?: 'classLevel';
+}
+
+/** Whether the sheet knows a spell by name, as a cantrip or a spell row. */
+function knowsSpell(sheet: Record<string, unknown>, spell: string): boolean {
+  const casting = rec(sheet.spellcasting);
+  const names = [
+    ...(Array.isArray(casting.cantrips) ? casting.cantrips : []),
+    ...(Array.isArray(casting.spells) ? casting.spells.map((s) => rec(s).name) : []),
+  ];
+  return names.some((n) => lower(n) === lower(spell));
+}
+
+/** What keeps `option` from being picked on this sheet, in words; empty where nothing does. */
+function unmetPrereqs(sheet: Record<string, unknown>, option: ChoiceOption, classLevel: number, picks: readonly ChoicePick[]): string[] {
+  const p = option.prereq;
+  if (!p) return [];
+  const out: string[] = [];
+  if (p.level !== undefined && classLevel < p.level) out.push(`level ${p.level}`);
+  if (p.option && !picks.some((x) => x.option === optionId(p.option!)) && !listedNames(sheet).includes(mappingName(p.option))) out.push(p.option);
+  if (p.spell && !knowsSpell(sheet, p.spell)) out.push(p.spell);
+  return out;
+}
+
+interface Resolved { key: string; mapping: FeatureMapping; choice: FeatureChoice; kind: FeatureKind; owner: string; className?: string; classLevel: number }
+
+function sheetChoiceFeatures(sheet: Record<string, unknown>, rows: readonly MappingRow[]): Resolved[] {
+  return choiceMappings(rows).flatMap(({ key, mapping, choice }) => {
+    const { kind, owner, name } = mappingKeyParts(key);
+    const has = featureClass(sheet, kind, owner, name, mapping.level);
+    return has ? [{ key, mapping, choice, kind, owner, ...has }] : [];
+  });
+}
+
+function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[]): ChoiceView {
+  const count = Math.max(0, Math.floor(formulaValue(r.choice.count, sheet)));
+  const mine = picks.filter((p) => p.feature === r.key);
+  const byId = new Map(r.choice.options.map((o) => [optionId(o.name), o]));
+  // Options of the same group taken by another choice of the sheet.
+  const groupKeys = r.choice.group ? all.filter((x) => x.choice.group === r.choice.group).map((x) => x.key) : [r.key];
+  const taken = new Set(picks.filter((p) => groupKeys.includes(p.feature)).map((p) => p.option));
+  const full = mine.length >= count;
+  return {
+    feature: r.key,
+    name: r.choice.name,
+    ...(r.className && { className: r.className }),
+    classLevel: r.classLevel,
+    count,
+    picked: mine.map((p) => ({ option: p.option, name: byId.get(p.option)?.name ?? p.option, ...(p.detail && { detail: p.detail }) })),
+    open: Math.max(0, count - mine.length),
+    over: Math.max(0, mine.length - count),
+    options: r.choice.options.filter((o) => !mine.some((p) => p.option === optionId(o.name))).map((o) => {
+      const unmet = unmetPrereqs(sheet, o, r.classLevel, picks);
+      if (taken.has(optionId(o.name))) unmet.push('taken already');
+      return { option: optionId(o.name), name: o.name, available: unmet.length === 0 && !full, unmet, ...(o.detail && { detail: o.detail }), ...(o.prereq && { prereq: o.prereq }) };
+    }),
+    ...(r.choice.swap && { swap: r.choice.swap }),
+  };
+}
+
+/** Every choice the sheet has, by the instance's `rows` and the SRD table; one with `open` > 0 is still to make. */
+export function sheetChoices(data: unknown, rows: readonly MappingRow[]): ChoiceView[] {
+  const sheet = rec(data);
+  const all = sheetChoiceFeatures(sheet, rows);
+  const picks = readChoicePicks(sheet.choices);
+  return all.map((r) => viewOf(sheet, r, all, picks));
+}
+
+// ── Picking ──
+
+export type ChoiceResult = { ok: true; sheet: Record<string, unknown>; view: ChoiceView; learn?: LearnSpells } | { ok: false; error: string };
+
+const refuse = (error: string): ChoiceResult => ({ ok: false, error });
+
+/** The sheet's features as an array the editor writes: a typed list becomes entries. */
+const featureList = (sheet: Record<string, unknown>): unknown[] =>
+  (Array.isArray(sheet.featuresAndTraits) ? [...sheet.featuresAndTraits] : readFeatureEntries(sheet.featuresAndTraits));
+const entryName = (raw: unknown): string => (typeof raw === 'string' ? raw : typeof rec(raw).name === 'string' ? (rec(raw).name as string) : '');
+/** A detail as written in a name: no parenthesis, so the name's own still reads. */
+const plainDetail = (detail: string): string => detail.replace(/[()]/g, '').trim();
+
+/** The option's mapping: by the choice's owner first, then any class's ("class:*:archery" for the Champion's second style). */
+function optionMapping(r: Resolved, name: string, rows: readonly MappingRow[]) {
+  return resolveMapping({ kind: r.kind, owner: r.className ?? r.owner }, name, rows)
+    ?? resolveMapping({ kind: r.kind, owner: r.owner }, name, rows)
+    ?? resolveMapping({ kind: 'class', owner: '*' }, name, rows);
+}
+
+/** The features list with the picks of `r` written: the option's own entry added, or the feature's entry named for its picks. */
+function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: readonly ChoicePick[], rows: readonly MappingRow[], change: { add?: ChoiceOption; remove?: ChoiceOption }): unknown[] {
+  const list = featureList(sheet);
+  const origin: FeatureOrigin = { kind: r.kind, owner: r.className && r.kind === 'class' ? r.className : r.owner, ...(r.kind !== 'species' && { level: r.classLevel }) };
+  if ((r.choice.write ?? 'entry') === 'entry') {
+    if (change.remove) {
+      const name = lower(`${r.choice.prefix ?? ''}${change.remove.name}`);
+      const at = list.findIndex((raw) => lower(entryName(raw)) === name);
+      if (at >= 0) list.splice(at, 1);
+    }
+    // An entry of that name typed before (an example sheet's "Fighting Style: Defense") is the pick's: none added beside it.
+    if (change.add && !list.some((raw) => lower(entryName(raw)) === lower(`${r.choice.prefix ?? ''}${change.add!.name}`))) {
+      const entry: FeatureEntry = { name: `${r.choice.prefix ?? ''}${change.add.name}`, description: '', origin };
+      const resolved = optionMapping(r, change.add.name, rows);
+      list.push(resolved ? applyMapping(entry, resolved, sheet).entry : entry);
+    }
+    return list;
+  }
+  const mine = picks.filter((p) => p.feature === r.key);
+  const byId = new Map(r.choice.options.map((o) => [optionId(o.name), o.name]));
+  const names = mine.map((p) => `${byId.get(p.option) ?? p.option}${p.detail ? `: ${plainDetail(p.detail)}` : ''}`);
+  const name = names.length ? `${r.choice.name} (${names.join(', ')})` : r.choice.name;
+  const base = mappingName(r.choice.name);
+  const at = list.findIndex((raw) => mappingName(entryName(raw)) === base);
+  if (at < 0) list.push({ name, description: '', origin });
+  else list[at] = typeof list[at] === 'string' ? { name, description: '' } : { ...rec(list[at]), name };
+  return list;
+}
+
+function findChoice(sheet: Record<string, unknown>, rows: readonly MappingRow[], feature: string): { r: Resolved; all: Resolved[] } | undefined {
+  const all = sheetChoiceFeatures(sheet, rows);
+  const r = all.find((x) => x.key === feature.trim().toLowerCase());
+  return r && { r, all };
+}
+
+/** What may go wrong with picking `option` for `r`, or null: in the list, not picked, not taken in its group, its prerequisites met, room left. */
+function pickRefusal(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], option: string, detail: string | undefined): string | null {
+  const view = viewOf(sheet, r, all, picks);
+  const id = optionId(option);
+  if (view.picked.some((p) => p.option === id)) return `${view.picked.find((p) => p.option === id)!.name} is picked already`;
+  const o = view.options.find((x) => x.option === id);
+  if (!o) return `${option} is not an option of ${r.choice.name}`;
+  if (o.unmet.length) return `${o.name} needs ${o.unmet.join(', ')}`;
+  if (view.open === 0) return `${r.choice.name} has ${view.count === 0 ? 'no picks at this level' : `all ${view.count} picks`}`;
+  if (o.detail === 'required' && !detail?.trim()) return `${o.name} needs a text`;
+  return null;
+}
+
+/** The sheet with one more pick of `feature` (a choice key), its mechanics written as a feature entry; or why not. */
+export function pickChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; option: string; detail?: string }): ChoiceResult {
+  const sheet = rec(data);
+  const found = findChoice(sheet, rows, input.feature);
+  if (!found) return refuse(`The character has no choice ${input.feature}`);
+  const { r, all } = found;
+  const picks = readChoicePicks(sheet.choices);
+  const why = pickRefusal(sheet, r, all, picks, input.option, input.detail);
+  if (why) return refuse(why);
+  const option = r.choice.options.find((o) => optionId(o.name) === optionId(input.option))!;
+  const detail = input.detail?.trim().slice(0, CHOICE_TEXT_MAX);
+  const pick: ChoicePick = { feature: r.key, option: optionId(option.name), level: Math.min(20, Math.max(1, r.classLevel)), ...(option.detail && detail && { detail }) };
+  const nextPicks = [...picks, pick];
+  const next = { ...sheet, choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { add: option }) };
+  const learn = optionMapping(r, option.name, rows)?.mapping.learn;
+  return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks), ...(learn && { learn }) };
+}
+
+/** The sheet with the pick of `option` for `feature` taken back, its entry with it; refused while another pick needs it. */
+export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; option: string }): ChoiceResult {
+  const sheet = rec(data);
+  const found = findChoice(sheet, rows, input.feature);
+  if (!found) return refuse(`The character has no choice ${input.feature}`);
+  const { r, all } = found;
+  const picks = readChoicePicks(sheet.choices);
+  const id = optionId(input.option);
+  const at = picks.findIndex((p) => p.feature === r.key && p.option === id);
+  if (at < 0) return refuse(`${input.option} is not picked for ${r.choice.name}`);
+  // Another pick whose prerequisite this is.
+  const needs = all.flatMap((x) => picks.filter((p) => p.feature === x.key).map((p) => x.choice.options.find((o) => optionId(o.name) === p.option)))
+    .filter((o): o is ChoiceOption => !!o && !!o.prereq?.option && optionId(o.prereq.option) === id);
+  if (needs.length) return refuse(`${needs.map((o) => o.name).join(', ')} needs ${input.option}: take ${needs.length > 1 ? 'those' : 'it'} back first`);
+  const option = r.choice.options.find((o) => optionId(o.name) === id) ?? { name: input.option };
+  const nextPicks = picks.filter((_, i) => i !== at);
+  const next = { ...sheet, choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
+  return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks) };
+}
+
+/**
+ * The sheet with option `out` of `feature` replaced by `option`, for a choice that allows it (Eldritch Invocations:
+ * "when you gain a level in this class, you can choose one of the invocations you know and replace it with another
+ * invocation that you could learn at that level"): one swap per class level, the new option's prerequisites met at it.
+ */
+export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; out: string; option: string; detail?: string }): ChoiceResult {
+  const sheet = rec(data);
+  const found = findChoice(sheet, rows, input.feature);
+  if (!found) return refuse(`The character has no choice ${input.feature}`);
+  const { r } = found;
+  if (r.choice.swap !== 'classLevel') return refuse(`${r.choice.name} options are not replaced`);
+  if (readChoicePicks(sheet.choices).some((p) => p.feature === r.key && p.replaced && p.level === r.classLevel)) {
+    return refuse(`${r.choice.name}: one replaced already at level ${r.classLevel}`);
+  }
+  if (optionId(input.out) === optionId(input.option)) return refuse('An option is replaced by another');
+  const taken = unpickChoice(sheet, rows, { feature: input.feature, option: input.out });
+  if (!taken.ok) return taken;
+  const given = pickChoice(taken.sheet, rows, { feature: input.feature, option: input.option, detail: input.detail });
+  if (!given.ok) return given;
+  const picks = readChoicePicks(given.sheet.choices);
+  picks[picks.length - 1] = { ...picks[picks.length - 1], replaced: optionId(input.out) };
+  const next = { ...given.sheet, choices: picks };
+  return { ...given, sheet: next, view: { ...given.view } };
+}
+
+// ── The level-up ──
+
+/** A choice a new level opens: picks it adds (`gained`), picks still open, and whether one known may be replaced. */
+export interface LevelUpChoice extends ChoiceView { gained: number; swapOffered: boolean }
+
+/**
+ * What a level-up from `before` to `after` opens: each choice whose count grew or that is new, and each that may
+ * replace an option at the new level. Their `open` picks are the step's; one skipped stays open on the sheet.
+ */
+export function levelUpChoices(before: unknown, after: unknown, rows: readonly MappingRow[]): LevelUpChoice[] {
+  const was = new Map(sheetChoices(before, rows).map((v) => [v.feature, v]));
+  const picks = readChoicePicks(rec(after).choices);
+  return sheetChoices(after, rows).flatMap((v) => {
+    const prev = was.get(v.feature);
+    const gained = v.count - (prev?.count ?? 0);
+    const swapOffered = v.swap === 'classLevel' && !!prev && v.classLevel > prev.classLevel && v.picked.length > 0
+      && !picks.some((p) => p.feature === v.feature && p.replaced && p.level === v.classLevel);
+    return gained > 0 || swapOffered ? [{ ...v, gained: Math.max(0, gained), swapOffered }] : [];
+  });
+}
+
+/** The sheet as it would be with `className` at `level` (and the total level with it): what the level-up's choice step reads. */
+export function withClassLevel(data: unknown, className: string, level: number): Record<string, unknown> {
+  const sheet = rec(data);
+  const classes = sheetClassLevels(sheet).map((c) => ({ ...c }));
+  const stored = Array.isArray(sheet.classes) ? sheet.classes.map((c) => ({ ...rec(c) })) : classes;
+  const at = stored.findIndex((c) => lower(c.name) === lower(className));
+  if (at >= 0) stored[at] = { ...stored[at], level };
+  else stored.push({ name: className.trim(), level });
+  const total = stored.reduce((sum, c) => sum + (typeof c.level === 'number' ? c.level : 0), 0);
+  return { ...sheet, classes: stored, level: total };
+}

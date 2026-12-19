@@ -219,7 +219,7 @@ describe("the 5E sheet's two tabs", () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
     expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells$/);
     fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(screen.getByText('This character is not a spellcaster')).toBeInTheDocument();
+    expect(screen.getByText('This character is not a spellcaster.')).toBeInTheDocument();
   });
 
   it('put the skills, inventory, actions, features and senses on the Overview', () => {

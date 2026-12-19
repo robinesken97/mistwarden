@@ -38,7 +38,7 @@ async function open(compact: boolean) {
 
 const classes = (el: Element) => el.className.split(/\s+/);
 
-const KEYS = 'Press Enter to send, Shift+Enter for new line';
+const KEYS = 'Press Enter to send, Shift+Enter for new line.';
 
 it('puts the recipient, a one-line box and a square Send on one row, the keys said by the box alone', async () => {
   const box = await open(true);

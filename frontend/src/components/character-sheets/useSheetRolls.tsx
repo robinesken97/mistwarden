@@ -79,13 +79,13 @@ export function notARoll(problem: string) {
 }
 
 /** What a d20 test is, for the conditions that change it. */
-export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill'>;
+export type RollTest = Pick<RollConditions, 'kind' | 'ability' | 'skill' | 'spellAttack'>;
 
 /**
  * The character's side of a roll's conditions: its conditions and exhaustion, and the campaign's automation and rules;
  * its id, for its token on the map, where an attack's target is picked.
  */
-export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill'> & {
+export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'skill' | 'spellAttack'> & {
   characterId?: string;
   /** The test a roll is, by its purpose (a skill's check names its skill and ability), so the menu's die rolls what a click rolls. */
   testOf?: (purpose: string) => RollTest | undefined;

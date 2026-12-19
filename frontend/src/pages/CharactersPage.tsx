@@ -55,7 +55,7 @@ export default function CharactersPage() {
   const loading = charactersQuery.isPending || campaignsQuery.isPending;
   const queryError = charactersQuery.error || campaignsQuery.error;
   const error = queryError
-    ? (apiErrorMessage(queryError) || 'Failed to load characters')
+    ? (apiErrorMessage(queryError) || 'Failed to load characters.')
     : '';
 
   const loadData = () => {
@@ -98,7 +98,7 @@ export default function CharactersPage() {
     try {
       setViewingCharacter(await characterService.getCharacter(character.id));
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to open the character', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to open the character.', 'error');
     }
   };
 
@@ -116,7 +116,7 @@ export default function CharactersPage() {
       setCharactersData((prev) => [toCharacterSummary(copiedCharacter), ...prev]);
       showSuccess(`${character.name} copied successfully`);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to copy character', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to copy character.', 'error');
     }
   };
 
@@ -167,7 +167,7 @@ export default function CharactersPage() {
       characterService.exportCharacterJSON(await characterService.getCharacter(character.id));
       showSuccess(`Exported ${character.name}`);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to export the character', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to export the character.', 'error');
     }
   };
 
@@ -218,7 +218,7 @@ export default function CharactersPage() {
                   My Characters
                 </h1>
                 <p className="text-sm text-warm-gray">
-                  Manage your character library
+                  Manage your character library.
                 </p>
               </div>
             </div>

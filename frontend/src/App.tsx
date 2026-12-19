@@ -68,6 +68,7 @@ const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Gm
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Transform')) : null;
+const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -247,6 +248,7 @@ function App() {
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {TransformDev && <Route path="/dev/transform" element={<TransformDev />} />}
+          {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

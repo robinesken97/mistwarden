@@ -23,7 +23,9 @@
  */
 
 import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import type { FeatureChoice } from './choices';
 import type { Effect, Formula } from './model';
+import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
 import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
@@ -96,6 +98,30 @@ export interface FeatureMapping extends FeatureBlocks {
    * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
    */
   alwaysSpells?: AlwaysSpells[];
+  /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
+  choice?: FeatureChoice;
+  /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
+  transform?: TransformLimits;
+}
+
+export const TRANSFORM_SPEEDS = ['fly', 'swim', 'climb', 'burrow'] as const;
+export type TransformSpeed = (typeof TRANSFORM_SPEEDS)[number];
+
+/**
+ * What a transforming feature allows, by the level of `class` the sheet has:
+ * `maxCr` the highest challenge rating, the last step reached; `types` the
+ * creature types (any where absent); `noSpeed` a speed the form may not have
+ * below a class level; `hoursDivisor` the hours it lasts, the class level
+ * divided by it and rounded down. Parameters, so a mapped feature of an
+ * instance can widen them (a higher challenge rating): rules/transform.ts
+ * widestLimits takes the widest of every one that applies.
+ */
+export interface TransformLimits {
+  class: string;
+  maxCr?: Array<{ level: number; cr: number }>;
+  types?: string[];
+  noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
+  hoursDivisor?: number;
 }
 
 /** One group of always-prepared spells: the class level it comes at, and the spells by name. */
@@ -134,7 +160,7 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_CHOICE_FEATURES, ...SRD_OTHER_FEATURES };
 
 /** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, otherwise the base name. */
 export function itemMappingKey(rowName: string): string {

@@ -39,7 +39,7 @@ const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }>
   { key: 'auras', label: 'Auras', hint: 'Areas around a token, like Aura of Protection' },
   { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls' },
   { key: 'names', label: 'Area names', hint: 'The labels on the map' },
-  { key: 'dots', label: 'Zone dots on tokens', hint: 'Which zone a token stands in' },
+  { key: 'dots', label: 'Zone dots on tokens', hint: 'Which zone a token stands in.' },
 ];
 
 /** The choices, each with a line saying what it does. */

@@ -207,6 +207,11 @@ export interface NpcStatBlock {
   reactions?: Array<{ name: string; description: string }>;
   /** Legendary actions */
   legendaryActions?: Array<{ name: string; description: string }>;
+  /** Mistwarden, 2026-12-18: the words before the legendary actions, which say how many it can take */
+  legendaryDescription?: string;
+  /** The creature's lair, as an import keeps it */
+  lairActions?: Array<{ name: string; description: string }>;
+  regionalEffects?: Array<{ name: string; description: string }>;
   /** Creature type, e.g. "Medium humanoid (goblinoid)" */
   creatureType?: string;
   /** Alignment, e.g. "neutral evil" */
@@ -243,9 +248,9 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
@@ -262,6 +267,9 @@ export interface TokenHp {
   max:     number;
   temp:    number;
 }
+
+/** A change to a creature token's hit points, made by the server (UpdateTokenRequest.hpChange). */
+export type TokenHpChange = { delta: number } | { temp: number } | { current: number };
 
 /** Reusable token template — saved configuration for placing tokens across maps. */
 export interface TokenTemplate {
@@ -1522,9 +1530,11 @@ export interface UpdateCharacterRequest {
   tokenImageUrl?: string;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
-   * save with 409 if the character has changed since.
+   * save with 409 if the character has changed since. Required here so no
+   * save from this app can be written blind over a newer version (F14); the
+   * server still takes a request without one, from an older client.
    */
-  updatedAt?: string;
+  updatedAt: string;
 }
 
 // Map
@@ -1651,7 +1661,16 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
+  /**
+   * GM only, a creature without a sheet: a change the server makes to the
+   * hit points stored when it lands, so two made at once both count (F13).
+   * `delta` damages (negative, temporary hit points first) or heals; `temp`
+   * sets the temporary hit points; `current` is "set hit points to". Never
+   * sent with `hp`.
+   */
+  hpChange?: TokenHpChange;
   showHpBar?: boolean;
   notes?: string;
   initiative?: number | null;
@@ -1798,6 +1817,8 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
+  combatEventId?: string;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
@@ -2093,7 +2114,8 @@ export interface CharacterTemporaryHpEvent {
 
 export interface CharacterHpUpdatedBroadcast {
   characterId: string;
-  hp: { current: number; max: number; temp: number };
+  /** Null: this member may no longer read them (the GM turned a token's bar off, backend services/sheetHp.ts); drop the numbers kept. */
+  hp: { current: number; max: number; temp: number } | null;
   /** A typed hit met resistance, immunity or vulnerability: `from` is the damage as sent, `to` as the defenses make it; `applied` is false where the campaign's effects are manual (said only). */
   defense?: {
     type: string; level: 'resistance' | 'immunity' | 'vulnerability' | 'both'; applied: boolean; from: number; to: number; sources: string[];
@@ -2209,6 +2231,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** The acting combatant's character has made its death save this turn. */
   deathSaveRolled?: boolean;
+  /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
+  turnId?: string;
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }
@@ -2222,6 +2246,10 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  */
 export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
+/** `surprised`: the combatants surprised at the start (SRD 5.1, Surprise); left out, the marks already set stand. */
+export interface InitiativeStartEvent  { surprised?: string[]; }
+/** A combatant's own End turn: the acting token and the turn the page saw. */
+export interface InitiativeEndTurnEvent { tokenId: string; turnId: string; }
 
 // ============================================
 // Map Pings — transient "look here" marks

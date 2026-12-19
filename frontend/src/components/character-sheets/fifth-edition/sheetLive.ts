@@ -9,7 +9,7 @@ import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/typ
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
-import type { DamageRollPart, DamageType, DerivedAttack, HitTraits } from '@/utils/rules/effects';
+import type { DamageRollPart, DamageType, DerivedAttack, HitTraits, Metamagic } from '@/utils/rules/effects';
 
 export interface CastRequest {
   name: string;
@@ -29,12 +29,18 @@ export interface CastRequest {
    * Sent only where the campaign's Spell slots on cast rule is auto; otherwise the player rolls the heal with its die.
    */
   heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean };
+  /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
+  innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
+  /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */
+  metamagic?: Metamagic[];
+  /** Overchannel: the damage rolled with the cast at its most; from the second use after a long rest the caster takes necrotic damage. */
+  overchannel?: boolean;
 }
 
 /** The result of a healing item, before it is added to the hit points. */
@@ -70,6 +76,8 @@ export interface SheetLive {
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
   cast: (request: CastRequest) => void | Promise<unknown>;
+  /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
+  setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;

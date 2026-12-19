@@ -8,6 +8,7 @@
 // ============================================
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
+import type { CreatureCombatState } from '../utils/creatureState';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -22,6 +23,9 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
+// A cycle (mapAreas.ts imports this file), used at call time only.
+import { resendFollowingAreas } from '../services/mapAreas';
+import { tokenSheetIdsSentTo } from '../services/sheetHp';
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -85,6 +89,12 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
+  /**
+   * Mistwarden, 2026-12-18: a creature's state in combat (spent recharges, legendary actions and resistances used,
+   * damage types taken since its turn began); services/creatureCombat.ts. The GM's alone: not in PLAYER_TOKEN_FIELDS,
+   * and written only by the server and the GM's `token.creature.update`, never by a token update.
+   */
+  creatureState?: CreatureCombatState | null;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -316,7 +326,13 @@ export const SOCKET_CEILINGS = {
   'initiative.reorder': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
+  'initiative.nextRound': initiative,
   'initiative.end': initiative,
+  // A combatant's own End turn (the GM's or its player's): one tap a turn.
+  'initiative.endTurn': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many turn ends at once. Wait a moment, then try again.',
+  },
   // The GM's own rolls; a player's count against their dice rolls.
   'initiative.roll': initiative,
   'dice.clearHistory': gmEvent('requests to clear the dice log'),
@@ -348,6 +364,12 @@ export const SOCKET_CEILINGS = {
   },
   // A trigger's card answered (Mistwarden, C-p10).
   'trigger.resolve': gmEvent('trigger answers'),
+  // A trigger the DM sets off by hand, and Knock cast on a door (Mistwarden, D3).
+  'trigger.fire': gmEvent('triggers set off'),
+  'door.knock': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many doors knocked at once. Wait a moment, then try again.',
+  },
   // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
   'effect.apply': {
     windows: [{ limit: 50, windowMs: SECOND }],
@@ -383,6 +405,36 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',
   },
+  // The GM's view of a stat block creature in combat, and a change by hand: a read, or a write under the map's lock.
+  'token.creature.get': {
+    windows: [{ limit: 30, windowMs: SECOND }],
+    refusal: 'Too many creature lookups at once. Wait a moment, then try again.',
+  },
+  'token.creature.update': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many creature changes at once. Wait a moment, then try again.',
+  },
+  // Combat events (Mistwarden, 2026-12-18): one request per attack or save, one answer per pending save; each rolls dice.
+  'combat.request': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'combat.save': gmEvent('saves'),
+  'combat.resolve': gmEvent('events resolved'),
+  'combat.apply': gmEvent('events applied'),
+  // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
+  'character.form.start': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.revert': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many shape changes at once. Wait a moment, then try again.',
+  },
+  'character.form.view': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many requests for a form at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
@@ -392,8 +444,16 @@ export const SOCKET_CEILINGS = {
   'contest.roll': gmEvent('contest rolls'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
+  // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.
+  'item.ammo.spend': gmEvent('shots'),
+  'item.ammo.recover': gmEvent('searches for ammunition'),
+  'item.charges.cast': gmEvent('spells cast from items'),
+  'item.scroll.read': gmEvent('scrolls read'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
+  // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.
+  'token.push': gmEvent('pushes'),
+  'area.move': gmEvent('areas moved'),
   // A check that the connection still answers, which the web client never
   // sends; each is answered with a `pong` to the sender.
   ping: {
@@ -691,13 +751,17 @@ export async function broadcastMapData(
   ]);
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as Array<{ characterId?: string | null }>) : []);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
+    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
+  // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
+  await resendFollowingAreas(campaignId, map.id);
 }
 
 /**

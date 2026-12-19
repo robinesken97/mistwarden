@@ -1,6 +1,6 @@
 // ============================================
 // Spell area handlers: area:add / area:remove / area:clear / areas:request,
-// and trigger.resolve (services/areaTriggers.ts)
+// and trigger.resolve / trigger.fire (services/areaTriggers.ts)
 //
 // The rules, the map's lock and the broadcasts are services/mapAreas.ts;
 // these read the event, keep to the sender's ceiling and answer through the
@@ -16,12 +16,12 @@ import { echoedOpId } from '../opId';
 import { withinCeiling, stateRequestAllowed } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { canReadMap } from '../../services/permissions';
-import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AreasRequestEventSchema, TriggerResolveSchema } from '../../validators/areas';
+import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AreasRequestEventSchema, TriggerFireSchema, TriggerResolveSchema } from '../../validators/areas';
 import {
-  addArea, removeArea, clearAreas, areasFor, areaSentTo, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
+  addArea, removeArea, clearAreas, areasFor, areaSentTo, areaForReader, casterPlayers, followSentTo, followSight, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND,
   type AreaActor, type AreaOutcome, type AreasStateBroadcast,
 } from '../../services/mapAreas';
-import { openTriggers, resolveTrigger, TRIGGER_NOT_WAITING } from '../../services/areaTriggers';
+import { fireTrigger, openTriggers, resolveTrigger, TRIGGER_NOT_FOUND, TRIGGER_NOT_WAITING } from '../../services/areaTriggers';
 
 export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): void {
   const actorOf = (data: unknown): AreaActor => ({
@@ -30,7 +30,7 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
 
   /** Answer one write: authenticated, under its ceiling, then `run`, which reads the event and does it. */
   const answer = async (
-    event: 'area:add' | 'area:remove' | 'area:clear' | 'trigger.resolve', data: unknown, ackArg: unknown,
+    event: 'area:add' | 'area:remove' | 'area:clear' | 'trigger.resolve' | 'trigger.fire', data: unknown, ackArg: unknown,
     run: (actor: AreaActor) => Promise<AreaOutcome>, failure: string,
   ) => {
     const ack = ackFrom(ackArg);
@@ -97,9 +97,13 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
       const { mapId } = parsed.data;
       const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, campaign: { select: { currentMapId: true } } } });
       if (!map || map.campaignId !== socket.campaignId || !canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
-      const areas = await areasFor(mapId, 'GM');
-      emitNewestState(socket, 'areas:state', { mapId, areas: areas.filter((a) => areaSentTo(socket.role, a)) } satisfies AreasStateBroadcast, mapId);
-      if (socket.role === 'GM') for (const card of openTriggers(socket.campaignId, mapId)) socket.emit('trigger.fired', card);
+      const areas = await areasFor(mapId, 'GM', undefined);
+      const casters = await casterPlayers(prisma, areas);
+      // An area that follows a token only with that token (followSentTo).
+      const sight = socket.role === 'GM' || !socket.userId ? null : await followSight(socket.campaignId, areas, { userId: socket.userId, role: socket.role ?? 'PLAYER' });
+      const sent = areas.filter((a) => areaSentTo(socket.role, a) && followSentTo(socket.role, socket.userId, a, sight)).map((a) => areaForReader(a, socket.role, socket.userId, casters));
+      emitNewestState(socket, 'areas:state', { mapId, areas: sent } satisfies AreasStateBroadcast, mapId);
+      if (socket.role === 'GM') for (const card of await openTriggers(socket.campaignId, mapId)) socket.emit('trigger.fired', card);
     } catch (error) {
       logger.error('areas:request failed', { err: error });
     }
@@ -114,4 +118,15 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
     const parsed = TriggerResolveSchema.safeParse(data);
     return parsed.success ? resolveTrigger(io, actor, parsed.data.id, parsed.data.choice) : refusedBy(parsed.error.issues, TRIGGER_NOT_WAITING);
   }, 'Failed to resolve the trigger'));
+
+  /**
+   * trigger.fire — The DM sets a trigger off by hand: a Glyph of Warding on a
+   * chest or a book opened, which the map does not know of. `tokenId` names
+   * the creature that set it off. It fires as a creature moving in would:
+   * once only gone, cards to the GMs. Answered `{ ok: true, id }`.
+   */
+  socket.on('trigger.fire', (data: unknown, ackArg?: unknown) => answer('trigger.fire', data, ackArg, async (actor) => {
+    const parsed = TriggerFireSchema.safeParse(data);
+    return parsed.success ? fireTrigger(io, actor, parsed.data.mapId, parsed.data.areaId, parsed.data.tokenId) : refusedBy(parsed.error.issues, TRIGGER_NOT_FOUND);
+  }, 'Failed to set the trigger off'));
 }

@@ -62,3 +62,16 @@ describe('a combatant in a form', () => {
     expect(screen.queryByText('HP 31/31')).not.toBeInTheDocument();
   });
 });
+
+describe('a combatant whose hit points a player is not sent', () => {
+  it('shows no HP and no NaN for a bound creature with none in the entry or the cache', () => {
+    seat.role = 'PLAYER';
+    const bound = { ...goblin, characterId: 'npc-sheet', hp: null } as unknown as Token;
+    useGameStore.setState({ characterHp: {} });
+    useGameStore.getState().setTokens([bound], 'map-1');
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, characterId: 'npc-sheet', hp: null }] });
+    const { container } = render(<InitiativeTracker />);
+    expect(screen.getByText('Goblin')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/HP|NaN/);
+  });
+});

@@ -52,7 +52,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
           {CREATURE_TYPES.map((type) => <option key={type} value={type}>{capitalised(type)}</option>)}
         </Select>
       )}
-      <Hint>{choices.firesOn === 'kind' ? 'Only this kind of creature sets it off. Characters count as humanoids' : 'Any creature steps on the square. One kind: only undead, humanoids and so on'}</Hint>
+      <Hint>{choices.firesOn === 'kind' ? 'Only this kind of creature sets it off. Characters count as humanoids.' : 'Any creature steps on the square. One kind: only undead, humanoids and so on.'}</Hint>
     </Block>
     {campaignId && (
       <SpellAreaPicker
@@ -79,7 +79,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
         />
         <DamageTypeSelect aria-label="Damage type" value={choices.damageType} onChange={choices.setDamageType} className="-ml-3 w-auto text-base" />
       </div>
-      <Hint>The spell fills the dice. Empty dice: the trigger only tells you</Hint>
+      <Hint>The spell fills the dice. Empty dice: the trigger only tells you.</Hint>
     </Block>
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
@@ -110,18 +110,18 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
           <label htmlFor={roundsId} className="text-base text-ink-muted">{choices.unit === 'rounds' ? 'rounds' : choices.unit}</label>
         </div>
       )}
-      <Hint>Until triggered waits for ever. Rounds counts down on the round clock</Hint>
+      <Hint>Until triggered waits for ever. Rounds counts down on the round clock.</Hint>
     </Block>
     <BlockRows>
-      <SettingsRow label="Hidden from players" hint="Only you see the square, until it fires">
+      <SettingsRow label="Hidden from players" hint="Only you see the square, until it fires.">
         <OnOff label="Hidden from players" checked={choices.hiddenFromPlayers} onChange={choices.setHiddenFromPlayers} />
       </SettingsRow>
-      <SettingsRow label="Once only" hint="The trigger is gone after it fires">
+      <SettingsRow label="Once only" hint="The trigger is gone after it fires.">
         <OnOff label="Once only" checked={choices.onceOnly} onChange={choices.setOnceOnly} />
       </SettingsRow>
     </BlockRows>
     <Block>
-      <Hint>Click a square to place the trigger. When a creature steps on it, you get a card to resolve or skip it</Hint>
+      <Hint>Click a square to place the trigger. When a creature steps on it, you get a card to resolve or skip it.</Hint>
     </Block>
   </>);
 }

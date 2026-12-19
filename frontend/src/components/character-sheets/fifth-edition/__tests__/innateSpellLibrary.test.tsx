@@ -1,0 +1,81 @@
+// Added for Mistwarden on 2026-12-13.
+/**
+ * A spell a feature gives without a slot reads the library's spell of that name: its cast level grows the dice,
+ * its save DC is the feature's ability's, and a fighter who has no spellcasting of their own still sees it.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import type { SheetLive } from '../sheetLive';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+
+const SRD: Record<string, unknown> = {
+  'hellish rebuke': { id: 'hr', name: 'Hellish Rebuke', level: 1, school: 'Evocation', castingTime: '1 reaction', damage: '2d10 fire', higherLevel: '1d10', saveAbility: 'dexterity', concentration: false, classes: ['Warlock'] },
+  darkness: { id: 'dk', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
+};
+
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', () => ({
+  LibraryChangedNotice: () => <p>Library changed notice</p>,
+  useLibraryReadable: () => true,
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ byName?: string }>) => ({ linked: rows.map((row) => (row.byName ? SRD[row.byName.toLowerCase()] ?? null : null)) }),
+}));
+
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+const tiefling = {
+  level: 5, proficiencyBonus: 3, race: 'Tiefling', class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }],
+  stats: { strength: stat(16), dexterity: stat(14), constitution: stat(14), intelligence: stat(10), wisdom: stat(10), charisma: stat(16) },
+  featuresAndTraits: [{ name: 'Infernal Legacy' }],
+  spellcasting: {},
+};
+
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+describe('innate spells read from the library', () => {
+  it('rolls Hellish Rebuke at the 2nd level its feature gives it (3d10), with the Charisma save DC (14), and sends the level with the cast', () => {
+    const cast = vi.fn();
+    const live = { cast, slotsOnCast: 'auto', concentrationMode: 'auto' } as unknown as SheetLive;
+    render(
+      <QueryClientProvider client={client()}>
+        <SpellcastingBlock spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={live} onRollDamage={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    // Grouped under the level it goes at, with the library's casting time.
+    expect(screen.getByText('2nd level')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
+    expect(screen.getByRole('button', { name: 'Roll Damage 3d10 fire for Hellish Rebuke' })).toBeInTheDocument();
+    expect(screen.getByText(/against DC 14/)).toBeInTheDocument();
+    expect(screen.queryByText('Library changed notice')).toBeNull(); // no sheet row was copied from the library, so none can be out of date
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Hellish Rebuke', spellLevel: 1, slotLevel: null, spend: true, innate: { key: 'infernal legacy|hellish rebuke', source: 'Infernal Legacy', level: 2 },
+      damage: { expression: '3d10', purpose: 'Hellish Rebuke Damage (2nd level)', damageParts: [{ expression: '3d10', type: 'fire' }] },
+    }));
+  });
+  it('takes the concentration of the library spell', () => {
+    render(
+      <QueryClientProvider client={client()}>
+        <SpellcastingBlock spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={{ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'auto' } as unknown as SheetLive} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText('Concentration').length).toBeGreaterThan(1); // the filter and Darkness's tag
+  });
+});
+
+describe('a character with no spellcasting of their own', () => {
+  const view = () => render(
+    <QueryClientProvider client={client()}>
+      <FifthEditionCharacterView character={fifthEditionCharacter({ ...tiefling, spellcasting: { spells: [], slots: {} } })} />
+    </QueryClientProvider>,
+  );
+  it('has the Spells tab with the innate spells, and no save DC or attack tile of its own', () => {
+    view();
+    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByText('Hellish Rebuke')).toBeInTheDocument();
+    expect(screen.queryByText('Spell Save DC')).toBeNull();
+    expect(screen.queryByText(/prepared/)).toBeNull();
+    expect(screen.queryByText('This character is not a spellcaster.')).toBeNull();
+  });
+});

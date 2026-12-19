@@ -33,6 +33,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.count).toBe(10);
     expect(result.current.zone('sphere', false)).toEqual({
       followTokenId: 'ilse', remainingRounds: 100, effect: 'slowed', damage: '3d8', damageType: 'radiant', saveAbility: 'wis', saveDc: null, difficultTerrain: false,
+      movementCost: null, damageWhen: 'enter', concentrationOf: null,
     });
     act(() => result.current.setSaveDc(15));
     expect(result.current.zone('sphere', false)).toMatchObject({ saveDc: 15 });
@@ -64,7 +65,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     act(() => result.current.setSaveAbility('dex'));
     expect(result.current.zone('cube', true)).toMatchObject({ saveAbility: null, saveDc: null });
     act(() => { result.current.setDice('5d8'); result.current.setFiresOn('kind'); result.current.setOnceOnly(false); });
-    expect(result.current.zone('cube', true)).toBe('Type the save DC first');
+    expect(result.current.zone('cube', true)).toBe('Type the save DC first.');
     act(() => result.current.setSaveDc(14));
     expect(result.current.zone('cube', true)).toMatchObject({ damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, triggerFiresOn: 'kind', triggerCreatureType: 'undead', onceOnly: false });
     // A player places areas only, whatever the card held.
@@ -72,11 +73,12 @@ describe('the Spell area card\'s choices for a placed area', () => {
   });
 
   // Mistwarden, 2026-12-14 (terrain mock 11): Difficult terrain is a switch of its own, on for the spells that make it.
-  it.each(['Spike Growth', 'Web', 'Entangle', 'Grease', 'Plant Growth'])('turns Difficult terrain on for %s, and off again for the next spell', (name) => {
+  // D2: Spike Growth's preset names its 2d4 piercing, dealt per 5 ft moved.
+  it.each([['Spike Growth', 'damage'], ['Web', 'none'], ['Entangle', 'none'], ['Grease', 'none'], ['Plant Growth', 'none']])('turns Difficult terrain on for %s, and off again for the next spell', (name, effect) => {
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(spellAoE({ id: name, name, area: { shape: 'sphere', sizeFt: 20 }, element: 'none' })!));
     expect(result.current.difficult).toBe(true);
-    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: true, effect: 'none' });
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: true, effect });
     act(() => result.current.applySpell(spiritGuardians));
     expect(result.current.difficult).toBe(false);
   });
@@ -165,5 +167,42 @@ describe('the card filled from a spell\'s preset (utils/spellAreaPresets.ts)', (
     expect(result.current.zone('line', true)).toMatchObject({ blocksSight: true, blocksMovement: false, effect: 'damage', damage: '5d8', damageType: 'fire', remainingRounds: 10 });
     act(() => result.current.setSpellId(null));
     expect(result.current.burningSide).toBeNull();
+  });
+
+  // D2: an area's movement cost, when its dice are dealt, and the concentration that holds it.
+  it('sends Plant Growth and Wall of Thorns with a foot costing 4, and drops it with Difficult terrain off', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: 'pg', name: 'Plant Growth', area: null, element: 'none', duration: 'Instantaneous' })!));
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: true, movementCost: 4, remainingRounds: null, damage: null });
+    act(() => result.current.setDifficult(false));
+    expect(result.current.zone('sphere', false)).toMatchObject({ difficultTerrain: false, movementCost: null });
+    act(() => result.current.applySpell(spellAoE({ id: 'wt', name: 'Wall of Thorns', area: null, element: 'none', duration: 'Concentration, up to 10 minutes', concentration: true })!));
+    expect(result.current.zone('line', true)).toMatchObject({ difficultTerrain: true, movementCost: 4 });
+  });
+
+  it('sends Spike Growth as dealt per 5 ft moved, Flaming Sphere at a turn\'s end, and a changed shape lets go of both', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: 'spg', name: 'Spike Growth', area: { shape: 'sphere', sizeFt: 20 }, element: 'none', duration: 'Concentration, up to 10 minutes' })!));
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'damage', damage: '2d4', damageType: 'piercing', saveAbility: null, damageWhen: 'moved' });
+    act(() => result.current.applySpell(spellAoE({ id: 'fs', name: 'Flaming Sphere', area: null, element: 'none', duration: 'Concentration, up to 1 minute', damage: '2d6 fire', saveAbility: 'dexterity' })!));
+    expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'damage', damage: '2d6', damageType: 'fire', saveAbility: 'dex', damageWhen: 'turnEnd', remainingRounds: 10 });
+    act(() => result.current.setEffect('none'));
+    expect(result.current.zone('sphere', false)).toMatchObject({ damage: null, damageWhen: 'enter' });
+    act(() => result.current.setEffect('damage'));
+    act(() => result.current.setSpellId(null));
+    expect(result.current.zone('sphere', false)).toMatchObject({ damageWhen: 'enter' });
+  });
+
+  it('asks whose concentration holds a concentration spell\'s area, and sends it', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: 'wf', name: 'Wall of Fire', area: null, element: 'fire', duration: 'Concentration, up to 1 minute', concentration: true })!));
+    expect(result.current.concentration).toBe(true);
+    expect(result.current.zone('line', true)).toMatchObject({ concentrationOf: null, remainingRounds: 10 });
+    act(() => result.current.setConcentrationOf('c-ilse'));
+    expect(result.current.zone('line', true)).toMatchObject({ concentrationOf: 'c-ilse' });
+    // A spell without concentration lets go of the caster.
+    act(() => result.current.applySpell(spellAoE({ id: 'pw', name: 'Prismatic Wall', area: null, element: 'none', duration: '10 minutes', concentration: false })!));
+    expect(result.current.concentration).toBe(false);
+    expect(result.current.zone('line', true)).toMatchObject({ concentrationOf: null, remainingRounds: 100 });
   });
 });

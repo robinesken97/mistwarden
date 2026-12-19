@@ -39,6 +39,10 @@ import {
   SPEED_KINDS,
   SPEED_FACTORS,
   AURA_EFFECTS,
+  AURA_REACHES,
+  AURA_SAVE_CONDITIONS,
+  AURA_WEAPON_DIE_SIDES,
+  type AuraSaveCondition,
   type Effect,
   type Formula,
   type Modifier,
@@ -93,6 +97,20 @@ const when = z.array(z.enum([...SHEET_TAGS, ...CONTEXT_TAGS])).min(1).max(3);
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 const damageType = z.enum(DAMAGE_TYPES);
 
+/** A generic aura's grants (model.ts AuraGrants): at least one. */
+const auraGrants = z.object({
+  resist: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  conditionImmunity: z.array(z.enum(EFFECT_CONDITIONS)).min(1).max(EFFECT_CONDITIONS.length).optional(),
+  saveAdvantage: z.union([z.literal('all'), z.literal('spells'), z.array(z.enum(Object.keys(AURA_SAVE_CONDITIONS) as [AuraSaveCondition, ...AuraSaveCondition[]])).min(1).max(Object.keys(AURA_SAVE_CONDITIONS).length)]).optional(),
+  healPrompt: z.object({ dice: diceFormula, action: z.enum(['action', 'bonus']) }).strict().optional(),
+  weaponDie: z.object({
+    dice: z.object({ count: whole(1, 10), sides: z.union(AURA_WEAPON_DIE_SIDES.map((n) => z.literal(n)) as unknown as [z.ZodLiteral<4>, z.ZodLiteral<6>, z.ZodLiteral<8>, z.ZodLiteral<10>, z.ZodLiteral<12>]) }).strict(),
+    type: damageType,
+  }).strict().optional(),
+  zeroHpRegain: formulaSchema.optional(),
+  hpMaxKept: z.literal(true).optional(),
+}).strict().refine((g) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
+
 export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), when: when.optional() })
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
@@ -100,7 +118,11 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula }).strict(),
   z.object({ kind: z.literal('acFloor'), value: formulaSchema }).strict(),
   z.object({ kind: z.literal('speedScale'), factor: z.union(SPEED_FACTORS.map((f) => z.literal(f)) as unknown as [z.ZodLiteral<0>, z.ZodLiteral<0.5>, z.ZodLiteral<2>]) }).strict(),
-  z.object({ kind: z.literal('aura'), effect: z.enum(AURA_EFFECTS), feet: formulaSchema }).strict(),
+  // An area effect (Aura of Protection), or a generic aura's grants and reach (effects/aura.ts), never both.
+  z.object({ kind: z.literal('aura'), feet: formulaSchema, effect: z.enum(AURA_EFFECTS).optional(), grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional() }).strict()
+    .refine((m) => (m.effect === undefined) !== (m.grants === undefined), { message: 'An aura gives an area effect or grants, not both' })
+    .refine((m) => m.reach === undefined || m.grants !== undefined, { message: 'Only a generic aura (grants) names its reach' }),
+  z.object({ kind: z.literal('hpMaxKept') }).strict(),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), asWalk: z.literal(true).optional(), when: when.optional() })
     .refine((m) => !m.asWalk || /^speed\.(fly|swim|climb|burrow)$/.test(m.target), { message: 'asWalk is for a speed other than walking' }),
   z.object({ kind: z.literal('roll'), on: rollSelector, mode: z.enum(['adv', 'dis', 'fail', 'success', 'noAdv']), when: when.optional() }),
@@ -111,7 +133,11 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('condition'), condition: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('proficiency'), what: z.enum(PROFICIENCY_WHATS), key: shortText.min(1), level: z.enum(PROFICIENCY_LEVELS) }),
   z.object({ kind: z.literal('sense'), sense: z.enum(SENSES), feet: whole(5, 300) }),
-  z.object({ kind: z.literal('spell'), spell: shortText.min(1), noSlot: z.literal(true), uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional() }),
+  z.object({
+    kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional() }).strict().optional(),
+    noSlot: z.literal(true), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
+    uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(),
+  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider') }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
   // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).
@@ -157,6 +183,14 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
+  // A reaction (effects/reactions.ts): more Armor Class against the triggering hit and the rounds after (Shield), or its damage halved (Uncanny Dodge).
+  z.object({
+    kind: z.literal('reaction'),
+    reaction: z.discriminatedUnion('do', [
+      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: whole(1, 10), rounds: whole(1, 10) }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('halve') }).strict(),
+    ]),
+  }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
@@ -176,7 +210,7 @@ export const modifierSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spellMod'),
     mod: z.discriminatedUnion('do', [
-      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional() }).strict(),
+      z.object({ do: z.literal('damage'), amount: formulaSchema, school: shortText.min(1).max(40).optional(), list: shortText.min(1).max(40).optional(), type: z.union([damageType, z.literal('ancestry')]).optional(), cantrip: z.literal(true).optional(), spell: shortText.min(1).max(100).optional() }).strict(),
       z.object({ do: z.literal('heal'), flat: whole(0, 20), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
       z.object({ do: z.literal('maximize'), on: z.literal('healing') }).strict(),
     ]),
@@ -190,7 +224,7 @@ const hookAction = z.union([
   z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
 ]);
-const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction });
+const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional() });
 const trigger = z.object({
   on: z.enum(['hit', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
   reaction: z.boolean().optional(),
@@ -327,7 +361,7 @@ export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
-/** `time.pass`: minutes, or a rest (an hour, or eight). */
+/** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */
 export const TimePassSchema = z.union([
   z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
   z.object({ rest: z.enum(['short', 'long']) }).strict(),

@@ -5,12 +5,13 @@ import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
@@ -87,6 +88,12 @@ import type {
 } from '@/types';
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
+
+/** The body of POST /api/characters/:id/choices (backend validators/characterChoices.ts). */
+export type ChoiceChange =
+  | { action: 'pick'; feature: string; option: string; detail?: string }
+  | { action: 'unpick'; feature: string; option: string }
+  | { action: 'swap'; feature: string; out: string; option: string; detail?: string };
 
 // ============================================
 // API Client Configuration
@@ -705,7 +712,8 @@ class ApiClient {
     return response.data;
   }
 
-  async getCampaignCharacters(campaignId: string): Promise<{ roster: RosterMember[] }> {
+  /** The members and the sheets this reader may read whole; `tokenSheets`, the hit points of NPC sheets a token sent to them carries (backend services/sheetHp.ts). */
+  async getCampaignCharacters(campaignId: string): Promise<{ roster: RosterMember[]; tokenSheets?: { id: string; hp: CharacterHpInfo | null }[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/characters`);
     return response.data;
   }
@@ -1163,6 +1171,18 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: a 5E character's choices (Fighting Style, Invocations, Metamagic ...): each with its picks, its open slots and its options; the owner's and the GM's to read. */
+  async getCharacterChoices(id: string): Promise<{ choices: ChoiceView[] }> {
+    const response = await this.client.get<{ choices: ChoiceView[] }>(`/api/characters/${id}/choices`);
+    return response.data;
+  }
+
+  /** Mistwarden: one pick, one pick taken back or one swap; the server checks the count, the group and the prerequisites and writes the sheet. Answers the character and the choice as it now stands (`learn`: spells a pick lets the character learn). */
+  async changeCharacterChoice(id: string, change: ChoiceChange): Promise<{ character: Character; choice: ChoiceView; learn?: LearnSpells }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView; learn?: LearnSpells }>(`/api/characters/${id}/choices`, change);
+    return response.data;
+  }
+
   /** Spends one foretold d20 of a 5E character, taken out of its stored list by the server (a value it does not hold is refused). */
   async spendForetold(id: string, value: number): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/foretold/spend`, { value });
@@ -1558,8 +1578,8 @@ class ApiClient {
       description?: string | null;
       tokenImageUrl?: string | null;
       data?: unknown;
-      /** The version this save was made from; the server answers 409 if the template has changed since. */
-      updatedAt?: string;
+      /** The version this save was made from; the server answers 409 if the template has changed since. Required: no save from this app is written blind. */
+      updatedAt: string;
     }
   ): Promise<CharacterTemplate> {
     const response = await this.client.put(`/api/character-templates/${id}`, data);

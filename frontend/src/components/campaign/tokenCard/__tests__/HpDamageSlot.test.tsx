@@ -132,7 +132,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Heal for Wight' }));
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Heal Wight by 20' }));
-    await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hp: { current: 45, max: 45, temp: 0 } }));
+    await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hpChange: { delta: 20 } }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Wight heals 15');
   });
 });
@@ -173,5 +173,21 @@ describe('a fall', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '5' } });
     expect(screen.getByText('Under 10 ft: no damage')).toBeInTheDocument();
+  });
+});
+
+describe('the token card for a bound token whose sheet hit points are not sent', () => {
+  beforeEach(() => { useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: {} } as never); });
+  afterEach(() => cleanup());
+  const warden = token({ id: 'tok-warden', name: 'Warden', characterId: 'npc-sheet', hp: null, statBlock: undefined });
+
+  it('shows a player nothing, and no NaN', () => {
+    const { container } = render(<HpDamageSlot token={warden} gmView={false} interactive docked={false} />);
+    expect(container.textContent).not.toMatch(/NaN/);
+  });
+
+  it('renders for the GM without a crash or NaN while the sheet is not in the cache', () => {
+    const { container } = render(<HpDamageSlot token={warden} gmView interactive docked={false} />);
+    expect(container.textContent).not.toMatch(/NaN/);
   });
 });

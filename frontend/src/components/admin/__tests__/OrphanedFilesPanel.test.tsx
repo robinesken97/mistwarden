@@ -84,9 +84,9 @@ describe('OrphanedFilesPanel', () => {
   });
 
   it('shows why a check failed', async () => {
-    listOrphanedFiles.mockRejectedValue({ response: { status: 500, data: { message: 'Failed to check the uploads folder' } } });
+    listOrphanedFiles.mockRejectedValue({ response: { status: 500, data: { message: 'Failed to check the uploads folder.' } } });
     render(<OrphanedFilesPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Check for Leftover Files' }));
-    expect(await screen.findByText('Failed to check the uploads folder')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to check the uploads folder.')).toBeInTheDocument();
   });
 });

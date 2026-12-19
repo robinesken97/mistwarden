@@ -2,8 +2,9 @@
 // ============================================
 // Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
 // economy.use / economy.set / economy.equip, contest.start / contest.roll,
-// reaction.resolve, ready.fire, reactions.request_state; and token.teleport
-// (services/teleport.ts, C-p08).
+// reaction.resolve, ready.fire, reactions.request_state; token.teleport
+// (services/teleport.ts, C-p08); token.push (services/forcedMove.ts, D2)
+// and area.move (services/areaMove.ts, D2).
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. The economy itself goes out in `initiative.state`
@@ -19,7 +20,10 @@ import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
-import { TeleportSchema } from '../../validators/movement';
+import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
+import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
+import { forceMove } from '../../services/forcedMove';
+import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
@@ -63,7 +67,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   socket.on('contest.roll', (data: unknown, ack?: unknown) => handle('contest.roll', ContestRollSchema, data, ack, (d) => rollContest(io, actor(), d)));
 
   /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */
-  socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice)));
+  socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice, { option: d.option, slotLevel: d.slotLevel })));
 
   /** READY.FIRE — the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). */
   socket.on('ready.fire', (data: unknown, ack?: unknown) => {
@@ -74,13 +78,28 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards and contests of this member, sent again after a reload. */
-  socket.on('reactions.request_state', () => {
+  /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. */
+  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d)));
+
+  /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
+  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
+
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
+  socket.on('reactions.request_state', async () => {
     try {
-      if (!socket.campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
-      const open = openFor(socket.campaignId, socket.role, socket.userId);
+      const { campaignId, role, userId } = socket;
+      if (!campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
+      const open = openFor(campaignId, role, userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
       for (const contest of open.contests) socket.emit('contest.state', contest);
+      // Prompts first (quick, what a player acts on), then the events. Read after an await: a socket that joined another
+      // campaign meanwhile is sent nothing of this one (as stillInCampaign does for the live sends).
+      const prompts = await openSavePrompts(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const prompt of prompts) socket.emit('combat.save.prompt', prompt);
+      const events = await openCombatEvents(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const event of events) socket.emit('combat.event', event);
     } catch (error) {
       logger.error('reactions.request_state failed', { err: error });
     }

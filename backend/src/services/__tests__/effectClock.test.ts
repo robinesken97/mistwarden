@@ -20,7 +20,9 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import { bestSaveAbility } from '../effectClock';
 import { clearState, setState, type CombatantEntry } from '../../websocket/initiativeState';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(15000);
 
@@ -83,6 +85,7 @@ beforeAll(async () => {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander'),
       // Saves that cannot miss DC 13, or make DC 30.
+      tok('webbed', { statBlock: { savingThrows: { dex: 2, str: 0 } } }), tok('free', { statBlock: { savingThrows: { dex: 2, str: 0 } } }),
       tok('sage', { statBlock: { savingThrows: { wis: 30 } } }), tok('dolt', { statBlock: { savingThrows: { wis: -10 } } })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -192,6 +195,42 @@ describe('turn hooks', () => {
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
   });
 
+  // A heavy load (encumbrance variant, utils/rules/tableRules.ts) gives disadvantage on a Dexterity save, but not to a creature in a form: its gear merges or falls.
+  it('auto: a character heavily loaded saves with disadvantage on Dexterity, and not while in a form', async () => {
+    const wolf = await prisma.creatureTemplate.create({ data: { name: `Wolf ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1/4', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, actions: [] } } });
+    const sheet = (form?: Record<string, unknown>) => toJson({
+      characterName: 'Aria', hp: { current: 10, maximum: 10, temporary: 0, ...(form && { form }) }, stats: { strength: { score: 10, modifier: 0 }, dexterity: { score: 10, modifier: 0 } },
+      inventory: [{ name: 'Anvil', weight: 101, quantity: 1 }],
+    });
+    const form = { creatureId: wolf.id, name: wolf.name, current: 11, maximum: 11, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] };
+    const saveExpression = async () => {
+      clearState(campaignId);
+      order();
+      const got: Array<{ expression: string }> = [];
+      const onRolled = (payload: { expression: string }) => { got.push(payload); };
+      gm.on('dice.rolled', onRolled);
+      await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Snare', { duration: { rounds: 5 }, hooks: [hook('turnStart', { save: { ability: 'dex', dc: 5 }, onSuccess: 'end' })] }) });
+      await start();
+      await until(() => got.length > 0, true);
+      gm.off('dice.rolled', onRolled);
+      return got[0].expression;
+    };
+    try {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, rules: { encumbrance: 'variant' }, trackEncumbrance: true } });
+      await prisma.character.update({ where: { id: charA }, data: { data: sheet() } });
+      expect(await saveExpression()).toMatch(/^2d20kl1/);
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.character.update({ where: { id: charA }, data: { data: sheet(form) } });
+      expect(await saveExpression()).toMatch(/^1d20/);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {}, rules: {}, trackEncumbrance: false } });
+      await setHp(10);
+      await prisma.creatureTemplate.delete({ where: { id: wolf.id } });
+    }
+  });
+
   it.each([
     ['an immunity of its stat block takes it all', 'spell', 'poison', /^Wound: takes 0 poison damage \(Immune: poison ×0 \(\d → 0\)\) \(apply it by hand\)$/],
     ["a spell's damage gets through a resistance to nonmagical attacks", 'spell', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
@@ -240,6 +279,26 @@ describe('time.pass', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 4 });
     expect(await alive()).toEqual([manual]);
     expect(short).toBeDefined();
+  });
+
+  // The rest variant (Campaign.rules.restVariant, utils/rules/tableRules.ts): epic is five minutes and an hour, gritty eight hours and seven days.
+  it('a rest takes the time the campaign\'s rest variant gives', async () => {
+    const setVariant = (restVariant: string) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+    try {
+      await setVariant('epic');
+      const quick = await apply({ effect: effect('Quick', { duration: { rounds: 700 } }) });
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(650);
+      expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(50);
+      await setVariant('gritty');
+      const slow = await apply({ effect: effect('Slow', { duration: { rounds: 4700 } }) });
+      // Eight hours: both the 50 rounds left of the quick one and the 4700 of the slow one are over.
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 2 });
+      expect(await prisma.activeEffect.findMany({ where: { id: { in: [quick, slow] } } })).toEqual([]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
   });
 });
 
@@ -359,5 +418,50 @@ describe('save hooks follow the effects automation', () => {
     await start(); // the sage's turn starts: its last round
     expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
     expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
+  });
+
+  // The SRD spell table's entries (utils/rules/effects/srdSpells.ts) as the GM puts them on: the condition is set,
+  // and the repeat save comes at the end of the target's own turn, through the hook runner. A token caster keeps no spell save DC: the GM's.
+  it.each([
+    ['Hold Person', 'Paralyzed', 'Wisdom'],
+    ['Blindness/Deafness (blinded)', 'Blinded', 'Constitution'],
+    ['Blindness/Deafness (deafened)', 'Deafened', 'Constitution'],
+    ['Sunburst', 'Blinded', 'Constitution'],
+    ['Power Word Stun', 'Stunned', 'Constitution'],
+  ])('%s from the SRD table: %s, and a %s save at the end of its turn', async (name, condition, ability) => {
+    await setMode('manual');
+    const table = srdSpellEffect(name)!;
+    // Cast by the dolt's token, which holds the concentration; a token keeps no spell save DC.
+    const answer = await call(gm, 'effect.apply', { targets: [{ tokenId: 'sage' }], effect: table, sourceTokenId: 'dolt', ...(table.concentration && { concentration: true }) });
+    expect(answer.error).toBeUndefined();
+    const id = answer.applied![0];
+    expect(await until(() => tokenConditions('sage'), [condition])).toEqual([condition]);
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start(); // the sage's turn starts: nothing is owed yet
+    await sleep(200);
+    expect(told.got).toEqual([]);
+    await next(); // the sage's turn ends
+    await until(() => told.got.length, 1);
+    told.stop();
+    expect(told.got.map((t) => t.text)).toEqual([`${table.name}: make a ${ability} saving throw, the spell save DC. A success ends it.`]);
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+  });
+});
+
+describe('bestSaveAbility', () => {
+  const pick = (tokenId: string, disadvantage?: string) => bestSaveAbility(campaignId, { targetCharacterId: null, targetTokenId: tokenId }, ['dex', 'str'], disadvantage);
+  const webbed = () => apply({ targets: [{ tokenId: 'webbed' }], effect: { name: 'Webbed', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'dis' }] } });
+
+  it('takes the higher bonus, and weighs the disadvantage an effect gives against it', async () => {
+    expect(await pick('free')).toBe('dex');
+    // Disadvantage on Dexterity saves is worth about 3.3: Dexterity +2 falls below Strength +0.
+    await webbed();
+    expect(await pick('webbed')).toBe('str');
+  });
+
+  it('counts the disadvantage it is told of: Heightened Spell lowers Strength, not the Dexterity that has it already', async () => {
+    await webbed();
+    expect(await pick('webbed', 'Heightened Spell')).toBe('dex');
+    expect(await pick('free', 'Heightened Spell')).toBe('dex');
   });
 });

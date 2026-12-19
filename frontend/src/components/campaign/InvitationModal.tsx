@@ -55,7 +55,7 @@ export default function InvitationModal({
 
         setCharacters(compatible);
       } catch (error) {
-        setLoadError(apiErrorMessage(error) || 'Please try again later');
+        setLoadError(apiErrorMessage(error) || 'Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -80,7 +80,7 @@ export default function InvitationModal({
       await api.acceptInvitation(invitation.id, selectedCharacterIds);
       onAccept();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to accept invitation', 'error');
+      showToast(apiErrorMessage(error) || 'Failed to accept invitation.', 'error');
     } finally {
       setProcessing(false);
     }
@@ -93,7 +93,7 @@ export default function InvitationModal({
       await api.declineInvitation(invitation.id);
       onDecline();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to decline invitation', 'error');
+      showToast(apiErrorMessage(error) || 'Failed to decline invitation.', 'error');
     } finally {
       setProcessing(false);
     }

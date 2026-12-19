@@ -316,8 +316,10 @@ function rows(): string[] {
 const ROTATE = ['Rotate Left [Turn 45 degrees anticlockwise]', 'Rotate Right [Turn 45 degrees clockwise]'];
 /** Teleport, for anyone who may move the token (p08). */
 const TELEPORT = 'Teleport (accent)';
-/** The GM's turns, Teleport, and Size after them. */
-const GM_ROTATE = [...ROTATE, TELEPORT, 'Size [1 × 1]'];
+/** Push or pull, for the GM on any creature, for a player with a creature of theirs to push it from (D2). */
+const PUSH = 'Push or pull...';
+/** The GM's turns, Teleport, Push or pull, and Size after them. */
+const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
@@ -413,7 +415,8 @@ describe("the DM's token menu", () => {
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
-    expect(rows()).toEqual([...GM_ROTATE, ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
+    // An object is never pushed (D2).
+    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -542,6 +545,15 @@ describe("a player's token menu", () => {
   it('on a creature: no menu', () => {
     render(<MapCanvas />);
     show(goblin());
+    rightClick(0, 19);
+
+    expect(openMenu()).toBeNull();
+  });
+
+  it("on a token bound to the GM's NPC sheet, which the campaign does not list for them: no sheet, no menu", () => {
+    // The server lists an NPC sheet only to whom may read it whole (backend services/sheetHp.ts).
+    render(<MapCanvas />);
+    show(goblin({ characterId: 'char-npc' }));
     rightClick(0, 19);
 
     expect(openMenu()).toBeNull();
@@ -1251,12 +1263,14 @@ describe('Temporary HP...', () => {
     h.set({ gameSystem: 'FIFTH_EDITION' });
     render(<MapCanvas />);
     show(goblin({ hp: { current: 7, max: 7, temp: 0 } }));
+    // The server sets the temporary hit points on those stored (F13): 3 damage landed meanwhile stays.
+    h.api.updateToken.mockResolvedValueOnce({ message: 'ok', token: { hp: { current: 4, max: 7, temp: 5 } } });
     rightClick(0, 19);
     await choose('Temporary HP...');
     await grant('5');
 
-    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hp: { current: 7, max: 7, temp: 5 } });
-    expect(useGameStore.getState().tokens['tok-goblin']?.hp).toEqual({ current: 7, max: 7, temp: 5 });
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 5 } });
+    expect(useGameStore.getState().tokens['tok-goblin']?.hp).toEqual({ current: 4, max: 7, temp: 5 });
   });
 
   it('asks a creature with some whether to keep them or take the new ones', async () => {
@@ -1269,7 +1283,7 @@ describe('Temporary HP...', () => {
     expect(h.api.updateToken).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take 9' })); });
 
-    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hp: { current: 7, max: 7, temp: 9 } });
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 9 } });
   });
 
   it("gives a player's own character them on its sheet, from its token", async () => {

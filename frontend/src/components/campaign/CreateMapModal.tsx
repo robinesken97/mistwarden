@@ -715,7 +715,7 @@ export default function CreateMapModal({
 
                   {!mapAssetId && (
                     <p className="text-xs text-stone-gray text-center leading-relaxed">
-                      Zoom in to verify the grid aligns<br />with the lines on your map image.
+                      Zoom in to verify the grid aligns.<br />with the lines on your map image.
                     </p>
                   )}
                 </div>

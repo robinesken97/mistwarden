@@ -3,7 +3,7 @@
  * The combat event: one entry of a fight's log (an attack, a save, a cast,
  * damage, healing, an effect put on), with who made it, against whom, what
  * each target's outcome was, the damage each took after its defenses and what
- * followed from it. Types only; nothing reads or writes them yet (phase 1).
+ * followed from it. Types only here.
  *
  * Three shapes, because three parties hold it:
  * - `CombatRequest`, what a client asks for: who acts on whom, with which roll
@@ -19,8 +19,15 @@
  * Creatures are named by their token: a creature without a sheet has its
  * Armor Class only in its token's stat block. `characterId` is there where
  * the token has a sheet. Hit points are never part of an event.
+ *
+ * Phase 2 (2026-12-18): the server resolves requests (services/combatEvents.ts),
+ * stores events (the CombatEvent table) and sends each viewer its copy
+ * (projectCombatEvent). A save asked of a player's creature waits for them:
+ * the target is `pending` until they roll it, enter a d20 rolled at the table,
+ * or let it fail (`CombatSaveAnswer`), or the GM resolves the event at once.
  */
 
+import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
@@ -45,8 +52,10 @@ export interface CombatCreature extends CombatCreatureRef {
 /**
  * What the roll is compared with. An attack's Armor Class is each target's
  * own (`CombatTarget.ac`, cover included); a DC is one for the whole event.
+ * `abilities`: a save the target may make with any of these (`ability` among
+ * them, the one named first); each target's pick is `CombatTarget.ability`.
  */
-export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: AbilityKey };
+export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: AbilityKey; abilities?: AbilityKey[] };
 
 export const COMBAT_OUTCOMES = ['hit', 'miss', 'success', 'fail'] as const;
 export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
@@ -63,6 +72,8 @@ export interface CombatDamageRolled {
   rollId: string | null;
   parts: HitPart[];
   total: number;
+  /** What it was made with, for the defenses (a magical, silvered or adamantine weapon; a spell is magical). */
+  traits?: HitTraits;
 }
 
 /**
@@ -83,6 +94,8 @@ export interface CombatDamageTaken {
   parts?: PartDefense[];
   /** GMs only: the stat block's defense text the rules could not read. */
   unread?: string[];
+  /** GMs only: a GM-only effect is among the defenses' sources, so they are told to nobody else. */
+  secret?: true;
 }
 
 /** Hit points given back. `amount` withheld as `CombatDamageTaken.amount` is (a capped heal tells the hit points). */
@@ -141,6 +154,8 @@ export interface CombatTarget {
   cover?: { label: string; amount: number };
   /** The target's own roll: its save or check. An attack's roll is the event's. */
   roll?: CombatRoll;
+  /** A save with a choice of ability (`against.abilities`): the one it was made with. Sent where its roll is. */
+  ability?: AbilityKey;
   /** Null where the server could not decide (no AC, no save bonus): the GM's call. Absent for an entry with no roll against a number (damage, heal, effect). */
   outcome?: CombatOutcome | null;
   /** On an attack: a natural 20 or the attacker's crit range, or a hit the target's state makes critical (paralyzed or unconscious, within 5 feet); a natural 1 on a miss. */
@@ -150,6 +165,17 @@ export interface CombatTarget {
   consequences?: CombatConsequence[];
   /** Reactions that changed this target's result (its AC, its damage). */
   reactions?: CombatReaction[];
+  /**
+   * A save asked for and not rolled yet: its controller has the prompt (`combat.save.prompt`) and answers it
+   * (CombatSaveAnswer), or the GM resolves the event. No `outcome` while it waits (`outcome: null` is the GM's call).
+   */
+  pending?: true;
+  /** GMs only: the server added this target from the request's area; the caster did not name it. */
+  added?: true;
+  /** The casting option that made it pass its save without a roll (castingOptions.ts): Careful Spell, or Sculpt Spells (no damage on it either). */
+  passedBy?: string;
+  /** What gives its save against this cast disadvantage (Heightened Spell). */
+  disadvantage?: string;
 }
 
 /**
@@ -189,6 +215,8 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
+  /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
+  options?: string[];
   onSuccess?: CombatOnSuccess;
   /** Reactions to the event as a whole (one that `cancels` it). */
   reactions?: CombatReaction[];
@@ -199,6 +227,8 @@ export interface CombatEvent {
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
   secret: boolean;
+  /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
+  byPlayer?: true;
   createdAt: string;
 }
 
@@ -213,20 +243,24 @@ export interface CombatMaskedCreature {
  * the token of is left out of `targets`, except for the actor's controller, who made the roll: they get it masked
  * (CombatMaskedCreature), with its outcome and without its AC, damage taken or defenses.
  */
-export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'> & {
+export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature' | 'added'> & {
   creature: CombatCreature | CombatMaskedCreature;
-  damage?: Omit<CombatDamageTaken, 'amount' | 'defenses'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
+  damage?: Omit<CombatDamageTaken, 'amount' | 'defenses' | 'secret'> & { amount?: number; defenses?: Array<DefenseLevel | 'both'> };
   heal?: Omit<CombatHealTaken, 'amount'> & { amount?: number };
 };
 
 /**
  * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
- * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all;
- * the GM and the actor's controller always get their event and its rolls (an unseen target then masked).
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
+ * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets'> & {
-  against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
+  against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
+  /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
+  actor: CombatCreature | CombatMaskedCreature | null;
+  turn: CombatCreature | CombatMaskedCreature | null;
 };
 
 /** A client asks the server to resolve an attack: one roll against one target. */
@@ -248,7 +282,16 @@ export interface CombatAttackRequest {
    */
   cover?: 'half' | 'threeQuarters';
   autoCrit?: boolean;
+  /** A melee hit that drops the target to 0 hit points knocks it out (`down`) instead of killing it. Trusted as `autoCrit` is. */
+  knockOut?: boolean;
+  /**
+   * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
+   * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
+   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice.
+   */
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey };
   spell?: { id?: string; name: string; slotLevel?: number };
+  casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
   groupId?: string;
   breakdown?: unknown[];
@@ -261,18 +304,82 @@ export interface CombatSaveRequest {
   mapId: string;
   /** Null for the GM's save with no actor (a trap). */
   actorTokenId: string | null;
+  /** The creatures the caster picked (edge tokens included); may be empty where `area` names them. */
   targetTokenIds: string[];
+  /** Where the spell's area lies: the server adds every token whose centre is inside it, those the caster is not sent included. */
+  area?: CombatArea;
   ability: AbilityKey;
+  /**
+   * A save the target may make with any of these abilities (a spell or feature that lets it choose): two to six, each
+   * once, `ability` among them. Its controller picks one when answering (CombatSaveAnswer `ability`); a save the server
+   * rolls (a creature with no player, the GM's `combat.resolve`, an answer without a pick) takes the best bonus.
+   */
+  abilities?: AbilityKey[];
   /** GM only; a player's DC is their sheet's spell save DC, read by the server. */
   dc?: number;
   damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none';
   spell?: { id?: string; name: string; slotLevel?: number };
+  casting?: CombatCasting;
   secret?: boolean;
 }
 
 export type CombatRequest = CombatAttackRequest | CombatSaveRequest;
+
+/**
+ * A cast's options (castingOptions.ts), each checked by the server against the actor's sheet and the spell's row:
+ * Metamagic by name (one per cast, Empowered Spell aside); the targets Careful Spell or Sculpt Spells lets pass their
+ * save (Sculpt Spells: no damage on it either); the target Heightened Spell gives disadvantage; Overchannel's most damage.
+ * Sorcery points and Overchannel's own cost are the sheet's cast path's to spend, as the slot is.
+ */
+export interface CombatCasting {
+  metamagic?: Metamagic[];
+  careful?: string[];
+  sculpt?: string[];
+  heightened?: string;
+  overchannel?: boolean;
+}
+
+/** A spell's area as a save request places it: the fields a placed area stores (utils/areaGeometry.ts AreaSpec), map pixels, radians. */
+export interface CombatArea {
+  shape: 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
+  anchorX: number;
+  anchorY: number;
+  angle?: number;
+  sizeFt: number;
+  /** A line's width only. */
+  widthFt?: number;
+  exact?: boolean;
+}
+
+/**
+ * A pending save answered (`combat.save`): by its creature's controller or the GM. `roll`: the server rolls it with the
+ * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `fail`: the
+ * creature lets it fail. `ability`: where the save offers a choice (`CombatSavePrompt.abilities`), the one picked,
+ * refused unless offered; without one the server takes the best bonus.
+ */
+export type CombatSaveAnswer =
+  | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey }
+  | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
+  | { eventId: string; tokenId: string; choice: 'fail' };
+
+/** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
+export interface CombatSavePrompt {
+  eventId: string;
+  tokenId: string;
+  mapId: string;
+  name: string;
+  ability: AbilityKey;
+  /** The abilities the save may be made with, where it offers a choice (`ability` among them). */
+  abilities?: AbilityKey[];
+  dc: number | null;
+  /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what. */
+  by: string | null;
+  spell: string | null;
+  /** What gives this save disadvantage (Heightened Spell): for a d20 rolled at the table. */
+  disadvantage?: string;
+}
 
 /**
  * A spell's effects keyed by the outcome they follow (Hold Person: `fail`; an effect on a hit: `hit`), beside the

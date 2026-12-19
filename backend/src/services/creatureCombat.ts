@@ -1,0 +1,210 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * A stat block creature in combat (utils/creatureActions.ts reads its
+ * text, utils/creatureState.ts holds what it spent): kept on its token
+ * as `creatureState`, the GM's alone.
+ *
+ * - `onCreatureTurn` runs as a creature's turn begins (services/effectClock.ts
+ *   onTurnChange): each spent entry that recharges on a d6 is rolled for, as a
+ *   secret roll of the campaign owner's (posted as any roll is, and logged),
+ *   and back on a roll in its range; its legendary actions are all there
+ *   again; and a trait that heals it at the start of its turn (Regeneration)
+ *   runs as a turn hook of the effect engine (effectClock.ts runHook): a heal
+ *   where its stop conditions are data and none holds, said as stopped where
+ *   one does, and a prompt to the GM where a condition is not data ("isn't in
+ *   sunlight") or the text does not say what happens at 0 hit points.
+ * - `restCreatures` gives back, after a rest the DM passes (time.pass), what
+ *   recharges after it, and Legendary Resistance after a long one.
+ * - `updateCreature` is the GM's change by hand (`token.creature.update`):
+ *   mark an entry used or ready, spend a legendary action at its cost, use a
+ *   Legendary Resistance, set a count.
+ *
+ * Only a token without a sheet is a stat block creature here: a token bound
+ * to a character keeps its hit points and features on the sheet
+ * (services/featureTurn.ts). Every change is sent to the GM alone as
+ * `token.creature.state`; what a trait does is said to the GM alone as
+ * `effect.hook`. Players are never sent the state, not even for a token they
+ * see or control (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
+ */
+
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import { readTokens, toJson } from '../utils/prisma-json';
+import { withMapsLocked } from '../utils/mapTokens';
+import { turnStartHeals, turnStartHealOutcome } from '../utils/creatureActions';
+import {
+  applyCreatureUpdate, creatureView, rechargeDue, restState, startTurnState, storedCreatureState,
+  type CreatureUpdate, type CreatureView,
+} from '../utils/creatureState';
+import type { Effect, HookAction } from '../utils/rules/effects/model';
+import type { Token } from '../websocket/shared';
+import { getState as getCombatState } from '../websocket/initiativeState';
+import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import type { AuthenticatedFields } from '../websocket/auth';
+import { rollForMember } from './dice';
+import { runHook, tell, type HookRow } from './effectClock';
+
+/** A token a stat block drives: one with a stat block and no character. */
+const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
+
+/** `token.creature.state`, to the GM alone. */
+export async function sendCreatureState(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
+  const payload = { mapId, tokenId: token.id, creature: creatureView(token.statBlock, token.creatureState) };
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('token.creature.state', payload);
+  }
+}
+
+/** The token's map, where the combat or the caller names none: the campaign's map that holds it. */
+async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
+  const listed = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.mapId;
+  const maps = await prisma.map.findMany({ where: { campaignId, ...(listed && { id: listed }) }, select: { id: true, tokens: true } });
+  for (const map of maps) {
+    const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+    if (token) return { mapId: map.id, token };
+  }
+  return null;
+}
+
+/**
+ * Write a token's state under the map's lock, read fresh: `change` gets the
+ * token as it is and answers the state to store, or null to change nothing.
+ */
+async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token) => { state: unknown; out: T } | { error: string } | null): Promise<{ token: Token; out: T } | { error: string } | null> {
+  return withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+    if (!map) return { error: 'Map not found' };
+    const tokens = readTokens(map.tokens);
+    const index = tokens.findIndex((t) => t.id === tokenId);
+    if (index === -1) return { error: 'Token not found on this map' };
+    const token = tokens[index];
+    if (!isStatBlockCreature(token)) return { error: 'That token has no stat block of its own' };
+    const changed = change(token);
+    if (!changed || 'error' in changed) return changed;
+    const next: Token = { ...token, creatureState: storedCreatureState(changed.state as object) };
+    if (!next.creatureState) delete next.creatureState;
+    tokens[index] = next;
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    return { token: next, out: changed.out };
+  });
+}
+
+/** The GM's view of a creature on a map, or why there is none. */
+export async function readCreature(campaignId: string, mapId: string, tokenId: string): Promise<{ creature: CreatureView } | { error: string }> {
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+  if (!map) return { error: 'Map not found' };
+  const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+  if (!token) return { error: 'Token not found on this map' };
+  if (!isStatBlockCreature(token)) return { error: 'That token has no stat block of its own' };
+  return { creature: creatureView(token.statBlock, token.creatureState) };
+}
+
+/** The GM's change by hand, stored and sent to the GM. */
+export async function updateCreature(io: Server, campaignId: string, mapId: string, tokenId: string, update: CreatureUpdate): Promise<{ creature: CreatureView } | { error: string }> {
+  const written = await writeState(campaignId, mapId, tokenId, (token) => {
+    const combat = getCombatState(campaignId);
+    const combatant = combat.active ? combat.combatants.find((c) => c.tokenId === tokenId) : undefined;
+    const next = applyCreatureUpdate(token.statBlock, token.creatureState, update, {
+      conditions: token.conditions,
+      ownTurn: !!combatant && combat.currentTokenId === tokenId,
+      surprised: combatant?.surprised === true,
+    });
+    return 'error' in next ? next : { state: next.state, out: null };
+  });
+  if (!written) return { error: 'Nothing to change' };
+  if ('error' in written) return written;
+  await sendCreatureState(io, campaignId, mapId, written.token);
+  return { creature: creatureView(written.token.statBlock, written.token.creatureState) };
+}
+
+/** A row for a stat block trait's hook: on the token, from nobody, never named to a player. */
+const traitRow = (tokenId: string, trait: string): HookRow => ({
+  id: `statblock:${tokenId}:${trait}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: true,
+});
+const traitEffect = (trait: string): Effect => ({ name: trait, source: { kind: 'feature', name: trait }, modifiers: [] });
+
+/** Roll 1d6 for a spent entry's recharge, as a secret roll of the campaign owner's; null where it could not be rolled. */
+async function rollRecharge(io: Server, campaignId: string, mapId: string, token: Token, entry: { name: string; recharge: { min: number } }): Promise<number | null> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
+  if (!campaign) return null;
+  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+    expression: '1d6',
+    characterName: token.name || 'Creature',
+    purpose: `Recharge: ${entry.name}`,
+    kind: 'custom',
+    label: entry.recharge.min === 6 ? 'back on a 6' : `back on ${entry.recharge.min}-6`,
+    tokenId: token.id,
+    mapId,
+    secret: true,
+  });
+  return rolled.ok ? rolled.roll.result : null;
+}
+
+/**
+ * The turn of `change.next` begins: if it is a stat block creature, its
+ * recharges are rolled, its legendary actions come back, and its turn-start
+ * heals run. After the effect rows' own hooks; never throws.
+ */
+export async function onCreatureTurn(io: Server, campaignId: string, change: { next: string | null }): Promise<void> {
+  if (!change.next) return;
+  const tokenId = change.next;
+  await bestEffort('creature.turn', async () => {
+    const found = await mapOfToken(campaignId, tokenId);
+    if (!found || !isStatBlockCreature(found.token)) return;
+    const { mapId, token } = found;
+    const heals = turnStartHeals(token.statBlock);
+    const due = rechargeDue(token.statBlock, token.creatureState);
+    if (!heals.length && !due.length && !token.creatureState) return;
+
+    // The dice first, outside the lock: a roll is posted and stored on its own.
+    const rolls: Array<{ key: string; name: string; result: number | null; back: boolean }> = [];
+    for (const entry of due) {
+      const result = await rollRecharge(io, campaignId, mapId, token, entry);
+      rolls.push({ key: entry.key, name: entry.name, result, back: result !== null && result >= entry.recharge.min });
+    }
+    const written = await writeState(campaignId, mapId, tokenId, (fresh) => ({
+      state: startTurnState(fresh.creatureState, rolls.filter((r) => r.back).map((r) => r.key)),
+      // The damage it took since its last turn began, and its hit points, as they stood: what its heals read.
+      out: { damagedBy: fresh.creatureState?.damagedBy ?? [], hp: fresh.hp },
+    }));
+    if (!written || 'error' in written) return;
+
+    const row = traitRow(tokenId, 'recharge');
+    for (const r of rolls) {
+      const text = r.result === null ? 'roll its recharge by hand' : r.back ? `recharges (rolled ${r.result})` : `not recharged (rolled ${r.result})`;
+      await tell(io, campaignId, row, traitEffect(r.key), `${r.key}: ${text}`, null);
+    }
+    await sendCreatureState(io, campaignId, mapId, written.token);
+
+    for (const heal of heals) {
+      const outcome = turnStartHealOutcome(heal, written.out.hp, written.out.damagedBy);
+      const action: HookAction = outcome.do === 'heal'
+        ? heal.hook.action
+        : outcome.do === 'stopped'
+          ? { prompt: outcome.by.length ? `doesn't function this turn (it took ${outcome.by.join(' or ')} damage since its last turn)` : "doesn't function this turn (it has no hit points)" }
+          : outcome.do === 'dies'
+            ? { prompt: `it starts its turn at 0 hit points and doesn't regenerate (it took ${heal.damagedBy.filter((t) => written.out.damagedBy.includes(t)).join(' or ')} damage): it dies` }
+            : { prompt: `regains ${heal.amount} hit points if the stat block's conditions hold: ${outcome.why.join('; ')} (apply it by hand)` };
+      await runHook(io, campaignId, { row: traitRow(tokenId, heal.trait), effect: traitEffect(heal.trait), hook: { ...heal.hook, action } });
+    }
+  });
+}
+
+/** A rest the DM passed: every stat block creature on the campaign's maps gets back what recharges after it. */
+export async function restCreatures(io: Server, campaignId: string, rest: 'short' | 'long'): Promise<void> {
+  await bestEffort('creature.rest', async () => {
+    const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+    for (const map of maps) {
+      const ids = readTokens(map.tokens).filter((t) => isStatBlockCreature(t) && t.creatureState && restState(t.statBlock, t.creatureState, rest).restored.length).map((t) => t.id);
+      for (const id of ids) {
+        const written = await writeState(campaignId, map.id, id, (token) => {
+          const next = restState(token.statBlock, token.creatureState, rest);
+          return next.restored.length ? { state: next.state, out: next.restored } : null;
+        });
+        if (!written || 'error' in written) continue;
+        await tell(io, campaignId, traitRow(id, 'rest'), traitEffect('Rest'), `${written.token.name || 'Creature'}: ${written.out.join(', ')} back after the ${rest} rest`, null);
+        await sendCreatureState(io, campaignId, map.id, written.token);
+      }
+    }
+  });
+}

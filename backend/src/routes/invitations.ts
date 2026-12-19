@@ -73,7 +73,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     }));
   } catch (error) {
     logger.error('Error fetching invitations', { err: error });
-    return res.status(500).json({ message: 'Failed to fetch invitations' });
+    return res.status(500).json({ message: 'Failed to fetch invitations.' });
   }
 });
 
@@ -185,6 +185,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
             },
             data: {
               campaignId: invitation.campaignId,
+              // Brought by a player: player's characters (Character.npc), whatever they were elsewhere.
+              npc: false,
             },
           });
           if (assigned.count !== characterIds.length) {
@@ -221,7 +223,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     });
   } catch (error) {
     logger.error('Error accepting invitation', { err: error });
-    return res.status(500).json({ message: 'Failed to accept invitation' });
+    return res.status(500).json({ message: 'Failed to accept invitation.' });
   }
 });
 
@@ -257,7 +259,7 @@ router.post('/:id/decline', authenticated, async (req: AuthenticatedRequest, res
     return res.json({ message: 'Invitation declined' });
   } catch (error) {
     logger.error('Error declining invitation', { err: error });
-    return res.status(500).json({ message: 'Failed to decline invitation' });
+    return res.status(500).json({ message: 'Failed to decline invitation.' });
   }
 });
 

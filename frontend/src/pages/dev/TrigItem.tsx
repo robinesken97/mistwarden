@@ -40,7 +40,8 @@ const GLYPH: MapArea = {
   id: 'glyph', authorId: null, audience: 'ALL', shape: 'cube', anchorX: 4.5 * CELL, anchorY: 4.5 * CELL, angle: 0, sizeFt: 5, widthFt: null,
   exact: false, element: 'none', animated: false, label: 'Glyph of Warding', spellId: 'gow',
   followTokenId: null, remainingRounds: null, effect: 'none', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, blocksSight: false, blocksMovement: false, difficultTerrain: false,
-  kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
+  kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z',
 };
 const STUB_AREAS: MapAreas = { areas: [GLYPH], place: noop, erase: noop, clear: noop, mayErase: () => true };
@@ -54,7 +55,7 @@ const GLYPH_SPELL = spellAoE({ ...SPELLS[0], area: { shape: 'cube', sizeFt: 5 } 
 
 const FIRED: TriggerFiredEvent = {
   id: 'c1', areaId: 'glyph', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', tokenName: 'Brann', name: 'Glyph of Warding', spellId: 'gow',
-  dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 14 }, hidden: true, onceOnly: true, mode: 'auto',
+  dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 14 }, hidden: true, onceOnly: true, mode: 'auto', triggerOn: 'enter',
 };
 const DEALT: AreaDamageEvent = {
   areaId: 'glyph', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', name: 'Glyph of Warding', when: 'trigger', mode: 'auto',

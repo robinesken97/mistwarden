@@ -78,7 +78,7 @@ interface AttacksListProps {
   /** The attack whose damage last brought a creature to 0 hit points, by name: its `after: 'critOrKill'` notes are said now. */
   killFor?: string | null;
   /**
-   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/attackAutomation.ts):
+   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/rules/attackAutomation.ts):
    * `roll` rolls its first damage line once with the riders that are on (auto, a hit), `offer` says to roll it (suggest, or a hit the
    * sheet cannot tell). `at` tells one roll from the next.
    */
@@ -362,7 +362,7 @@ const AttackEntry: React.FC<{
           {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
           {onMakeManual && (
             <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => { setOpen(false); onMakeManual(derived); }}
-              title="Write these numbers into the sheet's attacks, to change them by hand">
+              title="Write these numbers into the sheet's attacks, to change them by hand.">
               <span className={CAP}>Make manual</span>
             </button>
           )}
