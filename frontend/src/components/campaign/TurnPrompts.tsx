@@ -18,10 +18,10 @@
  * - the DM's own drop past the speed of the creature whose turn it is
  *   (`token.move.refused`): the token is back where it stood, Place anyway
  *   sends the drop again, uncounted. A player reads the reason as a message.
- * The reaction cards are kept in stores/combatEventsStore (this is their one
- * listener), so other screens read them too. Asks for the open cards, contests,
- * combat events and save prompts again on mount and each rejoin
- * (`reactions.request_state`); useCombatEventsSync empties the store then.
+ * The reaction cards are read from stores/combatEventsStore (useCombatEventsSync
+ * listens for them), so other screens read them too. Asks for the open cards,
+ * contests, save prompts and combat events again on mount and each rejoin
+ * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
 import { useEffect, useState } from 'react';
@@ -355,21 +355,15 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     };
   }, [socket]);
   useEffect(() => {
-    const offered = (o: ReactionOffer) => useCombatEvents.getState().offerArrived(o);
-    const resolved = ({ id }: { id: string }) => useCombatEvents.getState().offerResolved(id);
     const contested = (c: Contest) => setContests((list) => [...list.filter((x) => x.id !== c.id), c]);
-    socket.onReactionOffer(offered);
-    socket.onReactionResolved(resolved);
     socket.onContestState(contested);
     return () => {
-      socket.off('reaction.offer', offered);
-      socket.off('reaction.resolved', resolved);
       socket.off('contest.state', contested);
     };
   }, [socket]);
   // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
-  // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the listeners are:
-  // this mounts after the page's loading, maybe after the join.
+  // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the contest
+  // listener is: this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
     setContests([]);

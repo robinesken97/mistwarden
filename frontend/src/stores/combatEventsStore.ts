@@ -3,15 +3,16 @@
 // The fight's combat events as this member is sent them (services/socket.ts
 // onCombatEvent, onCombatSavePrompt, onReactionOffer), for the screens that
 // show them: the save prompt, the event log, the reaction cards, the GM's
-// apply. Written by useCombatEventsSync (events, prompts) and TableTurnPrompts
-// (reaction cards, its one listener); read through the selectors below.
+// apply. Written by useCombatEventsSync (its listeners); read through the
+// selectors below.
 //
 // What arrives is kept as the server projected it (services/combatEventView.ts):
 // a value the server withholds is never worked out here. An event is replaced
-// whole each time it comes again (same id).
+// whole each time it comes again (same id), unless it is behind the one kept.
 // ============================================
 
 import { create } from 'zustand';
+import { COMBAT_EVENT_STAGES } from '@/utils/rules/effects/combatEvent';
 import type { CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -31,7 +32,7 @@ interface CombatEventsState {
   promptAnswered: (eventId: string, tokenId: string) => void;
   offerArrived: (offer: ReactionOffer) => void;
   offerResolved: (id: string) => void;
-  /** A (re)join: what was open while away is dropped, `reactions.request_state` sends what is open now. */
+  /** A (re)join, a campaign switch, leaving the table: what was open is dropped, `reactions.request_state` sends what is open now. */
   reset: () => void;
   /** The fight ended: its applied events leave (a next fight counts its rounds from 1 again); what still waits stays. */
   fightEnded: () => void;
@@ -43,6 +44,15 @@ export const promptKey = (eventId: string, tokenId: string) => `${eventId}:${tok
 export const targetTokenId = (target: CombatTargetSent): string | null => ('tokenId' in target.creature ? target.creature.tokenId : null);
 
 const stillPending = (event: CombatEventSent, tokenId: string) => event.targets.some((t) => targetTokenId(t) === tokenId && t.pending === true);
+
+/**
+ * An event only moves forward (rolled, awaitingReaction, resolved, applied): one at an earlier stage than the kept one is
+ * an old copy (a reload's re-send read before a live change landed) and is dropped.
+ * shortcut: the payload carries no version, so an old copy at the SAME stage still replaces the kept one (a save answered
+ * meanwhile reads as open until the event comes again); send the stored row's updatedAt with the event if a screen needs it.
+ */
+const behind = (event: CombatEventSent, kept: CombatEventSent | undefined) =>
+  !!kept && COMBAT_EVENT_STAGES.indexOf(event.stage) < COMBAT_EVENT_STAGES.indexOf(kept.stage);
 
 /** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
 function withEvent(events: Record<string, CombatEventSent>, event: CombatEventSent): Record<string, CombatEventSent> {
@@ -59,6 +69,7 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   prompts: {},
   offers: {},
   eventArrived: (event) => set((s) => {
+    if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.
     const prompts = Object.fromEntries(Object.entries(s.prompts).filter(([, p]) => p.eventId !== event.id || stillPending(event, p.tokenId)));
     return { events: withEvent(s.events, event), prompts };

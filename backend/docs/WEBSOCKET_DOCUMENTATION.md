@@ -1515,7 +1515,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `map.ping` | Any member | user points at a location. |
 | `presence.request` | Any member | — |
 | `reaction.resolve` | GM and players | the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). |
-| `reactions.request_state` | Any member | the open reaction cards, contests, combat events (open, or of the fight's round) and save prompts (services/combatEvents.ts) of this member, sent again after a reload. |
+| `reactions.request_state` | Any member | the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. |
 | `ready.fire` | GM only | the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). |
 | `spirit_layer.style_change` | GM only | GM changes the realm atmosphere style. |
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |

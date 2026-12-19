@@ -99,7 +99,7 @@ function CampaignPageContent() {
   // ring read one source, and so the subscription survives the panel being
   // collapsed or unmounted.
   useInitiativeSync();
-  useCombatEventsSync();
+  useCombatEventsSync(campaign?.id);
   // The effects on characters and tokens this member is sent, the same way.
   useEffectsSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.
