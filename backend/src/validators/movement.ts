@@ -48,6 +48,9 @@ export const FORCED_MOVE_MAX_FT = 1000;
  * `feet` away from (`away`) or toward (`toward`) the centre of `fromTokenId`,
  * or the point `from` in map pixels; exactly one of the two.
  * - `source`: what moves it, for the chat's line ("Thunderwave", "Shove").
+ * - `eventId`: the resolved combat event that grants the push (services/pushGrants.ts):
+ *   the server checks the spell, the target's outcome, the feet, the direction and the
+ *   origin (its caster), and that it is made once.
  * - `preview`: only walk it, move nothing; the answer says where it would stop.
  */
 export const ForcedMoveSchema = z.object({
@@ -58,6 +61,7 @@ export const ForcedMoveSchema = z.object({
   feet: z.number().int().min(1, { error: 'Push or pull at least 1 foot.' }).max(FORCED_MOVE_MAX_FT, { error: `Push or pull at most ${FORCED_MOVE_MAX_FT} feet.` }),
   direction: z.enum(['away', 'toward'], { error: 'Push away or pull toward.' }),
   source: z.string().trim().min(1).max(100).optional(),
+  eventId: id.optional(),
   preview: z.boolean().optional(),
 }).strict().refine((d) => (d.fromTokenId === undefined) !== (d.from === undefined), { error: 'Name the creature or the point it is pushed from, one of the two.' });
 export type ForcedMoveRequest = z.infer<typeof ForcedMoveSchema>;

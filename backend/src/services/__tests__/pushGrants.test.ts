@@ -1,0 +1,74 @@
+// Added for Mistwarden on 2026-12-19 (P8).
+/** The push a resolved combat event grants (services/pushGrants.ts grantIn): pure, no database. */
+
+import { grantIn, markPushMade, pushMade, unmarkPush, clearPushesMade } from '../pushGrants';
+import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+
+const event = (over: Partial<CombatEvent> = {}): CombatEvent => ({
+  id: 'ev1', kind: 'save', stage: 'resolved', groupId: null,
+  actor: { tokenId: 'ilse', mapId: 'm1', name: 'Ilse' },
+  targets: [
+    { creature: { tokenId: 'goblin', mapId: 'm1', name: 'Goblin' }, outcome: 'fail' },
+    { creature: { tokenId: 'orc', mapId: 'm1', name: 'Orc' }, outcome: 'success' },
+  ],
+  against: { kind: 'dc', dc: 13, ability: 'con' },
+  spell: { id: null, name: 'Thunderwave', slotLevel: 1 },
+  round: 1, turn: null, secret: false, createdAt: new Date().toISOString(),
+  ...over,
+});
+const none = () => false;
+
+describe('grantIn', () => {
+  it('grants Thunderwave\'s 10 ft away from its caster to a creature that failed its save', () => {
+    expect(grantIn(event(), 'goblin', 'm1', none)).toEqual({
+      source: 'Thunderwave', feet: 10, direction: 'away', on: 'fail', eventId: 'ev1', tokenId: 'goblin', fromTokenId: 'ilse',
+    });
+  });
+
+  it('grants Gust of Wind 15 ft, whatever case the spell is written in', () => {
+    expect(grantIn(event({ spell: { id: null, name: ' gust of WIND ', slotLevel: 2 } }), 'goblin', 'm1', none)).toMatchObject({ source: 'Gust of Wind', feet: 15 });
+  });
+
+  it('refuses a creature that made its save, one that is no target, and another map', () => {
+    expect(grantIn(event(), 'orc', 'm1', none)).toBe('Thunderwave pushes only a creature that fails its save.');
+    expect(grantIn(event(), 'troll', 'm1', none)).toBe('That creature is not one of its targets.');
+    expect(grantIn(event(), 'goblin', 'm2', none)).toBe('Its caster is not on this map.');
+  });
+
+  it('refuses an event still rolling, one a reaction cancelled, and a spell that pushes nothing', () => {
+    expect(grantIn(event({ stage: 'rolled' }), 'goblin', 'm1', none)).toBe('Its rolls are not all in yet.');
+    expect(grantIn(event({ reactions: [{ name: 'Counterspell', by: { tokenId: 'mage', mapId: 'm1', name: 'Mage' }, cancels: true }] }), 'goblin', 'm1', none)).toBe('A reaction stopped it: nothing is pushed.');
+    expect(grantIn(event({ spell: { id: null, name: 'Fireball', slotLevel: 3 } }), 'goblin', 'm1', none)).toBe('That event pushes no creature.');
+  });
+
+  it('grants Repelling Blast on an eldritch blast hit only where the caster has the invocation', () => {
+    const blast = event({
+      kind: 'attack', against: { kind: 'ac' }, spell: { id: null, name: 'Eldritch Blast', slotLevel: null },
+      targets: [{ creature: { tokenId: 'goblin', mapId: 'm1', name: 'Goblin' }, outcome: 'hit' }],
+    });
+    expect(grantIn(blast, 'goblin', 'm1', none)).toBe('Ilse has no Repelling Blast.');
+    expect(grantIn(blast, 'goblin', 'm1', (f) => f === 'repelling blast')).toMatchObject({ source: 'Repelling Blast', feet: 10, direction: 'away' });
+    const missed = { ...blast, targets: [{ ...blast.targets[0], outcome: 'miss' as const }] };
+    expect(grantIn(missed, 'goblin', 'm1', () => true)).toBe('Repelling Blast pushes only a creature it hits.');
+  });
+
+  it('every refusal is a sentence ending with a period', () => {
+    for (const refusal of [grantIn(event(), 'orc', 'm1', none), grantIn(event({ stage: 'rolled' }), 'goblin', 'm1', none)]) {
+      expect(refusal).toMatch(/\.$/);
+    }
+  });
+});
+
+describe('pushes made', () => {
+  beforeEach(clearPushesMade);
+
+  it('marks a push once, and gives it back', () => {
+    const g = { eventId: 'ev1', tokenId: 'goblin' };
+    expect(pushMade(g)).toBe(false);
+    expect(markPushMade(g)).toBe(true);
+    expect(markPushMade(g)).toBe(false);
+    expect(pushMade(g)).toBe(true);
+    unmarkPush(g);
+    expect(pushMade(g)).toBe(false);
+  });
+});

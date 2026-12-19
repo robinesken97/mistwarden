@@ -33,6 +33,10 @@
  *   stopped early (`'early'`), and so does the chat line unless every player
  *   of the campaign is sent it. The GM's chat line says what stopped it
  *   (sendSystemMessage's `gmContent`).
+ * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
+ *   Gust of Wind or Repelling Blast event. The push must go away from the
+ *   event's caster, at most the feet the spell grants, once per target; a
+ *   player sends it for the caster they control, as above.
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.
  *
@@ -58,6 +62,7 @@ import { sendSystemMessage } from '../websocket/utils';
 import { seenBy } from './effects';
 import type { ForcedMoveRequest } from '../validators/movement';
 import type { EconomyActor } from './turnEconomy';
+import { markPushMade, pushMade, readGrant, unmarkPush, type PushGrant } from './pushGrants';
 
 type Pt = { x: number; y: number };
 export interface Segment { x1: number; y1: number; x2: number; y2: number }
@@ -221,6 +226,17 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   if (!gm && !(source && canControlToken(actor.role, source.controlledBy, actor.userId))) return refuse('Push or pull from a creature you control');
   if (source?.id === token.id) return refuse('A creature cannot push itself');
   if (!data.preview && !canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
+  let grant: PushGrant | null = null;
+  if (data.eventId) {
+    const read = await readGrant(actor.campaignId, data.eventId, token.id, map.id);
+    if (typeof read === 'string') return refuse(read);
+    if (data.fromTokenId !== read.fromTokenId) return refuse(`${read.source} pushes away from its caster.`);
+    if (data.direction !== read.direction) return refuse(`${read.source} pushes ${read.direction === 'away' ? 'away, it does not pull' : 'toward, it does not push away'}.`);
+    if (data.feet > read.feet) return refuse(`${read.source} pushes at most ${read.feet} ft.`);
+    if (pushMade(read)) return refuse('That push is already made.');
+    grant = read;
+  }
+  const named = { ...data, source: data.source ?? grant?.source };
 
   const frame = { ...frameOf(map, map.campaign.gameSystem), wallSegments: map.wallSegments };
   const walls = await bodyWalls(map.id, frame, map.campaign.gameSystem);
@@ -239,6 +255,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     return { ok: true, result: pushSent(walked, sees), moved: false };
   }
 
+  // Marked before the move, so two pushes of one grant cannot both go; given back if it is refused.
+  if (grant && !markPushMade(grant)) return refuse('That push is already made.');
   const written = await withMapsLocked([map.id], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true } });
     const all = readTokens(fresh.tokens);
@@ -252,18 +270,24 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     const next = uncouple(all, self.id).map((t) => (t.id === self.id ? { ...t, position: walked.to } : t));
     const row = await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next) } });
     return { walked, from: self.position, row };
+  }).catch((error: unknown) => {
+    if (grant) unmarkPush(grant);
+    throw error;
   });
-  if ('refused' in written) return refuse(written.refused ?? 'That did not work');
+  if ('refused' in written) {
+    if (grant) unmarkPush(grant);
+    return refuse(written.refused ?? 'That did not work');
+  }
 
   const { walked, row } = written;
   if (row) {
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
   }
-  const full = pushMessage(token, source, data, walked);
+  const full = pushMessage(token, source, named, walked);
   if (token.visible !== false) {
     const shown = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
-    const plain = shown ? full : pushMessage(token, source, data, pushSent(walked, false));
+    const plain = shown ? full : pushMessage(token, source, named, pushSent(walked, false));
     await sendSystemMessage(actor.campaignId, plain, { action: 'token.push', tokenId: token.id }, plain === full ? undefined : full);
   }
   const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);

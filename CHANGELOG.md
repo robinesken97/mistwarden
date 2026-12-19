@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a push after Thunderwave, Gust of Wind and Repelling Blast; Moonbeam moves)
+- After a resolved Thunderwave or Gust of Wind, each creature that failed its save is offered as a push card to the GM and the caster's player; after an Eldritch Blast hit, the same for Repelling Blast where the caster's sheet lists it. Push opens the Push or pull dialog fixed to that push: away from the caster, at most the spell's feet (10, 15, 10). `token.push` takes `eventId`: the server reads the stored event and refuses another creature, more feet, a pull, another origin, an event still rolling or one cancelled by a reaction, and a second push of the same target.
+- A tapped Flaming Sphere or Moonbeam on the map has **Move** for its caster and the GM: tap where it goes, the server previews where it stops, Move sends `area.move`. Moonbeam moves 60 ft, passes over creatures, and costs its caster's action in a fight; the `area.move` answer carries `reach` (`feet`, `cost`).
+- Every refusal of `token.push` and `area.move` ends with a period.
+
 ### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)
 - Open trigger cards are kept in the database (new table `TriggerCard`) instead of in memory, so a restart of the server loses none; the GM's page gets them back with the map's areas. A campaign keeps its newest 50.
 - A trigger can be set off by a creature moving in (as before), by its door being opened (`triggerOn: 'door'`, `triggerDoorId`) or by the GM (`trigger.fire`); explosive runes deal to every creature in their burst (`burstFt`); a spell glyph holds a spell (`storedSpellName`, `storedSpellLevel`, `storedSpellId`) of 3rd level or lower, or up to the slot the glyph is cast with (`glyphSlotLevel`, 3 to 9), that the GM casts from the card. A player may place a glyph as its caster, hidden from every player until it goes off. New `MapArea` columns, all additive.

@@ -21,8 +21,9 @@
  *   this turn: refused until the turn passes.
  * - **Bonus action:** in a fight, a player moves it only on the turn of the
  *   caster's token (its concentration's character, else a token the player
- *   controls), whose bonus action it spends where the `standardActions`
- *   automation marks one; refused once it is spent. The DM moves it at any
+ *   controls), whose bonus action (Moonbeam: action) it spends where the
+ *   `standardActions` automation marks one; refused once it is spent.
+ * - **Moonbeam** (P8) moves 60 ft and rams nothing: it passes over creatures. The DM moves it at any
  *   time and spends nothing.
  * - **Unseen creature:** a player not sent the creature it stops at (or
  *   rams) is told it stopped `'early'`, with no token id, and a later move
@@ -48,10 +49,18 @@ import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import type { AreaMoveRequest } from '../validators/movement';
 
-/** The spells whose area its caster moves, by lower-case name: how far one move reaches, and whether it rams. SRD 5.1. */
-export const MOVING_AREAS: Readonly<Record<string, { feet: number; rams: boolean }>> = {
-  'flaming sphere': { feet: 30, rams: true },
+/**
+ * The spells whose area its caster moves, by lower-case name: how far one move reaches, whether it rams (and so stops
+ * at a creature; one that does not ram passes over creatures), and what it costs in a fight. SRD 5.1: Flaming Sphere
+ * (above); Moonbeam: "On each of your turns after you cast this spell, you can use an action to move the beam up to
+ * 60 feet in any direction."
+ */
+export const MOVING_AREAS: Readonly<Record<string, MovingArea>> = {
+  'flaming sphere': { feet: 30, rams: true, cost: 'bonus' },
+  moonbeam: { feet: 60, rams: false, cost: 'action' },
 };
+
+export interface MovingArea { feet: number; rams: boolean; cost: 'bonus' | 'action' }
 
 type Pt = { x: number; y: number };
 
@@ -67,7 +76,8 @@ export interface AreaMoveResult {
   stoppedBy: 'wall' | 'edge' | 'creature' | 'early' | null;
 }
 
-export type AreaMoveOutcome = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };
+/** `reach`: how far one move goes and what it costs in a fight (MOVING_AREAS), for the card's words. */
+export type AreaMoveOutcome = { ok: true; result: AreaMoveResult; moved: boolean; reach: MovingArea } | { ok: false; error: string };
 
 const refuse = (error: string): AreaMoveOutcome => ({ ok: false, error: asSentence(error) });
 
@@ -80,7 +90,7 @@ const turnNow = (campaignId: string): string => {
 };
 
 /** The spell an area moves as, or null: its library spell's name, else its label. */
-async function movingSpell(area: Pick<MapArea, 'spellId' | 'label'>): Promise<{ feet: number; rams: boolean } | null> {
+async function movingSpell(area: Pick<MapArea, 'spellId' | 'label'>): Promise<MovingArea | null> {
   const named = area.spellId ? (await prisma.spellTemplate.findUnique({ where: { id: area.spellId }, select: { name: true } }))?.name : null;
   return MOVING_AREAS[(named ?? area.label ?? '').trim().toLowerCase()] ?? null;
 }
@@ -106,11 +116,11 @@ export function walkArea(
     if (gridFeet(from, cell, frame.feetPerSquare, frame.diagonalRule) > feet) break;
     if (!cellOnMap(cell, frame)) { stoppedBy = 'edge'; break; }
     if (walls.some((w) => segmentCrosses(cellCentre(at, frame), cellCentre(cell, frame), w))) { stoppedBy = 'wall'; break; }
-    const hit = creatures.find((t) => cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1));
+    const hit = rams ? creatures.find((t) => cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1)) : undefined;
     if (hit) {
       stoppedBy = 'creature';
       blocker = hit.id;
-      if (rams) rammed = hit.id;
+      rammed = hit.id;
       break;
     }
     at = cell;
@@ -138,7 +148,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (isHexGrid(map)) return refuse('An area is moved square by square: on a hex map, place it again');
   if (area.followTokenId) return refuse('This area follows its token');
   const spell = await movingSpell(area);
-  if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by its caster`);
+  if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by their caster`);
   const tokens = readTokens(map.tokens);
   if (!gm) {
     const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { userId: true } }) : null;
@@ -163,17 +173,18 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     return { ...result, rammed: null, stoppedBy: 'early' };
   };
 
-  if (data.preview) return { ok: true, result: await sent(walk(tokens, area)), moved: false };
+  if (data.preview) return { ok: true, result: await sent(walk(tokens, area)), moved: false, reach: spell };
   if (!canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
 
   // In a fight, a player's move is its caster's bonus action on its own turn.
   const fight = getState(actor.campaignId);
   const caster = casterToken(area, tokens, actor);
   if (!gm && fight.active && caster && fight.combatants.some((c) => c.tokenId === caster.id)) {
-    if (fight.currentTokenId !== caster.id) return refuse('Moving it is a bonus action on its caster\'s turn');
+    const cost = spell.cost === 'bonus' ? 'a bonus action' : 'an action';
+    if (fight.currentTokenId !== caster.id) return refuse(`Moving it is ${cost} on its caster's turn`);
     const { automation } = await campaignSettings(actor.campaignId);
     if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
-      const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e.bonus ? 'The bonus action is already used this turn' : { ...e, bonus: true }));
+      const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e[spell.cost] ? `The ${spell.cost === 'bonus' ? 'bonus action' : 'action'} is already used this turn` : { ...e, [spell.cost]: true }));
       if (!spent.ok) return refuse(spent.error);
       await resendInitiativeState(io, actor.campaignId);
     }
@@ -199,7 +210,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const moved = { ...area, anchorX: written.anchor.x, anchorY: written.anchor.y };
     if (hit) await ramDamage(io, actor.campaignId, moved, hit, undefined);
   }
-  return { ok: true, result: await sent(written), moved: written.movedFt > 0 };
+  return { ok: true, result: await sent(written), moved: written.movedFt > 0, reach: spell };
 }
 
 /** Forget which areas rammed this turn (tests). */
