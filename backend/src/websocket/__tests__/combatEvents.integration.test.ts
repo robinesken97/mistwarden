@@ -26,6 +26,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/combatEvents';
+import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(40000);
 
@@ -419,6 +420,21 @@ describe('a player\'s attack', () => {
     const carlLog = JSON.stringify((await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body);
     expect(carlLog).toContain(golemRoll);
     expect(carlLog).not.toContain(orcRoll);
+  });
+
+  it('keeps the same rolls from a player\'s AI summary as from their dice history (a plain creature\'s save: its controller and the GM only)', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'golem' ? { ...t, controlledBy: ids.carl, statBlock: { ac: 87, savingThrows: { dex: 0 } } } : t))) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'golem'], ability: 'dex', dc: 39 });
+    await until(() => !!last('carl', eventId!)?.targets.find((t) => t.pending), 'the golem\'s waiting save');
+    expect(await ask('carl', 'combat.save', { eventId, tokenId: 'golem', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    const log = (who: Who, isGM = false) => visibleLog(campaignId, ids[who], isGM, new Date(0), new Date());
+    // Alice: neither save. Carl: the golem's, not the orc's. The GM: both.
+    expect(await log('alice')).not.toMatch(/(Orc|Golem) rolled [^\n]*Save/);
+    expect(await log('carl')).toMatch(/Golem rolled [^\n]*Save/);
+    expect(await log('carl')).not.toMatch(/Orc rolled [^\n]*Save/);
+    expect(await log('gm', true)).toMatch(/Orc rolled [^\n]*Save/);
+    expect(await log('gm', true)).toMatch(/Golem rolled [^\n]*Save/);
   });
 
   it('tells a player no damage amount until the GM applies it, then their own creature\'s', async () => {
