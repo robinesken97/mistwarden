@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (the server's secret rolls follow the GM seat; a zone's caster learns the outcome)
+- The server's "GM alone" rolls (a plain creature's save, a hidden zone's or trigger's dice, a recharge) were made as the campaign's owner. After a GM-seat hand-over the owner is a player and was sent them live and in the dice history. They are made as the member who holds the GM seat now (the one seated first if an older version left two, none: left to the GM by hand).
+- The caster of a zone (the player who placed it) is told Success or Fail of a creature's save by an `effect.hook` line, as before it was a public roll: the word alone, no total, bonus, DC or roll, only of a creature they are sent whose save is secret (not a player character's, rolled in public anyway), nothing of a hidden zone or creature. A player's glyph is always hidden, so its caster is told nothing.
+
 ### Fixed (a plain creature's save no longer goes to the whole table)
 - A save the server rolls for a creature with a stat block and no sheet outside a combat event (a trigger's Resolve, a zone's dice, a turn hook's save) was sent to every member as a public `dice.rolled`, its save bonus in the expression and the DC in the label. It is now a secret roll: the GMs get it (`dice.rolled.secret`, or `dice.rolled` for the campaign owner), and, where a player controls the creature, that player too, as their own roll; nobody else, live or in `GET /api/campaigns/:id/dice-rolls`. A hidden trigger's dice and save, whoever they meet, are the GMs' alone, and so is any save rolled for a hidden effect. Such a save names its DC in the label only where it reaches the GMs alone or the campaign's `playersSeeTargetNumbers` is on ("the save DC" otherwise), a player character's save included. A combat event's rolls are unchanged (they already went to the GM and the controller alone).
 
