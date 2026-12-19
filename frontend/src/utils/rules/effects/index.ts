@@ -18,3 +18,4 @@ export * from './damageParts';
 export * from './aura';
 export * from './choices';
 export * from './innate';
+export * from './castingOptions';
