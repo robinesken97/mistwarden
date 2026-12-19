@@ -418,6 +418,7 @@ model Campaign {
   moods               AtmosphereMood[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
+  triggerCards        TriggerCard[]
   activeEffects       ActiveEffect[]
 
   // Mistwarden, 2026-12-05: whether the starter moods were added (on the
@@ -891,6 +892,7 @@ model Map {
   explorations    MapExploration[]
   drawings        MapDrawing[]
   areas           MapArea[]
+  triggerCards    TriggerCard[]
 
   @@index([campaignId])
 }
@@ -995,9 +997,39 @@ model MapArea {
   triggerCreatureType String?
   onceOnly            Boolean         @default(true)
   hiddenFromPlayers   Boolean         @default(false)
+  /// A trigger's: what sets it off (validators/areaLimits.ts TRIGGER_ON): enter (a creature moves in), door (triggerDoorId opened) or manual (the GM, for an object opened)
+  triggerOn           String          @default("enter")
+  /// The wall segment (a door) whose opening sets off a trigger with triggerOn door
+  triggerDoorId       String?
+  /// A trigger's burst (Glyph of Warding's explosive runes: 20): every creature within this many feet of its anchor is dealt its dice
+  burstFt             Int?
+  /// The spell a trigger holds (Glyph of Warding's spell glyph): cast when it fires, in place of its dice. The SpellTemplate id is a reference only
+  storedSpellId       String?
+  storedSpellName     String?
+  storedSpellLevel    Int?
+  /// The slot a spell glyph is cast with, when above 3rd (SRD At Higher Levels): it holds a spell up to this level; null is 3rd
+  glyphSlotLevel      Int?
   createdAt           DateTime        @default(now())
 
   @@index([mapId])
+}
+
+/// Mistwarden, 2026-12-18: an open trigger card (services/areaTriggers.ts), kept until the GM resolves or skips it, so a restart loses none.
+model TriggerCard {
+  /// The card's id, the one `trigger.resolve` names
+  id         String   @id
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  mapId      String
+  map        Map      @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  /// The `trigger.fired` card as it was sent
+  card       Json
+  /// The trigger as it was when it fired (a once-only one is gone from the map by then), and the creature it fired for
+  area       Json
+  token      Json
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, mapId])
 }
 
 /// What one player has explored on one map: the cells their vision has

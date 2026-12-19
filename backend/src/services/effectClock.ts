@@ -67,6 +67,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
+import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
@@ -276,15 +277,17 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
 
 /**
  * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
- * (services/combatEvents.ts): one it passes on its own first, then the highest bonus, then one with no bonus (the GM's
+ * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
+ * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
  * call), one it fails on its own last; the first listed where they tie.
  */
-export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[]): Promise<AbilityKey> {
+export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string): Promise<AbilityKey> {
   let best = abilities[0];
   let score = -Infinity;
   for (const ability of abilities) {
-    const r = await saveRoller(campaignId, row, ability);
-    const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier;
+    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : []);
+    // Advantage or disadvantage is worth about 3.3 on a d20 (the mean of the better of two rolls over one).
+    const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier + (r.mode.mode === 'advantage' ? 3.3 : r.mode.mode === 'disadvantage' ? -3.3 : 0);
     if (s > score) [best, score] = [ability, s];
   }
   return best;
@@ -436,6 +439,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await onCreatureTurn(io, campaignId, change);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
+    // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
+    if (change.roundWrapped) await passDoorRounds(io, campaignId, 1);
   });
   // A token a teleport hid comes back as its turn starts (services/teleport.ts).
   await revealVanished(io, campaignId, change.next);
@@ -468,6 +473,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false });
   await passAreaTime(io, campaignId, minutes);
+  await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
   return ended;

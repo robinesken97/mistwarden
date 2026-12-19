@@ -54,6 +54,8 @@ import type {
   InitiativeSetEvent,
   InitiativeRollEvent,
   InitiativeReorderEvent,
+  InitiativeStartEvent,
+  InitiativeEndTurnEvent,
   MapPingEvent,
   MapPingedBroadcast,
   AccessRevoked,
@@ -966,12 +968,27 @@ class SocketClient {
     this.socket?.emit('initiative.reorder', data);
   }
 
-  emitInitiativeStart() {
-    this.socket?.emit('initiative.start');
+  emitInitiativeStart(data: InitiativeStartEvent = {}) {
+    this.socket?.emit('initiative.start', data);
   }
 
-  emitInitiativeNext() {
-    this.socket?.emit('initiative.next');
+  /** Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. */
+  emitInitiativeNext(turnId?: string) {
+    this.socket?.emit('initiative.next', turnId ? { turnId } : {});
+  }
+
+  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. */
+  emitInitiativeNextRound(turnId?: string) {
+    this.socket?.emit('initiative.nextRound', turnId ? { turnId } : {});
+  }
+
+  /**
+   * End the acting combatant's turn: the GM's, or the player's who controls its token. Resolves with the server's
+   * answer (`advanced` false: the turn had passed already), or a refusal when none comes in time; a refusal also
+   * reaches the `error` listeners, so the table says why.
+   */
+  emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
   }
 
   emitInitiativeEnd() {

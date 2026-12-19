@@ -215,12 +215,47 @@ export function previewTokens(
   canSee: ((cx: number, cy: number, invisible?: boolean) => boolean) | null,
   viewport: ViewportGrid,
   plane: PreviewPlane,
-  viewerRevealed: (t: Token) => boolean = () => false
+  viewerRevealed: (t: Token) => boolean = () => false,
+  sheets: PreviewSheets | null = null
 ): Token[] {
   const shown = tokensShownInPreview(tokens, viewerOwn, canSee, viewport, plane);
   // A rider names its mount only where the mount is shown too, as the server sends it.
   const shownIds = new Set(shown.map((t) => t.id));
-  return shown.map((t) => tokenSentTo(t, viewerControls(t), !!t.mountedOn && shownIds.has(t.mountedOn), viewerRevealed(t)));
+  const named = previewSheetNamed(sheets, shown, viewerControls);
+  return shown.map((t) => tokenSentTo(t, viewerControls(t), !!t.mountedOn && shownIds.has(t.mountedOn), viewerRevealed(t), !!t.characterId && named(t.characterId)));
+}
+
+/** What the preview knows of the campaign's sheets: whose each is, the members' roles, and the previewed player, if one is. */
+export interface PreviewSheets {
+  characters: ReadonlyArray<{ id: string; userId: string }>;
+  memberships: ReadonlyArray<Pick<CampaignMembership, 'userId' | 'role'>>;
+  /** The previewed player; none for a token or the party. */
+  viewerUserId: string | null;
+}
+
+/**
+ * Which sheets a token may name to the previewed viewer (its `characterId`), as
+ * the server's rule has it (services/sheetHp.ts sheetIdsSentTo): a player
+ * character's, the previewed player's own, and one a shown token is bound to
+ * that they control or whose bar is on. A sheet not among the campaign's names
+ * itself to nobody. The campaign payload carries no NPC mark (Character.npc),
+ * so a player character here is one a PLAYER member owns, the rule for a sheet
+ * not marked yet. Mistwarden, 2026-12-18.
+ */
+export function previewSheetNamed(
+  sheets: PreviewSheets | null,
+  shown: ReadonlyArray<Token>,
+  viewerControls: (t: Token) => boolean
+): (characterId: string) => boolean {
+  if (!sheets) return () => false;
+  const players = new Set(sheets.memberships.filter((m) => m.role === 'PLAYER').map((m) => m.userId));
+  const viaToken = new Set(shown.filter((t) => t.characterId && (viewerControls(t) || t.showHpBar === true)).map((t) => t.characterId as string));
+  const owners = new Map(sheets.characters.map((c) => [c.id, c.userId]));
+  return (characterId) => {
+    const owner = owners.get(characterId);
+    if (owner === undefined) return false;
+    return players.has(owner) || owner === sheets.viewerUserId || viaToken.has(characterId);
+  };
 }
 
 /**

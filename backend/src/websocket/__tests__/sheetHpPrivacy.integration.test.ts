@@ -273,8 +273,9 @@ describe('numbers a player kept from a bar that was on', () => {
     const placed = await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ ...tokens()[0], id: undefined });
     expect(placed.status).toBe(201);
     await quiet();
+    // They never had its numbers: nothing to drop, and the sheet named to nobody (services/sheetHp.ts sheetIdsSentTo).
     for (const who of PLAYERS) {
-      expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
+      expect(hpEvents(who, npcId)).toEqual([]);
       expect(heardText(who)).not.toMatch(SENTINEL);
     }
   });
@@ -458,9 +459,13 @@ describe('a token of it the players are not sent', () => {
       await quiet();
     };
     await conditionsTo(['Prone']);
+    // Its bar is off, so its tokens name the sheet to no player (services/sheetHp.ts sheetIdsSentTo): told only that the map changed.
+    const repaints = (who: keyof typeof heard) => heard[who].filter(([event]) => event === 'character.updated').map(([, payload]) => payload);
     for (const who of PLAYERS) {
-      expect(sheetEvents(who, npcId).map(([, payload]) => payload)).toEqual([{ characterId: npcId, tokensChanged: true }]);
+      expect(repaints(who)).toEqual([{ tokensChanged: true }]);
+      expect(sheetEvents(who, npcId)).toHaveLength(0);
       expect(heardText(who)).not.toMatch(NPC_SHEET);
+      expect(heardText(who)).not.toContain(npcId);
     }
     expect((await gmAgent.put(tokenUrl('npc')).send({ visible: false })).status).toBe(200);
     await quiet();

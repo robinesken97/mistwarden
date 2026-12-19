@@ -33,7 +33,8 @@
  * - A target in a form is attacked against the form's Armor Class and saves with the form's bonus (formViewOf; see
  *   armorClassOf and effectClock.ts saveRoller for what of the character counts).
  * - A save with a choice of ability (`abilities`): its controller's pick, checked against the list; a save the server
- *   rolls takes the best bonus (effectClock.ts bestSaveAbility). The target keeps the ability it was made with.
+ *   rolls takes the best pick: the highest bonus, advantage and disadvantage
+ *   (Heightened Spell's too) weighed in (effectClock.ts bestSaveAbility). The target keeps the ability it was made with.
  *
  * - The reaction window: an attack that hits a creature able to react (in the fight, its reaction not used this round,
  *   not surprised, not incapacitated, not at 0 hit points) with a reaction its sheet can take now (rules/effects/reactions.ts:
@@ -86,7 +87,7 @@ import type { AbilityKey } from '../utils/rules/effects/model';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
-import { sheetReadRule } from './sheetHp';
+import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
@@ -95,7 +96,7 @@ import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTime
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { projectCombatEvent, type CombatViewer } from './combatEventView';
+import { eventSheetIds, projectCombatEvent, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -171,6 +172,9 @@ interface Casting {
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
 async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown): Promise<Casting | string | null> {
+  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then.
+  // shortcut: the druid's Beast Spells (18th level) is not modelled; allow it here when it is.
+  if (request.spell && sheet !== null && formOf(sheet)) return 'A creature in a form cannot cast spells';
   const c = request.casting;
   if (!c) return null;
   if (!request.spell) return 'Casting options go with a spell';
@@ -351,10 +355,11 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
   const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
+  const namesSheetOf = await sheetIdsSentTo(campaignId, members, eventSheetIds(event));
   const flags = table?.map.campaign;
   const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
   return (m) => {
-    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true };
+    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true };
     const mine = m.userId ? seen.get(m.userId) ?? null : null;
     const reader = { userId: m.userId, role: m.role };
     const sheetOfTarget = (tokenId: string) => {
@@ -381,6 +386,7 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
       },
       seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
       seeDefenses: flags?.playersSeeDefenses === true,
+      namesSheet: namesSheetOf(reader),
     };
   };
 }
@@ -692,7 +698,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
-  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities) : event.against.ability;
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage) : event.against.ability;
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none).
   const saved = await rollRowSave(io, campaignId, row, ability, event.spell?.name ?? 'Save', null, undefined, {
@@ -785,11 +791,20 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
       logger.warn('combat event damage failed', { err, campaignId, eventId: event.id });
     }
     if (damage.applied) target.consequences = target.consequences?.map((c) => ({ ...c, status: 'applied' }) as CombatConsequence);
+    // Never lets the event stay `resolved` after the hit points changed: a retry would apply them twice.
+    if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }
   event.stage = 'applied';
 }
 
 // ── The reaction window ──
+
+/** A target that cannot react now (0 hit points, incapacitated) has no use for its open cards from other events: they close as Skip. */
+async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target: CombatTarget): Promise<void> {
+  const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
+  const sheet = token && (await sheetOf(campaignId, token));
+  if (token && sheet && !(canReact(token) && (await ableToReact(campaignId, token, sheet)))) skipEventCardsOf(campaignId, token.id);
+}
 
 /** Whether a creature with a sheet can react: its token's and its sheet's conditions (effects set theirs on the sheet) and its sheet's hit points, as canReact reads a token's. */
 async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
@@ -798,13 +813,22 @@ async function ableToReact(campaignId: string, token: Token, sheet: { data: unkn
   return canReact({ conditions, hp: now?.hp ?? token.hp });
 }
 
+/** The reactions a sheet can take to a hit: none in Polymorph (the form's statistics replace the sheet's), no spell's in Wild Shape (no casting; class features stay). */
+function hitReactions(sheet: unknown, rows: Awaited<ReturnType<typeof mappingRows>>): ReactionOption[] {
+  const form = formOf(sheet);
+  if (form?.mind === 'form') return [];
+  // Wild Shape keeps its features, not its items (formSheetModifiers: gear merges into the form).
+  const options = reactionOptions(sheet, 'hit', rows, form ? formSheetModifiers(sheet, form.mind) : undefined);
+  return form ? options.filter((o) => o.source !== 'spell') : options;
+}
+
 /** The reactions a target can take to its hit now: none where it is out of the fight, its reaction is used, it is surprised, incapacitated or at 0 hit points. */
 async function reactionsOf(campaignId: string, token: Token, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.tokenId === token.id) : undefined;
   if (!entry || economyOf(entry).reaction || surpriseRefusal(entry, rules, 'react') || !canReact(token)) return [];
   const sheet = await sheetOf(campaignId, token);
-  return sheet && (await ableToReact(campaignId, token, sheet)) ? reactionOptions(sheet.data, 'hit', rows) : [];
+  return sheet && (await ableToReact(campaignId, token, sheet)) ? hitReactions(sheet.data, rows) : [];
 }
 
 /**
@@ -882,7 +906,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const { automation, rules } = await campaignSettings(campaignId);
   // Read afresh: a slot spent or a spell unprepared since the card was offered counts.
   const sheet = await sheetOf(campaignId, token);
-  const option = sheet ? reactionOptions(sheet.data, 'hit', await mappingRows()).find((o) => o.key === key) : undefined;
+  const option = sheet ? hitReactions(sheet.data, await mappingRows()).find((o) => o.key === key) : undefined;
   if (!option || !sheet) return refuse('That reaction cannot be taken now');
   const slotLevel = option.slotLevels ? answer.slotLevel ?? option.slotLevels[0] : undefined;
   if (slotLevel !== undefined && !option.slotLevels!.includes(slotLevel)) return refuse(`No level ${slotLevel} slot left for ${option.name}`);
@@ -945,6 +969,8 @@ async function eventTokens(campaignId: string, event: CombatEvent): Promise<Toke
   return mapId ? (await tableMap(campaignId, mapId))?.tokens ?? [] : [];
 }
 
+export const FACE_REFUSAL = 'This campaign rolls its dice in the app: roll the save here';
+
 /** A pending save answered by its creature's player or the GM. */
 export async function answerSave(io: Server, member: CombatMember, answer: CombatSaveAnswer): Promise<CombatOutcomeOf> {
   return oneAtATime(answer.eventId, async () => {
@@ -954,6 +980,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     const token = tokens.find((t) => t.id === answer.tokenId);
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId)) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
+    // A d20 face typed in only where the campaign rolls its dice at the table (automation.dice); in the app, the app rolls it.
+    if (answer.choice === 'face' && (await campaignSettings(member.campaignId)).automation.dice !== 'table') return refuse(FACE_REFUSAL);
     const against = event.against?.kind === 'dc' ? event.against : null;
     if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');
     if (answer.choice === 'fail') {

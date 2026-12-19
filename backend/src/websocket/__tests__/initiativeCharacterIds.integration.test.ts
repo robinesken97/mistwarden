@@ -249,8 +249,10 @@ describe('on a lit map', () => {
         { userId: specId, campaignId: litCampaignId, role: 'SPECTATOR', characterIds: [] },
       ],
     });
+    // Each marked a player character, so sight alone decides here: an NPC sheet is named to no player whatever the
+    // light (services/sheetHp.ts sheetIdsSentTo; npcSheetIdPrivacy.integration.test.ts).
     for (const [tokenId, userId] of [[SEER, p1Id], [NEAR, gmId], [FAR, gmId]]) {
-      litCharacter[tokenId] = (await prisma.character.create({ data: { userId, campaignId: litCampaignId, name: `Lit ${tokenId}`, data: {} } })).id;
+      litCharacter[tokenId] = (await prisma.character.create({ data: { userId, campaignId: litCampaignId, name: `Lit ${tokenId}`, npc: false, data: {} } })).id;
     }
     const token = (id: string, x: number, controlledBy: string | null) => ({
       id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,

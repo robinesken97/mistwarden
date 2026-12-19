@@ -13,6 +13,17 @@ const wizard = (spell: Record<string, unknown>, slotsBy: Record<number, [number,
   spellcasting: { slots: slots(slotsBy), spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false, ...spell }] },
 });
 
+describe('the modifiers counted', () => {
+  const rogue = { classes: [{ name: 'Rogue', level: 5 }] };
+  const cloak = { source: { kind: 'item' as const, name: 'Cloak' }, effectName: 'Cloak', modifier: { kind: 'reaction' as const, reaction: { on: 'hit' as const, do: 'halve' as const } } };
+
+  it('reads the given ones instead of the sheet\'s own: a form leaves its items out', () => {
+    expect(reactionOptions(rogue, 'hit').map((o) => o.key)).toEqual(['feature:uncanny dodge']);
+    expect(reactionOptions(rogue, 'hit', [], [])).toEqual([]);
+    expect(reactionOptions(rogue, 'hit', [], [cloak]).map((o) => o.key)).toEqual(['feature:cloak']);
+  });
+});
+
 describe('a spell taken as a reaction', () => {
   it('offers a prepared Shield with the slot levels left, lowest first', () => {
     expect(reactionOptions(wizard({}), 'hit')).toEqual([
