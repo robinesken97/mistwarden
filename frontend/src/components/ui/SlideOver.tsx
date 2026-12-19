@@ -291,15 +291,18 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
  * 21 px over a line about it, the count 10 px beside the title, and the X
  * framed (PanelHeader's tall header). The Scenes and Documents panels draw
- * the same header.
+ * the same header. Outside the tab, `icon` gives the panel the same tile before
+ * its title, the X as before.
  */
-export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
+export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
     return (
       <CollapsibleHeader>
         <PanelHeader
+          // The tab strip under it carries the head's line.
+          rule={false}
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}
@@ -321,6 +324,8 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
     <PanelHeader
       title={title}
       titleId={titleId}
+      // The panel's own icon in the TitleTile before the title, as the tabbed head's (Robin 18.12.).
+      icon={icon}
       count={count}
       countLabel={countLabel}
       actions={

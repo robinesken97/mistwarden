@@ -172,22 +172,27 @@ describe('GmCharacterOverviewModal', () => {
 
     const fighterCard = await screen.findByTestId('overview-card-char-1');
     expect(within(fighterCard).getByText('Bram')).toBeInTheDocument();
-    expect(within(fighterCard).getByText('Level 5 Fighter · Alex')).toBeInTheDocument();
-    const tile = (card: HTMLElement, label: string) => within(card).getByText(label).parentElement as HTMLElement;
-    expect(tile(fighterCard, 'HP')).toHaveTextContent('HP36/44+5 temp');
-    expect(tile(fighterCard, 'AC')).toHaveTextContent('AC18Armor class');
+    // Class and player: two parts of the row's second line, a hairline between them, no middle dot.
+    expect(within(fighterCard).getByText('Level 5 Fighter')).toBeInTheDocument();
+    expect(within(fighterCard).getByText('Alex')).toBeInTheDocument();
+    expect(fighterCard).not.toHaveTextContent('·');
+    // The sheet's vital tiles: label and figures, HP its temp line and AC "Armor class" under them (Robin 18.12.); each tile says itself in full.
+    const tile = (card: HTMLElement, name: string) => within(card).getByRole('group', { name });
+    expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 / 44+5 temp');
+    expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^AC18Armor class$/);
     // Passive Perception = 10 + (WIS +2 + PB +3) = 15
-    expect(tile(fighterCard, 'Perception')).toHaveTextContent('Perception15Passive');
-    expect(tile(fighterCard, 'Hit dice')).toHaveTextContent('Hit dice3/5d10');
+    expect(tile(fighterCard, 'Passive Perception 15')).toHaveTextContent('Perception15 passive');
+    // The class's die as its symbol beside the count, not written out.
+    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3\/5$/);
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
     expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
-    // Approval button is hidden when campaign setting is off
-    expect(within(fighterCard).queryByRole('button', { name: /approve level-up/i })).toBeNull();
+    // The approval switch is hidden when the campaign setting is off
+    expect(within(fighterCard).queryByRole('switch', { name: /level-up approval/i })).toBeNull();
 
     const wizardCard = screen.getByTestId('overview-card-char-2');
     expect(within(wizardCard).getByText('Mira')).toBeInTheDocument();
-    expect(within(wizardCard).getByText('Level 5 Wizard · Sam')).toBeInTheDocument();
+    expect(within(wizardCard).getByText('Level 5 Wizard')).toBeInTheDocument();
     expect(within(wizardCard).getByText('None')).toBeInTheDocument();
     // The sheet's slot strip, read-only: a chip per level that has slots, and no buttons in it.
     expect(within(wizardCard).getByRole('img', { name: 'Level 1 slots: 3 of 4 left' })).toBeInTheDocument();
@@ -198,6 +203,26 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(wizardCard).getByRole('img', { name: 'Pact level 3 slots: 1 of 2 left' })).toBeInTheDocument();
     const strip = within(wizardCard).getByRole('group', { name: 'Spell slots' });
     expect(within(strip).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('shows a condition listed twice, and a class line the same as the player name, without a duplicate React key', async () => {
+    const base = makeCharacter({ id: 'char-4', name: 'Twin' });
+    const twin: GmOverviewCharacter = {
+      ...base,
+      owner: { ...base.owner!, displayName: 'Level 5 Fighter' },
+      data: { ...(base.data as Record<string, unknown>), conditions: ['Poisoned', 'Poisoned'] },
+    };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [twin] });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+      const card = await screen.findByTestId('overview-card-char-4');
+      expect(within(card).getAllByText('Poisoned')).toHaveLength(2);
+      expect(within(card).getAllByText('Level 5 Fighter')).toHaveLength(2);
+      expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it('shows the pact chip, not "No spell slots", for a pure warlock', async () => {
@@ -219,7 +244,8 @@ describe('GmCharacterOverviewModal', () => {
 
     const cards = [await screen.findByTestId('overview-card-char-1'), screen.getByTestId('overview-card-char-2')];
     for (const card of cards) {
-      expect(card.children).toHaveLength(5);
+      // who, the four tiles (items of the card's own subgrid), conditions, spell slots, actions.
+      expect(card.children).toHaveLength(8);
       for (const label of ['HP', 'AC', 'Perception', 'Hit dice', 'Conditions', 'Spell slots']) {
         expect(within(card).getByText(label)).toBeInTheDocument();
       }
@@ -274,11 +300,10 @@ describe('GmCharacterOverviewModal', () => {
     );
 
     const card = await screen.findByTestId('overview-card-char-1');
-    // Without "Inspiration as points": a pill, no count.
+    // Without "Inspiration as points": a switch, no count.
     expect(within(card).queryByTestId('inspiration-count')).toBeNull();
-    const toggle = within(card).getByRole('button', { name: /give inspiration to bram/i });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(toggle).toHaveTextContent('Inspiration');
+    const toggle = within(card).getByRole('switch', { name: 'Inspiration for Bram' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     await user.click(toggle);
 
@@ -288,13 +313,7 @@ describe('GmCharacterOverviewModal', () => {
       updatedAt: bram.updatedAt,
     });
 
-    await waitFor(() => {
-      expect(within(card).getByRole('button', { name: /remove inspiration from bram/i })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-    });
-    expect(within(card).getByRole('button', { name: /remove inspiration from bram/i })).toHaveTextContent('Inspired');
+    await waitFor(() => expect(within(card).getByRole('switch', { name: 'Inspiration for Bram' })).toHaveAttribute('aria-checked', 'true'));
   });
 
   it('with inspiration as points: shows the count with − and +, gives one and takes one back', async () => {
@@ -314,8 +333,8 @@ describe('GmCharacterOverviewModal', () => {
     const count = (c: HTMLElement) => within(c).getByTestId('inspiration-count');
     expect(count(screen.getByTestId('overview-card-char-2'))).toHaveTextContent('Inspiration: 1');
     expect(count(card)).toHaveTextContent('Inspiration: 0');
-    // No on/off pill in this mode.
-    expect(within(card).queryByRole('button', { pressed: false, name: /inspiration/i })).toBeNull();
+    // No on/off switch in this mode.
+    expect(within(card).queryByRole('switch', { name: /inspiration/i })).toBeNull();
     const take = within(card).getByRole('button', { name: /take one inspiration from bram/i });
     expect(take).toBeDisabled();
 
@@ -353,20 +372,15 @@ describe('GmCharacterOverviewModal', () => {
     );
 
     const card = await screen.findByTestId('overview-card-char-1');
-    const approveBtn = within(card).getByRole('button', { name: /approve level-up for bram/i });
-    expect(approveBtn).toHaveTextContent('Approve level');
-    await user.click(approveBtn);
+    const approval = () => within(card).getByRole('switch', { name: 'Level-up approval for Bram' });
+    expect(approval()).toHaveAttribute('aria-checked', 'false');
+    expect(within(card).getByText('Allow level 6')).toBeInTheDocument();
+    await user.click(approval());
 
     await waitFor(() =>
       expect(setCharacterLevelUpApproval).toHaveBeenCalledWith('camp-1', 'char-1', true),
     );
-    await waitFor(() =>
-      expect(within(card).getByRole('button', { name: /revoke level-up approval for bram/i })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
-    );
-    expect(within(card).getByRole('button', { name: /revoke level-up approval for bram/i })).toHaveTextContent('Approved');
+    await waitFor(() => expect(approval()).toHaveAttribute('aria-checked', 'true'));
 
     // Live update from socket clears approval after level-up and updates level
     act(() => {
@@ -380,10 +394,8 @@ describe('GmCharacterOverviewModal', () => {
       });
     });
 
-    await waitFor(() => expect(within(card).getByText('Level 6 Fighter · Alex')).toBeInTheDocument());
-    expect(within(card).getByRole('button', { name: /approve level-up for bram/i })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    await waitFor(() => expect(within(card).getByText('Level 6 Fighter')).toBeInTheDocument());
+    expect(within(card).getByText('Allow level 7')).toBeInTheDocument();
+    expect(approval()).toHaveAttribute('aria-checked', 'false');
   });
 });

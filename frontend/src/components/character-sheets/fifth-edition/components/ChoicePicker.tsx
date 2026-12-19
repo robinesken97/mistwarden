@@ -15,6 +15,7 @@
  */
 
 import { useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
@@ -105,6 +106,8 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   return (
     <PickerDialog
       title={choice.name}
+      // [C] The Features tab's own icon (FifthEditionCharacterEditor), for a feature's option.
+      icon={BookOpen}
       what="options"
       action={replace && !out ? 'Replace' : 'Choose'}
       search={search}
