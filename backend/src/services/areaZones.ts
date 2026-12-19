@@ -34,8 +34,9 @@
  *   inside, following `effects` (p04 Q2 a): `manual` says the dice and the
  *   save to the DM; `suggest` rolls both and proposes the damage, which the
  *   DM applies with `token.damage` or `character.hp.update`; `auto` rolls and
- *   applies it. A success on the save halves it. Told as `area.damage` to the
- *   GM alone.
+ *   applies it. A success on the save halves it, or leaves nothing where the
+ *   zone's spell says a success takes none (combatEvents.ts spellSaveEffect).
+ *   Told as `area.damage` to the GM alone.
  * - When (`damageWhen`, D2): `enter` as above. `moved` (Spike Growth: "2d4
  *   piercing damage for every 5 feet it travels") deals its dice once for
  *   every 5 feet the creature travels inside, counted square by square along
@@ -86,6 +87,7 @@ import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { rollRowSave, type TurnChange } from './effectClock';
 import { rollForMember } from './dice';
+import { spellSaveEffect } from './combatEvents';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 import { cellAt } from '../utils/tokenCentre';
@@ -399,7 +401,7 @@ export interface AreaDamageEvent {
   rolled?: number;
   /** The save; `total` and `passed` absent in `manual`, or where it is the DM's to roll. */
   save?: { ability: AbilityKey; dc: number | null; total?: number | null; passed?: boolean | null };
-  /** What it comes to: halved on a success. Absent in `manual`. */
+  /** What it comes to: halved on a success, or 0 where the zone's spell takes none on one. Absent in `manual`. */
   amount?: number;
   /** Whether the server changed the hit points (`auto`). */
   applied: boolean;
@@ -450,7 +452,9 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined) : null;
-  const amount = saved?.passed ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
+  // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
+  const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
+  const amount = onSuccess === 'none' ? 0 : onSuccess === 'half' ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
   let applied = false;
   if (mode === 'auto' && amount > 0) {
     if (row.targetCharacterId) {
