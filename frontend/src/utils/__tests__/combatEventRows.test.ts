@@ -186,7 +186,7 @@ describe('an event with no targets, and a secret one', () => {
     const { head, rows } = combatEventRows(event('empty', { targets: [] }));
     expect(rows).toEqual([]);
     expect(head).toMatchObject({ waiting: 0, gmCalls: 0, eventId: 'empty' });
-    expect(combatColumns([event('empty', { targets: [] })])).toEqual({ totals: [], digits: 2, damage: 'none' });
+    expect(combatColumns([event('empty', { targets: [] })])).toEqual({ totals: [], digits: 2, damage: 'none', amountDigits: 1, conditions: [] });
   });
 
   it('is absent from a player\'s events (the server does not send it): no entry, its rolls stay ordinary if any came', () => {
@@ -201,7 +201,7 @@ describe('an event with no targets, and a secret one', () => {
 
 describe('the columns (from the copy as sent)', () => {
   it('counts the GM\'s totals and the changed damage column', () => {
-    expect(combatColumns([GM_COPY])).toEqual({ totals: ['28', '7', '18'], digits: 2, damage: 'changed' });
+    expect(combatColumns([GM_COPY])).toEqual({ totals: ['28', '7', '18'], digits: 2, damage: 'changed', amountDigits: 2, conditions: [] });
   });
 
   it('never widens a player\'s columns by a total or amount they were not sent', () => {
@@ -211,8 +211,8 @@ describe('the columns (from the copy as sent)', () => {
       targets: [{ creature: creature('boss'), roll: { rollId: null, total: 105, face: 20 }, outcome: 'success', damage: { amount: 120, applied: true, defenses: ['vulnerability'] } }],
     });
     const player = event('big', { stage: 'applied', damage: { rollId: null, parts: [], total: 12 }, targets: [{ creature: creature('boss'), outcome: 'success', damage: { applied: true } }] });
-    expect(combatColumns([gm])).toMatchObject({ digits: 3, damage: 'changed' });
-    expect(combatColumns([player])).toEqual({ totals: ['12'], digits: 2, damage: 'none' });
+    expect(combatColumns([gm])).toMatchObject({ digits: 3, damage: 'changed', amountDigits: 3 });
+    expect(combatColumns([player])).toEqual({ totals: ['12'], digits: 2, damage: 'none', amountDigits: 1, conditions: [] });
   });
 
   it('sizes an amount column without marks as "amount", and takes the widest over a list', () => {
@@ -220,6 +220,15 @@ describe('the columns (from the copy as sent)', () => {
     expect(combatColumns([plain]).damage).toBe('amount');
     expect(combatColumns([plain, GM_COPY]).damage).toBe('changed');
     expect(combatColumns([event('a', { roll: { rollId: null, total: 1234, face: 20 } }), plain]).digits).toBe(4);
+  });
+
+  it('lists each condition sent once, and none withheld from the viewer', () => {
+    const cond = (condition: 'paralyzed' | 'prone') => ({ kind: 'condition' as const, condition, status: 'applied' as const });
+    const gm = event('h', { targets: [target('a', { outcome: 'fail', consequences: [cond('paralyzed')] }), target('b', { outcome: 'fail', consequences: [cond('paralyzed'), cond('prone')] })] });
+    expect(combatColumns([gm]).conditions).toEqual(['paralyzed', 'prone']);
+    // The player was not sent b's (a hidden or proposed consequence): it never widens their word box.
+    const player = event('h', { targets: [target('a', { outcome: 'fail', consequences: [cond('paralyzed')] }), target('b', { outcome: 'fail', consequences: [] })] });
+    expect(combatColumns([player]).conditions).toEqual(['paralyzed']);
   });
 });
 

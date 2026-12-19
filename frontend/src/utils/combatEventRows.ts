@@ -1,7 +1,9 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The combat events (stores/combatEventsStore.ts) as the rows a log draws: the
-// Dice tab, the sheet's wide log, the target pick's log. Pure: no component,
+// Dice tab, the sheet's wide log, the target pick's log (row shapes read from
+// branch ui-title-tiles, PR #422: pages/dev/targetPick/Log.tsx, DiceResult's
+// widestTotal, SpellAndLevel, DcPart). Pure: no component,
 // no store, no token lookup. A screen passes in the events it read from the
 // store and the rolls of its own dice log; nothing here knows the viewer
 // beyond what the server sent them.
@@ -137,7 +139,7 @@ export function saveState(t: CombatTargetSent): RowSaveState {
   return 'decided';
 }
 
-/** The marks beside an amount: half (a passed save) and the defenses. Letters H, R, I, V (targetPick/parts.tsx ConsequenceMark). */
+/** The marks under an amount: half (a passed save) and the defenses. Letters H, R, I, V (targetPick/parts.tsx ConsequenceMark, MarkKind). */
 export type DamageMark = 'half' | 'resistance' | 'immunity' | 'vulnerability';
 export const MARK_LETTER: Record<DamageMark, 'H' | 'R' | 'I' | 'V'> = { half: 'H', resistance: 'R', immunity: 'I', vulnerability: 'V' };
 
@@ -146,9 +148,9 @@ export interface RowDamage {
   amount: number | null;
   applied: boolean;
   marks: DamageMark[];
-  /** The event's rolled sum, for the tooltip and the struck number; null where none was rolled. */
+  /** The event's rolled sum; null where none was rolled. */
   rolled: number | null;
-  /** The amount is sent and differs from the rolled sum (halved, a defense, a reaction): the sum is struck. */
+  /** The amount is sent and differs from the rolled sum (halved, a defense, a reaction): the amount's tooltip says "{rolled} rolled." */
   changed: boolean;
 }
 
@@ -248,8 +250,12 @@ export interface CombatColumns {
   totals: string[];
   /** The total column's width in digits, two at least (rollColumns' rule). */
   digits: number;
-  /** The damage column: none sent, an amount alone, or an amount with what changed it under it (struck sum, marks). */
+  /** The damage column: none sent, an amount alone, or an amount with what changed it (marks) under it. */
   damage: 'none' | 'amount' | 'changed';
+  /** The longest amount sent, in digits, one at least: the list's one amount box (Log.tsx --dmg-digits). */
+  amountDigits: number;
+  /** The conditions the list shows, each once, in order: the consequence column's one word box (Log.tsx `words`). */
+  conditions: string[];
 }
 
 const DAMAGE_RANK = { none: 0, amount: 1, changed: 2 } as const;
@@ -260,20 +266,24 @@ const DAMAGE_RANK = { none: 0, amount: 1, changed: 2 } as const;
  */
 export function combatColumns(events: readonly CombatEventSent[]): CombatColumns {
   const totals: string[] = [];
+  const conditions: string[] = [];
   let damage: CombatColumns['damage'] = 'none';
+  let amountDigits = 1;
   for (const event of events) {
     if (event.damage) totals.push(String(event.damage.total));
     if (event.roll) totals.push(String(event.roll.total));
     for (const t of event.targets) {
       if (t.roll) totals.push(String(t.roll.total));
+      for (const c of t.consequences ?? []) if (c.kind === 'condition' && !conditions.includes(c.condition)) conditions.push(c.condition);
       const d = t.damage;
       if (d?.amount === undefined) continue;
+      amountDigits = Math.max(amountDigits, String(d.amount).length);
       const changed = d.half === true || (d.defenses?.length ?? 0) > 0 || (event.damage !== undefined && event.damage.total !== d.amount);
       const here = changed ? 'changed' : 'amount';
       if (DAMAGE_RANK[here] > DAMAGE_RANK[damage]) damage = here;
     }
   }
-  return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage };
+  return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage, amountDigits, conditions };
 }
 
 // ── The dice log's double rolls (rule 4) ──
