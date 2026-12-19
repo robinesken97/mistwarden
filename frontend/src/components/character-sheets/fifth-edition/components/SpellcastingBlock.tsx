@@ -1097,15 +1097,16 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         const pools = slots.get(level);
         if (shown.length === 0 && (filter !== 'all' || !pools)) return null;
         const first = drawn++ === 0;
+        const headClass = noLine ? HEAD_PLAIN : cn(HEAD_ROW, 'mt-5');
         const slotsLook = levelHead?.slots;
         return (
           // line 'none' (r14h): the group break of ROWS instead of the accent line: the last row's 12 + 4 above the hairline, 16 under it to the head's caps.
           <div key={level} className={noLine ? (first ? 'mt-5' : 'mt-1 border-t border-ink/12 pt-4') : undefined}>
-            <h4 className={cn(noLine ? HEAD_PLAIN : cn(HEAD_ROW, 'mt-5'), slotsLook === 'after' && 'justify-start gap-x-2')}>
+            <h4 className={slotsLook === 'after' ? headClass.replace('justify-between', 'justify-start') : headClass}>
               <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
               {level === 0 ? <span className={cn(HEAD_NOTE, CAP, 'ml-auto')}>at will</span> : pools && (
                 // The gems' buttons (28 px, 44 on a touch screen) overhang the head, as any head button.
-                <span className={cn('-my-2 inline-flex flex-wrap items-center justify-end gap-x-3 pointer-coarse:-my-4', slotsLook === 'after' ? '-ml-1' : slotsLook && '-mr-1')}>{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} look={slotsLook} />)}</span>
+                <span className={cn('-my-2 inline-flex flex-wrap items-center justify-end gap-x-3 pointer-coarse:-my-4', slotsLook === 'after' ? '-ml-1.25' : slotsLook && '-mr-1')}>{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} look={slotsLook} />)}</span>
               )}
             </h4>
             <ul>
