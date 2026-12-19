@@ -7,6 +7,7 @@
  *   sent the creature; else the GM's, and the controlling player's, the save beside them too.
  * - A push's chat line (services/forcedMove.ts): the players' only where each is sent the creature pushed, and without the
  *   spell and the caster of a secret event; the GM's always whole.
+ * - A surprised caster does not move its area (services/areaMove.ts).
  *
  * Every "was sent nothing" is read after barrier(), beside a check that the GM was sent it. Requires PostgreSQL at DATABASE_URL.
  */
@@ -20,10 +21,11 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
 import { clearPushesMade } from '../../services/pushGrants';
 import { clearRammed } from '../../services/areaMove';
+import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(60000);
 
@@ -305,6 +307,7 @@ describe('the chat line of a push', () => {
     for (const who of ['alice', 'bob'] as const) {
       expect(of(who, 'chat.system')).toEqual([]);
       expect(await stored(who)).toEqual([]);
+      expect(await visibleLog(campaignId, ids[who], false, new Date(0), new Date())).not.toContain('pushed');
     }
     expect((await stored('gm'))[0].metadata).not.toHaveProperty('gmContent');
   });
@@ -344,5 +347,28 @@ describe('the chat line of a push', () => {
     await barrier();
     for (const who of ['alice', 'bob'] as const) expect(await lines(who)).toEqual(['Grishnak is pushed 5 ft away from a point.']);
     expect(await lines('gm')).toEqual(['Grishnak is pushed 5 ft away from Robed Man.']);
+  });
+});
+
+describe('a surprised caster and its area', () => {
+  const surprised = async (rules: Record<string, unknown> = {}) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(rules) } });
+    fight([{ ...entry('lock', 'player', lockId), surprised: true }, entry('mage', 'npc', npcId)], 'lock');
+    return put(7, 9, { damageWhen: 'turnEnd', authorId: ids.alice });
+  };
+  const bonus = () => getState(campaignId).combatants[0].economy?.bonus ?? false;
+
+  it('does not move it on its first turn, and spends nothing; the GM may', async () => {
+    const area = await surprised();
+    expect(await ask('alice', 'area.move', { mapId, areaId: area.id, to: centre(9, 9) })).toEqual({ ok: false, error: 'Surprised: no move and no action on its first turn.' });
+    expect(bonus()).toBe(false);
+    expect((await prisma.mapArea.findUniqueOrThrow({ where: { id: area.id } })).anchorX).toBe(centre(7, 9).x);
+    expect(await ask('gm', 'area.move', { mapId, areaId: area.id, to: centre(9, 9) })).toMatchObject({ ok: true, moved: true });
+  });
+
+  it('moves it where the table plays surprise as disadvantage on initiative', async () => {
+    const area = await surprised({ surprise: '2024-disadvantage-initiative' });
+    expect(await ask('alice', 'area.move', { mapId, areaId: area.id, to: centre(9, 9) })).toMatchObject({ ok: true, moved: true });
+    expect(bonus()).toBe(true);
   });
 });
