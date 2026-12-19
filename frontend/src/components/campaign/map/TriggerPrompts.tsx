@@ -66,6 +66,19 @@ function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: Ar
   );
 }
 
+/** The spell a glyph holds, as the card says it: "Hold Person (level 3)". */
+function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): string {
+  return spell.level ? `${spell.name} (level ${spell.level})` : spell.name;
+}
+
+/** What happened, as the open card's lead says it: walked in, caught in the burst, opened its door, or set off by the DM. */
+function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
+  if (fired.burstFt) return <><Who>{fired.tokenName}</Who> is caught in the <What>{fired.name}</What> burst ({fired.burstFt} ft).</>;
+  if (fired.triggerOn === 'door') return <><Who>{fired.tokenName}</Who> opens the door the <What>{fired.name}</What> wards.</>;
+  if (fired.triggerOn === 'manual') return <><Who>{fired.tokenName}</Who> sets off the <What>{fired.name}</What>.</>;
+  return <><Who>{fired.tokenName}</Who> enters the <What>{fired.name}</What> square.</>;
+}
+
 export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose: () => void }) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
@@ -119,7 +132,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     <PromptCard
       title="Trigger"
       aria-label={`Trigger ${fired.name}`}
-      lead={<><Who>{fired.tokenName}</Who> enters the <What>{fired.name}</What> square.</>}
+      lead={<FiredLine fired={fired} />}
       row={(
         <StaticLibraryRow
           symbol={<SymbolDisc ring={symbol.ring} className="size-10"><img src={symbol.src} alt="" className="size-2/3" draggable={false} /></SymbolDisc>}
@@ -131,7 +144,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
-      {fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it</Hint>}
+      {fired.storedSpell
+        ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card`}</Hint>
+        : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray</Hint>
     </PromptCard>
   );

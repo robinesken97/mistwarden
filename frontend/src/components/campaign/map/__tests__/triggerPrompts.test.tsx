@@ -27,7 +27,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket })
 
 const fired: TriggerFiredEvent = {
   id: 'c1', areaId: 'a1', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', tokenName: 'Brann', name: 'Glyph of Warding', spellId: null,
-  dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 14 }, hidden: true, onceOnly: true, mode: 'suggest',
+  dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 14 }, hidden: true, onceOnly: true, mode: 'suggest', triggerOn: 'enter',
 };
 const dealt: AreaDamageEvent = {
   areaId: 'a1', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', name: 'Glyph of Warding', when: 'trigger', mode: 'suggest',
@@ -68,6 +68,16 @@ describe('the DM\'s trigger card', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true });
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
+  });
+
+  it('says how a glyph went off: caught in its burst, its door opened, the DM, and a spell it holds (D3)', () => {
+    send('trigger.fired', { ...fired, id: 'b', burstFt: 20 });
+    expect(screen.getByText(/is caught in the/)).toHaveTextContent('Brann is caught in the Glyph of Warding burst (20 ft).');
+    send('trigger.fired', { ...fired, id: 'd', triggerOn: 'door' });
+    expect(screen.getByText(/opens the door/)).toHaveTextContent('Brann opens the door the Glyph of Warding wards.');
+    send('trigger.fired', { ...fired, id: 's', triggerOn: 'manual', dice: null, damageType: null, save: undefined, storedSpell: { id: null, name: 'Hold Person', level: 3 } });
+    expect(screen.getByText(/sets off the/)).toHaveTextContent('Brann sets off the Glyph of Warding.');
+    expect(screen.getByText(/It holds Hold Person \(level 3\)/)).toBeTruthy();
   });
 
   it('closes a card the server no longer holds', async () => {

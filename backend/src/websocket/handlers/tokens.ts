@@ -699,6 +699,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
         const tokens = readTokens(fresh.tokens);
+        // Where each stood before the drop, for a walk through a locked door below.
+        const stood = new Map(tokens.map((t) => [t.id, { x: t.position.x, y: t.position.y }]));
         let next = tokens;
         const moved: Token[] = [];
         for (const { tokenId: id, x, y } of drops) {
@@ -719,8 +721,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if (socket.role !== 'GM') {
           const walls = storedWalls(fresh.wallSegments);
           for (const t of moved) {
-            const was = tokens.find((o) => o.id === t.id);
-            if (was && lockedDoorCrossed(walls, tokenCentre(was, fresh), tokenCentre(t, fresh))) return { refused: DOOR_LOCKED, putBack: true };
+            const was = stood.get(t.id);
+            if (was && lockedDoorCrossed(walls, tokenCentre({ ...t, position: was }, fresh), tokenCentre(t, fresh))) return { refused: DOOR_LOCKED, putBack: true };
           }
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.

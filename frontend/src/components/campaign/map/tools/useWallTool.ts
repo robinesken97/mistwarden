@@ -11,6 +11,7 @@ import type { WallSegment, WallType } from '@/types/walls';
 import type { WallToolMode, GmWallControlsProps } from '@/components/campaign/GmWallControls';
 import { douglasPeucker, edgeSnapPoints } from '@/utils/geometry';
 import { randomId } from '@/utils/uuid';
+import { doorLockOf, withDoorLock } from '@/utils/doorLocks';
 import { TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
 import { carryChange } from '@/hooks/useWallHistory';
 import { rectFromDrag, segmentsInRect } from '../mapSelection';
@@ -1012,6 +1013,16 @@ export function useWallTool({
       commitWalls(wallSegments.map((s) =>
         selectedWallIds.has(s.id) ? { ...s, type: newType } : s
       ));
+    },
+    // One door selected: its lock (D3).
+    selectedDoorLock: (() => {
+      if (selectedWallIds.size !== 1) return null;
+      const one = wallSegments.find((s) => selectedWallIds.has(s.id));
+      return one ? doorLockOf(one) : null;
+    })(),
+    onSelectedDoorLockChange: (change) => {
+      if (selectedWallIds.size !== 1 || !currentMap) return;
+      commitWalls(wallSegments.map((s) => (selectedWallIds.has(s.id) ? withDoorLock(s, change) : s)));
     },
     selectedCount: selectedWallIds.size,
     onDeleteSelected: deleteSelectedWalls,

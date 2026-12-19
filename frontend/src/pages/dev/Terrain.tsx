@@ -65,7 +65,7 @@ const SPIKE_GROWTH: MapArea = {
   exact: true, element: 'none', animated: false, label: 'Spike Growth', spellId: 'spg', followTokenId: null, remainingRounds: 100,
   effect: 'damage', damage: '2d4', damageType: 'piercing', saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: true,
   movementCost: null, damageWhen: 'moved', concentrationOf: null,
-  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: '2026-12-14T00:00:00.000Z',
+  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, createdAt: '2026-12-14T00:00:00.000Z',
 };
 const STUB_AREAS: MapAreas = { areas: [], place: noop, erase: noop, clear: noop, mayErase: () => true };
 

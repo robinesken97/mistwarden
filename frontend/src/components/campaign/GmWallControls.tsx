@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Redo2, Undo2 } from 'lucide-react';
 import type { WallType } from '@/types/walls';
+import { lockDcOf, type DoorLock } from '@/utils/doorLocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ButtonRow, CardButton, CardSelect, ColourGrid, Seg, Sep, Slider, type SegOption } from './map/cardParts';
@@ -46,6 +47,10 @@ export interface GmWallControlsProps {
   onWallColorChange: (color: string) => void;
   selectedSegmentType?: WallType | null;
   onSelectedTypeChange?: (type: WallType) => void;
+  /** The lock of the one door the Select tool holds (backend services/doorLocks.ts); null for anything else. */
+  selectedDoorLock?: DoorLock | null;
+  /** Sets that door's lock: a DC (null takes it off) or whether an Arcane Lock holds it. */
+  onSelectedDoorLockChange?: (lock: Partial<DoorLock>) => void;
   /** How many walls the Select tool holds, of whatever types. */
   selectedCount?: number;
   onDeleteSelected?: () => void;
@@ -75,6 +80,8 @@ const WALL_TYPE_LABELS: Record<WallType, string> = {
 };
 
 const ALL_WALL_TYPES: WallType[] = ['wall', 'door-closed', 'door-open', 'door-locked', 'window'];
+/** The DCs a lock may have (backend validators/walls.ts DOOR_LOCK_LIMITS). */
+const LOCK_DCS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 const MODES: SegOption<Exclude<WallToolMode, null>>[] = [
   { value: 'wall-draw', label: 'Draw' },
@@ -123,6 +130,8 @@ export default function GmWallControls({
   onWallColorChange,
   selectedSegmentType,
   onSelectedTypeChange,
+  selectedDoorLock = null,
+  onSelectedDoorLockChange,
   selectedCount = 0,
   onDeleteSelected,
   addToSelection = false,
@@ -192,6 +201,27 @@ export default function GmWallControls({
             {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
           </CardSelect>
         )}
+        {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
+        {selectedDoorLock && (<>
+          <CardSelect
+            label="Lock DC"
+            value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
+            onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
+          >
+            <option value="">No DC</option>
+            {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+          </CardSelect>
+          <BlockRows ruleFirst>
+            <BlockRow
+              label="Arcane Lock"
+              hint={selectedDoorLock.arcaneLock
+                ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}`
+                : 'Shuts the door to all but its caster and the creatures they name'}
+            >
+              <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
+            </BlockRow>
+          </BlockRows>
+        </>)}
         <CardButton
           onClick={() => onDeleteSelected?.()}
           danger

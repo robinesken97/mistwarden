@@ -207,6 +207,12 @@ export interface TriggerFiredEvent {
   hidden: boolean;
   onceOnly: boolean;
   mode: 'auto' | 'suggest' | 'manual';
+  /** What set it off: a creature moving in, its door opened, the DM (`trigger.fire`). */
+  triggerOn: TriggerOn;
+  /** Its burst: this creature was caught in it, whoever set it off. */
+  burstFt?: number;
+  /** The spell it holds (Glyph of Warding's spell glyph): Resolve deals nothing, the DM casts it at this creature. */
+  storedSpell?: { id: string | null; name: string; level: number | null };
 }
 
 /** `trigger.resolve`: the DM's answer to a card. */
