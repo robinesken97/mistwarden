@@ -57,6 +57,9 @@ const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whi
 
 /** ?grid=shared (r14a2, a variant, not a rule yet): a giant cast's typed sums on the text's lines (DiceResult ON_TEXT_LINES). */
 const GRID_SHARED = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('grid') === 'shared';
+/** ?amount=middle (r14a2, a variant for Robin): in the wide log and the result card the amount on the row's middle, the line of the outcome and the
+ *  total, its marks' line mirrored above it (the rows grow by that line and its gap). Off: the amount on the column's top line in every row. */
+export const AMOUNT_MIDDLE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amount') === 'middle';
 
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
@@ -107,12 +110,13 @@ const Marks = ({ marks, className }: { marks: MarkKind[]; className?: string }) 
  * list's one amount box, the marks of what changed it (half, a defense) centred under it. No struck sum: the cast's total in its head stands
  * for it, and the rolled sum is the amount's tooltip (a tap on touch). A target the viewer is sent no amount for gets nothing (no lone symbol).
  */
-export function DamageOnLine({ target, rolled, type, bold }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean }) {
+export function DamageOnLine({ target, rolled, type, bold, middle = false }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; /** ?amount=middle: the marks' line mirrored above the amount, so the amount stands on the column's middle. */ middle?: boolean }) {
   const hit = target.damage;
   if (!hit || hit.amount === undefined) return null;
   const marks = marksOf(target);
   return (
     <span className="flex w-full flex-col items-center gap-2 whitespace-nowrap" data-consequence="damage">
+      {middle && <span aria-hidden="true" className="h-4" />}
       <AmountOnLine type={type} applied={bold ?? !!hit.applied} rolled={isStruck(target, rolled) ? rolled : undefined}>{hit.amount}</AmountOnLine>
       {/* A row without marks keeps their line empty, so the amount stands on the same line in every row (r14a2, B4). */}
       {marks.length > 0 ? <Marks marks={marks} /> : <span aria-hidden="true" className="h-4" />}
@@ -373,7 +377,7 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
         <div className="row-text">{name}<SaveKind ability={ability} /></div>
         {dice ? <div className={cn(SEP, 'flex items-center')}>{dice}</div> : <div aria-hidden="true" />}
         {hasConsequence(target)
-          ? <div className={VALUE_LINES}><DamageOnLine target={target} rolled={rolled} type={type} />{target.consequences?.map((c) => <ConsequenceItem key={c.kind} c={c} words={words} />)}</div>
+          ? <div className={VALUE_LINES}><DamageOnLine target={target} rolled={rolled} type={type} middle={AMOUNT_MIDDLE} />{target.consequences?.map((c) => <ConsequenceItem key={c.kind} c={c} words={words} />)}</div>
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
         {roll ? <div className={LAST}><TotalOnLine>{roll.total}</TotalOnLine></div> : NO_TOTAL}

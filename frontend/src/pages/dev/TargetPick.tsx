@@ -8,7 +8,8 @@
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
 // ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
-// ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default).
+// ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default),
+// ?grid=shared (a giant cast's sums on the text's lines, opened beside their groups), ?amount=middle (steps 5 and 6 wide: the amount on the row's middle).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).

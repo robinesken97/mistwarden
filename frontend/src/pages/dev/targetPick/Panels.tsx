@@ -33,7 +33,7 @@ import { OutcomeWord } from '@/components/campaign/DiceResult';
 import OnLine from '@/components/ui/OnLine';
 import Tooltip from '@/components/ui/Tooltip';
 import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
-import { DamageOnLine } from './Log';
+import { AMOUNT_MIDDLE, DamageOnLine } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -294,7 +294,7 @@ function Folge({ t, rolled, words, digits }: { t: CombatTarget; rolled: number |
   const condition = t.consequences?.find((c) => c.kind === 'condition');
   // In the column: the amount on the column's line, its symbol in the slot, the marks under it (the log's DamageOnLine, brief 13b).
   if (hit && digits) {
-    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold /></span>;
+    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold middle={AMOUNT_MIDDLE} /></span>;
   }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
