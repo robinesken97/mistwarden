@@ -652,16 +652,17 @@ export async function reorderCombatants(io: Server, actor: InitiativeActor, data
 /**
  * Begin combat: round 1, the first combatant acting. `surprised`, where sent, names the combatants that are surprised
  * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
- * token card stand. Under the campaign's 2024 surprise rule nothing is marked: that rule skips no turn.
+ * token card stand. Under the campaign's 2024 surprise rule every mark is taken off: that rule skips no turn.
  */
 export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[] } = {}): Promise<InitiativeOutcome> {
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
-  const skips = data.surprised !== undefined && surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+  const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
 
   // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
   if (state.combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
-  if (data.surprised !== undefined) {
+  // Under the 2024 rule every mark goes, so one set before the rule was switched cannot come back with it.
+  if (data.surprised !== undefined || !skips) {
     const surprised = new Set(skips ? data.surprised : []);
     for (const c of state.combatants) {
       if (surprised.has(c.tokenId)) c.surprised = true;
@@ -683,13 +684,12 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   return { ok: true };
 }
 
-/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and whether to go to the next round's top. */
-interface TurnPass { turnId?: string; newRound?: boolean }
+/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `quiet` to say no turn prompt for the turn it starts. */
+interface TurnPass { turnId?: string; quiet?: boolean }
 
 /**
  * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
- * after the last one, or with `newRound` whoever is acting. The GM's Next and Next round and a player's End turn all
- * come here, so each runs the same hooks: the turn's end (effects' turnEnd hooks and repeat saves, the surprise mark
+ * after the last one. The GM's Next and Next round and a player's End turn all come here, so each runs the same hooks: the turn's end (effects' turnEnd hooks and repeat saves, the surprise mark
  * off), the next turn's start (its economy, the reaction with it, cleared; turnStart hooks; the round's clocks when the
  * round wraps), the surprise and death save prompts.
  *
@@ -705,12 +705,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
   const nextIndex = currentIndex + 1;
 
-  if (pass.newRound || nextIndex >= state.combatants.length) {
-    // Wrap around — new round. The GM's Next round passes over whoever had not acted yet: their turns in the round
-    // that ended are gone, and with them a surprise that would have ended with that turn.
-    if (pass.newRound) {
-      for (const c of state.combatants.slice(nextIndex)) delete c.surprised;
-    }
+  if (nextIndex >= state.combatants.length) {
+    // Wrap around — new round
     state.round += 1;
     state.currentTokenId = state.combatants[0].tokenId;
   } else {
@@ -722,8 +718,10 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
-  await promptSurprise(io, actor.campaignId);
-  await promptDeathSave(io, actor.campaignId);
+  if (!pass.quiet) {
+    await promptSurprise(io, actor.campaignId);
+    await promptDeathSave(io, actor.campaignId);
+  }
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -737,11 +735,29 @@ export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnI
 }
 
 /**
- * The GM's Next round: the acting combatant's turn ends, and the next round starts at the top of the order whoever
- * had not acted yet. On the last combatant it is Next.
+ * The GM's Next round: the turns left in this round pass one after another, each as Next passes it (its turn-end and
+ * turn-start hooks, its round clocks, a surprise ending with it), with no turn prompt for a turn passed over, and the
+ * next round starts at the top of the order. On the last combatant it is Next. A turn passed by someone else meanwhile
+ * stops it where that left the order.
  */
 export async function nextRound(io: Server, actor: InitiativeActor, data: { turnId?: string } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
-  return passTurn(io, actor, { turnId: data.turnId, newRound: true });
+  const start = getCombatState(actor.campaignId);
+  if (!start.active || start.combatants.length === 0) return refuse(409, 'Combat is not active');
+  if (data.turnId !== undefined && data.turnId !== start.turnId) return { ok: true, advanced: false };
+  const roundBefore = start.round;
+  let turnId = start.turnId;
+  for (let passes = 0; passes <= start.combatants.length; passes += 1) {
+    // Read and passed in one step: passTurn reads the same state before it awaits anything.
+    const now = getCombatState(actor.campaignId);
+    const at = now.combatants.findIndex((c) => c.tokenId === now.currentTokenId);
+    const wraps = at === -1 || at >= now.combatants.length - 1;
+    const outcome = await passTurn(io, actor, { turnId, quiet: !wraps });
+    if (!outcome.ok || !outcome.advanced) return passes === 0 ? outcome : { ok: true, advanced: true };
+    const after = getCombatState(actor.campaignId);
+    if (!after.active || after.round > roundBefore) break;
+    turnId = after.turnId;
+  }
+  return { ok: true, advanced: true };
 }
 
 /**

@@ -32,7 +32,6 @@ import {
   ArrowDown,
   Ellipsis,
   ScrollText,
-  ChevronsRight,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
 import { HitPointsControl } from './tokenCard/HitPointsForm';
@@ -629,8 +628,10 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   // Start combat (5E 2014 surprise): the dialog's surprised combatants, null while it is closed.
   const [surprisePick, setSurprisePick] = useState<Set<string> | null>(null);
-  // The turn this page has asked to end: the button waits for the next turn, so a second tap sends nothing.
+  // The turn this page has asked to end: the button waits for the next turn, so a second tap sends nothing. A refusal,
+  // or no answer in time, gives the button back.
   const [endingTurnId, setEndingTurnId] = useState<string | null>(null);
+  const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -842,7 +843,18 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     socket.emitInitiativeNext(combatState.turnId);
   }, [socket, combatState.turnId]);
 
+  // Next round passes over the turns left in this round: how many, for the confirmation.
+  const currentIndex = combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId);
+  const turnsSkipped = currentIndex === -1 ? 0 : combatState.combatants.length - currentIndex - 1;
+
   const handleNextRound = useCallback(() => {
+    if (!socket) return;
+    if (turnsSkipped > 0) { setShowNextRoundConfirm(true); return; }
+    socket.emitInitiativeNextRound(combatState.turnId);
+  }, [socket, combatState.turnId, turnsSkipped]);
+
+  const handleNextRoundConfirmed = useCallback(() => {
+    setShowNextRoundConfirm(false);
     if (!socket) return;
     socket.emitInitiativeNextRound(combatState.turnId);
   }, [socket, combatState.turnId]);
@@ -935,8 +947,11 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
   const handleEndTurn = () => {
     if (!socket || !currentCombatant || !combatState.turnId) return;
-    setEndingTurnId(combatState.turnId);
-    socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId: combatState.turnId });
+    const turnId = combatState.turnId;
+    setEndingTurnId(turnId);
+    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId }).then((answer) => {
+      if (!answer.ok) setEndingTurnId((ending) => (ending === turnId ? null : ending));
+    });
   };
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -974,6 +989,16 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         {(combatState.active || hasCombatants) && (
           <div className="flex items-center gap-2 pb-3">
             {statusBadges}
+            {isGM && combatState.active && (
+              <Button
+                variant="soft"
+                iconOnly
+                icon={XCircle}
+                className="ml-auto text-danger-ink"
+                onClick={handleEnd}
+                aria-label="End combat"
+              />
+            )}
           </div>
         )}
 
@@ -1074,44 +1099,22 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                   </button>
                 )}
 
-                {/* Start / Next / End */}
+                {/* Start, or Next and Next round sharing the width: 44 px buttons. End combat is beside the round, above. */}
                 {hasCombatants && (
-                  <div className="flex gap-2">
-                    {!combatState.active ? (
-                      <button
-                        onClick={handleStart}
-                        className="touch-target flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-moss-green text-brand-text rounded-lg hover:bg-brand-hover transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        Start Combat
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handleNext}
-                          className="touch-target flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-accent text-accent-text rounded-lg hover:bg-accent-hover transition-colors"
-                        >
-                          <SkipForward className="w-3.5 h-3.5" />
-                          Next Turn
-                        </button>
-                        <button
-                          onClick={handleNextRound}
-                          className="touch-target flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-accent/30 text-accent-ink rounded-lg hover:bg-accent/10 transition-colors"
-                          title="End this turn and start the next round at the top of the order"
-                        >
-                          <ChevronsRight className="w-3.5 h-3.5" />
-                          Next Round
-                        </button>
-                        <button
-                          onClick={handleEnd}
-                          className="touch-target flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"
-                          title="End combat"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  !combatState.active ? (
+                    <Button variant="soft-accent" icon={Play} className="w-full" onClick={handleStart}>
+                      Start Combat
+                    </Button>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>
+                        Next Turn
+                      </Button>
+                      <Button variant="soft" className="min-w-0" onClick={handleNextRound}>
+                        Next Round
+                      </Button>
+                    </div>
+                  )
                 )}
 
                 </RowGroup>}
@@ -1251,6 +1254,17 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
           ))}
         </RowGroup>
       </Modal>
+
+      {/* Next round: the turns it passes over */}
+      <ConfirmDialog
+        isOpen={showNextRoundConfirm}
+        title="Next Round"
+        message={`Skip the ${turnsSkipped} ${turnsSkipped === 1 ? 'turn' : 'turns'} left in round ${combatState.round} and start round ${combatState.round + 1}?`}
+        confirmLabel="Next Round"
+        variant="warning"
+        onConfirm={handleNextRoundConfirmed}
+        onCancel={() => setShowNextRoundConfirm(false)}
+      />
 
       {/* End combat confirmation */}
       <ConfirmDialog

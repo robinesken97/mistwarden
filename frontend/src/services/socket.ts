@@ -982,9 +982,13 @@ class SocketClient {
     this.socket?.emit('initiative.nextRound', turnId ? { turnId } : {});
   }
 
-  /** End the acting combatant's turn: the GM's, or the player's who controls its token. */
-  emitInitiativeEndTurn(data: InitiativeEndTurnEvent) {
-    this.socket?.emit('initiative.endTurn', data);
+  /**
+   * End the acting combatant's turn: the GM's, or the player's who controls its token. Resolves with the server's
+   * answer (`advanced` false: the turn had passed already), or a refusal when none comes in time; a refusal also
+   * reaches the `error` listeners, so the table says why.
+   */
+  emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
   }
 
   emitInitiativeEnd() {

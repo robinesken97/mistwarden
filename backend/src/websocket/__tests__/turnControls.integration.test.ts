@@ -6,8 +6,10 @@
  *   Next; anyone else is refused; a repeated or stale `turnId` ends nothing.
  * - The last turn of a round starts the next one, from Next and End turn alike, and `initiative.nextRound` starts it
  *   from any turn.
+ * - Next round passes each skipped turn as Next does (clocks, turn hooks), without its turn prompts.
  * - Surprise at the start (SRD 5.1, Surprise): `initiative.start` `surprised`; no move, no action and no reaction on
- *   the first turn, the mark gone when that turn ends; nothing under the 2024 rule.
+ *   the first turn, the mark gone when that turn ends, a hidden creature's never sent to a player; under the 2024
+ *   rule every mark is taken off.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -16,9 +18,10 @@ import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { toJson } from '../../utils/prisma-json';
-import { clearOffers } from '../../services/reactions';
+import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { afterTokenMoved } from '../../services/tokenMoved';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
@@ -71,6 +74,20 @@ async function hooksDuring(socket: ClientSocket, run: () => Promise<unknown>): P
   socket.off('effect.hook', listen);
   return heard;
 }
+/** Move a token as token.move.end does, stored and then the hook, whoever's turn it is. */
+async function move(tokenId: string, x: number): Promise<void> {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  const tokens = readTokens(map.tokens);
+  const t = tokens.find((k) => k.id === tokenId)!;
+  const from = { ...t.position };
+  t.position = { x, y: 1 };
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+  await afterTokenMoved({ campaignId, mapId, tokenId, from, to: t.position, kind: 'move' });
+}
+const hide = async (tokenId: string) => {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === tokenId ? { ...t, visible: false } : t))) } });
+};
 /** Drop a token over the socket: the refusal the sender reads, or null once the move is confirmed. */
 async function drop(socket: ClientSocket, tokenId: string, x: number): Promise<string | null> {
   const answer = new Promise<string | null>((resolve) => {
@@ -236,6 +253,27 @@ describe('the round', () => {
     expect(await call(player, 'initiative.nextRound', {})).toEqual({ ok: false, error: 'Only the DM can start the next round' });
     expect(await call(gm, 'initiative.nextRound', { turnId: turn() })).toEqual({ ok: true, advanced: true });
     expect([now().round, now().currentTokenId]).toEqual([2, 'brann']);
+    // A stale turn id starts no round.
+    expect(await call(gm, 'initiative.nextRound', { turnId: 'gone' })).toEqual({ ok: true, advanced: false });
+    expect(now().round).toBe(2);
+  });
+
+  it('passes each turn it skips as Next does: their clocks count and their turn-end hooks are said', async () => {
+    // Clocked to the ogre's turn start, and a turn-end hook on the goblin: both creatures Next round passes over.
+    const clocked = await call(gm, 'effect.apply', {
+      targets: [{ tokenId: 'brann' }], clockTokenId: 'ogre',
+      effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [], duration: { rounds: 5 } },
+    });
+    const id = (clocked as Answer & { applied: string[] }).applied[0];
+    expect((await call(gm, 'effect.apply', {
+      targets: [{ tokenId: 'gob' }],
+      effect: { name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { prompt: 'Save again' } }] },
+    })).ok).toBe(true);
+    await call(gm, 'initiative.start', {});
+    const heard = await hooksDuring(gm, () => call(gm, 'initiative.nextRound', { turnId: turn() }));
+    expect([now().round, now().currentTokenId]).toEqual([2, 'brann']);
+    expect(heard.filter((h) => h.effect === 'Hold Person').map((h) => h.text)).toEqual([expect.stringContaining('Save again')]);
+    expect(await until(() => rounds(id), 4)).toBe(4);
   });
 
   it('passes one turn for the GM\'s Next clicked twice with the same turn id', async () => {
@@ -272,6 +310,46 @@ describe('surprise at the start', () => {
     expect(await drop(gm, 'gob', 4)).toBeNull();
   });
 
+  it('surprises the first in the order on the fight\'s first turn, its player told, until that turn ends', async () => {
+    const told = await hooksDuring(player, () => call(gm, 'initiative.start', { surprised: ['brann'] }));
+    expect(told.filter((h) => h.effect === 'Surprised').map((h) => h.tokenId)).toEqual(['brann']);
+    expect(now().currentTokenId).toBe('brann');
+    expect(await drop(player, 'brann', 4)).toBe('Surprised: no move and no action on its first turn');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).error).toBe('Surprised: no move and no action on its first turn');
+    expect((await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: turn() })).advanced).toBe(true);
+    expect(entry('brann')?.surprised).toBeUndefined();
+  });
+
+  it('offers a surprised creature no reaction until its first turn ends, then offers it again', async () => {
+    await call(gm, 'initiative.start', { surprised: ['gob'] });
+    // Brann leaves the goblin's reach on his turn: no opportunity attack card for it.
+    const none = expectNoEvent(gm, 'reaction.offer', 600);
+    await move('brann', 5);
+    await none;
+    await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: turn() });
+    await call(gm, 'initiative.endTurn', { tokenId: 'gob', turnId: turn() });
+    await call(gm, 'initiative.next', {});
+    // Round 2: the goblin's surprise is over, and Brann walking past it now draws the card.
+    await move('brann', 3);
+    const offered = waitForEvent<ReactionOffer>(gm, 'reaction.offer');
+    await move('brann', 6);
+    expect(await offered).toMatchObject({ kind: 'opportunityAttack', reactorTokenId: 'gob', triggerTokenId: 'brann' });
+  });
+
+  it('never tells a player of a hidden creature\'s surprise', async () => {
+    await hide('gob');
+    const playerCopy = waitForEvent<CombatState>(player, 'initiative.state');
+    const gmCopy = waitForEvent<CombatState>(gm, 'initiative.state');
+    await call(gm, 'initiative.start', { surprised: ['gob'] });
+    expect((await gmCopy).combatants.find((c) => c.tokenId === 'gob')?.surprised).toBe(true);
+    const seen = await playerCopy;
+    expect(seen.combatants.map((c) => c.tokenId)).toEqual(['brann', 'ogre']);
+    expect(JSON.stringify(seen)).not.toContain('gob');
+    // Nor its turn prompt.
+    const told = await hooksDuring(player, () => call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: turn() }));
+    expect(told.filter((h) => h.effect === 'Surprised')).toEqual([]);
+  });
+
   it('takes the mark off those Next round passes over, whose surprised turn is gone', async () => {
     await call(gm, 'initiative.start', { surprised: ['ogre'] });
     await call(gm, 'initiative.nextRound', {});
@@ -284,10 +362,17 @@ describe('surprise at the start', () => {
     expect(entry('ogre')?.surprised).toBe(true);
   });
 
-  it('marks nobody under the 2024 surprise rule', async () => {
+  it('marks nobody under the 2024 surprise rule, and takes off a mark set before the rule changed', async () => {
+    await call(gm, 'economy.set', { tokenId: 'ogre', patch: { surprised: true } });
     await rules({ surprise: '2024-disadvantage-initiative' });
     await call(gm, 'initiative.start', { surprised: ['gob'] });
-    expect(entry('gob')?.surprised).toBeUndefined();
+    expect(now().combatants.filter((c) => c.surprised)).toEqual([]);
+    // With no list sent too.
+    clearState(campaignId);
+    setState(campaignId, order());
+    await call(gm, 'economy.set', { tokenId: 'ogre', patch: { surprised: true } });
+    await call(gm, 'initiative.start', {});
+    expect(entry('ogre')?.surprised).toBeUndefined();
     await call(player, 'initiative.endTurn', { tokenId: 'brann', turnId: turn() });
     expect(await drop(gm, 'gob', 4)).toBeNull();
   });

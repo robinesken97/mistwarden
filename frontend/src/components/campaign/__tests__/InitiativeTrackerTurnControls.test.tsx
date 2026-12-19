@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
@@ -48,6 +48,7 @@ beforeEach(() => {
   seat.role = 'PLAYER';
   seat.surprise = undefined;
   for (const fn of Object.values(emits)) fn.mockReset();
+  emits.emitInitiativeEndTurn.mockResolvedValue({ ok: true, advanced: true });
   // Alice controls the Hero.
   useGameStore.getState().setTokens([token('h', 'Hero', 'alice'), token('g', 'Goblin')]);
 });
@@ -61,6 +62,19 @@ describe("a player's End turn", () => {
     fireEvent.click(button);
     expect(emits.emitInitiativeEndTurn).toHaveBeenCalledTimes(1);
     expect(emits.emitInitiativeEndTurn).toHaveBeenCalledWith({ tokenId: 'h', turnId: 'turn-1' });
+    expect(button).toBeDisabled();
+  });
+
+  it('comes back when the server refuses it or does not answer, so the player can try again', async () => {
+    emits.emitInitiativeEndTurn.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+    fight('h');
+    render(<InitiativeTracker />);
+    const button = screen.getByRole('button', { name: 'End turn' });
+    await act(async () => { fireEvent.click(button); });
+    expect(button).toBeEnabled();
+    await act(async () => { fireEvent.click(button); });
+    expect(emits.emitInitiativeEndTurn).toHaveBeenCalledTimes(2);
+    // Answered: it stays off until the next turn.
     expect(button).toBeDisabled();
   });
 
@@ -92,14 +106,48 @@ describe("a player's End turn", () => {
 });
 
 describe("the GM's turn controls", () => {
-  it('Next and Next round name the turn they pass', () => {
+  it('Next names the turn it passes', () => {
     seat.role = 'GM';
     fight('h', 'turn-7');
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Next Turn/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
     expect(emits.emitInitiativeNext).toHaveBeenCalledWith('turn-7');
-    fireEvent.click(screen.getByRole('button', { name: /Next Round/ }));
+  });
+
+  it('Next round asks first, saying how many turns it skips, then names the turn', () => {
+    seat.role = 'GM';
+    fight('h', 'turn-7');
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Round' }));
+    expect(emits.emitInitiativeNextRound).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Skip the 1 turn left in round 1 and start round 2?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Next Round' }));
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-7');
+  });
+
+  it('Next round on the last turn skips nothing and asks nothing', () => {
+    seat.role = 'GM';
+    fight('g', 'turn-8');
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Round' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-8');
+  });
+
+  it('are 44 px buttons with visible labels, the two passes sharing the row equally', () => {
+    seat.role = 'GM';
+    fight('h');
+    render(<InitiativeTracker />);
+    const next = screen.getByRole('button', { name: 'Next Turn' });
+    const round = screen.getByRole('button', { name: 'Next Round' });
+    for (const b of [next, round]) {
+      expect(b).toHaveClass('h-11', 'whitespace-nowrap', 'min-w-0');
+      expect(b).not.toHaveAttribute('title');
+    }
+    expect(next.parentElement).toHaveClass('grid', 'grid-cols-2');
+    expect(next.parentElement?.children).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'End combat' })).toHaveClass('h-11', 'w-11');
   });
 });
 
