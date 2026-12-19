@@ -71,6 +71,7 @@ import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
+import { formOf, formSheetModifiers, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -219,6 +220,15 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * The row's target as it rolls a save: a 5E character from its sheet, a token
  * from its stat block, each with the table's effects on it counted. Null where
  * neither gives a bonus (the GM rolls it by hand).
+ *
+ * A character in a form (services/transform.ts) saves with the form's bonus
+ * (rules/transform.ts formView: the form's scores, the character's own save
+ * proficiencies kept where the rule keeps its mind, the higher bonus counting)
+ * plus the table's effects on it and what of the sheet still counts
+ * (transform.ts formSheetModifiers: its own active effects; in a Wild Shape its
+ * features, never its items), for the bonus, the advantage and the rolled
+ * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
+ * from the library is the GM's to roll.
  */
 async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey): Promise<SaveRoller | null> {
   const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
@@ -228,14 +238,20 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
     const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown } | null;
-    const mods = collectModifiers({ sheet, applied: live });
+    const inForm = formOf(sheet);
+    const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied: live })] : collectModifiers({ sheet, applied: live });
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       extra: sheetRollReasons(sheet, sel, mods),
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
+    const form = inForm ? await formViewOf(sheet) : null;
+    if (inForm && !form) return null;
+    const bonus = form
+      ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
+      : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
     return {
-      bonus: fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total, dice, mode, characterName: character.name,
+      bonus, dice, mode, characterName: character.name,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -251,6 +267,22 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     return { bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id };
   }
   return null;
+}
+
+/**
+ * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
+ * (services/combatEvents.ts): one it passes on its own first, then the highest bonus, then one with no bonus (the GM's
+ * call), one it fails on its own last; the first listed where they tie.
+ */
+export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[]): Promise<AbilityKey> {
+  let best = abilities[0];
+  let score = -Infinity;
+  for (const ability of abilities) {
+    const r = await saveRoller(campaignId, row, ability);
+    const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier;
+    if (s > score) [best, score] = [ability, s];
+  }
+  return best;
 }
 
 /**
