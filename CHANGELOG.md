@@ -10,6 +10,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Wall of Fire deals its dice to a creature that ends its turn inside the wall or within 10 ft of its burning side, once, and to one that enters the wall for the first time on a turn; no longer at the start of a turn inside, and moving into the burning side no longer sets off a card. Walls already on a map work this way as they are.
 - A push from a spell (Thunderwave, Gust of Wind, Repelling Blast) holds until its caster's own next turn begins, counted by the turns the caster has begun: a caster the DM sorts ahead of the current creature, or a fight whose current creature leaves the order, no longer loses it early. Events from before keep the old reading.
 
+### Changed (the shared picker: the closing button, refusals, class lists)
+- A picker with a target number (a feature's choice, Pact of the Tome's cantrips) has its closing button off until the choice is complete, then lilac. Complete: no pick is open, or nothing is left that can be chosen. Off, the count line is the button's description, and the X always works. The word stays Done: every Choose saves at once. The level-up's spell step and the "Add" and "Use" pickers have no number and stay as they were.
+- The footer's buttons of a narrow dialog (size sm or md) fill the row at every screen size, one full width, two in halves; a wide dialog keeps them at the right (`DIALOG_ACTIONS`, `data-narrow` on the panel).
+- A refusal of a pick ("Hush Bell is on the sheet already.") is an alert in the danger colour, never the green of what was done; every status line ends with a period. The effect dialog's target picker no longer says "Added" for a target that was in the list already or past the limit.
+- A spell row under a class list leaves out the level where the level filter says it, or the list has one level. An opened row stays open when a search or filter moves its group; a spell that stands under two classes names the class in its buttons. The chosen row of a single pick has its check centred in the button column and 16 px under its head. The first group stands 20 px under the list's hairline, as the filter row's words stand over it.
+- Dev pages: `/dev/modal-x?c=wide` (a wide dialog with two buttons), the level-up sample refuses a spell chosen already.
+
 ### Added (the combat log reads the server's combat events)
 - The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
 - A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.

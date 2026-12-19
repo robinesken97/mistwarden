@@ -86,20 +86,27 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
   },
 ];
 
-/** SRD 5.1 cantrips and two 1st-level spells, as the library lists them: what the Tome's picker shows (its filter keeps the cantrips). */
-const spell = (name: string, level: number, school: string, classes: string[]): SpellSummary => ({
+/** SRD 5.1 cantrips and two 1st-level spells, as the library lists them (the SRD's casting time, range, components and duration): what the Tome's picker shows (its filter keeps the cantrips). */
+const spell = (name: string, level: number, school: string, classes: string[], castingTime: string, range: string, components: string, duration: string): SpellSummary => ({
   id: `spell-${name.toLowerCase().replace(/\W+/g, '-')}`, name, source: 'srd', gameSystem: null, campaignId: null, level, school,
-  castingTime: '1 action', range: '60 feet', components: 'V, S', duration: 'Instantaneous', concentration: false, ritual: false,
+  castingTime, range, components, duration, concentration: duration.startsWith('Concentration'), ritual: false,
   area: null, element: 'none', classes, updatedAt: '2026-12-19T00:00:00.000Z',
 });
 export const SAMPLE_SPELLS: SpellSummary[] = [
-  spell('Acid Splash', 0, 'Conjuration', ['Sorcerer', 'Wizard']), spell('Chill Touch', 0, 'Necromancy', ['Sorcerer', 'Warlock', 'Wizard']),
-  spell('Druidcraft', 0, 'Transmutation', ['Druid']), spell('Eldritch Blast', 0, 'Evocation', ['Warlock']),
-  spell('Fire Bolt', 0, 'Evocation', ['Sorcerer', 'Wizard']), spell('Guidance', 0, 'Divination', ['Cleric', 'Druid']),
-  spell('Light', 0, 'Evocation', ['Bard', 'Cleric', 'Sorcerer', 'Wizard']), spell('Mage Hand', 0, 'Conjuration', ['Bard', 'Sorcerer', 'Warlock', 'Wizard']),
-  spell('Sacred Flame', 0, 'Evocation', ['Cleric']), spell('Shillelagh', 0, 'Transmutation', ['Druid']),
-  spell('Thaumaturgy', 0, 'Transmutation', ['Cleric']), spell('Vicious Mockery', 0, 'Enchantment', ['Bard']),
-  spell('Hex', 1, 'Enchantment', ['Warlock']), spell('Magic Missile', 1, 'Evocation', ['Sorcerer', 'Wizard']),
+  spell('Acid Splash', 0, 'Conjuration', ['Sorcerer', 'Wizard'], '1 action', '60 feet', 'V, S', 'Instantaneous'),
+  spell('Chill Touch', 0, 'Necromancy', ['Sorcerer', 'Warlock', 'Wizard'], '1 action', '120 feet', 'V, S', '1 round'),
+  spell('Druidcraft', 0, 'Transmutation', ['Druid'], '1 action', '30 feet', 'V, S', 'Instantaneous'),
+  spell('Eldritch Blast', 0, 'Evocation', ['Warlock'], '1 action', '120 feet', 'V, S', 'Instantaneous'),
+  spell('Fire Bolt', 0, 'Evocation', ['Sorcerer', 'Wizard'], '1 action', '120 feet', 'V, S', 'Instantaneous'),
+  spell('Guidance', 0, 'Divination', ['Cleric', 'Druid'], '1 action', 'Touch', 'V, S', 'Concentration, up to 1 minute'),
+  spell('Light', 0, 'Evocation', ['Bard', 'Cleric', 'Sorcerer', 'Wizard'], '1 action', 'Touch', 'V, M', '1 hour'),
+  spell('Mage Hand', 0, 'Conjuration', ['Bard', 'Sorcerer', 'Warlock', 'Wizard'], '1 action', '30 feet', 'V, S', '1 minute'),
+  spell('Sacred Flame', 0, 'Evocation', ['Cleric'], '1 action', '60 feet', 'V, S', 'Instantaneous'),
+  spell('Shillelagh', 0, 'Transmutation', ['Druid'], '1 bonus action', 'Touch', 'V, S, M', '1 minute'),
+  spell('Thaumaturgy', 0, 'Transmutation', ['Cleric'], '1 action', '30 feet', 'V', 'Up to 1 minute'),
+  spell('Vicious Mockery', 0, 'Enchantment', ['Bard'], '1 action', '60 feet', 'V', 'Instantaneous'),
+  spell('Hex', 1, 'Enchantment', ['Warlock'], '1 bonus action', '90 feet', 'V, S, M', 'Concentration, up to 1 hour'),
+  spell('Magic Missile', 1, 'Evocation', ['Sorcerer', 'Wizard'], '1 action', '120 feet', 'V, S', 'Instantaneous'),
 ];
 
 /** The server's route from memory: the list for a sheet and each change as POST /choices answers it. A refusal throws what an API error carries. */

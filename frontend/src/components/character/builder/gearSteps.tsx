@@ -103,7 +103,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
         <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
           const armor = armorOf(row);
           set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
-          return `Added ${row.name}`;
+          return `Added ${row.name}.`;
         }} />
       )}
     </div>
@@ -120,9 +120,9 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
   const row = prog?.levels[classLevel - 1];
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
   const add = (s: BuilderState['spells'][number]) => {
-    if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return `${s.name} is chosen already`;
+    if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
     set({ spells: [...state.spells, s] });
-    return `Added ${s.name}`;
+    return `Added ${s.name}.`;
   };
   return (
     <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
@@ -152,7 +152,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
       <Aside label="Add spells">
         <div className={CARD_TITLE}>Add spells</div>
         <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
-        <OwnEntry label="Spell of your own" onAdd={(name) => { if (add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }).startsWith('Added')) setDescription(''); }}
+        <OwnEntry label="Spell of your own" onAdd={(name) => { if (typeof add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }) === 'string') setDescription(''); }}
           extra={(<>
             <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11! w-28! rounded-[10px]">
               {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
