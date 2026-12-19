@@ -115,6 +115,10 @@ export default function RideSheet() {
           <div className={`${card} ${SHEET_COLUMN}`} data-ride="other">
             <AttacksList attacks={[]} derived={[onOther[1]]} applied={APPLIED} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
           </div>
+          {/* The derived Unarmed Strike (flat damage, no die) beside a weapon row: its figure keeps the die column. */}
+          <div className={`${card} ${SHEET_COLUMN}`} data-ride="unarmed">
+            <AttacksList attacks={[]} derived={sheetDerivedAttacks(SHEET, []).filter((a) => a.name !== 'Longbow')} applied={[]} schoolOf={schoolOf} onRollAttack={noop} onRollDamage={noop} />
+          </div>
           <div className={`${card} ${SHEET_COLUMN}`} data-ride="options">
             <AttacksList attacks={[]} derived={sheetDerivedAttacks(BARBARIAN, [], { applied: RECKLESS })} applied={RECKLESS} mods={sheetAttackModifiers(BARBARIAN, RECKLESS)}
               characterId="char-brann" critFor="Greatsword" onRollAttack={noop} onRollDamage={noop} />
