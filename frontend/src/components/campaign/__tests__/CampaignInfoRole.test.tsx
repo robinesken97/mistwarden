@@ -37,3 +37,13 @@ it('names the person running the game as the DM', () => {
   render(<CampaignInfo onLeft={vi.fn()} />);
   expect(screen.getByText(/^DM$/)).toBeTruthy();
 });
+
+it('draws no pill for roleLook plain, and a pill lowered by its x-height offset for x', () => {
+  context.userRole = CampaignRole.GM;
+  const { rerender } = render(<CampaignInfo onLeft={vi.fn()} roleLook="plain" />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')).toBeNull();
+  rerender(<CampaignInfo onLeft={vi.fn()} roleLook="x" />);
+  const pill = screen.getByText('Dungeon Master').parentElement as HTMLElement;
+  expect(pill.className).toContain('-mb-[calc(1cap-1ex)]');
+  expect(screen.getByText('Dungeon Master').className).toContain('ex_alphabetic');
+});

@@ -273,3 +273,17 @@ describe('the grouped variant (round 13)', () => {
     expect(screen.queryByRole('heading', { name: 'Campaign and system' })).toBeNull();
   });
 });
+
+describe('the framed variant (round 13c)', () => {
+  it('puts each group in one card with the same fields and still creates the character', async () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} framed preselectedGameSystem={GameSystem.FIFTH_EDITION} />);
+    for (const head of ['Basics', 'Campaign and system', 'Template']) {
+      const card = screen.getByRole('heading', { name: head }).closest('.rounded-xl');
+      expect(card).not.toBeNull();
+      expect(card?.classList.contains('border')).toBe(true);
+    }
+    typeName('Aria');
+    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aria' })));
+  });
+});

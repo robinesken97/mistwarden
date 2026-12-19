@@ -3,7 +3,7 @@
  * Modal dialog for creating a new character with game system templates
  */
 
-import { useState, FormEvent, useEffect, useRef } from 'react';
+import { useState, FormEvent, useEffect, useRef, type ReactNode } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
 import { Block, BlockHeader, BlockStack, Hint, Modal, Select } from '@/components/ui';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -13,6 +13,7 @@ import { Character, GameSystem, Campaign } from '@/types';
 import { GAME_SYSTEM_OPTIONS, gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
+import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
 
@@ -41,6 +42,11 @@ interface NewCharacterModalProps {
    * every two (the token card's block-stack-ruled), instead of one plain column. Beside the current look until Robin picks.
    */
   grouped?: boolean;
+  /**
+   * Round 13c variant (Robin 18.12.: "formatieren mit trennstichen/kästen"): the same groups, each in one framed card (surface, 1 px hairline border,
+   * radius 12, padding 16) with 24 px between the cards, instead of hairlines. Rules §1 forbids framed inner boxes: beside B until Robin decides.
+   */
+  framed?: boolean;
 }
 
 interface TemplateOption {
@@ -97,6 +103,7 @@ export default function NewCharacterModal({
   campaign,
   preselectedGameSystem,
   grouped = false,
+  framed = false,
 }: NewCharacterModalProps) {
   const [name, setName] = useState('');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
@@ -392,6 +399,9 @@ export default function NewCharacterModal({
     </Hint>
   );
 
+  // The framed variant's card around one group.
+  const frame = (group: ReactNode) => (framed ? <div className="rounded-xl border border-ink/12 bg-surface p-4">{group}</div> : group);
+
   return (
     <Modal
       open={isOpen}
@@ -442,17 +452,20 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
-                {grouped ? (
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className={cn('flex flex-col gap-6', (grouped || framed) && 'pb-2')}>
+                {/* B and C: 8 px more under the note, so the footer's 16 makes 24 px of ink from the note to the buttons (Robin 18.12.). */}
+                {grouped || framed ? (
                 <>
-                  <BlockStack className="block-stack-ruled">
-                    <Block><BlockHeader tone="sub">Basics</BlockHeader><div className="flex flex-col gap-3">{nameField}</div></Block>
-                    <Block>
-                      <BlockHeader tone="sub">{campaign ? 'System' : 'Campaign and system'}</BlockHeader>
-                      <div className="flex flex-col gap-6">{campaignField}{systemField}</div>
-                    </Block>
-                    {gameSystem && (
-                      <RowGroup title="Template" note="Templates pre-fill the character sheet with example data.">{templateList}</RowGroup>
+                  <BlockStack className={cn(!framed && 'block-stack-ruled')}>
+                    {frame(<Block><BlockHeader tone="sub">Basics</BlockHeader><div className="flex flex-col gap-3">{nameField}</div></Block>)}
+                    {frame(
+                      <Block>
+                        <BlockHeader tone="sub">{campaign ? 'System' : 'Campaign and system'}</BlockHeader>
+                        <div className="flex flex-col gap-6">{campaignField}{systemField}</div>
+                      </Block>,
+                    )}
+                    {gameSystem && frame(
+                      <RowGroup title="Template" note="Templates pre-fill the character sheet with example data.">{templateList}</RowGroup>,
                     )}
                   </BlockStack>
                   {note}
