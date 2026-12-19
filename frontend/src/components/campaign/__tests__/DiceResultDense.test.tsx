@@ -120,11 +120,11 @@ it('reads an old row\'s kind and label off its purpose', () => {
 it('shows both d20s of an advantage roll, the dropped one struck, with the mode mark and 1d20 as the expression', () => {
   const entry = renderDense(advantage([17, 6], 17));
   const { what, expr, dice } = parts(entry);
-  // The mode is the big arrow and "ADV" in the success ink (r14a, B21), the full word for a screen reader; no pill.
+  // The mode is the big arrow alone in the success ink (Robin 19.12., B21 "B"), its name for a screen reader and in a tooltip; no pill, no word.
   const mark = what.querySelector('[data-dice-mode="advantage"]')!;
   expect(mark.className).toContain('text-success-ink');
-  expect(mark).toHaveTextContent('AdvAdvantage');
-  expect(mark.querySelector('svg')).not.toBeNull();
+  expect(mark).toHaveTextContent('');
+  expect(mark.querySelector('svg[aria-label="Advantage"]')).not.toBeNull();
   const [kept, dropped] = [...dice.children] as HTMLElement[];
   expect(kept).toHaveTextContent('17');
   expect(kept.className).toContain('border-success');

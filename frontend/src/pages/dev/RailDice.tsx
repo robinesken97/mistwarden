@@ -205,18 +205,18 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
 /** The 18 px symbol of a row's second line on the cap band of its 16 px words (rules §5). */
 const ON_CAPS_18 = 'inline-block [vertical-align:calc(.35em-.5625rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 /**
- * ?adv=compare (r14a2, B21): the log's ADV / DIS beside the thin boon and bane arrows of an effect (stateIconData) at a second line's 18 px,
+ * ?adv=compare (r14a2, B21): the log's advantage and disadvantage arrows beside the thin boon and bane arrows of an effect (stateIconData) at a second line's 18 px,
  * in the same colours, so Robin can judge two arrows of one direction side by side. Picture only.
  */
 function AdvCompare() {
   return (
     <div className="flex flex-col gap-4 px-4 pb-4" data-adv-compare="">
-      <MockNote>Comparison for B21: the effect arrows (boon, bane, 18 px) beside the log&apos;s ADV and DIS.</MockNote>
+      <MockNote>Comparison for B21: the effect arrows (boon, bane, 18 px) beside the log&apos;s advantage and disadvantage arrows.</MockNote>
       {(['advantage', 'disadvantage'] as const).map((mode) => (
         <p key={mode} className="parts-line m-0 text-base leading-5 text-ink-muted">
           <span className="library-row-parts">
             <span><StateIcon name={mode === 'advantage' ? 'boon' : 'bane'} size={18} className={`mr-1 ${ON_CAPS_18} ${mode === 'advantage' ? 'text-success-ink' : 'text-danger-ink'}`} />{mode === 'advantage' ? 'Bless' : 'Bane'}</span>
-            <span><ModeMark mode={mode} look="label" /></span>
+            <span><ModeMark mode={mode} /></span>
           </span>
         </p>
       ))}
@@ -293,7 +293,7 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller modeLook={params.get('adv') === 'icon' ? 'icon' : 'label'} />}
+        ) : <DiceRoller />}
       </div>
       {params.get('adv') === 'compare' && <AdvCompare />}
     </div>

@@ -158,7 +158,6 @@ function Play() {
       </div>
       <PlayRollLog
         entries={entries}
-        modeLook={QUERY.get('adv') === 'icon' ? 'icon' : 'label'}
         userId={has('five') || has('types') ? ME.id : OWNER.id}
         gmUserIds={new Set(['dm'])}
         where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}

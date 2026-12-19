@@ -24,7 +24,7 @@ import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, Co
 /** Probe for a long condition word in the value columns (brief 13b, "Incapacitated"): ?cond=<condition> replaces Hold Person's Paralyzed. */
 const condParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('cond') : null;
 const HOLD_CONDITION: EffectCondition = (EFFECT_CONDITIONS as readonly string[]).includes(condParam ?? '') ? condParam as EffectCondition : 'paralyzed';
-export type SpellKey = 'fireball' | 'hold' | 'meteor';
+export type SpellKey = 'fireball' | 'hold' | 'meteor' | 'delayed';
 export type Viewer = 'gm' | 'tamsin' | 'maren';
 
 /** The map: 16 by 11 squares of 5 feet. */
@@ -93,6 +93,13 @@ export const SPELLS: Record<SpellKey, SpellFacts> = {
       more: [{ expression: '20d6', dice: [3, 5, 1, 6, 2, 4, 4, 6, 3, 5, 2, 1, 6, 5, 4, 3, 2, 6, 1, 4], type: 'bludgeoning' }],
     },
   },
+  // delayed: the longest SRD 5.1 name with a save and damage (r14a2, Robin 19.12.: "einen längeren Spell als Fireball"), Fireball's sphere and
+  // targets, detonated at once (12d6). A 7th-level spell, so the Lich casts it (DC 20).
+  delayed: {
+    key: 'delayed', name: 'Delayed Blast Fireball', level: 7, slot: 7, ability: 'dex', abilityWord: 'Dexterity', dc: 20, range: 150,
+    area: { shape: 'sphere', sizeFt: 20 }, origin: { x: 9.5 * CELL, y: 5.5 * CELL }, count: null,
+    damage: { expression: '12d6', dice: [5, 2, 6, 4, 1, 3, 6, 5, 2, 4, 3, 6], type: 'fire' }, onSuccess: 'half', concentration: true, caster: 'Lich',
+  },
 };
 
 /** Every damage line of a spell's roll: the first type, then the others. */
@@ -143,7 +150,7 @@ export function candidates(spell: SpellKey, origin = SPELLS.fireball.origin!): C
   const s = SPELLS[spell];
   const ally = (t: Token) => t.disposition === TokenDisposition.FRIENDLY;
   if (spell === 'meteor') return [];
-  if (spell === 'fireball') {
+  if (spell === 'fireball' || spell === 'delayed') {
     const { covered, edge } = inSphere(origin);
     const inside = new Set(covered.map((t) => t.id));
     return TOKENS.filter((t) => t.id !== 'maren').map((t) => ({
@@ -168,9 +175,10 @@ const FACES: Record<SpellKey, Record<string, number>> = {
   fireball: { fanatic: 9, goblin: 17, imp: 8, tamsin: 8, odo: 16 },
   hold: { fanatic: 6, goblin: 17 },
   meteor: {},
+  delayed: { fanatic: 14, goblin: 11, imp: 18, tamsin: 8, odo: 16 },
 };
 
-const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [], delayed: [] };
 
 /**
  * What a target's save bonus is made of, for the row's breakdown (Robin 18.12., 04). The server sends no parts for a save (its roll

@@ -7,7 +7,7 @@
 // result already applied), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
-// ?amounts=lead (step 6 wide: the amount column flush left, [symbol] amount, struck sum, marks: variant B; default A = the group centred),
+// ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
 // ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
@@ -26,28 +26,26 @@ import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, typ
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
-import { AutoLog, LogList, type DamageLook } from './targetPick/Log';
+import { AutoLog, LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
-const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : query.get('spell') === 'meteor' ? 'meteor' : 'fireball';
+const SPELL: SpellKey = (['hold', 'meteor', 'delayed'] as const).find((k) => k === query.get('spell')) ?? 'fireball';
 const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 const AUTO = query.has('auto');
 const AFTER = query.has('after');
-const MARKS = query.has('marks') && query.get('marks') !== 'solid';
+const MARKS = query.has('marks');
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
 const OPENED = query.has('open');
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
-/** How the damage column words what changed an amount (Log.tsx DamageLook): c by default (Robin 19.12., A14: A and B are out); ?dmg=a or b only until Robin has seen C. */
-const DMG: DamageLook = query.get('dmg') === 'a' ? 'a' : query.get('dmg') === 'b' ? 'b' : 'c';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
-const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [], delayed: ['odo'] };
 /** Step 3 (the player's view during the saves): the NPCs are already rolled by the server; Odo's player and Tamsin's player still have to roll. */
 const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
@@ -146,7 +144,7 @@ export default function TargetPick() {
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} flags={FLAGS} dmg={DMG} /></div>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div>
           <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>
@@ -155,14 +153,14 @@ export default function TargetPick() {
 
   const rail = (() => {
     if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} dmg={DMG} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     if (STEP === 3) {
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
           <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" flags={FLAGS} dmg={DMG} />
+            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" flags={FLAGS} />
           </div>
         </div>
       );
@@ -195,7 +193,7 @@ export default function TargetPick() {
         <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/[.99] p-4 min-[820px]:items-center">
           <div className="relative flex w-full max-w-[36rem] flex-col gap-3">
             <Marker n={2} className="-left-3 -top-3" />
-            <ResultCard spell={spell} event={event} auto={AUTO} dmg={DMG} />
+            <ResultCard spell={spell} event={event} auto={AUTO} />
             {s.damage && <MockNote>H, R and I are placeholder symbols for half damage, resisted and immune. A tap or a hover names them. The designed symbols follow.</MockNote>}
           </div>
         </div>

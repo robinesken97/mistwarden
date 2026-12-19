@@ -83,15 +83,7 @@ export function FigureSymbol({ type }: { type?: DamageType | null }) {
  * A total of the right column on the column's own line (Robin 18.12., 05ck, round 13b): the figure centred in the list's one box
  * (WIDEST: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot left of it.
  */
-export function TotalOnLine({ type, centre = false, group = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; /** A variant for the dev page (?sym=group, r14a2): symbol and figure one group centred on the column, the symbol 8 px before the figure, instead of the figure on the line and the symbol in its slot. */ group?: boolean; className?: string; children: ReactNode }) {
-  if (group) {
-    return (
-      <span className={cn('flex w-full items-center justify-center gap-2', className)}>
-        <span aria-hidden="true" className="flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>
-        <span className={TOTAL}>{children}</span>
-      </span>
-    );
-  }
+export function TotalOnLine({ type, centre = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; className?: string; children: ReactNode }) {
   return <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}><span className={TOTAL}>{children}</span></OnLine>;
 }
 
@@ -165,34 +157,22 @@ interface DiceResultProps {
   damageByType?: readonly HitPart[] | null;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
-  /** How advantage and disadvantage are marked (ModeLook). */
-  modeLook?: ModeLook;
 }
 
 /**
- * Advantage and disadvantage in an entry's label line (Robin 19.12., B21; rules 5: the big arrows, rules 6: a state is a word in its colour, never a pill):
- * `label` (default) the arrow and "ADV" / "DIS" in the kind word's style, `icon` the arrow alone with the word in a tooltip.
+ * Advantage and disadvantage in an entry's label line (Robin 19.12., B21 decided "B": the arrow alone, no word, at every width; rules 5: the
+ * big arrows, rules 6: a state in its colour, never a pill): the arrow in the state's colour, its name in a tooltip (a tap on touch) and
+ * for a screen reader. Placed straight in the label's 16 px line, so its middle is the label's capitals' middle: the wrapper (an inline
+ * flex box, whose baseline is its bottom edge) is raised by half the label's cap height less half the 14 px arrow.
  */
-export type ModeLook = 'label' | 'icon';
-
-/** The arrow on the cap band of the 14 px small word (the damage type's in the label line). */
-const MODE_ICON = 'inline-block size-3.5 [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
-export function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: ModeLook }) {
+const ON_LABEL_CAPS = '[vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+export function ModeMark({ mode }: { mode: 'advantage' | 'disadvantage' }) {
   const adv = mode === 'advantage';
   const Arrow = adv ? ArrowBigUp : ArrowBigDown;
   const word = adv ? 'Advantage' : 'Disadvantage';
-  const ink = adv ? 'text-success-ink' : 'text-danger-ink';
-  if (look === 'icon') {
-    return (
-      <span data-dice-mode={mode} className={cn(SMALL_WORD, ink)}>
-        <Tooltip content={`${word}.`} tap><Arrow aria-label={word} role="img" strokeWidth={2} className={MODE_ICON} /></Tooltip>
-      </span>
-    );
-  }
   return (
-    <span data-dice-mode={mode} className={cn(SMALL_WORD, ink)}>
-      <Arrow aria-hidden="true" strokeWidth={2} className={cn('mr-1', MODE_ICON)} />
-      <span aria-hidden="true">{adv ? 'Adv' : 'Dis'}</span><span className="sr-only">{word}</span>
+    <span data-dice-mode={mode} className={cn('inline-flex', ON_LABEL_CAPS, adv ? 'text-success-ink' : 'text-danger-ink')}>
+      <Tooltip content={`${word}.`} tap><Arrow aria-label={word} role="img" strokeWidth={2} className="block size-3.5" /></Tooltip>
     </span>
   );
 }
@@ -200,7 +180,7 @@ export function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; l
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, modeLook = 'label' }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -379,7 +359,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 {mode && (
                   <>
                     {' '}
-                    <ModeMark mode={mode} look={modeLook} />
+                    <ModeMark mode={mode} />
                   </>
                 )}
               </span>
