@@ -33,6 +33,8 @@ const NAME_MODE = query.get('names') === 'hover' ? 'hover' : query.get('names') 
 const ACTING_ID = query.get('act') === 'ghoul' || (DISPOSITION_SCENE && EDGE) ? 'ghoul' : 'maren';
 const PEEK_ID = query.get('peek') === 'none' ? null : (query.get('peek') ?? 'goblin');
 // ?hover=unselected-only|lighter: what the mouse does over a SELECTED token (default: the blue outline over the lilac ring), on Tamsin unless &on=<id>.
+// ?bars=level: every HP bar at one height above its token (as if each carried the tallest top badge); default: each clears only what it carries.
+const BARS_LEVEL = query.get('bars') === 'level';
 const HOVER_QUERY = query.get('hover');
 const HOVER_ON_SELECTED = HOVER_QUERY === 'unselected-only' || HOVER_QUERY === 'lighter' ? HOVER_QUERY : undefined;
 const HOVER_ID = HOVER_ON_SELECTED ? (query.get('on') ?? 'tamsin') : HOVER_QUERY;
@@ -88,6 +90,8 @@ const SCENE_DISPOSITION: Token[] = [
 const TOKENS: Token[] = DISPOSITION_SCENE ? SCENE_DISPOSITION : [
   token(ACTING_ID, 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ACTING_AT.col, ACTING_AT.row),
   token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2)),
+  // A plain hostile NPC: no turn, no selection, no badge (the plate under its disposition rim, and a bar with nothing hanging over it).
+  token('vex', 'Vex', TokenDisposition.HOSTILE, TokenType.NPC, col(0.425), row(0.2), hp(8, 8)),
   token('ghoul', 'Ghoul', TokenDisposition.HOSTILE, TokenType.NPC, col(0.55), row(0.2), { conditions: ['Prone', 'Poisoned', 'Blessed', 'Hasted', 'Concentrating'], ...hp(14, 22) }),
   token('ambusher', 'Ambusher', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.2), { visible: false, ...hp(11, 11) }),
   token('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.35), row(0.7), { conditions: ['Concentrating'], ...hp(9, 9) }),
@@ -95,6 +99,8 @@ const TOKENS: Token[] = DISPOSITION_SCENE ? SCENE_DISPOSITION : [
   token('cultist', 'Cultist', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8) - 1, row(0.7), hp(8, 8)),
   token('wraith', 'Wraith', TokenDisposition.HOSTILE, TokenType.NPC, col(0.8), row(0.7), { visible: false, layer: TokenLayer.SPIRIT, obscured: true, ...hp(20, 20) }),
   token('goblin', 'Goblin', TokenDisposition.HOSTILE, TokenType.NPC, col(0.35) + 1, row(0.7), hp(5, 7)),
+  // Two cells right of Odo: a bar with nothing hanging over its token (the HP-bar height pictures).
+  token('brix', 'Brix', TokenDisposition.HOSTILE, TokenType.NPC, col(0.35) + 3, row(0.7), hp(6, 6)),
 ];
 
 /** [background top, background bottom, face, accent]: a bright gold one and a red one on purpose, so the rings are judged against art that looks like them. */
@@ -107,6 +113,8 @@ const PORTRAITS: Record<string, [string, string, string, string]> = {
   cultist: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
   wraith: ['#9fb4c9', '#4c5d73', '#dfe8f0', '#26303d'],
   goblin: ['#d8553a', '#7a2517', '#7fa84a', '#2b1a10'],
+  vex: ['#7d5ba6', '#34214d', '#d9bfa5', '#1b1124'],
+  brix: ['#5c9a52', '#2a5a2c', '#d8b898', '#14281a'],
   // The disposition scene: art in the colour of the wrong rim on purpose (a red ally, a green and a yellow enemy or NPC).
   brindle: ['#d65a4a', '#8a2a22', '#e8c4a4', '#4a1a14'],
   mira: ['#f4d65a', '#c9a02a', '#e8c9a8', '#5a3a14'],
@@ -183,7 +191,7 @@ export default function TurnRing() {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
-        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
+        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, barsLevel: BARS_LEVEL, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
         symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);

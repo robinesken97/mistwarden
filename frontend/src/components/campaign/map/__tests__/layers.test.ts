@@ -750,6 +750,15 @@ describe('drawTokens', () => {
       expect(plateAt(true) - plateAt(false)).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
     });
 
+    it('hangs 3 px of visible gap under a hostile NPC\'s disposition rim too: the rim (3) counts with the 1 px edge the other rings have', () => {
+      const plateAt = (extra: Record<string, unknown>) => {
+        const ctx = makeMockCtx();
+        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin', ...extra })], nameMode: 'always' }), viewport3x3);
+        return (ctx.calls.filter((c) => c.method === 'translate').map((c) => c.args as number[]).slice(-1)[0])[1];
+      };
+      expect(plateAt({ disposition: TokenDisposition.HOSTILE }) - plateAt({})).toBeCloseTo(6 - 3 * furnitureScale(50), 5);
+    });
+
     it('inks the name in the map\'s dark on the gold', () => {
       const ctx = makeMockCtx();
       const inks: string[] = [];

@@ -61,6 +61,11 @@ export interface TokenDrawState {
    * 'lighter' lightens the lilac ring instead.
    */
   hoverOnSelected?: 'unselected-only' | 'lighter';
+  /**
+   * Variant for the dev harness, unset in the app: every HP bar stands at one height above its token, as if each carried
+   * the tallest top badge (the upper-right neutral one), instead of clearing only what this token carries.
+   */
+  barsLevel?: boolean;
   /** Player fog cells — tokens centered in unrevealed cells are hidden. */
   revealedCells: Set<number> | null;
   isGM: boolean;
@@ -762,6 +767,7 @@ export function drawTokens(
     // Badges and marks hang over the rim: the HP bar and the name plate stand clear of them (screen px).
     const hang = compact ? { above: 0, below: 0 } : badgeReach(box, radius * zoom, scale, badges, square);
     const markAbove = marks.length === 0 ? 0 : markReach(box, radius * zoom, scale, square);
+    const barSlot = state.barsLevel && !compact ? badgeReach(box, radius * zoom, scale, [{ kind: 'neutral', icon: 'neutral', count: 1 }], square).above : 0;
 
     // HP bar — NPC tokens use token.hp (GM-controlled visibility); player
     // tokens follow the character sheet. Shared with the hover panel so the
@@ -773,7 +779,8 @@ export function drawTokens(
     const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
     /** Where a name plate starts: under the token. */
     // Every plate hangs under its outermost ring (disposition, selection or turn, with the dark edge the outermost one has), 2 px clear of it.
-    const outerRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : rimWidth;
+    // The gold and lilac rings carry a 1 px dark edge that counts as air; the disposition rim has none, so it is counted with one: every plate reads 3 px of visible gap.
+    const outerRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : rimWidth > 0 ? rimWidth + SELECTION_RING_EDGE / zoom : 0;
     const underneath = tokenBottom + Math.max(
       ((flying ? UNDER_FLYING_TOKEN_GAP : UNDER_TOKEN_GAP) * scale) / zoom,
       hang.below > 0 ? (hang.below + 2) / zoom : 0,
@@ -784,7 +791,7 @@ export function drawTokens(
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
       // As the plate stands under the token: 2 px clear of a badge or mark, and above an acting token's gold ring.
       const barRoom = Math.max(
-        Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2) / zoom,
+        Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2, barSlot > 0 ? barSlot + 2 : 0) / zoom,
         active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
