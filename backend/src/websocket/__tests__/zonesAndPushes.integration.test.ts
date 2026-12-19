@@ -262,7 +262,8 @@ describe('a zone\'s dice on a creature some player is not sent', () => {
 
   it('a player\'s plain creature out of the others\' sight: its controller and the GM', async () => {
     await wallAt(600);
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 16, y: 8 }, controlledBy: ids.bob } : t))) } });
+    // Two squares off: one square off stands on the 5 ft zone's edge, inside it already (areaZones.ts: entering is a way in).
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 15, y: 8 }, controlledBy: ids.bob } : t))) } });
     await put(17, 8);
     await walk('orc', 17, 8);
     await dealt();

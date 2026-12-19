@@ -31,8 +31,7 @@
  *   sent such a row as any area row: without its source where they are not
  *   sent the holder's token (effects.ts projectEffects).
  * - Damage: on entering (the moved token only) and at the start of a turn
- *   inside (SRD 5.1, Moonbeam: "enters the spell's area for the first time
- *   on a turn or starts its turn there"), following `effects` (p04 Q2 a): `manual` says the dice and the
+ *   inside, following `effects` (p04 Q2 a): `manual` says the dice and the
  *   save to the DM; `suggest` rolls both and proposes the damage, which the
  *   DM applies with `token.damage` or `character.hp.update`; `auto` rolls and
  *   applies it. A success on the save halves it, or leaves nothing where the
@@ -40,9 +39,11 @@
  *   Told as `area.damage` to the GM alone. The dice, and a player
  *   character's save, are the table's where every player is sent the
  *   creature; else secret: the GM's and its controlling player's.
- * - Entering is judged by the path the move took (areaTriggers.ts movedInto):
- *   a walk through the zone that stops behind it enters it. A zone meets a
- *   creature on entering at most once per turn (firstEntry): the turn is the
+ * - Entering (SRD 5.1, Moonbeam: "enters the spell's area for the first time
+ *   on a turn or starts its turn there") is judged by the path the move took
+ *   (areaTriggers.ts movedInto): a walk through the zone that stops behind
+ *   it enters it. A zone meets a creature on entering at most once per turn
+ *   (firstEntry): the turn is the
  *   fight's (its round, whose turn, and that creature's count of turns begun,
  *   initiativeState.ts turnsBegun); outside a fight, or before its first
  *   turn, every move is a turn of its own. The record is the server's memory
