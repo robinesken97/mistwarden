@@ -4,6 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a spell's effect lands on who fails its save)
+- A combat event's spell puts its effect and conditions on each target that fails the save (or is hit by a spell attack): once, through the existing apply path as the GM, in force at once, on the caster's concentration and clock. The GM's own event under `auto` does it as it resolves, a player's event and `suggest` wait for the GM's apply. Not for a creature immune to the condition, one the same event kills, or a hit a reaction turned into a miss. What belongs to the caster (a bead, a weapon), the GM-judged spells (Heat Metal, Dominate) and spells of variants stay with the Apply effect dialog.
+- Levitate puts a row of its name on an unwilling creature that fails its Constitution save.
+- The row's repeat saves use the event's own DC, also for a stat-block caster. A player is told no DC and nothing of a creature they are not sent.
+- A spell cast again while it is held keeps the rows of the new cast (the sheet is saved after the request), and an older event of the same spell applied after the recast puts nothing on: one concentration, never two.
+- A target whose damage did not go on takes no effect with it, and one refused target (30 effects) no longer refuses the others.
+- A reaction card still open when the reactor's own turn has begun counts for that attack only: slot spent, the hit turned, no reaction marked and no effect row (SRD 5.1: the reaction comes back then). A reaction the GM marks used by hand closes the open card of that creature.
+- A combat event's target with nothing to tell a player carries no `consequences` field (it was an empty list, which said a drop to 0 waited for the GM).
+- "Clear history" holds across a reload: an applied event of the round made before it is not sent again.
+
 ### Changed (the dialog's X is a ghost icon button)
 - The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
 - The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.

@@ -21,7 +21,9 @@
  *   creature's (stat block) only to its controller; the outcome to all.
  * - Damage and healing amounts, and `down` / `killed` (both tell the hit points), only once the event is `applied`, then
  *   amounts where the defenses are shown or the viewer may read that target's hit points, `down` / `killed` where they
- *   may read them. Hidden consequences never.
+ *   may read them. Hidden consequences never. A spell's effect on a target (`condition` / `effect` consequences) only once
+ *   `applied`, without its `effectId`, and only on a target they are sent (a masked or left-out one carries none); a target
+ *   with nothing to send has no `consequences` field at all (an empty list would say something waits).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller.
  * - A creature's `characterId` only where its token may name that sheet to the viewer (`namesSheet`: services/sheetHp.ts

@@ -57,7 +57,7 @@
  *   with the reaction of before that turn, so no reaction is marked and no effect row goes on.
  *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), the windows for damage taken and
- * for being targeted by a spell, slot spending on a cast, effects on a failed save.
+ * for being targeted by a spell, slot spending on a cast.
  */
 
 import { randomUUID } from 'crypto';
@@ -955,13 +955,37 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     ...(event.actor && { sourceTokenId: event.actor.tokenId, clockTokenId: event.actor.tokenId }),
     ...(event.secret && { hidden: true }),
   });
-  if (!done.ok) return void logger.warn('combat event effect not put on', { campaignId, eventId: event.id, error: done.error });
+  const applied: string[] = [];
+  const done = await put(on);
+  if (done.ok) applied.push(...done.applied);
+  else {
+    logger.warn('combat event effect not put on', { campaignId, eventId: event.id, error: done.error });
+    // One refusal (a creature at its limit) refuses every target of the call, nothing having been written: each target on its own.
+    if (on.length > 1) {
+      for (const target of on) {
+        const one = await put([target]);
+        if (one.ok) applied.push(...one.applied);
+        else logger.warn('combat event effect not put on', { campaignId, eventId: event.id, tokenId: target.creature.tokenId, error: one.error });
+      }
+    }
+  }
   // A token bound to a sheet shares its row with the sheet's other tokens: by the token, or by the sheet.
-  const found = await prisma.activeEffect.findMany({ where: { id: { in: done.applied } }, select: { id: true, targetCharacterId: true, targetTokenId: true } });
+  const found = await prisma.activeEffect.findMany({ where: { id: { in: applied } }, select: { id: true, targetCharacterId: true, targetTokenId: true } });
   for (const target of on) {
     const row = found.find((r) => r.targetTokenId === target.creature.tokenId || (!!r.targetCharacterId && r.targetCharacterId === target.creature.characterId));
     if (row) target.consequences = target.consequences!.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: row.id } : c));
   }
+}
+
+/** Whether the same caster made the same spell again after this event (a newer event of its creature, whatever it caught). Newest 50 only. */
+async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
+  if (!event.actor || !event.spell) return false;
+  const name = event.spell.name.trim().toLowerCase();
+  const newer = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gt: new Date(event.createdAt) } }, select: { id: true, data: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+  return newer.some((row) => {
+    const data = row.data as unknown as CombatEvent;
+    return row.id !== event.id && data.actor?.tokenId === event.actor!.tokenId && data.spell?.name.trim().toLowerCase() === name;
+  });
 }
 
 // ── The reaction window ──
@@ -977,17 +1001,6 @@ async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target:
 async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
   const now = await hitPointsOf(campaignId, token);
   const conditions = [...(Array.isArray(token.conditions) ? token.conditions : []), ...sheetConditions('FIFTH_EDITION', sheet.data)];
-/** Whether the same caster made the same spell again after this event (a newer event of its creature, whatever it caught). Newest 50 only. */
-async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
-  if (!event.actor || !event.spell) return false;
-  const name = event.spell.name.trim().toLowerCase();
-  const newer = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gt: new Date(event.createdAt) } }, select: { id: true, data: true }, orderBy: { createdAt: 'desc' }, take: 50 });
-  return newer.some((row) => {
-    const data = row.data as unknown as CombatEvent;
-    return row.id !== event.id && data.actor?.tokenId === event.actor!.tokenId && data.spell?.name.trim().toLowerCase() === name;
-  });
-}
-
   return canReact({ conditions, hp: now?.hp ?? token.hp });
 }
 
@@ -1298,6 +1311,8 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
   const fight = getCombatState(campaignId);
+  // "Clear history" holds across a reload: an applied event made before it is not sent again (an open one always is).
+  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
   const ofRound = fight.active
     ? prisma.combatEvent.findMany({
       where: { campaignId, createdAt: { gte: new Date(now - 3600_000), ...(cleared && { gt: cleared }) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
@@ -1334,5 +1349,3 @@ export async function combatRollsKeptFrom(campaignId: string, userId: string, ro
   }
   return kept;
 }
-  // "Clear history" holds across a reload: an applied event made before it is not sent again (an open one always is).
-  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;

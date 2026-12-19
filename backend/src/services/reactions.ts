@@ -22,7 +22,11 @@
  *   card per reacting creature (`kind: 'event'`, its `eventId`), listing the
  *   reactions it can take (`options`); `use` names one (`option`) where it
  *   lists several, and a spell's slot level (`slotLevel`, else the lowest left).
- *   Closing such a card is the event's own work, handed in with the card.
+ *   Closing such a card is the event's own work, handed in with the card. A card still open when the reactor's own
+ *   turn has begun is late (`cardLate`, counted by CombatState.turnsBegun): SRD 5.1, the reaction comes back at the start
+ *   of your own turn, so a late `use` spends the slot and counts for that attack only (no reaction marked, no effect
+ *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
+ *   used by hand (`economy.set`) closes the cards that are not late.
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
