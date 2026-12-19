@@ -532,7 +532,7 @@ interface CastBlock { reason: string; mode: SlotAutomation; id: string }
 interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
 /** `groupEnd` (r14h-2, ?line=none): the last row of a level's list brings the whole 16 px of air to the group hairline in every state, so the block carries no margin of its own. */
-const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean }> = ({ groupEnd, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
+const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boolean }> = ({ groupEnd, noLine, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
@@ -704,8 +704,8 @@ const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean }> = ({ groupEn
           aria-expanded={open}
           aria-label={`Details of ${spell.name}`}
           onClick={() => setOpen(!open)}
-          // The last row in prepare mode (pill under 44 px): the ghost chevron's box overhangs by 2 px, so the 40 px ring sets the row's height and the ring's foot is its last ink, as the Cast box's is when not preparing.
-          className={cn(SPELL_EXPAND, open && 'bg-ink/10', groupEnd && live && preparing && spell.level > 0 && index >= 0 && '-my-0.5')}
+          // Prepare mode (pill under 44 px), ?line=none: the ghost chevron's box overhangs by 2 px, so the 40 px ring sets the row's height and the ring is the first and last ink, as the Cast box (44 px) is when not preparing: 16 under the head, 16 above the hairline.
+          className={cn(SPELL_EXPAND, open && 'bg-ink/10', noLine && live && preparing && spell.level > 0 && index >= 0 && '-my-0.5')}
         >
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
@@ -1115,7 +1115,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
               )}
             </h4>
             <ul>
-              {shown.map((entry, index) => <SpellRow key={index} {...entry} {...ctx} groupEnd={noLine && index === shown.length - 1} />)}
+              {shown.map((entry, index) => <SpellRow key={index} {...entry} {...ctx} noLine={noLine} groupEnd={noLine && index === shown.length - 1} />)}
             </ul>
           </div>
         );
