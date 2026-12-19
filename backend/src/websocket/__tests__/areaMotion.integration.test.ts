@@ -244,6 +244,22 @@ describe('token.push', () => {
     expect(row.metadata).not.toHaveProperty('gmContent');
   });
 
+  it('answers a player as for no token at all for one they are not sent: no preview, no push', async () => {
+    // A lit map with no light: the ogre, far off in the dark, is not sent to the player (seenBy `sent`).
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: false } });
+    try {
+      for (const preview of [true, false]) {
+        const answer = await push(player, { tokenId: 'ogre', fromTokenId: 'brann', feet: 10, direction: 'away', preview });
+        expect(answer).toEqual({ ok: false, error: 'Token not found' });
+      }
+      expect(await at('ogre')).toEqual({ x: 15, y: 15 });
+      // The GM still moves it.
+      expect(await push(gm, { tokenId: 'ogre', fromTokenId: 'brann', feet: 5, direction: 'away', preview: true })).toMatchObject({ ok: true, result: { movedFt: 5 } });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false } });
+    }
+  });
+
   it('lets a player push from their own creature only', async () => {
     expect(await push(player, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
     expect(await push(player, { tokenId: 'cultist', from: centre(5, 5), feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
