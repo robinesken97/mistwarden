@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-08.
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import Markdown from '@/components/common/Markdown';
@@ -90,11 +90,15 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowed = true }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowed = true, freeFeat = false }: {
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
   /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
   featsAllowed?: boolean;
+  /** The campaign's free feat at level 1 (tableRules.ts freeFeatAtLevel1): the first extra feat is offered from the start and has no remove button. Only with Feats on. */
+  freeFeat?: boolean;
 }) {
+  const free = freeFeat && featsAllowed;
+  useEffect(() => { if (free && state.extraFeats.length === 0) set({ extraFeats: [null] }); }, [free, state.extraFeats.length, set]);
   const modes = featsAllowed ? MODES : MODES.filter((m) => m.value !== 'feat');
   const levels = asiLevels(prog, state.cls?.level ?? 0);
   const first = asiLevels(prog, 20)[0];
@@ -163,11 +167,13 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
         })}
         {levels.map(slot)}
         {state.extraFeats.map((feat, i) => (
-          <div key={i} role="group" aria-label={`Extra feat ${i + 1}`} className={cn(ROW, 'border-l-warning-ink')}>
-            <div className={LABEL}>Extra feat</div>
-            <div className="col-start-2 row-start-1 sm:col-start-3 lg:col-start-4">
-              <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
-            </div>
+          <div key={i} role="group" aria-label={free && i === 0 ? 'Level 1 feat' : `Extra feat ${i + 1}`} className={cn(ROW, 'border-l-warning-ink')}>
+            <div className={LABEL}>{free && i === 0 ? 'Level 1 feat' : 'Extra feat'}</div>
+            {!(free && i === 0) && (
+              <div className="col-start-2 row-start-1 sm:col-start-3 lg:col-start-4">
+                <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
+              </div>
+            )}
             <FeatSelect feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
