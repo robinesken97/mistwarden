@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the tapped spell area's card on the push card's block)
+- The card that opens when a placed area is tapped (Flaming Sphere, Moonbeam, any template) has the prompt card's look: 16 px padding, the title tile and the serif title (a long name wraps), the ghost X, and one line of parts under the title: the size with its ruler, the area's dice with their damage symbol and type, the look, and "DM only", with short hairlines instead of middle dots.
+- "Covers" is an accent sub-header with its count over one row per token, in a list that scrolls; the card has one width and stays inside the map by its own measured height.
+- Move has three looks: idle, armed (the accent, no longer dimmed while it waits for a pick) and refused (off, the server's reason as a red alert line, as a surprised caster's). Delete area is a 44 px soft button at the very end, only for who may erase the area. Close, Covers, Move and Delete work as before.
+- Dev page `/dev/forced-move?area` (dev builds only) shows the card in its states.
+
 ### Changed (the dialog's X is a ghost icon button)
 - The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
 - The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.
