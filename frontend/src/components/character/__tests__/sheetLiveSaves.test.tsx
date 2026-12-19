@@ -5,7 +5,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '../useSheetActions';
-import { dispelCastLeft, forgetCasts } from '@/utils/spellTurn';
+import { castsThisTurn, dispelCastLeft, forgetCasts } from '@/utils/spellTurn';
+import { useGameStore } from '@/stores/gameStore';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
@@ -93,7 +94,78 @@ describe('casting through the sheet actions', () => {
     act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false }); });
     await flush();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
-    expect(logLine.mock.calls).toEqual([['casts Fire Bolt'], ['casts Detect Magic (ritual)']]);
+    expect(logLine.mock.calls).toEqual([['casts Fire Bolt'], ['casts Detect Magic (ritual, 10 minutes longer)']]);
+  });
+
+  it('Metamagic: spends its sorcery points with the slot and names the option; too few refuse the cast', async () => {
+    const font = (used: number) => [{ name: 'Font of Magic', description: '', pool: { max: 5, used, recharge: 'long' as const } }];
+    const { hook, srv, logLine } = setup({ data: sheet({ featuresAndTraits: font(0) as never }) });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, metamagic: ['Twinned Spell'] }); });
+    await flush();
+    expect(srv.data().spellcasting?.slots?.['3']?.expended).toBe(1);
+    expect((srv.data().featuresAndTraits as Array<{ pool: { used: number } }>)[0].pool.used).toBe(3);
+    expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level, Twinned Spell)');
+    const short = setup({ data: sheet({ featuresAndTraits: font(4) as never }) });
+    act(() => { void short.hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, metamagic: ['Heightened Spell'] }); });
+    await flush();
+    expect(short.logLine).not.toHaveBeenCalled();
+    expect(short.srv.data().spellcasting?.slots?.['3']?.expended).toBe(0);
+    expect(short.hook.result.current.sheetProblem).toMatch(/1 left, and this costs 3/);
+  });
+
+  it('a cast refused for too few sorcery points is not counted on the turn', async () => {
+    forgetCasts();
+    const before = useGameStore.getState().combat;
+    useGameStore.setState({ combat: { ...before, active: true, round: 1, currentTokenId: 'tok', combatants: [{ tokenId: 'tok', name: 'Test', characterId: 'c1' }] } } as never);
+    try {
+      const { hook } = setup({ data: sheet({ featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 5, recharge: 'long' } }] as never }) });
+      act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, metamagic: ['Quickened Spell'], cost: 'bonus' }); });
+      await flush();
+      expect(castsThisTurn('c1', '1:tok')).toEqual([]);
+      act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true }); });
+      await flush();
+      expect(castsThisTurn('c1', '1:tok')).toHaveLength(1);
+    } finally {
+      useGameStore.setState({ combat: before });
+    }
+  });
+
+  it('Overchannel counts its use in the same change as its damage: a damage that cannot be saved counts nothing', async () => {
+    const { hook, srv } = setup({ data: sheet({ hp: { maximum: 60, current: 60, temporary: 0 }, overchannelUsed: 1 }), rollTotal: async () => 20 });
+    // The cast's own change saves; the next one (the use and its damage) is refused by the server.
+    mocks.updateCharacter.mockImplementationOnce(mocks.updateCharacter.getMockImplementation()!).mockRejectedValueOnce(new Error('down'));
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball damage' } }); });
+    await flush();
+    expect(srv.data().overchannelUsed).toBe(1);
+    expect(srv.data().hp?.current).toBe(60);
+    expect(hook.result.current.sheetProblem).toBe('down');
+  });
+
+  it('Metamagic and Overchannel by hand (the slot not spent): nothing is spent or counted, the line names them', async () => {
+    const { hook, srv, logLine } = setup({ data: sheet({ featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 5, recharge: 'long' } }] as never }) });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false, metamagic: ['Heightened Spell'], overchannel: true }); });
+    await flush();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(srv.data().overchannelUsed).toBeUndefined();
+    expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level, Heightened Spell, Overchannel)');
+  });
+
+  it('Overchannel: the damage at its most; from the second use the caster takes necrotic damage no resistance reduces', async () => {
+    const rolls: string[] = [];
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 60, current: 60, temporary: 0 } }), rollTotal: async (expression) => { rolls.push(expression); return expression === '48' ? 48 : 20; } });
+    const cast = () => hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball damage' } });
+    act(() => { void cast(); });
+    await flush();
+    expect(rolls).toEqual(['48']);
+    expect(srv.data().overchannelUsed).toBe(1);
+    expect(srv.data().hp?.current).toBe(60);
+    expect(logLine).toHaveBeenLastCalledWith('casts Fireball (3rd level, Overchannel) · 48 = 48');
+    act(() => { void cast(); });
+    await flush();
+    expect(rolls).toEqual(['48', '48', '6d12']);
+    expect(srv.data().overchannelUsed).toBe(2);
+    expect(srv.data().hp?.current).toBe(40);
+    expect(logLine).toHaveBeenLastCalledWith('uses Overchannel (takes 20 necrotic damage) · 6d12 = 20');
   });
 
   it('reads the mode from the campaign, auto without one', () => {

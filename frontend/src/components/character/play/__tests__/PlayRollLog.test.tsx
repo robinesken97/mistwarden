@@ -77,7 +77,7 @@ it('reads the sheet\'s own cast line (castText): the level alone becomes the hea
   expect(fireball.querySelector('.row-line')).toHaveTextContent('casts Fireball 4th level');
   expect(fireball.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 4th level');
   expect(light.querySelector('.row-line')).toHaveTextContent('casts Light');
-  expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual)');
+  expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual, 10 minutes longer)');
   expect(rebuke.querySelector('.row-line')).toHaveTextContent('casts Hellish Rebuke (2nd level, Infernal Legacy)');
 });
 
