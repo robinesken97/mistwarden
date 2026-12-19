@@ -52,8 +52,10 @@ export interface CombatCreature extends CombatCreatureRef {
 /**
  * What the roll is compared with. An attack's Armor Class is each target's
  * own (`CombatTarget.ac`, cover included); a DC is one for the whole event.
+ * `abilities`: a save the target may make with any of these (`ability` among
+ * them, the one named first); each target's pick is `CombatTarget.ability`.
  */
-export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: AbilityKey };
+export type CombatAgainst = { kind: 'ac' } | { kind: 'dc'; dc: number; ability: AbilityKey; abilities?: AbilityKey[] };
 
 export const COMBAT_OUTCOMES = ['hit', 'miss', 'success', 'fail'] as const;
 export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
@@ -152,6 +154,8 @@ export interface CombatTarget {
   cover?: { label: string; amount: number };
   /** The target's own roll: its save or check. An attack's roll is the event's. */
   roll?: CombatRoll;
+  /** A save with a choice of ability (`against.abilities`): the one it was made with. Sent where its roll is. */
+  ability?: AbilityKey;
   /** Null where the server could not decide (no AC, no save bonus): the GM's call. Absent for an entry with no roll against a number (damage, heal, effect). */
   outcome?: CombatOutcome | null;
   /** On an attack: a natural 20 or the attacker's crit range, or a hit the target's state makes critical (paralyzed or unconscious, within 5 feet); a natural 1 on a miss. */
@@ -252,7 +256,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
-  against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey } | null;
+  against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
   actor: CombatCreature | CombatMaskedCreature | null;
@@ -305,6 +309,12 @@ export interface CombatSaveRequest {
   /** Where the spell's area lies: the server adds every token whose centre is inside it, those the caster is not sent included. */
   area?: CombatArea;
   ability: AbilityKey;
+  /**
+   * A save the target may make with any of these abilities (a spell or feature that lets it choose): two to six, each
+   * once, `ability` among them. Its controller picks one when answering (CombatSaveAnswer `ability`); a save the server
+   * rolls (a creature with no player, the GM's `combat.resolve`, an answer without a pick) takes the best bonus.
+   */
+  abilities?: AbilityKey[];
   /** GM only; a player's DC is their sheet's spell save DC, read by the server. */
   dc?: number;
   damage?: { expression: string; parts?: DamageRollPart[] };
@@ -346,11 +356,12 @@ export interface CombatArea {
 /**
  * A pending save answered (`combat.save`): by its creature's controller or the GM. `roll`: the server rolls it with the
  * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `fail`: the
- * creature lets it fail.
+ * creature lets it fail. `ability`: where the save offers a choice (`CombatSavePrompt.abilities`), the one picked,
+ * refused unless offered; without one the server takes the best bonus.
  */
 export type CombatSaveAnswer =
-  | { eventId: string; tokenId: string; choice: 'roll' }
-  | { eventId: string; tokenId: string; choice: 'face'; face: number }
+  | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey }
+  | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'fail' };
 
 /** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
@@ -360,6 +371,8 @@ export interface CombatSavePrompt {
   mapId: string;
   name: string;
   ability: AbilityKey;
+  /** The abilities the save may be made with, where it offers a choice (`ability` among them). */
+  abilities?: AbilityKey[];
   dc: number | null;
   /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what. */
   by: string | null;
