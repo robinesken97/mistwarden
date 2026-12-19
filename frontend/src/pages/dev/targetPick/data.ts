@@ -16,9 +16,14 @@ import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/re
 import { calcGridDistance } from '@/utils/geometry';
 import { tokensInArea, areaPath } from '@/components/campaign/map/aoeGeometry';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
+import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
 import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, CombatTarget, CombatConsequence, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 
 /** meteor: the log's head of a giant spell only (06-gross, Robin 18.12.): two damage types, 20 dice each, no targets. */
+
+/** Probe for a long condition word in the value columns (brief 13b, "Incapacitated"): ?cond=<condition> replaces Hold Person's Paralyzed. */
+const condParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('cond') : null;
+const HOLD_CONDITION: EffectCondition = (EFFECT_CONDITIONS as readonly string[]).includes(condParam ?? '') ? condParam as EffectCondition : 'paralyzed';
 export type SpellKey = 'fireball' | 'hold' | 'meteor';
 export type Viewer = 'gm' | 'tamsin' | 'maren';
 
@@ -204,7 +209,7 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
       base.damage = { amount: hit.amount, applied: stage === 'applied', ...(half && { half: true as const }), defenses: hit.level ? [hit.level] : [] };
     }
     if (spell === 'hold' && outcome === 'fail') {
-      const hold: CombatConsequence = { kind: 'condition', condition: 'paralyzed', status: stage === 'applied' ? 'applied' : 'proposed' };
+      const hold: CombatConsequence = { kind: 'condition', condition: HOLD_CONDITION, status: stage === 'applied' ? 'applied' : 'proposed' };
       base.consequences = [hold];
     }
     return base;

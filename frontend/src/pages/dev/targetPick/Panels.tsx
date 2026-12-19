@@ -30,7 +30,7 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, OnLine, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -57,6 +57,13 @@ function SaveHead({ ability, dc }: { ability: Ab; dc: number }) {
 function LeadDc({ dc, ability }: { dc: number; ability: Ab }) {
   return <><span className="[word-spacing:.5rem]">{' '}</span><DcPart dc={dc} ability={ability} className="text-ink-secondary" /></>;
 }
+
+/**
+ * Variant for Robin (brief 13b, d-r10-tk-04 "komplett nach oben rechts in die gleiche Zeile wie Maren casts"): ?dc=right puts the DC pair
+ * flush right on the lead's line, on the line's capitals (both 16 px, so one cap middle); a line too short for words and pair puts the
+ * pair at the start of the next line. Default: inline after the words (LeadDc).
+ */
+const DC_RIGHT = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dc') === 'right';
 
 /** A term's symbol in the breakdown. shortcut: lucide placeholders for items and spells (Shirt, Sparkles) until Robin has picked them. */
 function TermIcon({ label, ability }: { label: string; ability: Ab }) {
@@ -192,7 +199,16 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       title="Saving throw"
       icon={ShieldCheck}
       countdown={{ left, total: 60 }}
-      lead={<><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you<LeadDc dc={dc} ability={ability} /></>}
+      lead={DC_RIGHT
+        ? (
+          // Both parts trimmed to their capitals (the lead's own trim stops at a flex box): one cap top, one cap middle (both 16 px); a wrapped
+          // pair 8 px of ink under the words' baseline, as a wrapped 16/20 line.
+          <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2" data-dc-right="">
+            <span className={CAP}><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you<span className="sr-only">,</span></span>
+            <DcPart dc={dc} ability={ability} className={cn('text-ink-secondary', CAP)} />
+          </span>
+        )
+        : <><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you<LeadDc dc={dc} ability={ability} /></>}
       note={s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}
       row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: STATUS_SLOT, node: <span className="flex justify-center"><YourSaveWord /></span> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
@@ -278,8 +294,8 @@ const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify
 /** The whole consequence column: the slots' widths and gaps. A condition or "No effect" is centred in the same width. */
 const FOLGE_W = 'w-[8.5rem]';
 
-/** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `column`: in the column, the condition's word is centred on the column's line, its symbol hanging left (Robin 18.12., 05c). */
-function Folge({ t, rolled, column = false }: { t: CombatTarget; rolled: number | null; column?: boolean }) {
+/** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `words` (the card's conditions): in the column, the condition's word on the column's line in a box as wide as the longest, its symbol in the slot left of the box (Robin 18.12., 05c; OnLine). */
+function Folge({ t, rolled, words }: { t: CombatTarget; rolled: number | null; words?: string[] }) {
   const hit = t.damage;
   const condition = t.consequences?.find((c) => c.kind === 'condition');
   if (hit) {
@@ -296,13 +312,14 @@ function Folge({ t, rolled, column = false }: { t: CombatTarget; rolled: number 
       </span>
     );
   }
-  if (condition && condition.kind === 'condition' && column) {
+  if (condition && condition.kind === 'condition' && words) {
+    const word = cn('text-base leading-5 font-bold capitalize whitespace-nowrap text-ink', CAP);
     return (
-      <span className={cn('inline-flex justify-center whitespace-nowrap', FOLGE_W)} data-folge="condition">
-        <span className="relative inline-flex">
-          <span aria-hidden="true" className="absolute inset-y-0 right-full mr-2 flex items-center"><StateIcon name={condition.condition} size={16} trim className="text-warning-ink" /></span>
-          <span className={cn('text-base leading-5 font-bold capitalize text-ink', CAP)}>{condition.condition}</span>
-        </span>
+      <span className={cn('flex', FOLGE_W)} data-folge="condition">
+        <OnLine slot="1.5rem" symbol={<span className="mr-2 flex"><StateIcon name={condition.condition} size={16} trim className="text-warning-ink" /></span>}
+          widest={words.filter((w) => w !== condition.condition).map((w) => <span key={w} className={word}>{w}</span>)}>
+          <span className={word}>{condition.condition}</span>
+        </OnLine>
       </span>
     );
   }
@@ -323,6 +340,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
   const rolled = event.damage?.total ?? null;
   const total = event.targets.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
   const conditions = event.targets.filter((t) => t.consequences?.length).length;
+  const words = [...new Set(event.targets.flatMap((t) => (t.consequences ?? []).flatMap((c) => (c.kind === 'condition' ? [c.condition] : []))))];
   const verb = s.damage ? `Apply ${total} damage` : `Apply Paralyzed to ${conditions}`;
   const rows = event.targets.map((t) => {
     const id = t.creature.tokenId;
@@ -339,7 +357,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         trailing={(
           <>
             <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
-            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} column /></span>
+            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} /></span>
           </>
         )} />
     );
