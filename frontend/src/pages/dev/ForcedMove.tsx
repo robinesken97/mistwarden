@@ -53,12 +53,15 @@ const area = (over: Partial<Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready'
 function AreaCard({ name, meta, move }: { name: string; meta: string; move: ReturnType<typeof area> }) {
   return (
     <div role="dialog" aria-label="Spell area" className="w-56 p-3 space-y-2 shadow-xl rounded-xl border border-moss-green/30 bg-parchment/95">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-brand-ink truncate">{name}</p>
-        <p className="text-xs text-stone-gray">{meta}</p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-brand-ink truncate">{name}</p>
+          <p className="text-xs text-stone-gray">{meta}</p>
+        </div>
+        <button type="button" aria-label="Close" className="touch-target inline-flex items-center justify-center text-stone-gray hover:text-brand-ink">×</button>
       </div>
       <p className="text-xs font-medium text-stone-gray">Covers</p>
-      <p className="text-xs text-stone-gray">No tokens you can see</p>
+      <p className="text-xs text-stone-gray">No tokens you can see.</p>
       <AreaMoveControls move={move} />
     </div>
   );
