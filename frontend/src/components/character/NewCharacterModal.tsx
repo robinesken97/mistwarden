@@ -438,12 +438,11 @@ export default function NewCharacterModal({
               {/* Form */}
               {/* 8 px more under the note, so the footer's 16 makes 24 px of ink from the note to the buttons (Robin 18.12.). */}
               <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6 pb-2">
-                {/* Groups under accent sub-headers with a hairline between every two (Robin 19.12., decided B). */}
+                {/* Two groups under accent sub-headers with a hairline between (Robin 19.12., decided B). The name and the system fields share one head: a head over a single setting repeats its label (rules §1). */}
                 <BlockStack className="block-stack-ruled">
-                  <Block><BlockHeader tone="sub">Basics</BlockHeader><div className="flex flex-col gap-3">{nameField}</div></Block>
                   <Block>
-                    <BlockHeader tone="sub">{campaign ? 'System' : 'Campaign and system'}</BlockHeader>
-                    <div className="flex flex-col gap-6">{campaignField}{systemField}</div>
+                    <BlockHeader tone="sub">Basics</BlockHeader>
+                    <div className="flex flex-col gap-6"><Block>{nameField}</Block>{campaignField}{systemField}</div>
                   </Block>
                   {gameSystem && (
                     <RowGroup title="Template" note="Templates pre-fill the character sheet with example data.">{templateList}</RowGroup>

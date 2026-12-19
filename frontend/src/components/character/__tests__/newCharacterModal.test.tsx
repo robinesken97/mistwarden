@@ -259,17 +259,18 @@ describe('the publish button', () => {
 });
 
 describe('the groups under sub-headers', () => {
-  it('puts the same fields under sub-headers and still creates the character', async () => {
+  it('puts the fields under two sub-headers and still creates the character', async () => {
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} preselectedGameSystem={GameSystem.FIFTH_EDITION} />);
-    for (const head of ['Basics', 'Campaign and system', 'Template']) expect(screen.getByRole('heading', { name: head })).toBeInTheDocument();
+    for (const head of ['Basics', 'Template']) expect(screen.getByRole('heading', { name: head })).toBeInTheDocument();
     typeName('Aria');
     fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
     await waitFor(() => expect(createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aria' })));
   });
 
-  it('names the second group after the fields it holds', () => {
+  it('has no head over a single field: the name, campaign and system fields share Basics', () => {
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} campaign={{ id: 'c1', name: 'Lantern', gameSystem: GameSystem.FIFTH_EDITION } as never} />);
-    expect(screen.getByRole('heading', { name: 'System' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Campaign and system' })).toBeNull();
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(expect.not.arrayContaining(['System', 'Campaign and system']));
+    expect(screen.getByRole('heading', { name: 'Basics' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Game System/)).toBeInTheDocument();
   });
 });
