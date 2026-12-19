@@ -929,6 +929,15 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     expect(outsideAllowlist(feared[who], allowed)).toEqual([]);
   });
 
+  it.each(MEMBERS)('%s is sent one row, on the orc, and an event that names one creature: no masked row of the hidden one', (who) => {
+    const states = feared[who].filter(([e]) => e === 'effects.state').map(([, p]) => (p as { effects: Array<{ targetTokenId?: string }> }).effects);
+    expect(states.at(-1)!.map((r) => r.targetTokenId)).toEqual(['orc']);
+    for (const rows of states) expect(rows.every((r) => r.targetTokenId === 'orc')).toBe(true);
+    const copies = combatEvents(feared[who], eventId);
+    expect(copies.length).toBeGreaterThan(0);
+    for (const copy of copies) expect(copy.targets.map((t) => (t.creature as { tokenId?: string }).tokenId)).toEqual(['orc']);
+  });
+
   it.each(MEMBERS)('%s is told nothing of the hidden creature or of the DC they may not read', (who) => {
     const all = JSON.stringify(feared[who]);
     expect(found(all, HIDDEN_FORMS)).toEqual([]);

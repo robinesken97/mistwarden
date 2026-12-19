@@ -829,6 +829,8 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   const credited = event.actor?.characterId ?? undefined;
   const tokens = await eventTokens(campaignId, event);
+  // Targets whose damage call threw: they take no effect either. A refusal (a token that keeps no hit points) is no throw, and the effect still lands.
+  const threw = new Set<string>();
   for (const target of event.targets) {
     const damage = target.damage;
     // An outcome the server could not decide is the GM's to apply by hand.
@@ -853,6 +855,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
       }
     } catch (err) {
       logger.warn('combat event damage failed', { err, campaignId, eventId: event.id });
+      threw.add(target.creature.tokenId);
     }
     if (damage.applied && token) {
       // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
@@ -867,7 +870,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }
   // For a target with no damage too (Hold Person deals none).
-  await putSpellEffectOn(io, campaignId, event, tokens).catch((err) => logger.warn('combat event effect not put on', { err, campaignId, eventId: event.id }));
+  await putSpellEffectOn(io, campaignId, event, tokens, threw).catch((err) => logger.warn('combat event effect not put on', { err, campaignId, eventId: event.id }));
   event.stage = 'applied';
 }
 
@@ -934,10 +937,10 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
  * refusal or an error leaves the consequences `proposed`; the event is applied all the same (its damage is on, and a
  * retry would deal it twice), and `proposed` on an applied event tells the GM it was not put on.
  */
-async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<void> {
+async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[], threw: ReadonlySet<string>): Promise<void> {
   // One token gone would make `applyEffect` refuse them all.
-  // A target whose damage did not go on waits with it (the event is applied all the same, and a retry would deal the damage twice).
-  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && (!t.damage || t.damage.applied) && tokens.some((k) => k.id === t.creature.tokenId));
+  // A target whose damage call threw waits with it (the event is applied all the same, and a retry would deal the damage twice).
+  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && !threw.has(t.creature.tokenId) && tokens.some((k) => k.id === t.creature.tokenId));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   const gm = effect && (await gmRoller(campaignId));
   if (!effect || !gm) return;
@@ -977,14 +980,20 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   }
 }
 
-/** Whether the same caster made the same spell again after this event (a newer event of its creature, whatever it caught). Newest 50 only. */
+/**
+ * Whether the same caster made the same spell again after this event (a newer event of its creature, whatever it caught;
+ * one of the same cast, `groupId`, is no recast). Compared by the events' own `createdAt`, never the row's.
+ * shortcut: only the newest 50 events from a minute before this one are read; a longer-lived event applied after more casts than that puts its effect on.
+ */
 async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
   if (!event.actor || !event.spell) return false;
   const name = event.spell.name.trim().toLowerCase();
-  const newer = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gt: new Date(event.createdAt) } }, select: { id: true, data: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+  const made = Date.parse(event.createdAt);
+  const newer = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gte: new Date(made - 60_000) } }, select: { id: true, data: true }, orderBy: { createdAt: 'desc' }, take: 50 });
   return newer.some((row) => {
     const data = row.data as unknown as CombatEvent;
-    return row.id !== event.id && data.actor?.tokenId === event.actor!.tokenId && data.spell?.name.trim().toLowerCase() === name;
+    return row.id !== event.id && Date.parse(data.createdAt) > made && !(event.groupId && data.groupId === event.groupId)
+      && data.actor?.tokenId === event.actor!.tokenId && data.spell?.name.trim().toLowerCase() === name;
   });
 }
 
