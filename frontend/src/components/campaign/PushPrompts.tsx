@@ -56,7 +56,7 @@ export function pushCandidates(
   for (const event of events) {
     const rule = event.spell ? PUSH_SPELLS[event.spell.name.trim().toLowerCase()] : undefined;
     if (!rule || (event.stage !== 'resolved' && event.stage !== 'applied')) continue;
-    // The server's age rule (pushGrants.ts): in a fight its own round; outside one an event made outside a fight (the server also counts 10 minutes).
+    // The server's age rule (pushGrants.ts): in a fight its own round; outside one an event made outside a fight (the server also gives it 60 seconds, and ends it once a later event is resolved).
     if (event.round !== viewer.round) continue;
     if (event.reactions?.some((r) => r.cancels)) continue;
     const actor = event.actor && 'tokenId' in event.actor ? event.actor : null;

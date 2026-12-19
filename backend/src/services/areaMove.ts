@@ -23,7 +23,8 @@
  *   caster's combatant (its concentration's character's token, else a token
  *   of its author's in the fight), whose bonus action (Moonbeam: action) it
  *   spends where the `standardActions` automation marks one; refused once it
- *   is spent. With neither in the fight, only the DM moves it (P8).
+ *   is spent. With neither in the fight, only the DM moves it (P8). A move
+ *   that goes nowhere (0 ft, nothing rammed) gives the spent action back.
  * - **Moonbeam** (P8) moves 60 ft and rams nothing: it passes over creatures. The DM moves it at any
  *   time and spends nothing.
  * - **Unseen creature:** a player not sent the creature it stops at (or
@@ -187,6 +188,8 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
 
   // In a fight, a player's move is its caster's bonus action (Moonbeam: action) on its own turn; with no caster in the fight, the DM's alone.
   const fight = getState(actor.campaignId);
+  /** The combatant whose bonus action (or action) this move spent, to be given back if the area does not move. */
+  let spentBy: string | null = null;
   if (!gm && fight.active) {
     const caster = casterToken(area, tokens, actor.campaignId);
     if (!caster) return refuse('Its caster is not in the fight: only the DM can move it now');
@@ -196,9 +199,17 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
       const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e[spell.cost] ? `The ${spell.cost === 'bonus' ? 'bonus action' : 'action'} is already used this turn` : { ...e, [spell.cost]: true }));
       if (!spent.ok) return refuse(spent.error);
+      spentBy = caster.id;
       await resendInitiativeState(io, actor.campaignId);
     }
   }
+  // A move that goes nowhere (0 ft, nothing rammed), finds the area gone, or fails costs nothing: the spent action is given back.
+  const giveBack = async () => {
+    if (!spentBy) return;
+    const back = changeEconomy(actor.campaignId, spentBy, (e) => ({ ...e, [spell.cost]: false }));
+    spentBy = null;
+    if (back.ok) await resendInitiativeState(io, actor.campaignId);
+  };
 
   const written = await withMapsLocked([map.id], async (tx) => {
     const fresh = await tx.mapArea.findUnique({ where: { id: area.id } });
@@ -207,7 +218,11 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const result = walk(readTokens(row.tokens), fresh);
     if (result.movedFt > 0) await tx.mapArea.update({ where: { id: area.id }, data: { anchorX: result.anchor.x, anchorY: result.anchor.y } });
     return result;
+  }).catch(async (error: unknown) => {
+    await giveBack();
+    throw error;
   });
+  if (!written || (written.movedFt === 0 && !written.rammed)) await giveBack();
   if (!written) return refuse('Area not found');
   if (written.movedFt > 0) {
     await resendAreas(actor.campaignId, map.id);

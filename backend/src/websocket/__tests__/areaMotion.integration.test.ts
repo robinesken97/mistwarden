@@ -363,6 +363,14 @@ describe('token.push granted by a combat event (P8)', () => {
     expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push is already made.' });
   });
 
+  it('two requests at once on one grant: one pushes, the other is told it is made', async () => {
+    const eventId = await stored();
+    const answers = await Promise.all([granted(player, eventId), granted(gm, eventId)]);
+    expect(answers.filter((a) => a.ok && a.moved)).toHaveLength(1);
+    expect(answers.filter((a) => !a.ok)).toEqual([{ ok: false, error: 'That push is already made.' }]);
+    expect(await at('cultist')).toEqual({ x: 8, y: 5 });
+  });
+
   it('outside a fight, is refused once a later event of the table is resolved', async () => {
     const eventId = await stored();
     expect(await granted(player, eventId, { preview: true })).toMatchObject({ ok: true });
@@ -412,6 +420,17 @@ describe('Moonbeam (P8)', () => {
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'wall' }]) } });
     const { id } = await beam(2, 2);
     expect(await moveTo(id, 19, 2)).toMatchObject({ ok: true, moved: true, result: { to: { x: 7, y: 2 }, movedFt: 25, stoppedBy: 'wall' } });
+  });
+
+  it('gives the action back where the move goes nowhere, and spends it on one that moves', async () => {
+    await setTokens([brann(), tok('cultist', 15, 15)]);
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'wall' }]) } });
+    const { id } = await beam(7, 2);
+    await fight();
+    expect(await moveTo(id, 12, 2)).toMatchObject({ ok: true, moved: false, result: { movedFt: 0, stoppedBy: 'wall' } });
+    expect(economy('brann')?.action).toBe(false);
+    expect(await moveTo(id, 2, 2)).toMatchObject({ ok: true, moved: true, result: { movedFt: 25 } });
+    expect(economy('brann')?.action).toBe(true);
   });
 
   it('in a fight with no combatant of its caster\'s, only the DM moves it', async () => {

@@ -13,7 +13,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Every refusal of `token.push` and `area.move` ends with a period, the socket handler's own included.
 - A granted push is made in its event's round of the fight (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps its grant.
 - New table rule `playersPushFreely` in `Campaign.rules` (Rules tab, "Players may push or pull creatures freely", beside Kill features on unseen creatures), off by default, no migration: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited.
-- `area.move` in a fight: with no token of its concentrating character's or its author's in the fight, only the GM moves it.
+- **Upgrading:** existing campaigns read the rule as off, so their players lose the free Push or pull... they had (any distance, from a creature they control) until the DM turns "Players may push or pull creatures freely" on in the Rules tab. Pushes a spell grants, and the GM's own, work as before.
+- `area.move` in a fight: with no token of its concentrating character's or its author's in the fight, only the GM moves it. A move that goes nowhere (0 ft, nothing rammed) gives the spent bonus action or action back.
 
 ### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)
 - Open trigger cards are kept in the database (new table `TriggerCard`) instead of in memory, so a restart of the server loses none; the GM's page gets them back with the map's areas. A campaign keeps its newest 50.
