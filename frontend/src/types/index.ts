@@ -1936,6 +1936,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 // Atmosphere Events

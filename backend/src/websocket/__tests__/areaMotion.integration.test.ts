@@ -380,7 +380,7 @@ describe('token.push granted by a combat event (P8)', () => {
     expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push has passed: another roll was resolved since.' });
   });
 
-  it('is made in the event\'s own round of the fight, and refused once the round has passed', async () => {
+  it('is made in the event\'s own round of the fight, and refused once its caster\'s next turn has begun', async () => {
     await fight();
     const eventId = await stored({ round: getState(campaignId).round });
     expect(await granted(player, eventId, { preview: true })).toMatchObject({ ok: true });
@@ -388,7 +388,7 @@ describe('token.push granted by a combat event (P8)', () => {
     await next();
     await next();
     expect(getState(campaignId).round).toBe(round + 1);
-    expect(await granted(player, eventId)).toEqual({ ok: false, error: `That push was for round ${round}: it is round ${round + 1} now.` });
+    expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push has passed: it holds until its caster\'s next turn begins.' });
     expect(await granted(gm, await stored({ round: null }))).toEqual({ ok: false, error: 'That push came before the fight: it can no longer be made.' });
   });
 

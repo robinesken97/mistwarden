@@ -96,6 +96,14 @@ it('sends the rule parameters, on a save that changes only them', async () => {
   expect(await saved).toMatchObject({ campaignId, rules: { exhaustion: '2024-stacking' } });
 });
 
+it('sends whether players see AC and DC, on a save that changes only that', async () => {
+  for (const playersSeeTargetNumbers of [true, false]) {
+    const saved = waitForEvent<SettingsSaved & { playersSeeTargetNumbers: boolean }>(player, 'campaign.settings.updated');
+    expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ playersSeeTargetNumbers })).status).toBe(200);
+    expect(await saved).toMatchObject({ campaignId, playersSeeTargetNumbers });
+  }
+});
+
 it('refuses a leveling mode that is neither, and a player setting one', async () => {
   expect((await gmRest.put(`/api/campaigns/${campaignId}`).send({ advancement: 'levels' })).status).toBe(400);
   const playerRest = request.agent(app);

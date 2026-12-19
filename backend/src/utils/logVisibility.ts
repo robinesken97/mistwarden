@@ -7,10 +7,12 @@ import type { Prisma } from '@prisma/client';
 
 /**
  * A whisper only to its sender and its recipient (the type marks it private and the recipient says who it is for;
- * one whose recipient's account was deleted stays its sender's alone), every other message to all.
+ * one whose recipient's account was deleted stays its sender's alone), a system line for the GM alone (stored empty, its
+ * words in `gmContent`: websocket/utils.ts sendSystemMessage) only to a GM, every other message to all.
  */
-export const messagesVisibleTo = (userId: string): Prisma.MessageWhereInput => ({
+export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageWhereInput => ({
   OR: [{ type: { not: 'WHISPER' } }, { userId }, { recipientId: userId }],
+  ...(!isGM && { NOT: { type: 'SYSTEM', content: '' } }),
 });
 
 /** A GM sees every roll, everyone else the public ones and their own secret ones. */

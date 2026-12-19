@@ -305,7 +305,7 @@ export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect
 }
 
 /** The player member who controls a token, as the roller of its save; null for none, the GM, or a spectator. */
-async function playerController(campaignId: string, userId: string | null): Promise<DiceRoller | null> {
+export async function playerController(campaignId: string, userId: string | null): Promise<DiceRoller | null> {
   if (!userId) return null;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } });
   return member?.role === 'PLAYER' ? { campaignId, userId, role: 'PLAYER' } : null;
@@ -323,9 +323,10 @@ export async function rollRowSave(
    * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the current GM (the
    * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `combat` stores it
    * with its event and sends it as that says, and `disadvantage` names what gives this save disadvantage (Heightened
-   * Spell), weighed with the creature's own advantage and disadvantage.
+   * Spell), weighed with the creature's own advantage and disadvantage. `keptTo`: a zone's save of a creature some player
+   * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null.
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
   const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
   if (!roller) return null;
@@ -340,8 +341,10 @@ export async function rollRowSave(
   // controlling player's where a player controls it: the GMs get it (dice.rolled.secret), that player too, live and in
   // the dice history (logVisibility.ts rollsVisibleTo), and no one else. A hidden row (a hidden trigger's, a hidden
   // effect's) stays the GMs' alone: never made as a player's. A combat event sends its rolls itself.
-  const keptToController = !!roller.statBlock && !asked?.combat;
-  const controller = keptToController && !asked?.roller && !row.hidden && !roller.secret ? await playerController(campaignId, roller.statBlock!.controlledBy) : null;
+  const keptToController = (!!roller.statBlock || asked?.keptTo !== undefined) && !asked?.combat;
+  const controller = keptToController && !asked?.roller && !row.hidden && !roller.secret
+    ? asked?.keptTo !== undefined ? asked.keptTo : await playerController(campaignId, roller.statBlock!.controlledBy)
+    : null;
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
