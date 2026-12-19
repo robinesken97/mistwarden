@@ -28,12 +28,14 @@ export interface TooltipProps {
   side?: 'top' | 'bottom';
   /** A tap or click toggles it (a symbol that is no control); the wrapper takes the focus. */
   tap?: boolean;
+  /** ms: on a touch screen a tap on a control inside shows the label at once and keeps it this long (a gem's count), instead of hiding it. A click only, so a scroll never opens it. */
+  flash?: number;
   /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
   className?: string;
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, className, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -59,6 +61,15 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
     setVisible(false);
   };
 
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  // flash: after a tap (a coarse pointer), the label stays for `flash` ms, then goes by itself.
+  const flashNow = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setVisible(true);
+    timerRef.current = setTimeout(() => setVisible(false), flash);
+  };
+
   // Shown by a tap: a press anywhere else hides it, as a touch screen sends no leave.
   useEffect(() => {
     if (!tap || !visible) return undefined;
@@ -80,7 +91,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       // A tap sends a hover with no leave after it, so the label went only
       // when something else was pressed: a press has read it, and it goes.
       // A symbol (tap) is read by the tap itself: it shows at once, the next one hides it.
-      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : hide}
+      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && window.matchMedia?.('(pointer: coarse)').matches ? flashNow : hide}
       tabIndex={tap ? 0 : undefined}
       aria-describedby={visible ? id : undefined}
     >

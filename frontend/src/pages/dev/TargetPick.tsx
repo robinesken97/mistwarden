@@ -41,10 +41,10 @@ const MARKS = query.has('marks');
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
 const OPENED = query.has('open');
-/** r14h: the sheet's spell list for the level-head variants: no block open (?plain, ?scroll), levels with all slots used (?spent=3,4), ?slots=group|after, ?line=none. */
+/** r14h: the sheet's spell list for the level-head variants: no block open (?plain, ?scroll), levels with all slots used (?spent=3,4), ?slots=group|after, ?line=none, ?gems=wide (32 px gem targets; implies slots=group). */
 const PLAIN = query.has('plain');
 const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
-const LEVEL_HEAD = { slots: query.get('slots') === 'group' ? 'group' as const : query.get('slots') === 'after' ? 'after' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined };
+const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
 /** How the damage column words what changed an amount (r14a, A14): ?dmg=b or c, a by default (Log.tsx DamageLook). */
