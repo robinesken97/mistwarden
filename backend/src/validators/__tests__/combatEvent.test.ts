@@ -4,7 +4,7 @@
  * ask for, and what a stored event reads back as. Fixtures use SRD 5.1 names.
  */
 
-import { CombatEventSchema, CombatRequestSchema } from '../combatEvent';
+import { CombatEventSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 const goblin = { tokenId: 't-goblin', mapId: 'm1', name: 'Goblin' };
@@ -45,6 +45,23 @@ describe('CombatRequestSchema', () => {
     const save = { kind: 'save', mapId: 'm1', actorTokenId: null, ability: 'con' };
     expect(CombatRequestSchema.safeParse({ ...save, targetTokenIds: ['a', 'a'] }).success).toBe(false);
     expect(CombatRequestSchema.safeParse({ ...save, targetTokenIds: Array.from({ length: 21 }, (_, i) => `t${i}`) }).success).toBe(false);
+  });
+
+  it('takes a save with a choice of abilities that holds its ability, each once, and an answer\'s pick', () => {
+    const save = { kind: 'save', mapId: 'm1', actorTokenId: null, targetTokenIds: ['t-goblin'], ability: 'str', dc: 13 };
+    expect(CombatRequestSchema.safeParse({ ...save, abilities: ['str', 'dex'] }).success).toBe(true);
+    expect(CombatRequestSchema.safeParse({ ...save, abilities: ['dex', 'con'] }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...save, abilities: ['str', 'str'] }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...save, abilities: ['str'] }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...save, abilities: ['str', 'luck'] }).success).toBe(false);
+    expect(CombatSaveAnswerSchema.safeParse({ eventId: 'e', tokenId: 't', choice: 'roll', ability: 'dex' }).success).toBe(true);
+    expect(CombatSaveAnswerSchema.safeParse({ eventId: 'e', tokenId: 't', choice: 'face', face: 12, ability: 'str' }).success).toBe(true);
+    expect(CombatSaveAnswerSchema.safeParse({ eventId: 'e', tokenId: 't', choice: 'fail', ability: 'str' }).success).toBe(false);
+    // A stored save reads its choice and each target's pick back.
+    expect(CombatEventSchema.safeParse({
+      ...base, kind: 'save', actor: null, against: { kind: 'dc', dc: 13, ability: 'str', abilities: ['str', 'dex'] },
+      targets: [{ creature: goblin, ability: 'dex', roll: { rollId: 'r1', total: 14, face: 12 }, outcome: 'success' }],
+    }).success).toBe(true);
   });
 
   it('bounds the display-only breakdown', () => {

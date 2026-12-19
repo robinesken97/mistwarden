@@ -25,6 +25,10 @@
  * - A passed save does what the spell's row says (SpellTemplate.saveEffect, #396), the GM's word first, else half.
  * - A critical weapon hit rolls the attacker's extra weapon dice (Brutal Critical, Savage Attacks: attacks.ts
  *   critDiceOf) where the request names the weapon's range (`weaponAttack.range`; up to 10 ft is melee).
+ * - A target in a form is attacked against the form's Armor Class and saves with the form's bonus (formViewOf; see
+ *   armorClassOf and effectClock.ts saveRoller for what of the character counts).
+ * - A save with a choice of ability (`abilities`): its controller's pick, checked against the list; a save the server
+ *   rolls takes the best bonus (effectClock.ts bestSaveAbility). The target keeps the ability it was made with.
  *
  * - The reaction window: an attack that hits a creature able to react (in the fight, its reaction not used this round,
  *   not surprised, not incapacitated, not at 0 hit points) with a reaction its sheet can take now (rules/effects/reactions.ts:
@@ -54,7 +58,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { collectModifiers, defendedNpcHit } from '../utils/rules/effects/evaluate';
-import { hitAfterDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
+import { hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType } from '../utils/rules/effects/damageParts';
@@ -70,12 +74,13 @@ import type {
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
+import type { AbilityKey } from '../utils/rules/effects/model';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
 import { sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
-import { rollRowSave } from './effectClock';
+import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
@@ -83,7 +88,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
-import { formOf } from './transform';
+import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -174,10 +179,20 @@ async function sheetOf(campaignId: string, token: Token): Promise<{ id: string; 
 
 const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
 
-/** A target's Armor Class: its sheet's, else its stat block's, each with the table's effects on it; null where neither gives one. */
+/**
+ * A target's Armor Class: its sheet's, else its stat block's, each with the table's effects on it; null where neither
+ * gives one. A sheet in a form has the form's, with the table's effects and what of the sheet still counts
+ * (formSheetModifiers) as bonuses on a stat block: the sheet's armor, shield and items do not (null where the form's
+ * creature is gone from the library: the GM's call).
+ */
 async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
+  const inForm = sheet && formOf(sheet.data);
+  if (inForm) {
+    const form = await formViewOf(sheet.data);
+    return form?.ac == null ? null : npcStatValue({ ac: form.ac }, 'ac', [...formSheetModifiers(sheet.data, inForm.mind), ...collectModifiers({ applied: held })])?.value ?? null;
+  }
   if (sheet) return fifthEditionArmorClass(sheet.data, collectModifiers({ sheet: sheet.data, applied: held })).value ?? null;
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
 }
@@ -202,13 +217,28 @@ async function zeroRuleOf(campaignId: string, token: Token): Promise<ZeroRule> {
   return owner ? 'character' : 'monster';
 }
 
-/** What a hit comes to on a target: its defenses and the table's effects on it, unless the campaign keeps effects by hand. */
+/**
+ * What a hit comes to on a target: its defenses and the table's effects on it, unless the campaign keeps effects by hand.
+ * A sheet in a form has the form's stat block defenses, the table's effects and what of the sheet still counts
+ * (formSheetModifiers: its own active effects; in a Wild Shape its features, never its items). A form whose creature is
+ * gone keeps the sheet's.
+ */
 async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
   const sheet = await sheetOf(campaignId, token);
-  const hit = sheet
-    ? { ...hitAfterDefenses(parts, traits, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) })), unread: [] as string[] }
-    : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
+  const form = sheet && formOf(sheet.data) ? await formCreatureOf(sheet.data) : null;
+  const printed = form ? statBlockDefenses(form.statBlock) : null;
+  const hit = form && printed
+    ? {
+      ...hitAfterDefenses(parts, traits, [
+        ...printed.modifiers, ...collectModifiers({ applied: held.map((h) => h.effect) }),
+        ...formSheetModifiers(sheet!.data, form.mind),
+      ]),
+      unread: printed.unread,
+    }
+    : sheet
+      ? { ...hitAfterDefenses(parts, traits, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) })), unread: [] as string[] }
+      : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
   // A GM-only effect among the sources is never told to the table (handlers/damage.ts does the same).
   const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
   const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));
@@ -473,7 +503,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(actorSheet.data) : null);
     // Without a DC nothing could resolve the saves (nor `combat.resolve`): refused rather than left waiting.
     if (dc === null) return refuse(member.role === 'GM' ? 'A save needs a DC: set one, or act with a creature that has a spell save DC' : 'Your creature has no spell save DC');
-    event.against = { kind: 'dc', dc, ability: request.ability };
+    event.against = { kind: 'dc', dc, ability: request.ability, ...(request.abilities && { abilities: request.abilities }) };
     event.onSuccess = request.onSuccess ? { damage: request.onSuccess, from: 'gm' } : await spellSaveEffect(campaignId, request.spell);
   }
   const bad = badDice([...(request.kind === 'attack' ? [request.roll.expression] : []), ...(request.damage ? [request.damage.expression, ...(request.damage.parts ?? []).map((p) => p.expression)] : [])]);
@@ -568,11 +598,15 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
 }
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
-async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number } | undefined, audience: CombatRoll['audience']): Promise<void> {
+async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; ability?: AbilityKey } | undefined, audience: CombatRoll['audience']): Promise<void> {
   if (event.against?.kind !== 'dc') return;
-  const { dc, ability } = event.against;
+  const { dc, abilities } = event.against;
+  const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
+  // A choice of ability: the pick (checked by answerSave), else the best bonus.
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities) : event.against.ability;
+  if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none).
-  const saved = await rollRowSave(io, campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret }, ability, event.spell?.name ?? 'Save', null, undefined, {
+  const saved = await rollRowSave(io, campaignId, row, ability, event.spell?.name ?? 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }),
     combat: { combatEventId: event.id, audience },
   });
@@ -607,7 +641,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   const by = event.actor ? (seen?.tokenIds.has(event.actor.tokenId) ? event.actor.name : UNKNOWN_CREATURE) : null;
   return {
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', dc: against?.dc ?? null, by, spell: event.spell?.name ?? null,
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: event.spell?.name ?? null,
   };
 }
 
@@ -827,13 +861,15 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     const token = tokens.find((t) => t.id === answer.tokenId);
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId)) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
+    const against = event.against?.kind === 'dc' ? event.against : null;
+    if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');
     if (answer.choice === 'fail') {
       delete target.pending;
       target.outcome = 'fail';
       await saveDamage(member.campaignId, event, target, token);
     } else {
       const audience = (await audiences(member.campaignId, event)).target(token.id);
-      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }) }, audience);
+      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.ability && { ability: answer.ability }) }, audience);
     }
     await afterAnswer(io, member.campaignId, event);
     return { ok: true };
