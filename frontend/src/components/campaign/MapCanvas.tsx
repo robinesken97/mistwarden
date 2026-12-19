@@ -115,7 +115,7 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
+import { areasAnimate, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
 import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
@@ -207,7 +207,7 @@ import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
 import { useAreaMove } from './map/useAreaMove';
-import AreaMoveControls from './map/AreaMoveControls';
+import { AreaCardFloat } from './map/AreaCard';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
@@ -6224,58 +6224,23 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
 
-      {/* The tapped area: what it covers, as this screen draws it, and Delete for who may. */}
+      {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
-        const { origin } = areaPath(selectedArea, areaFrame);
-        const box = areaBounds(areaPath(selectedArea, areaFrame).outline);
-        const sx = Math.max(origin.x, box.minX) * mapControls.zoom + mapControls.panOffset.x;
-        const sy = box.maxY * mapControls.zoom + mapControls.panOffset.y;
-        const style = areaStyle(selectedArea.element);
-        const left = Math.min(Math.max(8, sx), Math.max(8, canvasSize.width - 232));
-        const top = Math.min(Math.max(8, sy + 8), Math.max(8, canvasSize.height - 220));
+        const { origin, outline } = areaPath(selectedArea, areaFrame);
+        const box = areaBounds(outline);
         return (
-          <div
-            role="dialog"
-            aria-label="Spell area"
-            className="absolute z-20 w-56 p-3 space-y-2 shadow-xl rounded-xl border border-moss-green/30 bg-parchment/95 backdrop-blur-xs"
-            style={{ left, top }}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-brand-ink truncate">{selectedArea.label ?? `${style.name} ${selectedArea.shape === 'sphere' ? 'circle' : selectedArea.shape}`}</p>
-                <p className="text-xs text-stone-gray">
-                  {selectedArea.shape === 'line' ? `${selectedArea.sizeFt} ft × ${selectedArea.widthFt ?? 5} ft` : `${selectedArea.sizeFt} ft`} · {style.name}
-                  {selectedArea.audience === 'GM' ? ' · DM only' : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setSelectedAreaId(null)}
-                className="touch-target inline-flex items-center justify-center text-stone-gray hover:text-brand-ink"
-              >
-                ×
-              </button>
-            </div>
-            <p className="text-xs font-medium text-stone-gray">Covers</p>
-            {areaCovers.length > 0 ? (
-              <ul className="text-xs text-brand-ink space-y-0.5 max-h-32 overflow-y-auto">
-                {areaCovers.map((t) => <li key={t.id}>{tokenDisplayName(t)}</li>)}
-              </ul>
-            ) : (
-              <p className="text-xs text-stone-gray">No tokens you can see.</p>
-            )}
-            <AreaMoveControls move={areaMove} />
-            {mapAreas.mayErase(selectedArea) && (
-              <button
-                type="button"
-                onClick={() => { mapAreas.erase(selectedArea); setSelectedAreaId(null); }}
-                className="touch-target text-xs text-danger-ink hover:underline"
-              >
-                Delete area
-              </button>
-            )}
-          </div>
+          <AreaCardFloat
+            area={selectedArea}
+            covers={areaCovers}
+            move={areaMove}
+            at={{ x: Math.max(origin.x, box.minX) * mapControls.zoom + mapControls.panOffset.x, y: box.maxY * mapControls.zoom + mapControls.panOffset.y }}
+            // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
+            bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
+            centreY={((box.minY + box.maxY) / 2) * mapControls.zoom + mapControls.panOffset.y}
+            bottomInset={mapCover}
+            onClose={() => setSelectedAreaId(null)}
+            onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
+          />
         );
       })()}
 
