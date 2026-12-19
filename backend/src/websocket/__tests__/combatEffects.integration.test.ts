@@ -24,7 +24,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
-import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { seenBy } from '../../services/effects';
+import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
 
 jest.setTimeout(40000);
@@ -229,6 +230,236 @@ describe('what a spell leaves on who fails its save or is hit', () => {
   });
 });
 
+describe('putting the effect on', () => {
+  const gmTarget = (id: string, index = 0) => last('gm', id)!.targets[index];
+
+  it('puts one row on each target that fails, once, as the GM: in force at once, on the caster\'s concentration and clock, with the event\'s DC', async () => {
+    const { eventId } = await save('gm');
+    const found = await rows();
+    expect(found).toHaveLength(2);
+    expect(found.map((r) => r.targetTokenId).sort()).toEqual(['orc', 'orc2']);
+    for (const row of found) {
+      expect(row).toMatchObject({ pending: false, concentrationOf: wizardId, clockTokenId: 'pc', sourceCharacterId: wizardId, hidden: false });
+      expect((row.effect as { hooks: Array<{ action: { save: { dc: unknown } } }> }).hooks[0].action.save.dc).toBe(35);
+    }
+    expect(await cond('orc')).toEqual(['Paralyzed']);
+    expect(await cond('orc2')).toEqual(['Paralyzed']);
+    expect(last('gm', eventId!)!.stage).toBe('applied');
+    expect(gmTarget(eventId!, 0).consequences).toEqual([{ kind: 'condition', condition: 'paralyzed', status: 'applied', effectId: found.find((r) => r.targetTokenId === 'orc')!.id }]);
+    // The caster is told it was put on, not which row.
+    expect(last('alice', eventId!)!.targets[0].consequences).toEqual([{ kind: 'condition', condition: 'paralyzed', status: 'applied' }]);
+    // Never twice.
+    expect((await ask('gm', 'combat.apply', { eventId })).ok).toBe(false);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('puts the effect on a creature of the table only after the player\'s own save, never pending', async () => {
+    const { eventId } = await save('gm', { actorTokenId: 'orc', targetTokenIds: ['bob', 'orc2'] });
+    expect(await rows()).toHaveLength(0);
+    expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
+    const found = await rows();
+    expect(found.map((r) => [r.targetCharacterId ?? r.targetTokenId, r.pending, r.concentrationOf]).sort()).toEqual([[rogueId, false, 'orc'], ['orc2', false, 'orc']].sort());
+    expect(last('gm', eventId!)!.targets.every((t) => t.consequences?.[0].status === 'applied' && !!t.consequences[0].effectId)).toBe(true);
+    expect(JSON.stringify((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data)).toMatch(/paralyzed/i);
+  });
+
+  it('waits for the GM\'s apply where the setting is suggest, and for a player\'s event under auto, and tells the player nothing meanwhile', async () => {
+    await sheet(wizardId, { ...easy(), concentration: { spell: 'Hold Person' } });
+    for (const mode of ['suggest', 'auto']) {
+      await automation({ effects: mode });
+      const { eventId } = await save('alice');
+      const proposed = [{ kind: 'condition', condition: 'paralyzed', status: 'proposed' }];
+      expect(gmTarget(eventId!, 0).consequences).toEqual(proposed);
+      await until(() => !!last('alice', eventId!), 'Alice hears the event');
+      expect(last('alice', eventId!)!.targets.map((t) => 'consequences' in t)).toEqual([false, false]);
+      expect(await rows()).toHaveLength(0);
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      expect(await rows()).toHaveLength(2);
+      expect(gmTarget(eventId!, 0).consequences?.[0]).toMatchObject({ status: 'applied', effectId: expect.any(String) });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
+
+  it('puts nothing on when the player\'s caster stopped concentrating before the GM applied it: the consequence stays proposed', async () => {
+    await sheet(wizardId, { ...easy(), concentration: { spell: 'Hold Person' } });
+    const { eventId } = await save('alice');
+    await sheet(wizardId, easy());
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(0);
+    expect(gmTarget(eventId!).consequences?.[0].status).toBe('proposed');
+    // A GM's own event has no such check: an NPC's sheet may never have been told.
+    const own = await save('gm');
+    expect(await rows()).toHaveLength(2);
+    expect(gmTarget(own.eventId!).consequences?.[0].status).toBe('applied');
+  });
+
+  it('puts nothing on one immune, an effect of its own for a hit, and nothing of what is the caster\'s or the GM\'s to judge', async () => {
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, conditionImmunities: 'paralyzed' } } : t)));
+    await save('gm');
+    expect(await rows()).toHaveLength(1);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await save('gm', { ability: 'dex', spell: { name: 'Delayed Blast Fireball', slotLevel: 7 } });
+    await hit({ spell: { name: 'Spiritual Weapon' } });
+    await save('gm', { spell: { name: 'Dominate Person', slotLevel: 5 } });
+    expect(await rows()).toHaveLength(0);
+    const ray = await hit({ spell: { name: 'Ray of Frost' } });
+    expect(names(await rows())).toEqual(['Ray of Frost']);
+    expect(gmTarget(ray.eventId!).consequences).toEqual([{ kind: 'effect', name: 'Ray of Frost', status: 'applied', effectId: expect.any(String) }]);
+  });
+
+  it('puts a spell\'s effect on a creature the GM\'s event makes secret as a row only a GM is sent', async () => {
+    await save('gm', { secret: true });
+    expect(await rows()).toHaveLength(2);
+    expect((await rows()).every((r) => r.hidden)).toBe(true);
+  });
+
+  it('leaves who was hit, as the Shield turned it, without the effect: no row of the spell, only Shield', async () => {
+    const ray = (total: number) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: `1d1+${total - 1}` }, spell: { name: 'Ray of Frost' } });
+    const offers = () => heard.alice.filter(([e]) => e === 'reaction.offer').map(([, p]) => p as { id: string });
+    const miss = await ray(AC);
+    await until(() => offers().length === 1, 'the card');
+    expect(await ask('alice', 'reaction.resolve', { id: offers()[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', miss.eventId!)?.stage === 'applied', 'the applied event');
+    expect(names(await rows())).toEqual(['Shield']);
+    // Taken as a Skip, the hit stays and the effect goes on.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await sheet(wizardId, wizard());
+    heard.alice = [];
+    fight();
+    const hurt = await ray(AC);
+    await until(() => offers().length === 1, 'the second card');
+    expect(await ask('alice', 'reaction.resolve', { id: offers()[0].id, choice: 'skip' })).toMatchObject({ ok: true });
+    await until(() => last('gm', hurt.eventId!)?.stage === 'applied', 'the second applied event');
+    expect(names(await rows())).toEqual(['Ray of Frost']);
+  });
+
+  it('puts no condition on a creature the same event kills, though it was proposed while the creature was well', async () => {
+    await automation({ effects: 'suggest' });
+    const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
+    await orcHp(99);
+    const r = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+19' } });
+    expect(gmTarget(r.eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+    await orcHp(5);
+    await ask('gm', 'combat.apply', { eventId: r.eventId });
+    expect(gmTarget(r.eventId!).consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('puts the condition of a creature that is hurt and still stands on, and marks it applied only then', async () => {
+    const r = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
+    expect(gmTarget(r.eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'applied', effectId: expect.any(String) }]);
+    expect(await cond('orc')).toEqual(['Blinded']);
+  });
+});
+
+describe('what a player is told of an effect on a creature they are not sent', () => {
+  /** A hidden creature, and one in plain light with a wall between it and every player's creature. */
+  const hidden = () => ({ ...tokens()[2], id: randomUUID(), name: 'Lurker', visible: false, position: { x: 5, y: 1 } });
+  const walled = () => ({ ...tokens()[2], id: randomUUID(), name: 'Behind the wall', position: { x: 7, y: 1 } });
+  /** Aldra's Fear over a point of the map: the creatures named, and every creature whose centre is in a 5 foot sphere there (a cell: 275 is cell 5, 375 is cell 7). */
+  const fear = (named: string[], anchorX: number) => save('alice', { targetTokenIds: named, spell: { name: 'Fear', slotLevel: 3 }, area: { shape: 'sphere', anchorX, anchorY: 425, sizeFt: 5 } });
+  const everyone: Array<'alice' | 'bob'> = ['alice', 'bob'];
+  const heardBy = (who: Who) => JSON.stringify(heard[who]);
+  const reload = async () => {
+    for (const who of everyone) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
+    await quiet();
+    await quiet();
+  };
+
+  beforeEach(async () => {
+    await sheet(wizardId, { ...easy(), concentration: { spell: 'Fear' } });
+    // request_state resends the campaign's earlier events: start without them.
+    await prisma.combatEvent.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  });
+  afterEach(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+  });
+
+  it('puts Frightened on a hidden creature of a player\'s area and tells no player its name, its id or a consequence of it, while the visible one\'s reaches the caster', async () => {
+    const lurker = hidden();
+    await put([...tokens(), lurker]);
+    const r = await fear(['orc', 'orc2'], 275);
+    expect((last('gm', r.eventId!) as CombatEvent).targets.map((t) => t.creature.tokenId)).toContain(lurker.id);
+    expect(await ask('gm', 'combat.apply', { eventId: r.eventId })).toMatchObject({ ok: true });
+    await reload();
+    expect(await cond(lurker.id)).toEqual(['Frightened']);
+    expect(await cond('orc')).toEqual(['Frightened']);
+    expect((await rows()).filter((x) => x.targetTokenId === lurker.id)).toHaveLength(1);
+    for (const who of everyone) expect(heardBy(who)).not.toMatch(new RegExp(`${lurker.id}|lurker`, 'i'));
+    expect(heardBy('alice')).toMatch(/frightened/i);
+  });
+
+  it('tells no player of the effect when only the hidden creature fails: the word is in nothing they were sent, a reload and the dice history included', async () => {
+    const lurker = hidden();
+    await put([...tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, savingThrows: { wis: 90 } } } : t.id === 'orc2' ? { ...t, position: { x: 8, y: 8 } } : t)), lurker]);
+    const r = await fear(['orc'], 275);
+    expect(last('gm', r.eventId!)!.targets.map((t) => t.outcome)).toEqual(['success', 'fail']);
+    await ask('gm', 'combat.apply', { eventId: r.eventId });
+    await reload();
+    expect(await cond(lurker.id)).toEqual(['Frightened']);
+    const dice = await aliceRest.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`);
+    expect(dice.status).toBe(200);
+    for (const who of everyone) expect(heardBy(who)).not.toMatch(new RegExp(`${lurker.id}|lurker|frighten`, 'i'));
+    expect(JSON.stringify(dice.body)).not.toMatch(new RegExp(`${lurker.id}|lurker|frighten`, 'i'));
+  });
+
+  it('tells no player of the effect on a creature merely out of their sight (a lit map, a wall between)', async () => {
+    const behind = walled();
+    await put([...tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, savingThrows: { wis: 90 } } } : t.id === 'orc2' ? { ...t, position: { x: 8, y: 8 } } : t)), behind]);
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 325, y1: 0, x2: 325, y2: 500, type: 'wall' }]) } });
+    // The precondition: the creature behind the wall is sent to no player, the orc is.
+    const seen = await seenBy(campaignId, [{ userId: ids.alice, role: 'PLAYER' }, { userId: ids.bob, role: 'PLAYER' }]);
+    for (const who of everyone) {
+      expect(seen.get(ids[who])!.tokenIds.has(behind.id)).toBe(false);
+      expect(seen.get(ids[who])!.tokenIds.has('orc')).toBe(true);
+    }
+    const r = await fear(['orc'], 375);
+    expect((last('gm', r.eventId!) as CombatEvent).targets.map((t) => t.creature.tokenId)).toContain(behind.id);
+    await ask('gm', 'combat.apply', { eventId: r.eventId });
+    await reload();
+    expect(await cond(behind.id)).toEqual(['Frightened']);
+    expect((await rows()).filter((x) => x.targetTokenId === behind.id)).toHaveLength(1);
+    for (const who of everyone) expect(heardBy(who)).not.toMatch(new RegExp(`${behind.id}|behind the wall|frighten`, 'i'));
+  });
+
+  it('keeps the DC of the repeat save in the row for the GM alone: no player is sent it, in effects.state or elsewhere (Players see AC and DC off)', async () => {
+    await put(tokens());
+    const r = await save('gm');
+    expect((await rows())[0].effect).toMatchObject({ hooks: [{ action: { save: { dc: 35 } } }] });
+    for (const who of everyone) sockets[who].emit('effects.request_state');
+    await quiet();
+    await quiet();
+    for (const who of everyone) {
+      const states = heard[who].filter(([e]) => e === 'effects.state');
+      expect(states.length).toBeGreaterThan(0);
+      expect(JSON.stringify(states)).toMatch(/paralyzed/i);
+      // The row's hooks, where the DC stands, are no player's.
+      expect(JSON.stringify(states)).not.toMatch(/"hooks"|"dc"|"save"/);
+    }
+    // The caster's own cast says its DC to her; Bob is told it nowhere.
+    expect(heardBy('bob')).not.toMatch(/"dc":\s*35|\bDC\s*35\b/i);
+    expect(last('gm', r.eventId!)!.against).toMatchObject({ kind: 'dc', dc: 35 });
+  });
+
+  it('rolls a player character\'s repeat save at the end of its turn without telling another player the DC', async () => {
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'bob', turnId: 't1', combatants: [{ ...combatant('bob', 'player'), characterId: rogueId }, combatant('orc', 'npc'), { ...combatant('pc', 'player'), characterId: wizardId }] });
+    const r = await save('gm', { actorTokenId: 'orc', targetTokenIds: ['bob'] });
+    expect(await ask('bob', 'combat.save', { eventId: r.eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(1);
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'initiative.next', {})).toMatchObject({ ok: true });
+    await quiet();
+    await quiet();
+    // The roll was made, and said who rolled it and for what; the number it had to beat was said to nobody who may not know it.
+    const rolled = (who: Who) => heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => p as { purpose?: string; label?: string });
+    expect(rolled('alice').length).toBeGreaterThan(0);
+    expect(rolled('gm').length).toBeGreaterThan(0);
+    expect(heardBy('alice')).not.toMatch(/"dc":\s*35|\bDC\s*35\b|\bDC:?\s*35\b/i);
+    expect(heardBy('alice')).not.toMatch(/\b35\b[^"]*"?\s*(?:saving|save)/i);
+  });
+});
+
 describe('hit points read again when the event is applied', () => {
   /** Orc hit points, so a hit of 20 takes it to 0 or not. */
   const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
@@ -264,4 +495,4 @@ describe('hit points read again when the event is applied', () => {
 });
 
 // The fixtures below serve the tests of the commits that follow.
-void [aliceRest, names, cond, rows, concentrating, easy, save, AC];
+void [concentrating, AC];

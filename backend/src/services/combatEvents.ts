@@ -90,7 +90,7 @@ import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
 import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
-import { rollForMember, type CombatRoll } from './dice';
+import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
@@ -549,6 +549,7 @@ async function zeroOf(campaignId: string, token: Token, now: Awaited<ReturnType<
 }
 
 const isZero = (c: CombatConsequence) => c.kind === 'down' || c.kind === 'killed';
+const ofSpell = (c: CombatConsequence) => c.kind === 'condition' || c.kind === 'effect';
 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 export async function requestCombat(io: Server, member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<{ eventId: string; groupId: string | null }>> {
@@ -846,7 +847,8 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     if (damage.applied && token) {
       // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
       const zero = await zeroOf(campaignId, token, before ?? null, damage.amount, target.consequences?.some((c) => c.kind === 'down') === true);
-      const rest: CombatConsequence[] = (target.consequences ?? []).filter((c) => !isZero(c));
+      // A creature just killed takes no condition: what was proposed while it was well is dropped.
+      const rest: CombatConsequence[] = (target.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && ofSpell(c)));
       if (zero) rest.unshift({ kind: zero, status: 'applied' });
       if (rest.length > 0) target.consequences = rest;
       else delete target.consequences;
@@ -854,6 +856,8 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     // Never lets the event stay `resolved` after the hit points changed: a retry would apply them twice.
     if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }
+  // For a target with no damage too (Hold Person deals none).
+  await putSpellEffectOn(io, campaignId, event, tokens).catch((err) => logger.warn('combat event effect not put on', { err, campaignId, eventId: event.id }));
   event.stage = 'applied';
 }
 
@@ -908,6 +912,39 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
     if (conditions.length > 0 && left.length === 0) continue;
     const added: CombatConsequence[] = conditions.length > 0 ? left.map((condition) => ({ kind: 'condition', condition, status: 'proposed' })) : [{ kind: 'effect', name: effect.name, status: 'proposed' }];
     target.consequences = [...(target.consequences ?? []), ...added];
+  }
+}
+
+/**
+ * Put the proposed effect on every target it waits on, in one call as the GM (a GM-role call is never `pending`:
+ * services/effects.ts), once: the event leaves `resolved` only through here, and `acceptEvent` refuses any other stage. A
+ * refusal or an error leaves the consequences `proposed`; the event is applied all the same (its damage is on, and a
+ * retry would deal it twice), and `proposed` on an applied event tells the GM it was not put on.
+ */
+async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<void> {
+  // One token gone would make `applyEffect` refuse them all.
+  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && tokens.some((k) => k.id === t.creature.tokenId));
+  const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
+  const gm = effect && (await gmRoller(campaignId));
+  if (!effect || !gm) return;
+  // A row held by a concentration that is already over would never end: a player's caster that lost it while the event waited puts nothing on.
+  if (event.byPlayer && effect.concentration && (await campaignSettings(campaignId)).automation.concentration !== 'manual') {
+    const caster = tokens.find((t) => t.id === event.actor?.tokenId);
+    const held = caster && (await sheetOf(campaignId, caster));
+    if (held && !concentratesOn(held.data, event.spell!)) return;
+  }
+  const done = await applyEffect(io, gm, {
+    targets: on.map((t) => ({ tokenId: t.creature.tokenId })), effect,
+    // The caster's own token as the clock, also where two tokens share a sheet (as `useReaction` passes it).
+    ...(event.actor && { sourceTokenId: event.actor.tokenId, clockTokenId: event.actor.tokenId }),
+    ...(event.secret && { hidden: true }),
+  });
+  if (!done.ok) return void logger.warn('combat event effect not put on', { campaignId, eventId: event.id, error: done.error });
+  // A token bound to a sheet shares its row with the sheet's other tokens: by the token, or by the sheet.
+  const found = await prisma.activeEffect.findMany({ where: { id: { in: done.applied } }, select: { id: true, targetCharacterId: true, targetTokenId: true } });
+  for (const target of on) {
+    const row = found.find((r) => r.targetTokenId === target.creature.tokenId || (!!r.targetCharacterId && r.targetCharacterId === target.creature.characterId));
+    if (row) target.consequences = target.consequences!.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: row.id } : c));
   }
 }
 
