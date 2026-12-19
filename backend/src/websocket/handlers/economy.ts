@@ -22,7 +22,7 @@ import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
-import { forceMove } from '../../services/forcedMove';
+import { asSentence, forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
@@ -32,9 +32,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   const actor = (): EconomyActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
 
   /** One acknowledged request: checked, parsed, run, answered. */
-  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>): Promise<void> {
+  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>, sentences = false): Promise<void> {
     const ack = ackFrom(ackArg);
-    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    // token.push and area.move (P8) answer every refusal as a sentence, ending with a period.
+    const refuse = (message: string) => refuseRequest(socket, ack, sentences ? asSentence(message) : message);
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, event, ack)) return;
@@ -79,10 +80,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
   /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. */
-  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d)));
+  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d), true));
 
   /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
-  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
+  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d), true));
 
   /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
   socket.on('reactions.request_state', async () => {

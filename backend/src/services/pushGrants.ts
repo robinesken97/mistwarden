@@ -11,22 +11,41 @@
  *   straight line." Only where the caster's sheet lists the invocation.
  * (Shove pushes through its contest, turnEconomy.ts shovePush.)
  *
+ * The event must be of now: in a fight, of its current round; outside one,
+ * made outside a fight within OUTSIDE_FIGHT_MS (there are no turns to count).
  * The event must be resolved or applied and not cancelled by a reaction; the
  * target must be on the map named, with a failed save (or a hit); the push
  * goes away from the event's actor, at most the feet granted, once per event
  * and target. Who may send it is forcedMove.ts's rule: the DM, or the player
  * who controls the actor's token.
  *
- * shortcut: the pushes made are remembered in memory, so a server restart
- * offers an unmade one again for an event still open; the event itself is
- * not written (services/combatEvents.ts is another package's file). Store a
- * `moved` consequence on the target once that file has a seam for it.
+ * A push that moves no square (a wall or a creature right behind it) does not
+ * use the grant up: it may be tried again once the way is clear.
  */
 
 import { prisma } from '../config/database';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { CombatEventSchema } from '../validators/combatEvent';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
+import { getState } from '../websocket/initiativeState';
+
+/** Outside a fight, how long after its event a push may still be made: there are no turns to count. */
+export const OUTSIDE_FIGHT_MS = 10 * 60_000;
+
+/** The table's clock as a grant is judged: whether a fight runs, its round, and the time now (ms). */
+export interface GrantClock { active: boolean; round: number; now: number }
+
+/** Why the event is too old to push from now, or null. */
+function tooOld(event: Pick<CombatEvent, 'round' | 'createdAt'>, clock: GrantClock): string | null {
+  if (clock.active) {
+    if (event.round === null) return 'That push came before the fight: it can no longer be made.';
+    if (event.round !== clock.round) return `That push was for round ${event.round}: it is round ${clock.round} now.`;
+    return null;
+  }
+  if (event.round !== null) return 'That push was for a fight that is over.';
+  if (clock.now - Date.parse(event.createdAt) > OUTSIDE_FIGHT_MS) return 'That push is too old: outside a fight, push within 10 minutes of the spell.';
+  return null;
+}
 
 export interface PushRule {
   /** The name the chat's line and the card give it. */
@@ -58,10 +77,12 @@ export interface PushGrant extends PushRule {
  * The push this event grants this target, or the sentence why not. Pure:
  * `hasFeature` says whether the actor's sheet lists the rule's feature.
  */
-export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasFeature: (feature: string) => boolean): PushGrant | string {
+export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasFeature: (feature: string) => boolean, clock: GrantClock): PushGrant | string {
   const rule = event.spell ? PUSH_RULES[event.spell.name.trim().toLowerCase()] : undefined;
   if (!rule) return 'That event pushes no creature.';
   if (event.stage !== 'resolved' && event.stage !== 'applied') return 'Its rolls are not all in yet.';
+  const old = tooOld(event, clock);
+  if (old) return old;
   if (event.reactions?.some((r) => r.cancels)) return 'A reaction stopped it: nothing is pushed.';
   if (!event.actor || event.actor.mapId !== mapId) return 'Its caster is not on this map.';
   const target = event.targets.find((t) => t.creature.tokenId === tokenId && t.creature.mapId === mapId);
@@ -72,7 +93,12 @@ export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasF
   return { ...rule, eventId: event.id, tokenId, fromTokenId: event.actor.tokenId };
 }
 
-/** Pushes made, by `eventId:tokenId`; the oldest forgotten past MADE_MAX. */
+/**
+ * Pushes made, by `eventId:tokenId`; the oldest forgotten past MADE_MAX.
+ * shortcut: kept in this process's memory only, so a server restart (or a second server instance) offers an unmade
+ * push of an event still in its round again; the event itself is not written (services/combatEvents.ts is another
+ * package's file). Store a `moved` consequence on the target, and read it here, once that file has a seam for it.
+ */
 const made = new Set<string>();
 const MADE_MAX = 2000;
 const key = (g: Pick<PushGrant, 'eventId' | 'tokenId'>) => `${g.eventId}:${g.tokenId}`;
@@ -108,5 +134,6 @@ export async function readGrant(campaignId: string, eventId: string, tokenId: st
     const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } });
     features = collectSheetFeatures(sheet?.data).map((f) => f.name.trim().toLowerCase());
   }
-  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature));
+  const fight = getState(campaignId);
+  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature), { active: fight.active, round: fight.round, now: Date.now() });
 }

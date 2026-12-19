@@ -884,6 +884,7 @@ export async function importCampaign(
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               playersSeeDefenses: campaignSettings.playersSeeDefenses ?? false,
               playersSeeTargetNumbers: campaignSettings.playersSeeTargetNumbers ?? false,
+              playersPushFreely: campaignSettings.playersPushFreely ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
               inspirationEffect: campaignSettings.inspirationEffect ?? 'reroll',

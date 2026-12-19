@@ -20,9 +20,10 @@
  *   automation decides who rolls and whether it applies). It moves no more
  *   this turn: refused until the turn passes.
  * - **Bonus action:** in a fight, a player moves it only on the turn of the
- *   caster's token (its concentration's character, else a token the player
- *   controls), whose bonus action (Moonbeam: action) it spends where the
- *   `standardActions` automation marks one; refused once it is spent.
+ *   caster's combatant (its concentration's character's token, else a token
+ *   of its author's in the fight), whose bonus action (Moonbeam: action) it
+ *   spends where the `standardActions` automation marks one; refused once it
+ *   is spent. With neither in the fight, only the DM moves it (P8).
  * - **Moonbeam** (P8) moves 60 ft and rams nothing: it passes over creatures. The DM moves it at any
  *   time and spends nothing.
  * - **Unseen creature:** a player not sent the creature it stops at (or
@@ -128,11 +129,19 @@ export function walkArea(
   return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy, blocker };
 }
 
-/** The token whose turn moving it spends: its concentration's character's, else one the actor controls in the fight. */
-function casterToken(area: MapArea, tokens: readonly Token[], actor: EconomyActor): Token | undefined {
-  if (area.concentrationOf) return tokens.find((t) => t.characterId === area.concentrationOf);
-  const fighting = new Set(getState(actor.campaignId).combatants.map((c) => c.tokenId));
-  return tokens.find((t) => fighting.has(t.id) && t.type !== 'object' && canControlToken(actor.role, t.controlledBy, actor.userId));
+/**
+ * The combatant whose turn moving it spends: its concentration's character's token in the fight, else a token in the
+ * fight its author controls (the one whose turn it is, where there are several); undefined where neither is in it.
+ */
+function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string): Token | undefined {
+  const fight = getState(campaignId);
+  const fighting = new Set(fight.combatants.map((c) => c.tokenId));
+  const inFight = tokens.filter((t) => fighting.has(t.id) && t.type !== 'object');
+  const pick = (list: Token[]) => list.find((t) => t.id === fight.currentTokenId) ?? list[0];
+  const concentrating = area.concentrationOf ? inFight.filter((t) => t.characterId === area.concentrationOf) : [];
+  if (concentrating.length > 0) return pick(concentrating);
+  const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t.controlledBy, area.authorId!)) : [];
+  return authored.length > 0 ? pick(authored) : undefined;
 }
 
 /** Move an area (the head of this file says the rules). */
@@ -176,10 +185,11 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (data.preview) return { ok: true, result: await sent(walk(tokens, area)), moved: false, reach: spell };
   if (!canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
 
-  // In a fight, a player's move is its caster's bonus action on its own turn.
+  // In a fight, a player's move is its caster's bonus action (Moonbeam: action) on its own turn; with no caster in the fight, the DM's alone.
   const fight = getState(actor.campaignId);
-  const caster = casterToken(area, tokens, actor);
-  if (!gm && fight.active && caster && fight.combatants.some((c) => c.tokenId === caster.id)) {
+  if (!gm && fight.active) {
+    const caster = casterToken(area, tokens, actor.campaignId);
+    if (!caster) return refuse('Its caster is not in the fight: only the DM can move it now');
     const cost = spell.cost === 'bonus' ? 'a bonus action' : 'an action';
     if (fight.currentTokenId !== caster.id) return refuse(`Moving it is ${cost} on its caster's turn`);
     const { automation } = await campaignSettings(actor.campaignId);

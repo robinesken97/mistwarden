@@ -3,10 +3,12 @@
 // Move on the tapped area's card in MapCanvas (useAreaMove.ts): the button,
 // in the accent while the map is armed, and the line under it: the reach
 // ("Bonus action, up to 30 ft."), what to do, the server's preview or its
-// refusal. Nothing where the area does not move for this member.
+// refusal, in the hint style (Block's Hint, 14/20). Nothing where the area
+// does not move for this member.
 // ============================================
 
 import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
 import { reachWords, type AreaMove } from './useAreaMove';
 
 export default function AreaMoveControls({ move }: { move: Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy' | 'go'> }) {
@@ -17,7 +19,7 @@ export default function AreaMoveControls({ move }: { move: Pick<AreaMove, 'reach
         disabled={!move.ready || move.busy} aria-pressed={move.armed}>
         Move
       </Button>
-      <p className="text-xs text-stone-gray">{move.words ?? reachWords(move.reach)}</p>
+      <Hint>{move.words ?? reachWords(move.reach)}</Hint>
     </div>
   );
 }

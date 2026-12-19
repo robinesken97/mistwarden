@@ -123,7 +123,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
-  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' }, playersPushFreely: false } });
   await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]), difficultCells: toJson([]) } });
   await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 15, 15)]);
   await concentrateOn(null);
@@ -151,6 +151,9 @@ afterAll(async () => {
 });
 
 describe('token.push', () => {
+  // These walk free pushes: the house rule lets the player push without a spell's grant.
+  beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { playersPushFreely: true } }); });
+
   it('pushes a creature 10 ft away from the caster (Thunderwave) and says so in the chat', async () => {
     const done = await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 10, direction: 'away', source: 'Thunderwave' });
     expect(done).toMatchObject({ ok: true, moved: true, result: { to: { x: 8, y: 5 }, movedFt: 10, stoppedBy: null } });
@@ -328,6 +331,50 @@ describe('token.push granted by a combat event (P8)', () => {
     expect(await granted(player, eventId)).toMatchObject({ ok: true, moved: true });
   });
 
+  it('off by default, a player pushes only with a grant; the house rule lets them push freely; the DM always may', async () => {
+    const free = { tokenId: 'cultist', fromTokenId: 'brann', feet: 5, direction: 'away' };
+    expect(await push(player, free)).toEqual({ ok: false, error: 'Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.' });
+    expect(await push(gm, { ...free, preview: true })).toMatchObject({ ok: true, result: { movedFt: 5 } });
+    expect(await granted(player, await stored(), { feet: 5, preview: true })).toMatchObject({ ok: true });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersPushFreely: true } });
+    expect(await push(player, free)).toMatchObject({ ok: true, moved: true });
+  });
+
+  it('refuses the DM\'s push from a point, or from another creature, with a grant', async () => {
+    const eventId = await stored();
+    expect(await push(gm, { tokenId: 'cultist', from: centre(5, 5), feet: 10, direction: 'away', eventId })).toEqual({ ok: false, error: 'Thunderwave pushes away from its caster.' });
+    expect(await at('cultist')).toEqual({ x: 6, y: 5 });
+  });
+
+  it('refuses a creature that is no target of it, and answers a player as for no token for a hidden one', async () => {
+    const eventId = await stored({ targets: [{ creature: { tokenId: 'cultist', mapId, name: 'cultist' }, outcome: 'fail' }] });
+    expect(await granted(gm, eventId, { tokenId: 'ogre' })).toEqual({ ok: false, error: 'That creature is not one of its targets.' });
+    await setTokens([brann(), tok('cultist', 6, 5, { visible: false }), tok('ogre', 15, 15)]);
+    expect(await granted(player, eventId)).toEqual({ ok: false, error: 'Token not found.' });
+    expect(await granted(gm, eventId, { preview: true })).toMatchObject({ ok: true, result: { movedFt: 10 } });
+  });
+
+  it('keeps the grant where the push moved no square, so it can be made once the way is clear', async () => {
+    await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 7, 5)]);
+    const eventId = await stored();
+    expect(await granted(player, eventId)).toMatchObject({ ok: true, moved: false, result: { movedFt: 0, stoppedBy: 'creature' } });
+    await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 15, 15)]);
+    expect(await granted(player, eventId)).toMatchObject({ ok: true, moved: true, result: { movedFt: 10 } });
+    expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push is already made.' });
+  });
+
+  it('is made in the event\'s own round of the fight, and refused once the round has passed', async () => {
+    await fight();
+    const eventId = await stored({ round: getState(campaignId).round });
+    expect(await granted(player, eventId, { preview: true })).toMatchObject({ ok: true });
+    const round = getState(campaignId).round;
+    await next();
+    await next();
+    expect(getState(campaignId).round).toBe(round + 1);
+    expect(await granted(player, eventId)).toEqual({ ok: false, error: `That push was for round ${round}: it is round ${round + 1} now.` });
+    expect(await granted(gm, await stored({ round: null }))).toEqual({ ok: false, error: 'That push came before the fight: it can no longer be made.' });
+  });
+
   it('grants Repelling Blast on an eldritch blast hit where the sheet lists the invocation', async () => {
     const blast = { kind: 'attack', against: { kind: 'ac' }, spell: { id: null, name: 'Eldritch Blast', slotLevel: null }, targets: [{ creature: { tokenId: 'cultist', mapId, name: 'cultist' }, outcome: 'hit' }] };
     const eventId = await stored(blast);
@@ -349,6 +396,29 @@ describe('Moonbeam (P8)', () => {
     const { id } = await beam(2, 2);
     expect(await moveTo(id, 19, 2, true)).toMatchObject({ ok: true, moved: false, result: { to: { x: 14, y: 2 }, movedFt: 60, rammed: null, stoppedBy: null }, reach: { feet: 60, cost: 'action' } });
     expect(await moveTo(id, 19, 2)).toMatchObject({ ok: true, moved: true });
+  });
+
+  it('stops before a wall', async () => {
+    await setTokens([brann(), tok('cultist', 15, 15)]);
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'wall' }]) } });
+    const { id } = await beam(2, 2);
+    expect(await moveTo(id, 19, 2)).toMatchObject({ ok: true, moved: true, result: { to: { x: 7, y: 2 }, movedFt: 25, stoppedBy: 'wall' } });
+  });
+
+  it('in a fight with no combatant of its caster\'s, only the DM moves it', async () => {
+    await setTokens([brann(), tok('cultist', 15, 15)]);
+    const stray = await prisma.mapArea.create({ data: {
+      mapId, shape: 'sphere', anchorX: centre(2, 2).x, anchorY: centre(2, 2).y, sizeFt: 5, exact: true, element: 'radiant', label: 'Moonbeam', authorId: otherId,
+    } });
+    expect(await call(other, 'area.move', { mapId, areaId: stray.id, to: centre(2, 4), preview: true })).toMatchObject({ ok: true });
+    await fight();
+    expect(await call(other, 'area.move', { mapId, areaId: stray.id, to: centre(2, 4) })).toEqual({ ok: false, error: 'Its caster is not in the fight: only the DM can move it now.' });
+    expect(await call(gm, 'area.move', { mapId, areaId: stray.id, to: centre(2, 4) })).toMatchObject({ ok: true, moved: true });
+  });
+
+  it('answers a refusal of the socket handler itself as a sentence', async () => {
+    expect(await call(player, 'area.move', { mapId, areaId: 'x' })).toMatchObject({ ok: false, error: expect.stringMatching(/\.$/) });
+    expect(await call(player, 'token.push', { mapId, tokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Name the creature or the point it is pushed from, one of the two.' });
   });
 
   it('is its caster\'s action on its own turn: refused on another turn and once the action is used', async () => {

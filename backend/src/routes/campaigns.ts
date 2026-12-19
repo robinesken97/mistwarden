@@ -766,7 +766,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, playersPushFreely, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -790,6 +790,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
     if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
     if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
+    if (playersPushFreely !== undefined) updateData.playersPushFreely = playersPushFreely;
     if (playersSeeTargetNumbers !== undefined) updateData.playersSeeTargetNumbers = playersSeeTargetNumbers;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;

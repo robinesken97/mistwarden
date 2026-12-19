@@ -24,7 +24,8 @@
  *   pushed through acts as for any move (Spike Growth, services/areaZones.ts).
  * - **Who:** the DM any token. A player while the session is live, for a
  *   token they can see, from a creature they control (`fromTokenId`): the
- *   caster or the shover.
+ *   caster or the shover; with a grant (`eventId`) only, unless the campaign's
+ *   house rule `playersPushFreely` is on (P8).
  * - **Log:** a system message in the chat says who was moved how far, and
  *   what stopped it; none for a token hidden from the players.
  * - **Unseen creature:** a creature that stops it still stops it (it is
@@ -35,8 +36,9 @@
  *   (sendSystemMessage's `gmContent`).
  * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
  *   Gust of Wind or Repelling Blast event. The push must go away from the
- *   event's caster, at most the feet the spell grants, once per target; a
- *   player sends it for the caster they control, as above.
+ *   event's caster, at most the feet the spell grants, once per target, in
+ *   the event's round (services/pushGrants.ts); a player sends it for the
+ *   caster they control, as above. One that moves no square keeps its grant.
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.
  *
@@ -212,7 +214,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const gm = actor.role === 'GM';
   const map = await prisma.map.findUnique({
     where: { id: data.mapId },
-    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
+    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true, playersPushFreely: true } } },
   });
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
@@ -224,6 +226,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');
   if (!gm && !(source && canControlToken(actor.role, source.controlledBy, actor.userId))) return refuse('Push or pull from a creature you control');
+  // The house rule (Campaign.playersPushFreely): off, a player pushes only where a spell grants it (SRD: forced movement comes from an effect).
+  if (!gm && !data.eventId && !map.campaign.playersPushFreely) return refuse('Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.');
   if (source?.id === token.id) return refuse('A creature cannot push itself');
   if (!data.preview && !canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
   let grant: PushGrant | null = null;
@@ -266,7 +270,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     if (!origin) return { refused: 'The creature it is pushed from is not on this map' };
     const walked = walkPush(self, origin, data.feet, data.direction, frame, walls, othersOf(all, self));
     if ('error' in walked) return { refused: walked.error };
-    if (walked.path.length === 0) return { walked, from: self.position, row: null };
+    if (walked.path.length === 0) return { walked, from: self.position, row: null };  // a granted push stays open (below)
     const next = uncouple(all, self.id).map((t) => (t.id === self.id ? { ...t, position: walked.to } : t));
     const row = await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next) } });
     return { walked, from: self.position, row };
@@ -280,6 +284,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   }
 
   const { walked, row } = written;
+  // A push that moved no square does not use its grant up: it may be tried again once the way is clear.
+  if (grant && !row) unmarkPush(grant);
   if (row) {
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });

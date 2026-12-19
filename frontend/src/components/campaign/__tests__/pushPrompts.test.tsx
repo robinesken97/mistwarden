@@ -51,15 +51,18 @@ describe('pushCandidates', () => {
     const viewer = { userId: 'u-dm', isGm: true, round: 2 };
     expect(pushCandidates([thunderwave({ stage: 'rolled' })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ round: 1 })], TOKENS, viewer)).toEqual([]);
+    // A fight's event once the fight is over, and one from before the fight.
+    expect(pushCandidates([thunderwave()], TOKENS, { ...viewer, round: null })).toEqual([]);
+    expect(pushCandidates([thunderwave({ round: null })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ reactions: [{ name: 'Counterspell', by: { tokenId: 'x', mapId: 'm', name: 'X' }, cancels: true }] })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ spell: { id: null, name: 'Fireball', slotLevel: 3 } })], TOKENS, viewer)).toEqual([]);
   });
 
   it('offers Repelling Blast on an eldritch blast hit, Gust of Wind 15 ft', () => {
     const viewer = { userId: 'u-dm', isGm: true, round: null };
-    const blast = thunderwave({ kind: 'attack', against: { kind: 'ac' }, spell: { id: null, name: 'Eldritch Blast', slotLevel: null }, targets: [{ creature: { tokenId: 'gob', mapId: 'm', name: 'Goblin' }, outcome: 'hit' }] });
+    const blast = thunderwave({ round: null, kind: 'attack', against: { kind: 'ac' }, spell: { id: null, name: 'Eldritch Blast', slotLevel: null }, targets: [{ creature: { tokenId: 'gob', mapId: 'm', name: 'Goblin' }, outcome: 'hit' }] });
     expect(pushCandidates([blast], TOKENS, viewer)).toEqual([{ ...GRANT, source: 'Repelling Blast', on: 'hit' }]);
-    expect(pushCandidates([thunderwave({ spell: { id: null, name: 'Gust of Wind', slotLevel: 2 } })], TOKENS, viewer)[0]).toMatchObject({ source: 'Gust of Wind', feet: 15 });
+    expect(pushCandidates([thunderwave({ round: null, spell: { id: null, name: 'Gust of Wind', slotLevel: 2 } })], TOKENS, viewer)[0]).toMatchObject({ source: 'Gust of Wind', feet: 15 });
   });
 });
 

@@ -278,6 +278,12 @@ model Campaign {
   // projectCombatEvent).
   playersSeeTargetNumbers Boolean @default(false)
 
+  // Mistwarden, 2026-12-19 (P8): a house rule, whether a player may push or
+  // pull a creature from one they control without a spell or a shove that
+  // grants it (token.push without eventId, services/forcedMove.ts). Off, the
+  // SRD's way: forced movement comes from an effect. The GM always may.
+  playersPushFreely Boolean @default(false)
+
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
   requireLevelUpApproval Boolean @default(false)
