@@ -170,8 +170,8 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 /** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
 const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 [.finger-controls_&]:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
 
-/** Whose turn it is, round the picture: 2 px of the row's own fill, then a 2 px ring in the map's turn gold (Robin 19.12.). Drawn outside the picture, so a downed fighter's dimmed picture leaves it at full strength. */
-const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-warning-ink)]';
+/** Whose turn it is: the picture's own 2 px border turns the map's turn gold (Robin 19.12.), one ring the size of every row's, drawn over the picture so a downed fighter's dimmed picture leaves it at full strength. */
+const TURN_RING = 'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:border-2 after:border-warning-ink';
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down' | 'menu';
@@ -465,11 +465,9 @@ function CombatantRow({
               />
             </span>
           ) : (
-            // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
-            <div className="rounded-full border-2 border-transparent">
-              <span className={cn('block rounded-full', isActive && TURN_RING)}>
-                <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
-              </span>
+            // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is the box's border.
+            <div className={cn('rounded-full border-2 border-transparent', isActive && TURN_RING)}>
+              <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
             </div>
           )}
           {/* With a mouse, the GM's Up and Down buttons cover the picture while
@@ -1005,9 +1003,9 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
 
         {(
           <div className="space-y-3">
-            {/* Active turn banner */}
+            {/* Active turn banner: the palette's plain fill, gold dot and words like the map's ring (lilac means selected, so no lilac frame or tint) */}
             {combatState.active && currentCombatant && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
+              <div className="flex items-center gap-2 px-3 py-2 bg-fill rounded-lg">
                 <div className="w-2 h-2 rounded-full bg-warning-ink animate-pulse shrink-0" />
                 <span className="text-xs font-semibold text-warning-ink truncate">
                   {tokenDisplayName(currentCombatant)}'s turn
