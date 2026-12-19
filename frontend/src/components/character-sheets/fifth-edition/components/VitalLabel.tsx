@@ -19,17 +19,16 @@ export const VITAL_SYMBOLS: Record<'hp' | 'ac' | 'speed' | 'init' | 'prof' | 'hd
 
 /**
  * A vital tile's label (look B, sheetStyle VITAL_*): the element's symbol and its name on one line of capitals, centred. The symbol
- * overhangs the capitals' 8.5 px line, so it never makes the label taller. `children` (after the word) are facts on the same line.
+ * overhangs the capitals' 8.5 px line, so it never makes the label taller.
  * One face per element (rules §5/§6): an element with a standard abbreviation (AC, HP) is written short at every width, the caller passes that word
  * and puts the full name in the tile's styled tooltip. The other words stay whole: a narrow tile gets less letter-spacing (sheetStyle VITAL_LABEL), and where
  * even that is too wide the caller stacks the symbol over the word with `className` (the sheet's STACKED, for a whole row at once).
  */
-export function VitalLabel({ icon: Icon, inkY = 0, label, className, children }: { icon: LucideIcon; inkY?: number; label: string; className?: string; children?: React.ReactNode }) {
+export function VitalLabel({ icon: Icon, inkY = 0, label, className }: { icon: LucideIcon; inkY?: number; label: string; className?: string }) {
   return (
     <div data-tile-label className={cn(VITAL_LABEL, 'flex w-full items-center justify-center gap-1.5', className)}>
       <Icon viewBox={`0 ${inkY} 24 24`} className="-my-1 size-3.5 shrink-0 text-brand-ink" aria-hidden="true" />
       <span className={CAP}>{label}</span>
-      {children}
     </div>
   );
 }

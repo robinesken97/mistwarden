@@ -434,7 +434,7 @@ export default function GmCharacterOverviewModal({
                     <div className="row row-lead row-flush col-span-full self-start">{identity}</div>
                   )}
 
-                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar and temp line under the figures), AC, passive Perception and hit dice (the class's die, no "d6" written).
+                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar under the figures, the temporary points in its top right corner), AC, passive Perception and hit dice (the class's die, no "d6" written).
                       They are items of the card's own subgrid, so each tile row is as high as the tallest card's: the pairs line up across siblings (rules §3). */}
                   <VitalTile
                     className="mt-u12"

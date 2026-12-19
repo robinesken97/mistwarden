@@ -83,6 +83,12 @@ describe('what a tap does', () => {
     await userEvent.hover(tile('Initiative'));
     expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/Click to roll/);
   });
+
+  it('says the full name of AC in the tile\'s tooltip, its label being the abbreviation', async () => {
+    render(<FifthEditionCharacterView character={sheet()} />);
+    await userEvent.hover(tile('Armor Class'));
+    expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/^Armor Class/);
+  });
 });
 
 describe('a fact or a flag', () => {
