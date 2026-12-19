@@ -552,6 +552,18 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
 
+/**
+ * The effects an SRD spell of several choices comes in, by the spell's own name ("Blindness/Deafness": blinded, deafened;
+ * "Bestow Curse": one per ability): each one's table key, for spellEffectFor, and its words ("blinded"). None for a spell
+ * of one effect. The Apply effect dialog offers them.
+ */
+export function srdSpellVariants(name: string): Array<{ key: string; label: string }> {
+  const base = `${name.trim().toLowerCase()} (`;
+  return Object.entries(SRD_SPELL_EFFECTS)
+    .filter(([key]) => key.startsWith(base))
+    .map(([key, effect]) => ({ key, label: effect.name.slice(effect.name.lastIndexOf('(') + 1, -1) }));
+}
+
 /** The effect an SRD spell puts on its targets, as a fresh copy, or undefined for a spell the table lacks. */
 export function srdSpellEffect(name: string): Effect | undefined {
   const effect = SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
