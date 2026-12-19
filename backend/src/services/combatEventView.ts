@@ -79,6 +79,9 @@ function consequencesFor(hp: boolean, list: readonly CombatConsequence[]): Comba
     .map(({ effectId: _effectId, ...c }) => c as CombatConsequence);
 }
 
+/** The target fields a player may be sent as they are (the others are shaped above or withheld): a new field of CombatTarget reaches no player until it is listed here. */
+const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', 'critical', 'pending', 'passedBy', 'disadvantage']);
+
 function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean): CombatTargetSent | null {
   const id = target.creature.tokenId;
   if (!sees(viewer, id)) {
@@ -94,7 +97,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
-  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }), ...(ability && viewer.readsSave(id) && { ability }) };
+  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
+  const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (damage) {
     sent.damage = {
@@ -120,11 +124,14 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { breakdown, reactions, byPlayer: _byPlayer, ...rest } = event;
+  // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
+  const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   return {
     ...rest,
+    ...(maskStage && { stage: 'rolled' as const }),
     against,
     targets,
     actor: event.actor && (viewer.controlsActor ? stripReal(event.actor) : creatureFor(viewer, event.actor)),

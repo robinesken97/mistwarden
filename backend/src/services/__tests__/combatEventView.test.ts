@@ -177,6 +177,35 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(secret, pc)!.targets[0].damage).toEqual({ applied: true, amount: 8471 });
   });
 
+  it('tells a player an event awaits a reaction only for a target whose sheet they read or control', () => {
+    const waiting = (): CombatEvent => ({ ...attack(), stage: 'awaitingReaction' });
+    expect(projectCombatEvent(waiting(), { ...player(), isGm: true })!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player())!.stage).toBe('rolled');
+    expect(projectCombatEvent(waiting(), player({ readByAll: (id) => id === 'orc' }))!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player({ seen: seen(['pc', 'orc'], ['orc']) }))!.stage).toBe('awaitingReaction');
+    // Not a hit: no card, nothing to hide.
+    const miss = { ...waiting(), targets: [{ ...waiting().targets[0], outcome: 'miss' as const }] };
+    expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
+  });
+
+  it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {
+    const cast = (): CombatEvent => {
+      const event = save();
+      event.options = ['Careful Spell', 'Heightened Spell'];
+      Object.assign(event.targets[0], { passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', futureField: 'leak', ac: 37 });
+      return event;
+    };
+    const sent = projectCombatEvent(cast(), player())!;
+    expect(sent.options).toEqual(['Careful Spell', 'Heightened Spell']);
+    expect(sent.targets[0]).toMatchObject({ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', pending: true });
+    expect(JSON.stringify(sent)).not.toMatch(/futureField|leak/);
+    // A target the viewer is not sent but whose roll they made is a masked row: its outcome only, whatever its fields.
+    const masked = projectCombatEvent(cast(), player({ seen: seen(['bob', 'mage']), controlsActor: true }))!;
+    expect(masked.targets[0]).toEqual({ creature: { masked: true, name: 'Unknown creature' }, pending: true });
+    expect(JSON.stringify(masked.targets)).not.toMatch(/passedBy|disadvantage|futureField/);
+    expect(projectCombatEvent(cast(), { ...player(), isGm: true })!.targets[0]).toMatchObject({ futureField: 'leak' });
+  });
+
   it('sends a secret event to the actor\'s player alone', () => {
     const event = { ...attack(), secret: true };
     expect(projectCombatEvent(event, player())).toBeNull();
