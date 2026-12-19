@@ -203,7 +203,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // and one attack a turn; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
   slow: {
     name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
-    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }],
+    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }, { kind: 'noReactions' }],
     hooks: [
       { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
       { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
@@ -428,7 +428,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // Up to 1 minute, concentration.
   confusion: {
     name: 'Confusion', source: { kind: 'spell', name: 'Confusion' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
-    modifiers: [],
+    modifiers: [{ kind: 'noReactions' }],
     hooks: [
       said('turnStart', 'target', 'Confusion: no reactions. Roll a d10: 1 move in a random direction, no action; 2-6 no move, no action; 7-8 melee attack a random creature in reach (else nothing); 9-10 act and move as you like'),
       saveEnds('wis'),
