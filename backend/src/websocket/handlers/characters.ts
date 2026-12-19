@@ -1128,7 +1128,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: 'The death save for this turn is already made' });
         return;
       }
-      // Off its turn in a fight a player's save is refused; the GM may roll it any time, and `manual` only reports
+      // Off its turn in a fight a player's save is refused, unless one is owed from a turn Next Round passed over ('owed'); the GM may roll it any time, and `manual` only reports
       // the roll, so it refuses nothing. Outside a fight there is no turn, and every roll counts.
       const mode = await campaignDeathSavesMode(socket.campaignId);
       if (turn === 'notTurn' && socket.role !== 'GM' && mode !== 'manual' && getState(socket.campaignId).active) {
@@ -1147,7 +1147,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           ...(!(await sheetReadByAll(socket.campaignId, character)) && { secret: true }),
         }, socket);
         if (!rolled.ok) {
-          if (turn === 'marked') unmarkDeathSaveRolled(socket.campaignId);
+          if (turn === 'marked' || turn === 'owed') unmarkDeathSaveRolled(socket.campaignId, turn === 'owed' ? characterId : undefined);
           socket.emit('error', { message: rolled.error });
           return;
         }
@@ -1155,8 +1155,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
 
       const byHandRoll = typeof byHand === 'number';
-      // Made this turn, in every mode: the prompt is not offered again until the turn moves.
-      if (turn === 'marked') await resendInitiativeState(io, socket.campaignId);
+      // Made this turn (or the one owed from a passed turn), in every mode: the prompt is not offered again until the turn moves.
+      if (turn === 'marked' || turn === 'owed') await resendInitiativeState(io, socket.campaignId);
       if (mode !== 'auto') {
         // Manual: the roll is logged and the counters stay the player's to
         // mark. Suggest: the outcome is proposed, and deathSave.accept applies
