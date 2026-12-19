@@ -236,9 +236,10 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }],
   },  // "Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack". One round on the caster's clock:
   // it ends as the caster's next turn starts. The reaction is the caster's to take; "no damage from magic missile" is the player's to tell.
+  // As a reaction to a hit (reactions.ts), the +5 counts against the triggering attack too.
   shield: {
     name: 'Shield', source: { kind: 'spell', name: 'Shield' }, duration: { rounds: 1 },
-    modifiers: [{ kind: 'bonus', target: 'ac', amount: 5 }],
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: 5 }, { kind: 'reaction', reaction: { on: 'hit', do: 'ac', amount: 5, rounds: 1 } }],
   },
   // "Becomes invisible until the spell ends". Up to 1 hour, concentration. "The spell ends for a target that attacks or casts a spell":
   // the player's to end. More targets for a higher slot are the caster's to pick.

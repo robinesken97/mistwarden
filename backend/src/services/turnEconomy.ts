@@ -92,7 +92,7 @@ export async function campaignSettings(campaignId: string): Promise<CampaignSett
 }
 
 /** An automation rule's mode; `suggest` where the campaign never set one (the Rules tab's default). */
-export function modeOf(automation: Record<string, unknown>, rule: 'standardActions' | 'opportunityAttacks'): AutomationMode {
+export function modeOf(automation: Record<string, unknown>, rule: 'standardActions' | 'opportunityAttacks' | 'reactions'): AutomationMode {
   const mode = automation[rule];
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
 }
