@@ -224,7 +224,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       rows={placed.map(([group, s]) => {
         // By class, a level beside the facts where the list offers more than one.
         const facts: React.ReactNode[] = [classed && levelFilter && levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
-        return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) };
+        return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} bare />, ...rowState?.(s) };
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
@@ -350,7 +350,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
                         : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
                     </div>
-                    {r.details && open.has(rk) && <div id={`pick-details-${rk}`}>{r.details}</div>}
+                    {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={`pick-details-${rk}`} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
                   </li>
                 );
               })}
