@@ -322,10 +322,13 @@ const AttackEntry: React.FC<{
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
       {compact ? (
         // The roll lines under it already say the bonus and the damage: the title, and its kind and reach as a meta line. The "how it is worked out" tile is the head's trailing slot.
-        <div className={cn('library-picker-text', derived && 'flex items-center justify-between gap-3')}>
-          {derived ? <div className="min-w-0">{head}</div> : head}
-          {derived && <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} tile />}
-        </div>
+        derived ? (
+          // shortcut: no room kept for the tile beside a long name; only Unarmed Strike and feature attacks are derived in a form, upgrade when one has a name wider than the card.
+          <div className="relative">
+            <div className="library-picker-text">{head}</div>
+            <div className="absolute top-1/2 right-0 -translate-y-1/2"><AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} tile /></div>
+          </div>
+        ) : <div className="library-picker-text">{head}</div>
       ) : (
         <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
           <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
