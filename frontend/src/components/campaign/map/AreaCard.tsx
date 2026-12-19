@@ -10,15 +10,15 @@
 // the last, a soft button, for who may erase the area.
 //
 // While Move is armed the card shrinks to its head, Move and the line under it
-// (parts, Covers and Delete come back when Move is done or put away), and on a
-// narrow canvas AreaCardFloat docks it to the edge farther from the area, so the
-// squares around the area stay free to tap.
+// (parts, Covers and Delete come back when Move is done or put away).
 //
-// AreaCardFloat puts it under the area on the map, inside the canvas, from its
-// measured size (the card grows with what it covers).
+// AreaCardFloat puts it by the area on the map, inside the canvas, from its
+// measured size (the card grows with what it covers): below the area, else above,
+// else beside it, else where it covers least. On a narrow canvas it docks to the
+// edge farther from the area, idle or armed, so the squares around the area stay free to tap.
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Droplet, EyeOff, Ruler, X, Zap } from 'lucide-react';
 import type { MapArea } from '@/types/areas';
 import type { Token } from '@/types';
@@ -137,16 +137,46 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
 }
 
 const MARGIN = 8;
-/** A canvas narrower than this is a phone's: the armed card docks to an edge. */
+/** A canvas narrower than this is a phone's: the card docks to an edge. */
 export const DOCK_BELOW = 480;
 
+type Box = { minX: number; minY: number; maxX: number; maxY: number };
+type Side = 'below' | 'above' | 'right' | 'left';
+/** Where the card likes to be, first choice first. */
+const SIDES: readonly Side[] = ['below', 'above', 'right', 'left'];
+
 /**
- * The card on the map: its top-left under `at` (the area's box, in canvas pixels), moved to stay inside `bounds` by its own measured
- * size, and no wider or taller than the canvas less its margin (it scrolls). It is measured again when it grows, so more tokens under it move it up.
- * While Move is armed on a canvas narrower than DOCK_BELOW it docks across the canvas, to the edge (top or bottom) farther from the area's middle, chosen
- * once when it arms and kept until it is done, so it never jumps under a finger. `bottomInset`: what covers the canvas's foot (the table's chrome).
+ * Where the card stands by its area (`box`, canvas pixels): on the first side with room that leaves the area uncovered, else on the side that
+ * covers least of it. Always inside the canvas (less `bottomInset` at its foot) and 8 px from its edges.
  */
-export function AreaCardFloat({ at, bounds, bottomInset = 0, centreY = at.y, ...card }: AreaCardProps & { at: { x: number; y: number }; bounds: { width: number; height: number }; bottomInset?: number; /** The area's middle, in canvas pixels, for choosing the edge (a tall area ends low but sits high); its foot if left out. */ centreY?: number }) {
+export function placeCard(box: Box, size: { width: number; height: number }, bounds: { width: number; height: number }, bottomInset = 0, only?: Side): { side: Side; left: number; top: number } {
+  const w = size.width;
+  const h = Math.min(size.height, Math.max(0, bounds.height - bottomInset - 2 * MARGIN));
+  const clampX = (x: number) => Math.min(Math.max(MARGIN, x), Math.max(MARGIN, bounds.width - w - MARGIN));
+  const clampY = (y: number) => Math.min(Math.max(MARGIN, y), Math.max(MARGIN, bounds.height - bottomInset - h - MARGIN));
+  const spot = (side: Side) => {
+    switch (side) {
+      case 'below': return { left: clampX(box.minX), top: clampY(box.maxY + MARGIN) };
+      case 'above': return { left: clampX(box.minX), top: clampY(box.minY - MARGIN - h) };
+      case 'right': return { left: clampX(box.maxX + MARGIN), top: clampY(box.minY) };
+      case 'left': return { left: clampX(box.minX - MARGIN - w), top: clampY(box.minY) };
+    }
+  };
+  const covered = ({ left, top }: { left: number; top: number }) => (
+    Math.max(0, Math.min(left + w, box.maxX) - Math.max(left, box.minX)) * Math.max(0, Math.min(top + h, box.maxY) - Math.max(top, box.minY))
+  );
+  const scored = (only ? [only] : SIDES).map((side) => ({ side, ...spot(side) }));
+  return scored.map((c) => ({ c, area: covered(c) })).reduce((best, next) => (next.area < best.area ? next : best)).c;
+}
+
+/**
+ * The card on the map, by its area (`box`, canvas pixels): on the side of it with room (placeCard), by its own measured size (the card grows
+ * with what it covers), and no wider or taller than the canvas less its margin (it scrolls). The side is kept while Move is armed or a pointer
+ * is down, so the card never jumps under a finger; it is chosen again when they end (a sent move changes where the area is).
+ * On a canvas narrower than DOCK_BELOW it docks across the canvas instead, idle or armed, to the edge (top or bottom) farther from the area's middle,
+ * kept the same way. `bottomInset`: what covers the canvas's foot (the table's chrome).
+ */
+export function AreaCardFloat({ box, bounds, bottomInset = 0, ...card }: AreaCardProps & { box: Box; bounds: { width: number; height: number }; bottomInset?: number }) {
   const ref = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -158,16 +188,32 @@ export function AreaCardFloat({ at, bounds, bottomInset = 0, centreY = at.y, ...
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const down = () => setHeld(true);
+    const up = () => setHeld(false);
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  const frozen = held || card.move.armed;
   const [edge, setEdge] = useState<'top' | 'bottom' | null>(null);
-  const dock = card.move.armed && !!card.move.reach && bounds.width < DOCK_BELOW;
-  if (dock && edge === null) setEdge(centreY > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom');
-  else if (!dock && edge !== null) setEdge(null);
+  const [side, setSide] = useState<Side | null>(null);
+  const dock = bounds.width < DOCK_BELOW;
+  const edgeNow = (box.minY + box.maxY) / 2 > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom';
+  const best = placeCard(box, size, bounds, bottomInset);
+  if (dock ? edge === null || (!frozen && edge !== edgeNow) : edge !== null) setEdge(dock ? edgeNow : null);
+  if (dock ? side !== null : side === null || (!frozen && side !== best.side)) setSide(dock ? null : best.side);
   const maxHeight = Math.max(0, bounds.height - bottomInset - 2 * MARGIN);
   if (dock && edge) {
-    const side = edge === 'top' ? { top: MARGIN } : { bottom: bottomInset + MARGIN };
-    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight, ...side }} />;
+    const at = edge === 'top' ? { top: MARGIN } : { bottom: bottomInset + MARGIN };
+    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight, ...at }} />;
   }
-  const left = Math.min(Math.max(MARGIN, at.x), Math.max(MARGIN, bounds.width - size.width - MARGIN));
-  const top = Math.min(Math.max(MARGIN, at.y + MARGIN), Math.max(MARGIN, bounds.height - size.height - MARGIN));
+  const { left, top } = side && side !== best.side ? placeCard(box, size, bounds, bottomInset, side) : best;
   return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" style={{ left, top, maxWidth: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: Math.max(0, bounds.height - 2 * MARGIN) }} />;
 }

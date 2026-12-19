@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the spell area card stays off its area, and Move draws the picked square)
+- The tapped area's card stands below its area, else above it, else beside it, else where it covers least of it, always inside the canvas and beside the tool rail; after a move it takes its place again, so it no longer lies over the area's new square. It keeps its side while Move is armed or a pointer is down, so it never jumps under a finger. The area's name plate counts as part of the area.
+- On a map narrower than 480 px the card docks across the edge farther from the area when idle too (it did only while armed), by the same rule: kept while armed or a pointer is down, chosen again after.
+- While Move is armed, the picked square is drawn on the map: the area's own outline, dashed in its colour, where the server says it would stop (not at the raw pick, so a wall or a creature shows).
+- Moving a placed area walks at most its reach by the map's diagonal rule, as before (a test pins the geometry: 2 across and 6 down is 30 ft flat, over 30 alternating).
+
 ### Changed (the tapped spell area's card on the push card's block)
 - The card that opens when a placed area is tapped (Flaming Sphere, Moonbeam, any template) has the prompt card's look: 16 px padding, the title tile and the serif title (a long name wraps), the ghost X, and one line of parts under the title: the size with its ruler, the area's dice with their damage symbol and type, the look, and "DM only", with short hairlines instead of middle dots.
 - "Covers" is an accent sub-header with its count over one row per token, in a list that scrolls; the card has one width and stays inside the map by its own measured height.

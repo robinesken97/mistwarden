@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 /** The tapped area's card (map/AreaCard.tsx): what it shows and what it can still do, and Move's three looks. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AreaCard, { AreaCardFloat, areaFactParts, areaTitle, DOCK_BELOW, type AreaCardProps } from '../AreaCard';
 import type { Token } from '@/types';
@@ -146,7 +146,7 @@ describe('the tapped area card', () => {
   });
 });
 
-/** The card on a canvas of the given size, its area's box ending at `y`; layout is stood in for by a card of 336 x 400 (jsdom has none). */
+/** The card on the map, by its area's box (canvas pixels); layout is stood in for by a card of 336 x 400 (jsdom has none). */
 describe('the card on the map', () => {
   const CARD = { width: 336, height: 400 };
   function stand() {
@@ -155,11 +155,19 @@ describe('the card on the map', () => {
     class RO { constructor(private cb: () => void) {} observe() { this.cb(); } unobserve() {} disconnect() {} }
     vi.stubGlobal('ResizeObserver', RO);
   }
-  const float = (at: { x: number; y: number }, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { bottomInset?: number; centreY?: number } = {}) => (
-    <AreaCardFloat area={SPHERE} covers={[]} move={move()} onClose={() => undefined} at={at} bounds={bounds} {...extra} {...over} />
+  /** An area's box, square, with its top-left at x, y. */
+  const at = (x: number, y: number, size = 100) => ({ minX: x, minY: y, maxX: x + size, maxY: y + size });
+  type Box = ReturnType<typeof at>;
+  const float = (box: Box, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { bottomInset?: number } = {}) => (
+    <AreaCardFloat area={SPHERE} covers={[]} move={move()} onClose={() => undefined} box={box} bounds={bounds} {...extra} {...over} />
   );
   const put = () => screen.getByRole('dialog', { name: 'Spell area' }).style;
   const num = (v: string) => Number.parseFloat(v);
+  const rect = () => { const s = put(); return { left: num(s.left), top: num(s.top) }; };
+  /** Whether the card covers any of `box`. */
+  const covers = (box: Box) => { const { left, top } = rect(); return left < box.maxX && left + CARD.width > box.minX && top < box.maxY && top + CARD.height > box.minY; };
+  const armedMove = () => move({ armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' });
+  const phone = { width: 360, height: 600 };
   beforeEach(stand);
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -169,29 +177,67 @@ describe('the card on the map', () => {
     delete HTMLElement.prototype.offsetHeight;
   });
 
-  it('sits under its area, and stays 8 px inside the canvas at all four edges', () => {
-    const bounds = { width: 800, height: 700 };
-    const place = (at: { x: number; y: number }) => { const view = render(float(at, bounds)); const s = put(); const r = { left: num(s.left), top: num(s.top) }; view.unmount(); return r; };
-    expect(place({ x: 100, y: 100 })).toEqual({ left: 100, top: 108 });
-    expect(place({ x: -50, y: -50 })).toEqual({ left: 8, top: 8 });
-    const right = place({ x: 790, y: 100 });
-    expect(right.left).toBe(800 - CARD.width - 8);
-    const bottom = place({ x: 100, y: 690 });
-    expect(bottom.top).toBe(700 - CARD.height - 8);
-    // A canvas smaller than the card: the card is held to canvas less margins and scrolls.
-    render(float({ x: 10, y: 10 }, { width: 300, height: 300 }));
+  it('sits under its area, and is held to a canvas smaller than itself', () => {
+    render(float(at(100, 100), { width: 800, height: 700 }));
+    expect(rect()).toEqual({ left: 100, top: 208 });
+    cleanup();
+    // A canvas lower than the card: the card is held to canvas less margins and scrolls.
+    render(float(at(10, 10, 20), { width: 500, height: 300 }));
     const small = put();
-    expect(num(small.maxWidth)).toBe(284);
+    expect(num(small.maxWidth)).toBe(484);
     expect(num(small.maxHeight)).toBe(284);
-    expect(num(small.left)).toBe(8);
-    expect(num(small.top)).toBe(8);
+    expect(num(small.left)).toBe(38); // no room below or above: beside it
   });
 
-  const armedMove = () => move({ armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' });
+  it('goes above the area where there is no room below, and does not lie over it', () => {
+    const area = at(100, 500);
+    render(float(area, { width: 800, height: 700 }));
+    expect(rect()).toEqual({ left: 100, top: 500 - 8 - CARD.height });
+    expect(covers(area)).toBe(false);
+  });
 
-  it('docks across a narrow canvas to the edge farther from the area while armed: area high, card at the foot', () => {
-    const bounds = { width: 360, height: 600 };
-    render(float({ x: 100, y: 120 }, bounds, { move: armedMove() }, { bottomInset: 40 }));
+  it('goes beside the area where there is room neither below nor above: right first, else left', () => {
+    const area = at(100, 100, 500);
+    render(float(area, { width: 1200, height: 700 }));
+    expect(rect().left).toBe(608);
+    expect(covers(area)).toBe(false);
+    cleanup();
+    const low = at(700, 100, 500);
+    render(float(low, { width: 1200, height: 700 }));
+    expect(rect().left).toBe(700 - 8 - CARD.width);
+    expect(covers(low)).toBe(false);
+  });
+
+  it('where nothing is free it takes the place that covers least of the area', () => {
+    // 700 x 700 on 800 x 800: below would cover 336 x 348, above 336 x 368, the left 304 x 400, the right (held inside the canvas) 284 x 400, the least.
+    const area = at(40, 40, 700);
+    render(float(area, { width: 800, height: 800 }));
+    const { left, top } = rect();
+    const overlap = (Math.min(left + CARD.width, area.maxX) - Math.max(left, area.minX)) * (Math.min(top + CARD.height, area.maxY) - Math.max(top, area.minY));
+    expect(overlap).toBe(284 * 400);
+  });
+
+  it('keeps its side while a pointer is down and while Move is armed, and chooses again after', () => {
+    const bounds = { width: 800, height: 700 };
+    const view = render(float(at(100, 100), bounds));
+    expect(rect().top).toBe(208);
+    fireEvent.pointerDown(window);
+    // The area is panned low under the finger: the card stays below (held inside the canvas), it does not jump above.
+    view.rerender(float(at(100, 500), bounds));
+    expect(rect().top).toBe(700 - CARD.height - 8);
+    fireEvent.pointerUp(window);
+    expect(rect().top).toBe(500 - 8 - CARD.height);
+    view.rerender(float(at(100, 100), bounds));
+    expect(rect().top).toBe(208);
+    view.rerender(float(at(100, 100), bounds, { move: armedMove() }));
+    view.rerender(float(at(100, 500), bounds, { move: armedMove() }));
+    expect(rect().top).toBe(700 - CARD.height - 8);
+    view.rerender(float(at(100, 500), bounds));
+    expect(rect().top).toBe(500 - 8 - CARD.height);
+  });
+
+  it('docks across a narrow canvas to the edge farther from the area, idle too: area high, card at the foot', () => {
+    render(float(at(50, 70), phone, {}, { bottomInset: 40 }));
     const s = put();
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
     expect(num(s.left)).toBe(8);
@@ -200,34 +246,30 @@ describe('the card on the map', () => {
     expect(s.top).toBe('');
   });
 
-  it('docks to the top when the area is low, and does not move to the other edge while armed', () => {
-    const bounds = { width: 360, height: 600 };
-    const view = render(float({ x: 100, y: 500 }, bounds, { move: armedMove() }));
+  it('docks to the top when the area is low, and does not move to the other edge while armed or while a pointer is down', () => {
+    const view = render(float(at(50, 450), phone, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('top');
     expect(num(put().top)).toBe(8);
-    // The area's box moves to the middle of the other half (a pan, a pick that changes the picture): the card stays where it was.
-    view.rerender(float({ x: 100, y: 100 }, bounds, { move: armedMove() }));
+    view.rerender(float(at(50, 50), phone, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('top');
-    // Done or put away: back under the area, the latch gone.
-    view.rerender(float({ x: 100, y: 100 }, bounds, { move: move() }));
-    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBeNull();
-    expect(num(put().top)).toBe(108);
-    // Armed again with the area high: the other edge now.
-    view.rerender(float({ x: 100, y: 100 }, bounds, { move: armedMove() }));
+    // Done or put away: the edge is chosen again, the foot now (the area is high).
+    view.rerender(float(at(50, 50), phone));
+    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
+    fireEvent.pointerDown(window);
+    view.rerender(float(at(50, 450), phone));
+    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
+    fireEvent.pointerUp(window);
+    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('top');
+  });
+
+  it('chooses the edge by the area\'s middle: a tall area high on the canvas that ends low docks the card at the foot', () => {
+    render(float({ minX: 50, maxX: 150, minY: 100, maxY: 450 }, phone, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
   });
 
-  it('chooses the edge by the area\'s middle, not its foot: a tall area high on the canvas that ends low docks the card at the foot', () => {
-    render(float({ x: 100, y: 450 }, { width: 360, height: 600 }, { move: armedMove() }, { centreY: 200 }));
-    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
-  });
-
-  it('does not dock on a canvas of 480 px or more, and not while idle', () => {
-    const { unmount } = render(float({ x: 100, y: 100 }, { width: DOCK_BELOW, height: 700 }, { move: armedMove() }));
+  it('does not dock on a canvas of 480 px or more', () => {
+    render(float(at(100, 100), { width: DOCK_BELOW, height: 700 }, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBeNull();
-    expect(num(put().top)).toBe(108);
-    unmount();
-    render(float({ x: 100, y: 100 }, { width: 360, height: 700 }));
-    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBeNull();
+    expect(rect().top).toBe(208);
   });
 });
