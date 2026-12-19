@@ -46,7 +46,7 @@ describe('innate spells read from the library', () => {
     expect(screen.getByText('2nd level')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
     expect(screen.getByRole('button', { name: 'Roll Damage 3d10 fire for Hellish Rebuke' })).toBeInTheDocument();
-    expect(screen.getByText(/against DC 14/)).toBeInTheDocument();
+    expect(screen.getByText('DC 14')).toBeInTheDocument(); // the save's DC in the spell's box (Robin 18.12., 01c)
     expect(screen.queryByText('Library changed notice')).toBeNull(); // no sheet row was copied from the library, so none can be out of date
     fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({

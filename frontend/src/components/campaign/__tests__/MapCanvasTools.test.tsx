@@ -1238,7 +1238,7 @@ describe('Preview Player View', () => {
     const choices = within(asPlayerList()).getAllByRole('button', { pressed: false }).concat(within(asPlayerList()).getAllByRole('button', { pressed: true }))
       .filter((b) => b.hasAttribute('data-menu-row'));
     expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (DM view)']);
-    expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select');
+    expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select.');
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Goblin' }));
     // A row starts the preview and closes the list.
@@ -1322,7 +1322,7 @@ describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
     fireEvent.contextMenu(surface(), square(0, 19));
     fireEvent.click(screen.getByText('Hide from Players'));
 
-    expect(await screen.findByText('Could not hide the token from players')).toBeInTheDocument();
+    expect(await screen.findByText('Could not hide the token from players.')).toBeInTheDocument();
   });
 });
 

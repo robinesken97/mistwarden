@@ -63,11 +63,24 @@ describe('the DM\'s trigger card', () => {
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
     send('area.damage', dealt);
     const card = screen.getByRole('region', { name: 'Trigger Glyph of Warding, resolved' });
-    expect(card).toHaveTextContent('Brann set off Glyph of Warding and would take 26, DEX save 9 against DC 14 fails.');
+    expect(card).toHaveTextContent('Brann set off Glyph of Warding and would take 26.');
+    // The save is a line of parts under it: DC and ability, the d20's total, the outcome word.
+    expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX9Fail');
     expect(card).toHaveTextContent('Glyph of Warding is gone, it was once only.');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-brann', delta: -26, damageType: 'fire', magical: true });
     expect(screen.queryByRole('region', { name: /Trigger Glyph of Warding/ })).toBeNull();
+  });
+
+  it('manual: the lead says what to roll, the save line holds the DC and the ability only', async () => {
+    send('trigger.fired', { ...fired, mode: 'manual' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+    send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
+    const { rolled: _r, amount: _a, ...manual } = dealt;
+    send('area.damage', { ...manual, mode: 'manual', save: { ability: 'dex', dc: 14 } });
+    const card = screen.getByRole('region', { name: 'Trigger Glyph of Warding, resolved' });
+    expect(card).toHaveTextContent('Brann set off Glyph of Warding. Roll 5d8.');
+    expect(card.querySelector('[data-save-parts]')?.textContent).toBe('DC 14 DEX');
   });
 
   it('says how a glyph went off: caught in its burst, its door opened, the DM, and a spell it holds (D3)', () => {

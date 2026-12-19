@@ -58,7 +58,7 @@ it('puts the formula after the dice on their line, in the one readable form', ()
   const { text } = draw();
   const expr = text.querySelector('[data-dice-line="expr"]') as HTMLElement;
   expect(expr).toHaveTextContent('2d8 + 1d6 + 4');
-  expect(expr.parentElement).toContainElement(text.querySelector('.h-6'));
+  expect(expr.parentElement).toContainElement(text.querySelector('.h-5'));
   expect(expr.parentElement!.previousElementSibling).toBe(text.querySelector('[data-dice-line="what"]'));
   // The old layout a has no second place for it.
   expect(text.querySelectorAll('[data-dice-line="expr"]')).toHaveLength(1);
@@ -70,11 +70,20 @@ it('puts a gap token between two lines, never a literal', () => {
   expect(text.innerHTML).not.toMatch(/mt-u8|font-mono text-xs/);
 });
 
-it('draws a line per type over the total when a roll has more than one, symbol and sum, each a centred group', () => {
+/** What a reader sees of an element: its text without the parts laid in unseen (aria-hidden, OnLine's widest box). */
+const seen = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((part) => part.remove());
+  return copy.textContent;
+};
+
+it('draws a line per type over the total when a roll has more than one, each sum on the total\'s line with its symbol in the slot', () => {
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
-  expect(lines.map((el) => el.textContent)).toEqual(['Piercing17', 'Radiant3']);
-  expect(lines.every((el) => el.querySelector('svg') && /justify-center/.test(el.className))).toBe(true);
+  expect(lines.map(seen)).toEqual(['Piercing17', 'Radiant3']);
+  // Round 13d: OnLine, the symbol in the slot left of the figure box, the sum in the total's box (the list's widest total laid in it unseen, r14a).
+  expect(lines.every((el) => el.querySelector('[aria-hidden="true"] svg') && el.querySelector('.grid-cols-\\(--on-line\\)'))).toBe(true);
+  expect(lines.every((el) => el.querySelector('.invisible .after\\:content-\\(--roll-widest\\)'))).toBe(true);
   expect(right.lastElementChild).toHaveTextContent('= 20');
   // The symbol is no tab stop and carries no tooltip of its own: its name is text for a screen reader.
   expect(right.querySelector('[tabindex], [aria-label]')).toBeNull();
@@ -127,13 +136,17 @@ it('shows no symbol where the roll does not say which term is of which type', ()
   expect(draw({ roll: some }).text.querySelector('[data-dice-line="expr"]')).toHaveTextContent('1d8 + 1d4Radiant + 2');
 });
 
-it('centres every entry\'s numbers on one line: one column width for the list, the symbol groups counted in', () => {
-  const style = rollColumns([hit, { ...hit, id: 'h2', result: 140 }]);
-  expect(style).toMatchObject({ '--roll-total': '3ch', '--roll-group': 0, '--roll-slot': 1 });
-  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toMatchObject({ '--roll-total': '2ch', '--roll-group': (2 / 3) * 2, '--roll-slot': 1 });
-  // One type: its symbol stands beside the total, in a slot of its own; the total stays on the centre line.
-  expect(rollColumns([stored([['8d6', 'fire']], [[4, 6, 3, 5, 2, 6, 1, 2]])])).toMatchObject({ '--roll-group': 0, '--roll-slot': 1 });
-  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(max\(var\(--roll-total/);
+it('centres every entry\'s numbers on one line: one figure box for the list, flush on the right line, the symbol\'s slot left of it', () => {
+  // Every distinct total of the list, a line each, laid in the one figure box unseen: the box is as wide as the widest by its advance.
+  expect(rollColumns([{ ...hit, result: 140 }, { ...hit, id: 'h2', result: 9 }, { ...hit, id: 'h3', result: 140 }])).toEqual({ '--roll-widest': '"140\\A 9"' });
+  expect(rollColumns([{ ...hit, result: 11 }], ['28'])).toEqual({ '--roll-widest': '"11\\A 28"' });
+  expect(rollColumns([])).toEqual({});
+  // Two tracks (slot, box) and no mirrored slot: the box ends on the column's right edge, on every line of the column.
+  const lines = [...draw().right.querySelectorAll<HTMLElement>('.grid-cols-\\(--on-line\\)')];
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.every((l) => l.style.getPropertyValue('--on-line') === 'minmax(1.375rem,1fr) auto')).toBe(true);
+  expect(lines.every((l) => l.children.length === 2)).toBe(true);
+  expect(draw().right.innerHTML).toMatch(/after:content-\(--roll-widest\)/);
   expect(draw().right.innerHTML).toMatch(/text-center/);
 });
 
@@ -142,4 +155,18 @@ it('shows no empty bonus and no formula for an automatic failure', () => {
   expect(card.querySelector('[data-dice-line="expr"]')).toBeNull();
   expect(card).not.toHaveTextContent('+ 0');
   expect(card).toHaveTextContent('Automatic failure');
+});
+
+it('folds a roll of more than twelve dice to "[die] N dice" and a chevron that opens the boxes (r14a, B4)', async () => {
+  const many = (n: number): DiceRolledEvent => ({ ...hit, expression: `${n}d6`, result: n * 3, breakdown: { expression: `${n}d6`, formula: '', total: n * 3, rolls: [{ type: 'dice', notation: `${n}d6`, count: n, sides: 6, results: Array(n).fill(3), total: n * 3 }] } });
+  const { text } = draw({ roll: many(40) });
+  const fold = text.querySelector('[data-dice-fold]');
+  expect(fold).toHaveTextContent('40 dice');
+  expect(fold!.querySelectorAll('svg').length).toBe(2);
+  expect(text.querySelectorAll('.rounded-md.font-mono')).toHaveLength(0);
+  const { fireEvent, screen } = await import('@testing-library/react');
+  fireEvent.click(screen.getByRole('button', { name: 'Show the dice' }));
+  expect(text.querySelectorAll('.rounded-md.font-mono')).toHaveLength(40);
+  // Twelve stay open.
+  expect(draw({ roll: many(12) }).text.querySelector('[data-dice-fold]')).toBeNull();
 });

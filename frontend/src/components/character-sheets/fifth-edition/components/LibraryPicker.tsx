@@ -16,7 +16,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
@@ -117,6 +117,7 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
     <PickerDialog
       campaignId={campaignId}
       title={title}
+      icon={Package}
       what="items"
       search={search}
       onSearch={setSearch}
@@ -164,6 +165,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
     <PickerDialog
       campaignId={campaignId}
       title={title}
+      icon={Sparkles}
       action={action}
       chosenId={chosenId}
       what="spells"
@@ -194,10 +196,12 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId, toggles }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId, toggles }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
+  /** The title's tile: the library's icon (items, spells), as its tab shows it. */
+  icon: LucideIcon;
   what: string;
   search: string;
   onSearch: (value: string) => void;
@@ -228,6 +232,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
       open
       onClose={onClose}
       title={title}
+      icon={icon}
       layer="overlay"
       fitViewport
       footer={<Button type="button" variant="soft" onClick={onClose}>Done</Button>}

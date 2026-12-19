@@ -9,7 +9,10 @@
 
 import type { ReactNode } from 'react';
 import { dieForExpression } from '@/utils/rollFormula';
+import { cn } from '@/utils/cn';
 import { DieButton } from './DieButton';
+
+const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 export interface RollEntryProps {
   /** What picks the die: the roll's formula with its dice ("2d8+7"). */
@@ -27,17 +30,28 @@ export interface RollEntryProps {
   children?: ReactNode;
   /** With advantage or disadvantage: two d20 on the die (DieButton `mode`, the roll popup, mock ctx 8). */
   mode?: 'adv' | 'dis';
+  /** Not a roll (a spell's target count): this symbol in the die's 44 px frame, shown only, instead of the die. */
+  symbol?: ReactNode;
 }
 
-export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode }: RollEntryProps) {
+export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol }: RollEntryProps) {
   const text = (
     <div className="min-w-0">
-      <div className="text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-        {headline}{at && <span className="ml-1.5 text-[13px] font-normal text-ink-muted">{at}</span>}
+      {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps; the line keeps its 24 px. */}
+      <div className="flex h-6 items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
+        <span className={CAP}>{headline}</span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
       </div>
       {children && <div className="text-sm leading-5 text-ink-secondary">{children}</div>}
     </div>
   );
+  if (symbol) {
+    return (
+      <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
+        <span aria-hidden="true" className="inline-grid size-11 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/45">{symbol}</span>
+        {text}
+      </div>
+    );
+  }
   const hasDie = dieForExpression(expression) !== null;
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">

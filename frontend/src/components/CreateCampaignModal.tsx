@@ -128,7 +128,7 @@ export default function CreateCampaignModal({
         {/* Form */}
         <form id="create-campaign-form" onSubmit={handleSubmit} className="space-y-4">
           <BlockStack>
-            <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
+            <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters).`}>
               {(field) => (
                 <Input
                   {...field}

@@ -14,9 +14,11 @@ export interface StateIconProps {
   size?: number;
   /** The effect's or condition's name when the symbol stands alone. */
   label?: string;
+  /** The box as wide as the symbol's ink (see GlyphIcon): for a symbol and a word centred as one. */
+  trim?: boolean;
   className?: string;
 }
 
-export default function StateIcon({ name, size = 20, label, className }: StateIconProps) {
-  return <GlyphIcon glyph={STATE_ICON_GLYPHS[name]} size={size} label={label} className={className} />;
+export default function StateIcon({ name, size = 20, label, trim, className }: StateIconProps) {
+  return <GlyphIcon glyph={STATE_ICON_GLYPHS[name]} size={size} label={label} trim={trim} className={className} />;
 }

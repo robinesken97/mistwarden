@@ -23,6 +23,9 @@ import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { PanelHeader } from '@/components/ui';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import DiceRoller from '@/components/campaign/DiceRoller';
+import { ModeMark } from '@/components/campaign/DiceResult';
+import StateIcon from '@/components/ui/StateIcon';
+import { MockNote } from './targetPick/parts';
 import CustomRollFooter from '@/components/campaign/CustomRollFooter';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
@@ -113,7 +116,8 @@ const DICE: DiceRolledEvent[] = [
   sample('d5', ME, 8, '(1d6+2)*2', [{ sides: 6, results: [4] }], 2, 12, { characterName: 'Brann', kind: 'custom', label: 'Doubled', purpose: 'Doubled' }),
   sample('d6', ME, 7, '16+3+4', [], null, 23, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)' }),
   typed('d7', ME, 6, [['10d6+40', 'force']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3]], { characterName: 'Ilse', kind: 'damage', label: 'Disintegrate (force)', purpose: 'Disintegrate Damage (force)' }),
-  typed('d8', ME, 5, [['20d6', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3, 5, 5, 1, 4, 6, 2, 3, 3, 4, 6]], { characterName: 'Odo', kind: 'damage', label: 'Meteor Swarm (fire)', purpose: 'Meteor Swarm Damage (fire)' }),
+  // A giant spell (r14a): 40 dice of two types, a three-figure total (77 + 73 = 150), the widest of the log.
+  typed('d8', ME, 5, [['20d6', 'fire'], ['20d6', 'bludgeoning']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3, 5, 5, 1, 4, 6, 2, 3, 3, 4, 6], [4, 2, 5, 3, 6, 1, 3, 4, 5, 2, 6, 3, 4, 1, 5, 6, 2, 3, 4, 4]], { characterName: 'Odo', kind: 'damage', label: 'Meteor Swarm (fire, bludgeoning)', purpose: 'Meteor Swarm Damage (fire, bludgeoning)' }),
   typed('d9', ME, 4, [['8d6kh6+2', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6]], { characterName: 'Odo', kind: 'damage', label: 'Chromatic Orb (fire)', purpose: 'Chromatic Orb Damage (fire)' }),
   sample('d10', ME, 3, '4d6kh3', [{ sides: 6, results: [4, 2, 6, 5], kept: [4, 6, 5], notation: '4d6kh3' }], null, 15),
   sample('d11', ME, 2, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
@@ -198,6 +202,28 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
   };
 }
 
+/** The 18 px symbol of a row's second line on the cap band of its 16 px words (rules §5). */
+const ON_CAPS_18 = 'inline-block [vertical-align:calc(.35em-.5625rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
+/**
+ * ?adv=compare (r14a2, B21): the log's advantage and disadvantage arrows beside the thin boon and bane arrows of an effect (stateIconData) at a second line's 18 px,
+ * in the same colours, so Robin can judge two arrows of one direction side by side. Picture only.
+ */
+function AdvCompare() {
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-4" data-adv-compare="">
+      <MockNote>Comparison for B21: the effect arrows (boon, bane, 18 px) beside the log&apos;s advantage and disadvantage arrows.</MockNote>
+      {(['advantage', 'disadvantage'] as const).map((mode) => (
+        <p key={mode} className="parts-line m-0 text-base leading-5 text-ink-muted">
+          <span className="library-row-parts">
+            <span><StateIcon name={mode === 'advantage' ? 'boon' : 'bane'} size={18} className={`mr-1 ${ON_CAPS_18} ${mode === 'advantage' ? 'text-success-ink' : 'text-danger-ink'}`} />{mode === 'advantage' ? 'Bless' : 'Bane'}</span>
+            <span><ModeMark mode={mode} /></span>
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export default function RailDice() {
   const params = new URLSearchParams(window.location.search);
   const name = params.get('s') ?? 'busy';
@@ -258,17 +284,18 @@ export default function RailDice() {
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const flow = params.has('flow');
   const panel = (
-    // ?flow: the log's scroller must not scroll. Its content is the -mb-3 wrapper 12 px past its box, which the real panel scrolls to
-    // the end; without a scroller those 12 px would run into the controls (4 px of air instead of 16), so the scroller keeps them as padding.
-    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible [&_.overflow-y-auto]:pb-3' : 'relative min-h-0 flex-1'}>
+    // ?flow: the log's scroller must not scroll. Its content is the -mb-4 wrapper 16 px past its box, which the real panel scrolls to
+    // the end; without a scroller those 16 px would run into the controls, so the scroller keeps them as padding.
+    <div className={flow ? 'relative [&_.overflow-y-auto]:overflow-visible [&_.overflow-y-auto]:pb-4' : 'relative min-h-0 flex-1'}>
       <div className={cn(compact ? 'finger-controls px-4 py-2' : 'p-4', !flow && 'absolute inset-0 overflow-clip')}>
         {name === 'footer' ? (
           // The pickers' footer runs the full width of its sheet or panel, so it bleeds out of this stage's padding.
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller />}
+        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} />}
       </div>
+      {params.get('adv') === 'compare' && <AdvCompare />}
     </div>
   );
 
