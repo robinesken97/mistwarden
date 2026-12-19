@@ -20,7 +20,7 @@ import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
-import { openSavePrompts } from '../../services/combatEvents';
+import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
 import { forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
@@ -84,14 +84,22 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
   socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
 
-  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests and save prompts (services/combatEvents.ts) of this member, sent again after a reload. */
+  /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
   socket.on('reactions.request_state', async () => {
     try {
-      if (!socket.campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
-      const open = openFor(socket.campaignId, socket.role, socket.userId);
+      const { campaignId, role, userId } = socket;
+      if (!campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
+      const open = openFor(campaignId, role, userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
       for (const contest of open.contests) socket.emit('contest.state', contest);
-      for (const prompt of await openSavePrompts(socket.campaignId, socket.role, socket.userId)) socket.emit('combat.save.prompt', prompt);
+      // Prompts first (quick, what a player acts on), then the events. Read after an await: a socket that joined another
+      // campaign meanwhile is sent nothing of this one (as stillInCampaign does for the live sends).
+      const prompts = await openSavePrompts(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const prompt of prompts) socket.emit('combat.save.prompt', prompt);
+      const events = await openCombatEvents(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const event of events) socket.emit('combat.event', event);
     } catch (error) {
       logger.error('reactions.request_state failed', { err: error });
     }

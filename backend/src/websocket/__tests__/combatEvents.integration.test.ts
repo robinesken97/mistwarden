@@ -23,7 +23,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { clearState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/combatEvents';
 
@@ -169,6 +169,75 @@ describe('a player\'s attack', () => {
     }
     expect(JSON.stringify(heard.gm)).toMatch(AC_LEAK);
     expect(JSON.stringify(heard.gm)).toMatch(HIDDEN_LEAK);
+  });
+
+  it('is sent again after a reload while it waits for the GM, each member their own copy; once applied outside a fight, not', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    const count = (who: Who) => eventsOf(who, eventId!).length;
+    const before = { gm: count('gm'), carl: count('carl') };
+    sockets.gm.emit('reactions.request_state');
+    sockets.carl.emit('reactions.request_state');
+    await until(() => count('gm') > before.gm && count('carl') > before.carl, 'the event again');
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', targets: [{ ac: 87 }] });
+    expect(last('carl', eventId!)?.targets[0].ac).toBeUndefined();
+    expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
+
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    const applied = count('gm');
+    sockets.gm.emit('reactions.request_state');
+    await quiet();
+    expect(count('gm')).toBe(applied);
+  });
+
+  it('is sent again once applied while its fight is in the round it was made in, not once the round has passed', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
+    try {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      expect(last('gm', eventId!)?.round).toBe(4);
+      const count = () => eventsOf('gm', eventId!).length;
+      let before = count();
+      sockets.gm.emit('reactions.request_state');
+      await until(() => count() > before, 'the round\'s event again');
+
+      setState(campaignId, { ...getState(campaignId), round: 5 });
+      before = count();
+      sockets.gm.emit('reactions.request_state');
+      await quiet();
+      expect(count()).toBe(before);
+    } finally {
+      clearState(campaignId);
+    }
+  });
+
+  it('is not sent again to a player who was never sent it: a secret one, one on a creature they do not see', async () => {
+    // The open event carl is sent stands for the re-send itself: a request the limiter dropped would pass the rest.
+    const { eventId: shown } = await ask('alice', 'combat.request', { ...attack, mapId });
+    const { eventId: secret } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc', secret: true });
+    const { eventId: unseen } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'lurker' });
+    await until(() => [shown, secret, unseen].every((id) => last('gm', id!)?.stage === 'resolved') && last('carl', shown!)?.stage === 'resolved', 'the resolved events');
+    const before = eventsOf('carl', shown!).length;
+    sockets.carl.emit('reactions.request_state');
+    await until(() => eventsOf('carl', shown!).length > before, 'the open event again');
+    await quiet();
+    expect(eventsOf('carl', secret!)).toEqual([]);
+    expect(eventsOf('carl', unseen!)).toEqual([]);
+    expect(JSON.stringify(heard.carl)).not.toMatch(HIDDEN_LEAK);
+    expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
+  });
+
+  it('is judged as the member stands at the re-send: the Armor Class once playersSeeTargetNumbers is on, though it was off when made', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('carl', eventId!)?.targets[0].ac).toBeUndefined();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    const before = eventsOf('carl', eventId!).length;
+    sockets.carl.emit('reactions.request_state');
+    await until(() => eventsOf('carl', eventId!).length > before, 'the event again');
+    expect(last('carl', eventId!)?.targets[0].ac).toBe(87);
   });
 
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {
