@@ -97,13 +97,15 @@ describe('Modal on a phone', () => {
     ]));
   });
 
-  it('gives its X a 44 px soft filled box for every pointer, no frame', () => {
+  it('gives its X the ghost icon button look (rules §3): no fill at rest, a 44 px box moved to the edge, the ring for the keyboard only', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
-    // Style B: the X is drawn 44 by 44 with a mouse too, so no separate touch area is needed.
-    expect(classes(close)).toEqual(expect.arrayContaining(['size-11', 'bg-fill']));
-    expect(classes(close)).not.toContain('touch-hit');
-    expect(classes(close).some((c) => c.startsWith('border'))).toBe(false);
+    const c = classes(close);
+    // The box is the hit area at every pointer, so no separate touch area; the fill shows on hover and press only.
+    expect(c).toEqual(expect.arrayContaining(['size-11', 'left-4', 'pr-3', 'hover:bg-fill', 'active:bg-fill-on', 'focus-visible:outline-2']));
+    expect(c).not.toContain('bg-fill');
+    expect(c).not.toContain('touch-hit');
+    expect(c.some((k) => k.startsWith('border') || k.startsWith('focus:'))).toBe(false);
   });
 });
 
