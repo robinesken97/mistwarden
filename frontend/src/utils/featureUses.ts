@@ -189,6 +189,11 @@ export function takeRest(
     Object.assign(out, innate.sheet);
     restored.push(...innate.restored);
   }
+  // Overchannel's first use after a long rest is free again.
+  if (kind === 'long' && out.overchannelUsed) {
+    restored.push(`Overchannel (${out.overchannelUsed})`);
+    delete out.overchannelUsed;
+  }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
 
   // A pool comes back whole on its rest: "Lay on Hands (15)".

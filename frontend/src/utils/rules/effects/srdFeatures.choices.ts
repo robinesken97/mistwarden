@@ -8,8 +8,8 @@
  * An option's mapping is keyed `class:*:<option>`: had by being listed (a pick
  * writes its entry), never by having the class. Options with nothing the
  * engine reads (Protection, most invocations' texts, Metamagic) have no key:
- * the pick is stored and the entry written. Metamagic's effect on a cast is a
- * later package's.
+ * the pick is stored and the entry written. Metamagic's effect on a cast is
+ * castingOptions.ts's, read off the picks.
  */
 
 import type { ChoiceOption, FeatureChoice } from './choices';
@@ -83,7 +83,7 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:warlock:eldritch invocations': { level: 2, choice: { name: 'Eldritch Invocations', count: INVOCATIONS_KNOWN, options: INVOCATIONS, swap: 'classLevel' } },
   // Pact Boon, 3rd level: one of three.
   'class:warlock:pact boon': { level: 3, choice: { name: 'Pact Boon', count: 1, options: named('Pact of the Chain', 'Pact of the Blade', 'Pact of the Tome') } },
-  // Metamagic, 3rd level: two options, another at 10th and 17th. Stored only: what each does to a cast is a later package's.
+  // Metamagic, 3rd level: two options, another at 10th and 17th. What each does to a cast: castingOptions.ts, read off the picks.
   'class:sorcerer:metamagic': {
     level: 3,
     choice: {

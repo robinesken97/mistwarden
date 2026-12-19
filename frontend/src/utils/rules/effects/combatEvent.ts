@@ -27,6 +27,7 @@
  * or let it fail (`CombatSaveAnswer`), or the GM resolves the event at once.
  */
 
+import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
@@ -171,6 +172,10 @@ export interface CombatTarget {
   pending?: true;
   /** GMs only: the server added this target from the request's area; the caster did not name it. */
   added?: true;
+  /** The casting option that made it pass its save without a roll (castingOptions.ts): Careful Spell, or Sculpt Spells (no damage on it either). */
+  passedBy?: string;
+  /** What gives its save against this cast disadvantage (Heightened Spell). */
+  disadvantage?: string;
 }
 
 /**
@@ -210,6 +215,8 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
+  /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
+  options?: string[];
   onSuccess?: CombatOnSuccess;
   /** Reactions to the event as a whole (one that `cancels` it). */
   reactions?: CombatReaction[];
@@ -284,6 +291,7 @@ export interface CombatAttackRequest {
    */
   weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey };
   spell?: { id?: string; name: string; slotLevel?: number };
+  casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
   groupId?: string;
   breakdown?: unknown[];
@@ -313,10 +321,25 @@ export interface CombatSaveRequest {
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none';
   spell?: { id?: string; name: string; slotLevel?: number };
+  casting?: CombatCasting;
   secret?: boolean;
 }
 
 export type CombatRequest = CombatAttackRequest | CombatSaveRequest;
+
+/**
+ * A cast's options (castingOptions.ts), each checked by the server against the actor's sheet and the spell's row:
+ * Metamagic by name (one per cast, Empowered Spell aside); the targets Careful Spell or Sculpt Spells lets pass their
+ * save (Sculpt Spells: no damage on it either); the target Heightened Spell gives disadvantage; Overchannel's most damage.
+ * Sorcery points and Overchannel's own cost are the sheet's cast path's to spend, as the slot is.
+ */
+export interface CombatCasting {
+  metamagic?: Metamagic[];
+  careful?: string[];
+  sculpt?: string[];
+  heightened?: string;
+  overchannel?: boolean;
+}
 
 /** A spell's area as a save request places it: the fields a placed area stores (utils/areaGeometry.ts AreaSpec), map pixels, radians. */
 export interface CombatArea {
@@ -354,6 +377,8 @@ export interface CombatSavePrompt {
   /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what. */
   by: string | null;
   spell: string | null;
+  /** What gives this save disadvantage (Heightened Spell): for a d20 rolled at the table. */
+  disadvantage?: string;
 }
 
 /**
