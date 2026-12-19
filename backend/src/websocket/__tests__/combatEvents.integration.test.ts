@@ -26,6 +26,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/combatEvents';
+import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(40000);
 
@@ -213,6 +214,40 @@ describe('a player\'s attack', () => {
     }
   });
 
+  it('is not sent again once applied before the GM cleared the roll history, while one still open stays, and one made after the clear comes back', async () => {
+    const { eventId: open } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('gm', open!)?.stage === 'resolved', 'the open event');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
+    try {
+      const gmAttack = () => ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+      const { eventId: before } = await gmAttack();
+      await until(() => last('gm', before!)?.stage === 'applied', 'the applied event');
+      await quiet();
+      expect(await new Promise((resolve) => sockets.gm.emit('dice.clearHistory', resolve))).toMatchObject({ ok: true });
+      await quiet();
+      const { eventId: after } = await gmAttack();
+      await until(() => last('gm', after!)?.stage === 'applied', 'the event after the clear');
+      const seen = () => [open, before, after].map((id) => eventsOf('gm', id!).length);
+      const counts = seen();
+      sockets.gm.emit('reactions.request_state');
+      await until(() => seen()[0] > counts[0], 'the open event again');
+      await quiet();
+      expect(seen()).toEqual([counts[0] + 1, counts[1], counts[2] + 1]);
+    } finally {
+      clearState(campaignId);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: null } });
+    }
+  });
+
+  it('marks the attack roll of a secret event as secret for the GM, and a public one not', async () => {
+    const secret = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc', secret: true });
+    const open = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+    await until(() => !!last('gm', secret.eventId!)?.roll && !!last('gm', open.eventId!)?.roll, 'both events');
+    expect(last('gm', secret.eventId!)!.roll).toMatchObject({ secret: true });
+    expect(last('gm', open.eventId!)!.roll).not.toHaveProperty('secret');
+  });
+
   it('is not sent again to a player who was never sent it: a secret one, one on a creature they do not see', async () => {
     // The open event carl is sent stands for the re-send itself: a request the limiter dropped would pass the rest.
     const { eventId: shown } = await ask('alice', 'combat.request', { ...attack, mapId });
@@ -385,6 +420,21 @@ describe('a player\'s attack', () => {
     const carlLog = JSON.stringify((await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body);
     expect(carlLog).toContain(golemRoll);
     expect(carlLog).not.toContain(orcRoll);
+  });
+
+  it('keeps the same rolls from a player\'s AI summary as from their dice history (a plain creature\'s save: its controller and the GM only)', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'golem' ? { ...t, controlledBy: ids.carl, statBlock: { ac: 87, savingThrows: { dex: 0 } } } : t))) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'golem'], ability: 'dex', dc: 39 });
+    await until(() => !!last('carl', eventId!)?.targets.find((t) => t.pending), 'the golem\'s waiting save');
+    expect(await ask('carl', 'combat.save', { eventId, tokenId: 'golem', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    const log = (who: Who, isGM = false) => visibleLog(campaignId, ids[who], isGM, new Date(0), new Date());
+    // Alice: neither save. Carl: the golem's, not the orc's. The GM: both.
+    expect(await log('alice')).not.toMatch(/(Orc|Golem) rolled [^\n]*Save/);
+    expect(await log('carl')).toMatch(/Golem rolled [^\n]*Save/);
+    expect(await log('carl')).not.toMatch(/Orc rolled [^\n]*Save/);
+    expect(await log('gm', true)).toMatch(/Orc rolled [^\n]*Save/);
+    expect(await log('gm', true)).toMatch(/Golem rolled [^\n]*Save/);
   });
 
   it('tells a player no damage amount until the GM applies it, then their own creature\'s', async () => {

@@ -35,6 +35,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { endSheetConcentration } from './sheetConcentration';
 import logger from '../utils/logger';
+import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
 
 /** The sheet's concentration as the 5E sheet keeps it (SpellcastingBlock's cast). */
@@ -89,13 +90,33 @@ export async function areasOfRecast(campaignId: string, characterId: string, bef
   return areasLetGoWhere(campaignId, characterId, before, true);
 }
 
-/** The ids of the effects this character's concentration held, of the spell the sheet concentrated on (`before`) only, by the spell each names. */
-export async function effectsOfConcentration(campaignId: string, characterId: string, before: unknown): Promise<string[]> {
+/**
+ * The ids of the effects this character's concentration held, of the spell the sheet concentrated on (`before`) only, by the spell each
+ * names. Not those of the cast the save belongs to (`after`: the sheet being saved): the client sends a cast's request first and saves
+ * the sheet after, so a spell cast again while it is held would otherwise end the rows it has just put on.
+ */
+export async function effectsOfConcentration(campaignId: string, characterId: string, before: unknown, after?: unknown): Promise<string[]> {
+  const ofThisCast = after === undefined ? new Set<string>() : await effectsOfCastJustMade(campaignId, characterId, after);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, concentrationOf: characterId }, select: { id: true, effect: true } });
   return rows.filter((r) => {
+    if (ofThisCast.has(r.id)) return false;
     const effect = r.effect as { name?: unknown; source?: { name?: unknown } } | null;
     return holdsArea(before, { spellId: null, label: String(effect?.source?.name ?? effect?.name ?? '') || null }, null);
   }).map((r) => r.id);
+}
+
+const CAST_SAVE_MS = 30_000;
+
+/**
+ * The effect rows of the newest combat event this character made in the last 30 seconds, of the spell the sheet now concentrates on.
+ * By the server's clock: a sheet's `startedAt` is the client's and may be off.
+ * shortcut: a second cast by hand within 30 seconds of one made through an event keeps the first one's rows; link the sheet's concentration to the event if that ever matters.
+ */
+async function effectsOfCastJustMade(campaignId: string, characterId: string, after: unknown): Promise<Set<string>> {
+  const events = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gte: new Date(Date.now() - CAST_SAVE_MS) } }, orderBy: { createdAt: 'desc' }, select: { data: true } });
+  const last = events.map((e) => e.data as unknown as CombatEvent)
+    .find((e) => e.actor?.characterId === characterId && !!e.spell && holdsArea(after, { spellId: e.spell.id, label: e.spell.name }, e.spell.name));
+  return new Set((last?.targets ?? []).flatMap((t) => (t.consequences ?? []).flatMap((c) => c.effectId ?? [])));
 }
 
 /** The library names of these spell ids. */

@@ -75,6 +75,10 @@ const OFFER: ReactionOffer = {
   id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann',
   triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: 'Cult Fanatic leaves your reach.', mode: 'auto', expiresAt: null,
 };
+/** ?event: a combat event hits the reactor, one reaction to take. */
+const HIT_OFFER: ReactionOffer = {
+  ...OFFER, id: 'r2', kind: 'event', eventId: 'ev-1', text: "Cult Fanatic's attack hits you.", options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+};
 
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 
@@ -110,7 +114,7 @@ export default function ActTurn() {
           <div className="flex flex-col gap-6">
             <div data-act="contest-before"><ContestCard contest={BEFORE} isGm userId="gm" onDone={() => {}} /></div>
             <div data-act="contest-after"><ContestCard contest={AFTER} isGm userId="gm" onDone={() => {}} /></div>
-            <div data-act="reaction"><ReactionCard offer={OFFER} isGm={false} /></div>
+            <div data-act="reaction"><ReactionCard offer={new URLSearchParams(window.location.search).has('event') ? HIT_OFFER : OFFER} isGm={false} /></div>
           </div>
           <div data-act="automation" className="min-[820px]:col-span-2 min-[1440px]:col-span-1">
             <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">

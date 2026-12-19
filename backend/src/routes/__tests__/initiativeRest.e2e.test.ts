@@ -276,7 +276,7 @@ describe('POST /initiative/next while a reaction card of the turn is open', () =
       await endOffer(io, card.id, choice, 'dm');
       closed.push({ choice, turnId: getState(campaignId).turnId });
       return { ok: true };
-    }, turnId);
+    }, { turnId, turnsBegun: 0 });
 
     const refused = await gmRest.post(`${base()}/next`);
     expect(refused.status).toBe(409);

@@ -35,7 +35,8 @@ const SENTINEL = /[^\w-](9887|7331|7330|7329)[^\w-]/;
 const PC_MAX = 5151;
 // The NPC sheet's other fields: its name and picture differ from its token's, so a sheet name arriving is the sheet's.
 const NPC_NAME = 'Orvane Thistle';
-const NPC_SHEET = /Orvane Thistle|sentinel-npc-pic|8123|8117|Velkro Lantern|Quorble Key|Kestrel note 5521/;
+// Its numbers bounded as SENTINEL's are: a random id can hold 8123 or 8117 (a flaky run before 19.12.).
+const NPC_SHEET = /Orvane Thistle|sentinel-npc-pic|[^\w-](8123|8117)[^\w-]|Velkro Lantern|Quorble Key|Kestrel note 5521/;
 
 let server: WsTestServer;
 let gmId: string, aliceId: string, bobId: string, specId: string;
@@ -143,6 +144,16 @@ beforeEach(async () => {
   await setBar(false);
   await quiet();
   clear();
+});
+
+describe('the sentinels', () => {
+  it('never match inside a random id, whatever hex it holds', () => {
+    for (const id of ['00008117-0000-4000-8000-000000008123', 'a8117b00-8123-4000-8000-000000000000', '00000000-0000-4000-8000-0000000081178123']) {
+      expect(JSON.stringify({ id })).not.toMatch(NPC_SHEET);
+      expect(JSON.stringify({ id })).not.toMatch(SENTINEL);
+    }
+    expect(JSON.stringify({ armorClass: 8123, dc: 8117 })).toMatch(NPC_SHEET);
+  });
 });
 
 describe('an NPC sheet with its token\'s bar off', () => {
