@@ -23,7 +23,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { clearState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/combatEvents';
 
@@ -189,6 +189,28 @@ describe('a player\'s attack', () => {
     sockets.gm.emit('reactions.request_state');
     await quiet();
     expect(count('gm')).toBe(applied);
+  });
+
+  it('is sent again once applied while its fight is in the round it was made in, not once the round has passed', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
+    try {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      expect(last('gm', eventId!)?.round).toBe(4);
+      const count = () => eventsOf('gm', eventId!).length;
+      let before = count();
+      sockets.gm.emit('reactions.request_state');
+      await until(() => count() > before, 'the round\'s event again');
+
+      setState(campaignId, { ...getState(campaignId), round: 5 });
+      before = count();
+      sockets.gm.emit('reactions.request_state');
+      await quiet();
+      expect(count()).toBe(before);
+    } finally {
+      clearState(campaignId);
+    }
   });
 
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {

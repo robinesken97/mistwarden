@@ -5,14 +5,17 @@
 // Mount it ONCE on the table page.
 //
 // On the first join and after every rejoin (`joinedEpoch`) the store is
-// emptied and `reactions.request_state` asked for once: the server sends the
-// open reaction cards and contests (TableTurnPrompts' listeners), the open
-// events and those of the fight's round, and the open save prompts again.
+// emptied; TableTurnPrompts asks `reactions.request_state` once (where the
+// reaction card and contest listeners are) and the server sends the open
+// cards, contests, events (and those of the fight's round) and save prompts
+// again. When a fight ends its events leave the store, so the next fight's
+// rounds hold only their own.
 // ============================================
 
 import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useGameStore } from '@/stores/gameStore';
 import type { CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 
 export function useCombatEventsSync() {
@@ -32,6 +35,10 @@ export function useCombatEventsSync() {
   useEffect(() => {
     if (!joinedEpoch) return;
     useCombatEvents.getState().reset();
-    socket.emitReactionsRequestState();
-  }, [socket, joinedEpoch]);
+  }, [joinedEpoch]);
+
+  const fighting = useGameStore((s) => s.combat.active);
+  useEffect(() => {
+    if (!fighting) useCombatEvents.getState().fightEnded();
+  }, [fighting]);
 }

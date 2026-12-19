@@ -99,6 +99,16 @@ describe('reaction cards', () => {
   });
 });
 
+describe('a fight\'s end', () => {
+  it('drops the applied events of its rounds, keeps those still open and those made outside a fight', () => {
+    state().eventArrived(event('applied', { stage: 'applied', round: 2 }));
+    state().eventArrived(event('open', { stage: 'resolved', round: 2 }));
+    state().eventArrived(event('outside', { stage: 'applied', round: null }));
+    state().fightEnded();
+    expect(allEvents(state()).map((e) => e.id).sort()).toEqual(['open', 'outside']);
+  });
+});
+
 describe('a rejoin', () => {
   it('empties events, prompts and cards: the server sends what is open again', () => {
     state().eventArrived(event('e1'));

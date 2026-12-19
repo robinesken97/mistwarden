@@ -19,9 +19,9 @@
  *   (`token.move.refused`): the token is back where it stood, Place anyway
  *   sends the drop again, uncounted. A player reads the reason as a message.
  * The reaction cards are kept in stores/combatEventsStore (this is their one
- * listener), so other screens read them too; useCombatEventsSync empties the
- * store and asks for the open cards again on each (re)join
- * (`reactions.request_state`).
+ * listener), so other screens read them too. Asks for the open cards, contests,
+ * combat events and save prompts again on mount and each rejoin
+ * (`reactions.request_state`); useCombatEventsSync empties the store then.
  */
 
 import { useEffect, useState } from 'react';
@@ -367,12 +367,14 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
       socket.off('contest.state', contested);
     };
   }, [socket]);
-  // On the first join and after every rejoin: what was open while away is dropped, the server sends what is open now
-  // (useCombatEventsSync asks for it once and empties the store's cards).
+  // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
+  // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the listeners are:
+  // this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
     setContests([]);
-  }, [joinedEpoch]);
+    socket.emitReactionsRequestState();
+  }, [socket, joinedEpoch]);
   return (
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
