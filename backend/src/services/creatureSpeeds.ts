@@ -109,7 +109,8 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
     const formId = (character?.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
     const form = typeof formId === 'string' ? forms.get(formId) : undefined;
     const effects = on.flatMap((r) => readEffects([r.effect]) ?? []);
-    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules, tracks) : speedsOf(token, character, effects, rules, tracks)];
+    // A stored form whose creature is gone from the library keeps the sheet's speeds but no load: in a form there is no gear.
+    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules, tracks) : speedsOf(token, character, effects, rules, tracks && typeof formId !== 'string')];
   }));
 }
 

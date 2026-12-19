@@ -11,7 +11,7 @@
  */
 
 import { fifthEditionPreparedMax, isPrepared } from '../fifthEdition';
-import { collectModifiers } from './evaluate';
+import { collectModifiers, type SourcedModifier } from './evaluate';
 import type { Effect, ReactionHook } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
@@ -41,12 +41,12 @@ export function slotLevelsLeft(sheet: unknown, min: number): number[] {
   return [...levels].sort((a, b) => a - b);
 }
 
-/** The reactions the sheet can take when `on` happens to its holder, each once. */
-export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: readonly SpellMappingRow[] = []): ReactionOption[] {
+/** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */
+export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
-  for (const { source, modifier } of collectModifiers({ sheet })) {
+  for (const { source, modifier } of mods) {
     if (modifier.kind === 'reaction' && modifier.reaction.on === on && source.kind !== 'spell') {
       add({ key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature', hook: modifier.reaction });
     }
