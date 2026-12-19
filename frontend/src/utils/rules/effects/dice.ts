@@ -83,7 +83,7 @@ export function featureCostAfter(features: readonly FeatureEntry[], index: numbe
 }
 
 /**
- * The sheet's features after `amount` is paid by the first feature going by one of `names` (Metamagic's sorcery points:
+ * The sheet's features after `amount` is spent by the first feature going by one of `names` (Metamagic's sorcery points:
  * castingOptions.ts): from its pool, else from its uses. A problem in words where it is not on the sheet, counts nothing,
  * or has too little left.
  */

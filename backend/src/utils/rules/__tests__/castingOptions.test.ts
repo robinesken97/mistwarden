@@ -2,7 +2,7 @@
 /**
  * Casting options (effects/castingOptions.ts): Metamagic known, its costs, what fits a spell and what may combine, what
  * it changes of a cast; Sculpt Spells, Overchannel and its necrotic dice; Empowered Spell's reroll; who casts a ritual;
- * and the sorcery points paid through the feature cost path (effects/dice.ts namedCostAfter).
+ * and the sorcery points spent through the feature cost path (effects/dice.ts namedCostAfter).
  */
 import {
   charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCost, metamagicProblem,
@@ -75,8 +75,8 @@ describe('Metamagic', () => {
 
   it('pays its points from Font of Magic, refusing too few', () => {
     const sheet = { featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 3, recharge: 'long' } }] };
-    const paid = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, 2, sheet);
-    expect('features' in paid && paid.features[0].pool).toMatchObject({ used: 5 });
+    const spent = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, 2, sheet);
+    expect('features' in spent && spent.features[0].pool).toMatchObject({ used: 5 });
     expect(namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, 3, sheet)).toEqual({ problem: expect.stringMatching(/2 left/) });
     expect(namedCostAfter([], SORCERY_POINTS, 1, {})).toEqual({ problem: 'Font of Magic is not on the sheet' });
   });

@@ -243,7 +243,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   const overchannels = !!sheet && !overchannelProblem(sheet, { level: castLevel, damage: !!linked?.damage, classes: linked?.classes });
   const picked = metamagic.filter((o) => fitting.includes(o));
   const cost = metamagicTotal(picked, castLevel);
-  const paid = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
+  const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
   // One option per cast; Empowered Spell may join another.
   const toggle = (o: Metamagic) => setMetamagic((on) => (on.includes(o) ? on.filter((x) => x !== o) : o === 'Empowered Spell' ? [...on, o] : [...on.filter((x) => x === 'Empowered Spell'), o]));
   const selfDice = overchannel ? overchannelSelfDamage(castLevel, sheet?.overchannelUsed ?? 0) : null;
@@ -275,7 +275,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
               </div>
               <Hint>{[
                 fitting.length > 0 && 'One Metamagic option per spell, Empowered Spell may join it.',
-                cost > 0 && (paid && 'problem' in paid ? `${paid.problem}.` : `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
+                cost > 0 && (spent && 'problem' in spent ? `${spent.problem}.` : `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
                 overchannel && (selfDice ? `Most damage. You take ${selfDice} necrotic damage.` : 'Most damage. The first use after a long rest does not hurt you.'),
               ].filter(Boolean).join(' ')}</Hint>
             </Block>

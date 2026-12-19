@@ -362,9 +362,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const change = (sheet: FifthEditionCharacterData) => {
       // An innate spell spends its own use, not a slot.
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
-      const paid = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
-      if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, paid.overchannelUsed ?? 0);
-      const counted = request.overchannel && counts ? { ...paid, overchannelUsed: (paid.overchannelUsed ?? 0) + 1 } : paid;
+      const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
+      if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
+      const counted = request.overchannel && counts ? { ...charged, overchannelUsed: (charged.overchannelUsed ?? 0) + 1 } : charged;
       return concentrates ? startConcentration(counted, concentrates).sheet : counted;
     };
     // Overchannel: the cast's own damage roll at its most.

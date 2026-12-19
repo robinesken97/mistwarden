@@ -303,12 +303,12 @@ export function castText(name: string, how: { level: number } | { source: string
   return `casts ${name}${parts.length ? ` (${parts.join(', ')})` : ''}${roll ? ` · ${roll}` : ''}`;
 }
 
-/** The sheet after a cast's Metamagic is paid from its sorcery points (Font of Magic's pool); throws where too few are left. */
+/** The sheet after a cast's Metamagic is spent from its sorcery points (Font of Magic's pool); throws where too few are left. */
 export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[], spellLevel: number): Sheet {
   if (options.length === 0) return sheet;
-  const paid = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, metamagicTotal(options, spellLevel), sheet);
-  if ('problem' in paid) throw new Error(`${paid.problem}.`);
-  const out = { ...sheet, featuresAndTraits: paid.features };
+  const spent = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, metamagicTotal(options, spellLevel), sheet);
+  if ('problem' in spent) throw new Error(`${spent.problem}.`);
+  const out = { ...sheet, featuresAndTraits: spent.features };
   delete (out as Record<string, unknown>).features;
   return out;
 }
