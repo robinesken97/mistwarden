@@ -33,7 +33,7 @@
  *   or a player would learn of a secret attack. `use` marks the reaction, spends the spell's slot where
  *   `automation.slotsOnCast` is `auto` (utils/featureSpend.ts takeSpellSlot) and acts it: more Armor Class (its effect put on
  *   the reactor, and a hit the new AC turns into a miss deals nothing) or the damage halved, written into the target's
- *   `reactions`. `skip`, the card's timeout, or the GM's `combat.resolve` (every card skipped) close it; once none is
+ *   `reactions`; the creature's other open cards go on as Skip. Halving is offered only where the server rolled the damage. `skip`, the card's timeout, or the GM's `combat.resolve` (every card skipped) close it; once none is
  *   open the event goes on as below.
  *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), the windows for damage taken and
@@ -78,7 +78,8 @@ import { rollForMember, type CombatRoll } from './dice';
 import { rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
 import { projectCombatEvent, type CombatViewer } from './combatEventView';
@@ -663,13 +664,20 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
 
 // ── The reaction window ──
 
+/** Whether a creature with a sheet can react: its token's and its sheet's conditions (effects set theirs on the sheet) and its sheet's hit points, as canReact reads a token's. */
+async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
+  const now = await hitPointsOf(campaignId, token);
+  const conditions = [...(Array.isArray(token.conditions) ? token.conditions : []), ...sheetConditions('FIFTH_EDITION', sheet.data)];
+  return canReact({ conditions, hp: now?.hp ?? token.hp });
+}
+
 /** The reactions a target can take to its hit now: none where it is out of the fight, its reaction is used, it is surprised, incapacitated or at 0 hit points. */
 async function reactionsOf(campaignId: string, token: Token, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.tokenId === token.id) : undefined;
   if (!entry || economyOf(entry).reaction || surpriseRefusal(entry, rules, 'react') || !canReact(token)) return [];
   const sheet = await sheetOf(campaignId, token);
-  return sheet ? reactionOptions(sheet.data, 'hit', rows) : [];
+  return sheet && (await ableToReact(campaignId, token, sheet)) ? reactionOptions(sheet.data, 'hit', rows) : [];
 }
 
 /**
@@ -689,7 +697,8 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     // A secret attack is the GM's and its actor's alone: a player's creature is not asked (it would tell them).
     if (!token || token.id === event.actor?.tokenId || (event.secret && token.controlledBy)) continue;
-    const options = await reactionsOf(campaignId, token, rules, rows);
+    // Halving needs damage the server rolled: with attack damage by hand there is nothing to halve, so no card for it.
+    const options = (await reactionsOf(campaignId, token, rules, rows)).filter((o) => o.hook.do !== 'halve' || (event.damage && target.damage));
     if (options.length > 0) cards.push({ target, token, options });
   }
   if (cards.length === 0) return false;
@@ -752,6 +761,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   if (slotLevel !== undefined && !option.slotLevels!.includes(slotLevel)) return refuse(`No level ${slotLevel} slot left for ${option.name}`);
   const surprised = surpriseRefusal(getCombatState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'react');
   if (surprised) return refuse(surprised);
+  if (!canReact(token) || !(await ableToReact(campaignId, token, sheet))) return refuse('It cannot react now: incapacitated or at 0 hit points');
   // The reaction first (in memory, at once, so two cards cannot both spend it), then the slot; a slot refused gives it back.
   const marked = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
@@ -763,6 +773,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
+  skipEventCardsOf(campaignId, token.id, card.id);
   await resendInitiativeState(io, campaignId);
 
   const by = creatureOf(token, target.creature.mapId);
