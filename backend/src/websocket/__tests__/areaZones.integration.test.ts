@@ -9,6 +9,7 @@
  * - Aura of Protection: the paladin's Charisma modifier on the saves of its
  *   side, recomputed as the paladin moves.
  * - Dice on entering: proposed to the GM in `suggest`, applied in `auto`.
+ * - A passed save: half, or nothing where the zone's spell takes none on a success.
  * - The round clock ends an area and its effects.
  * - A line that blocks sight is a wall in the map players are sent.
  * - A player may not place a wall, nor have an area follow a token not theirs.
@@ -267,6 +268,44 @@ describe('dice on entering', () => {
     expect(event).toMatchObject({ mode: 'manual', applied: false, dice: '2d10', save: { ability: 'wis', dc: 30 } });
     expect(event.rolled).toBeUndefined();
     expect(await goblinHp()).toBe(60);
+  });
+});
+
+describe('a passed save on a zone', () => {
+  // DC 1: the goblin (Wisdom 10) always passes.
+  const easy = (extra: Record<string, unknown>) => { const { x, y } = centre(10, 10); return { effect: 'damage', damage: '4d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 1, anchorX: x, anchorY: y, ...extra }; };
+  const passedOn = async (area: Record<string, unknown>) => {
+    await setMode('auto');
+    await place(gm, easy(area));
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    const event = await told;
+    expect(event.save).toMatchObject({ passed: true });
+    return event;
+  };
+
+  it('takes nothing where the zone\'s spell takes none on a success, by its id', async () => {
+    const spell = await prisma.spellTemplate.create({ data: { name: `Glow ${runId}`, campaignId, level: 2, saveAbility: 'wisdom', saveEffect: 'none' } });
+    const event = await passedOn({ label: 'Renamed glow', spellId: spell.id });
+    expect(event).toMatchObject({ amount: 0, applied: false });
+    await sleep(QUIET_MS);
+    expect(await goblinHp()).toBe(60);
+  });
+
+  it('takes nothing where the zone is labelled with such a spell\'s name', async () => {
+    await prisma.spellTemplate.create({ data: { name: `Shine ${runId}`, campaignId, level: 2, saveAbility: 'wisdom', saveEffect: 'none' } });
+    expect(await passedOn({ label: `Shine ${runId}` })).toMatchObject({ amount: 0, applied: false });
+  });
+
+  it('takes half where the spell says half, and where the zone has no spell', async () => {
+    const spell = await prisma.spellTemplate.create({ data: { name: `Beam ${runId}`, campaignId, level: 2, saveAbility: 'wisdom', saveEffect: 'half' } });
+    const halved = await passedOn({ label: 'Beam', spellId: spell.id });
+    expect(halved.amount).toBe(Math.floor(halved.rolled! / 2));
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { wis: 10 } } })]) } });
+    const plain = await passedOn({ label: `Nameless ${runId}` });
+    expect(plain.amount).toBe(Math.floor(plain.rolled! / 2));
   });
 });
 
