@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the combat log reads the server's combat events)
+- The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
+- A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.
+- In a list without events the layout is unchanged.
+
 ### Added (a spell's effect lands on who fails its save)
 - A combat event's spell puts its effect and conditions on each target that fails the save (or is hit by a spell attack): once, through the existing apply path as the GM, in force at once, on the caster's concentration and clock. The GM's own event under `auto` does it as it resolves, a player's event and `suggest` wait for the GM's apply. Not for a creature immune to the condition, one the same event kills, or a hit a reaction turned into a miss. What belongs to the caster (a bead, a weapon), the GM-judged spells (Heat Metal, Dominate) and spells of variants stay with the Apply effect dialog.
 - Levitate puts a row of its name on an unwilling creature that fails its Constitution save.

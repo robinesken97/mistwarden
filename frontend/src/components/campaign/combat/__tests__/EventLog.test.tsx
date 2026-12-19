@@ -210,12 +210,12 @@ describe('what a row says (r2)', () => {
     expect(withEvents.firstElementChild).toHaveClass('@container');
   });
 
-  it('keeps them on the same column with no event in the list, so nothing jumps when the first event comes', async () => {
+  it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', async () => {
     const log = await diceTab('gm');
     act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
     const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span');
     expect(cards.length).toBeGreaterThan(0);
-    for (const el of cards) expect(el.className).toContain('w-(--roll-result');
+    for (const el of cards) expect(el.className).not.toContain('w-(--roll-result');
     expect(log.firstElementChild).toHaveClass('@container');
   });
 
