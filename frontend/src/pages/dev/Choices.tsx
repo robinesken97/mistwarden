@@ -11,6 +11,7 @@
 //   /dev/choices?reader                            any sample read-only (a player who does not own it, a print): no Choose, the rows as every feature row
 //   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
+//   /dev/choices?picker=ancestry (&state=dragonborn)  Draconic Ancestry: the ten dragons, each its colour with its damage symbol
 //   /dev/choices?picker=tome                       the Tome's cantrip picker (the shared spell picker): 1 of 3 chosen, cantrips of every class
 //   /dev/choices?picker=invocations&stale          the same picker, but the server's count was filled meanwhile (another device): a pick is refused with the server's own words
 //   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
@@ -40,7 +41,7 @@ const STALE = QUERY.has('stale');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
   metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
-  tome: 'class:warlock:pact boon', swap: 'class:warlock:eldritch invocations', second: 'subclass:champion:additional fighting style',
+  ancestry: 'species:dragonborn:draconic ancestry', tome: 'class:warlock:pact boon', swap: 'class:warlock:eldritch invocations', second: 'subclass:champion:additional fighting style',
 };
 
 const SERVERS = new Map(CHOICE_SAMPLES.map((s) => [s.id, choiceServer(s.data)]));
