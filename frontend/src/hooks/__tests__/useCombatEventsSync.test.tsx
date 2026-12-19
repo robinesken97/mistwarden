@@ -158,11 +158,17 @@ describe('a campaign switch', () => {
     push('reaction.offer', card);
     expect(openReactionCards(store())).toHaveLength(1);
 
-    // The provider drops the join (epoch 0) while the next campaign loads; the store is empty before it joins.
-    joinedEpoch = 0;
+    // The campaign changes, the join not yet: emptied by the id alone.
     rerender({ id: 'c2' });
     expect(allEvents(store())).toEqual([]);
     expect(pendingSaves(store())).toEqual([]);
+    expect(openReactionCards(store())).toEqual([]);
+
+    // The provider drops the join (epoch 0) while the next campaign loads: emptied by the epoch alone.
+    push('reaction.offer', card);
+    expect(openReactionCards(store())).toHaveLength(1);
+    joinedEpoch = 0;
+    rerender({ id: 'c2' });
     expect(openReactionCards(store())).toEqual([]);
   });
 });
