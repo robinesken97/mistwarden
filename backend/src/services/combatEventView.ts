@@ -15,7 +15,8 @@
  *   viewer's own save and on their own cast.
  * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
  *   handlers/characters.ts sendHpUpdated tells a PC's defenses to all), and never where a GM-only effect is among their sources.
- * - A target's save roll (total, face) as that roll itself is sent (`readsSave`): a sheet's only to who reads the sheet
+ * - A target's save roll (total, face, and the ability picked where it had a choice: a best-bonus pick tells which of
+ *   its saves is higher) as that roll itself is sent (`readsSave`): a sheet's only to who reads the sheet
  *   whole (services/sheetHp.ts sheetReadRule, as effectClock.ts rollRowSave makes an NPC sheet's roll secret), a plain
  *   creature's (stat block) only to its controller; the outcome to all.
  * - Damage and healing amounts, and `down` / `killed` (both tell the hit points), only once the event is `applied`, then
@@ -88,11 +89,11 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
       ...(target.pending && { pending: true }),
     };
   }
-  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ...rest } = target;
+  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, ...rest } = target;
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
-  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }) };
+  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (damage) {
     sent.damage = {
@@ -119,7 +120,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { breakdown, reactions, byPlayer: _byPlayer, ...rest } = event;
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
-    ? { kind: 'dc', ability: event.against.ability }
+    ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   return {
     ...rest,

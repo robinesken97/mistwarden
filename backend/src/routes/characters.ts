@@ -26,9 +26,11 @@ import {
 } from '../validators/game-systems';
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { afterLifecycle, clearEffectConditions, endConcentration, endEffectsOfCharacter, type EndedRow } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
+import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../services/areaConcentration';
+import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
 import { broadcastMapData } from '../websocket/shared';
@@ -998,14 +1000,28 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
-    // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts).
+    // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts). One
+    // that moved to another spell or was cast again ends those of the spell it held before. The effects of the new cast are applied
+    // after the sheet is saved (a script that applies them first loses them).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      const campaignId = updatedCharacter.campaignId;
       const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
-      if (concentrating(character.data) && !concentrating(sheetData)) {
+      const moved = concentrationChange(character.data, sheetData);
+      if (concentrating(character.data) && (!concentrating(sheetData) || moved)) {
         const ended: EndedRow[] = [];
-        await afterLifecycle(updatedCharacter.campaignId, 'concentration ended', await endConcentration(updatedCharacter.campaignId, id, undefined, ended));
+        const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data) } } : { campaignId, concentrationOf: id };
+        await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
         await clearEffectConditions(ended);
       }
+    }
+
+    // A concentration spell cast again from the sheet ends the areas of the cast before (services/areaConcentration.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      const campaignId = updatedCharacter.campaignId;
+      await bestEffort('areas.recast', async () => {
+        const before = await areasOfRecast(campaignId, id, character.data, sheetData);
+        if (before.length) await endAreas(getSocketInstance(), campaignId, before);
+      });
     }
 
     // A map token stores its own COPY of the character's image, taken when it
