@@ -96,10 +96,10 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
     ? { action: 'swap', feature: choice.feature, out: out.name, option: option.name, ...(text && { detail: text }) }
     : { action: 'pick', feature: choice.feature, option: option.name, ...(text && { detail: text }) });
   // Every row carries its class's symbol (an option's own where one is listed, optionIcons choiceSymbol).
-  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, symbol: choiceSymbol(choice.className, p.option), ...(p.detail && { parts: [p.detail] }) }));
+  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, symbol: choiceSymbol(choice.className, choice.feature, p.option), ...(p.detail && { parts: [p.detail] }) }));
   // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
   const full = !replace && choice.open === 0 && choice.picked.length > 0;
-  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, symbol: choiceSymbol(choice.className, o.option), parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, symbol: choiceSymbol(choice.className, choice.feature, o.option), parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
   const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
     : replace ? offered
       : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
@@ -114,7 +114,7 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
     <PickerDialog
       title={choice.name}
       // The class's symbol, as its feature rows on the sheet carry it.
-      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
+      icon={<SymbolGlyph src={choiceSymbol(choice.className, choice.feature).src} />}
       what="options"
       action={replace && !out ? 'Replace' : 'Choose'}
       search={search}
@@ -199,7 +199,8 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       classLists={learn.list ? [learn.list] : undefined}
       // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
       byClass={!learn.list}
-      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
+      // The dialog is about one option: its own symbol.
+      icon={<SymbolGlyph src={choiceSymbol(choice.className, choice.feature, pick.option).src} />}
       onPick={(spell) => { void run({ action: 'learn', feature: choice.feature, option: pick.name, spellId: spell.id }); return ''; }}
       onClose={onClose}
       rowState={(spell) => {
