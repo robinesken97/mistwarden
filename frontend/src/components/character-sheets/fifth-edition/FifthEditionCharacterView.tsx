@@ -646,7 +646,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Darkvision is with the senses; a tile only for what most characters have.
 
     const others = tiles.filter((t) => !t.hp);
-    const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
+    const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1 ${form ? '@min-[45rem]:self-start' : ''}`);
     const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
     const singlePool = pools.length === 1 ? pools[0] : null;
     const body = (t: (typeof tiles)[number]) => (

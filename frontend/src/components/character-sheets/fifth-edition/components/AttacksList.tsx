@@ -123,9 +123,10 @@ const TypeName: React.FC<{ type: DamageType }> = ({ type }) => (
  * A worked-out row's breakdown button (Robin 14.12.: the word "Auto" said nothing and read as the automation): a calculator in a
  * square sheet chip, its name in the styled tooltip; a tap opens what its numbers are made of, and Make manual.
  */
-const AutoSource: React.FC<{ attack: DerivedAttack; open: boolean; onToggle: () => void }> = ({ attack, open, onToggle }) => (
+const AutoSource: React.FC<{ attack: DerivedAttack; open: boolean; onToggle: () => void; tile?: boolean }> = ({ attack, open, onToggle, tile = false }) => (
   <Tooltip content="How it is worked out">
-    <button type="button" className={cn(SHEET_CHIP, 'w-8.5 px-0 pointer-coarse:w-11', open && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={open}
+    {/* `tile`: the compact row's trailing slot, the size of the roll entries' die tiles. */}
+    <button type="button" className={cn(SHEET_CHIP, tile ? 'size-11 px-0' : 'w-8.5 px-0 pointer-coarse:w-11', open && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')} aria-expanded={open}
       aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={onToggle} data-attack-auto>
       <Calculator aria-hidden="true" className="size-4.5 shrink-0" />
     </button>
@@ -306,18 +307,24 @@ const AttackEntry: React.FC<{
       </RollEntry>
     );
   };
+  const head = (
+    <>
+      <span className="row-title block text-base font-bold text-ink">{itemDisplayName(attack.name)}</span>
+      <span className="library-row-parts text-sm">
+        {[attack.range == null ? 'Weapon attack' : isMelee(attack) ? 'Melee attack' : 'Ranged attack', attack.range == null ? '' : `${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`, ...(attack.properties?.filter(Boolean) ?? []), attack.notes ?? '']
+          .filter(Boolean).map((part) => <span key={part}>{part}</span>)}
+      </span>
+    </>
+  );
   const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
   const properties = attack.properties?.filter(Boolean) ?? [];
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
       {compact ? (
-        // The roll lines under it already say the bonus and the damage: the title, and its kind and reach as a meta line.
-        <div className="library-picker-text">
-          <span className="row-title block text-base font-bold text-ink">{itemDisplayName(attack.name)}</span>
-          <span className="library-row-parts text-sm">
-            {[attack.range == null ? 'Weapon attack' : isMelee(attack) ? 'Melee attack' : 'Ranged attack', attack.range == null ? '' : `${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`, ...properties, attack.notes ?? '']
-              .filter(Boolean).map((part) => <span key={part}>{part}</span>)}
-          </span>
+        // The roll lines under it already say the bonus and the damage: the title, and its kind and reach as a meta line. The "how it is worked out" tile is the head's trailing slot.
+        <div className={cn('library-picker-text', derived && 'flex items-center justify-between gap-3')}>
+          {derived ? <div className="min-w-0">{head}</div> : head}
+          {derived && <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} tile />}
         </div>
       ) : (
         <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
@@ -352,7 +359,7 @@ const AttackEntry: React.FC<{
           <div data-attack-rolled className={cn('grid grid-cols-[2.75rem_1fr] gap-x-3', compact && 'col-span-2')}><div className="col-start-2"><AutomationHint ruleKey="attackDamage">A hit: the app rolled the damage.</AutomationHint></div></div>
         )}
       </div>
-      {derived && (
+      {derived && !compact && (
         <div className="mt-3 flex flex-wrap gap-2">
           <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} />
         </div>

@@ -56,7 +56,7 @@ const form = (printed: Record<FormAbility, number>, mind: 'own' | 'form'): Sheet
     return [k, { ...score(own ? OWN[k] : printed[k]), from: own ? 'own' : 'form' }];
   })) as SheetForm['abilities'];
 
-const attack = (name: string, attackBonus: number, damageRoll: string, damageType: string): FifthEditionAttack => ({ name, attackBonus, damageRoll, damageType, range: 5 });
+const attack = (name: string, attackBonus: number, damageRoll: string, damageType: string, range = 5): FifthEditionAttack => ({ name, attackBonus, damageRoll, damageType, range });
 
 interface Shape {
   label: string; picture: string; size: { width: number; height: number }; creatureId: string;
@@ -68,17 +68,17 @@ const BEAR: Shape = {
   source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', rounds: 1120,
   view: {
     abilities: form({ str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 }, 'own'),
-    ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true,
+    ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true, proficiencyBonus: 2,
     attacks: [attack('Bite', 6, '1d8 + 4', 'piercing'), attack('Claws', 6, '2d6 + 4', 'slashing')],
   },
 };
 const SNAKE: Shape = {
-  label: 'Giant Constrictor Snake', picture: SNAKE_PICTURE, size: { width: 2, height: 2 }, creatureId: 'giant-constrictor-snake', hp: { current: 52, maximum: 60 },
+  label: 'Giant Constrictor Snake', picture: SNAKE_PICTURE, size: { width: 3, height: 3 }, creatureId: 'giant-constrictor-snake', hp: { current: 52, maximum: 60 },
   source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', rounds: 580,
   view: {
     abilities: form({ str: 19, dex: 14, con: 12, int: 1, wis: 10, cha: 3 }, 'form'),
-    ac: 12, speeds: { walk: 30, fly: null, swim: 30, climb: null, burrow: null }, keepsProficiencies: false,
-    attacks: [attack('Bite', 6, '1d6 + 4', 'piercing'), attack('Constrict', 6, '2d8 + 4', 'bludgeoning')],
+    ac: 12, speeds: { walk: 30, fly: null, swim: 30, climb: null, burrow: null }, keepsProficiencies: false, proficiencyBonus: 2,
+    attacks: [attack('Bite', 6, '2d6 + 4', 'piercing', 10), attack('Constrict', 6, '2d8 + 4', 'bludgeoning')],
   },
 };
 const SHAPES: Record<Fixture, Shape | null> = { wild: BEAR, poly: SNAKE, low: { ...BEAR, hp: { current: 3, maximum: 34 }, rounds: 1000 }, reverted: null };

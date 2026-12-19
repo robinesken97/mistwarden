@@ -101,4 +101,23 @@ describe('a character in a form', () => {
     render(<FifthEditionCharacterView character={c} form={view()} />);
     for (const name of Object.values(SKILL_NAMES)) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   });
+
+  it('Polymorph takes the creature\'s proficiency bonus and shows none of the character\'s own attacks; Wild Shape keeps both', () => {
+    const poly = inForm();
+    (poly.data as unknown as { hp: { form: { mind: string } }; proficiencyBonus: number }).hp.form.mind = 'form';
+    (poly.data as unknown as { proficiencyBonus: number }).proficiencyBonus = 3;
+    const polyView = { ...view(), keepsProficiencies: false, proficiencyBonus: 2 };
+    expect(withForm(poly.data as unknown as FifthEditionCharacterData, polyView).proficiencyBonus).toBe(2);
+    expect(withForm(poly.data as unknown as FifthEditionCharacterData, { ...polyView, keepsProficiencies: true }).proficiencyBonus).toBe(3);
+    const { unmount } = render(<FifthEditionCharacterView character={poly} form={polyView} />);
+    expect(tile('Proficiency').textContent).toContain('+2');
+    expect(screen.queryByText('Unarmed Strike')).toBeNull();
+    expect(screen.getByText('Bite')).toBeInTheDocument();
+    unmount();
+    const wild = inForm();
+    (wild.data as unknown as { proficiencyBonus: number }).proficiencyBonus = 3;
+    render(<FifthEditionCharacterView character={wild} form={{ ...view(), proficiencyBonus: 2 }} />);
+    expect(tile('Proficiency').textContent).toContain('+3');
+    expect(screen.getByText('Unarmed Strike')).toBeInTheDocument();
+  });
 });

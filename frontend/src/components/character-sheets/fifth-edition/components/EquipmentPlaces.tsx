@@ -224,7 +224,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     ];
     const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className={cn('size-10', dormant && 'opacity-60')} />;
     const label = item ? itemDisplayName(item.name) : 'Nothing';
-    const name = dormant ? <span className="text-ink-muted">{label}</span> : label;
+    const name = dormant ? <span className="text-ink-secondary">{label}</span> : label;
     if (!live) return <StaticLibraryRow key={row.name} data-place={row.place} className="relative" symbol={<>{symbol}{badge}</>} name={name} parts={parts} slots={[]} />;
 
     const options = placeOptions(inventory, row.place, { own: row.index, linked, attacks })
