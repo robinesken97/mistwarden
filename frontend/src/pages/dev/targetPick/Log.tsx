@@ -69,7 +69,8 @@ function AmountOnLine({ type, applied, rolled, children }: { type: DamageType; a
   const figure = <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={applied ? '' : undefined}>{children}</span>;
   return (
     <OnLine slot={SLOT_AMOUNT} symbol={<span className={cn('flex', SYMBOL_GAP.typed.mr)}><DamageTypeIcon type={type} size={16} /></span>}>
-      {rolled !== undefined ? <Tooltip content={`${rolled} rolled.`} tap>{figure}</Tooltip> : figure}
+      {/* Below the amount: above it the bubble left the entry, which clips the group's line (ENTRY), at the wide form's top row. */}
+      {rolled !== undefined ? <Tooltip content={`${rolled} rolled.`} side="bottom" tap>{figure}</Tooltip> : figure}
     </OnLine>
   );
 }

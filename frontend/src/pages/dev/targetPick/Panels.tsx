@@ -346,11 +346,12 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
     const token = tokenById(id);
     return (
       <Row key={id} as="li" lead={<TokenRing token={token}><RingNumber>{t.roll!.total}</RingNumber></TokenRing>} title={token.name}
-        // On a narrow card the consequence is a part of the second line (whole parts wrap, none is hidden); from 30 rem it has its column.
+        // On a narrow card the consequence takes the line under the second line (without the struck sum it fitted beside it at 390 and hung
+        // from the line's top, r14a2); from 30 rem it has its column.
         line={(
           <>
             <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />
-            <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
+            <span className="mt-(--row-l2) block @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
           </>
         )} data-result={id}
         trailing={(
