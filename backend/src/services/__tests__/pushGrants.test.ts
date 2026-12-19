@@ -54,12 +54,13 @@ describe('grantIn', () => {
     expect(grantIn(missed, 'goblin', 'm1', () => true, CLOCK)).toBe('Repelling Blast pushes only a creature it hits.');
   });
 
-  it('refuses an event of another round, of another fight, or older than 10 minutes outside a fight', () => {
+  it('refuses an event of another round, of another fight, or outside a fight one over a minute old or with a later event resolved', () => {
     expect(grantIn(event(), 'goblin', 'm1', none, { ...CLOCK, round: 2 })).toBe('That push was for round 1: it is round 2 now.');
     expect(grantIn(event(), 'goblin', 'm1', none, { ...CLOCK, active: false })).toBe('That push was for a fight that is over.');
     expect(grantIn(event({ round: null }), 'goblin', 'm1', none, CLOCK)).toBe('That push came before the fight: it can no longer be made.');
-    const outside = event({ round: null, createdAt: new Date(Date.now() - 11 * 60_000).toISOString() });
-    expect(grantIn(outside, 'goblin', 'm1', none, { ...CLOCK, active: false })).toBe('That push is too old: outside a fight, push within 10 minutes of the spell.');
+    const outside = event({ round: null, createdAt: new Date(Date.now() - 61_000).toISOString() });
+    expect(grantIn(outside, 'goblin', 'm1', none, { ...CLOCK, active: false })).toBe('That push has passed: outside a fight, push within a minute of the spell.');
+    expect(grantIn(event({ round: null }), 'goblin', 'm1', none, { ...CLOCK, active: false, laterResolved: true })).toBe('That push has passed: another roll was resolved since.');
     expect(grantIn(event({ round: null }), 'goblin', 'm1', none, { ...CLOCK, active: false })).toMatchObject({ feet: 10 });
   });
 

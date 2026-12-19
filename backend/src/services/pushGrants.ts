@@ -12,7 +12,8 @@
  * (Shove pushes through its contest, turnEconomy.ts shovePush.)
  *
  * The event must be of now: in a fight, of its current round; outside one,
- * made outside a fight within OUTSIDE_FIGHT_MS (there are no turns to count).
+ * made outside a fight, within OUTSIDE_FIGHT_MS and before a later combat
+ * event of the campaign is resolved or applied (there are no turns to count).
  * The event must be resolved or applied and not cancelled by a reaction; the
  * target must be on the map named, with a failed save (or a hit); the push
  * goes away from the event's actor, at most the feet granted, once per event
@@ -30,10 +31,16 @@ import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import { getState } from '../websocket/initiativeState';
 
 /** Outside a fight, how long after its event a push may still be made: there are no turns to count. */
-export const OUTSIDE_FIGHT_MS = 10 * 60_000;
+export const OUTSIDE_FIGHT_MS = 60_000;
 
 /** The table's clock as a grant is judged: whether a fight runs, its round, and the time now (ms). */
-export interface GrantClock { active: boolean; round: number; now: number }
+export interface GrantClock {
+  active: boolean;
+  round: number;
+  now: number;
+  /** Outside a fight: a later combat event of the campaign has been resolved or applied since. */
+  laterResolved?: boolean;
+}
 
 /** Why the event is too old to push from now, or null. */
 function tooOld(event: Pick<CombatEvent, 'round' | 'createdAt'>, clock: GrantClock): string | null {
@@ -43,7 +50,8 @@ function tooOld(event: Pick<CombatEvent, 'round' | 'createdAt'>, clock: GrantClo
     return null;
   }
   if (event.round !== null) return 'That push was for a fight that is over.';
-  if (clock.now - Date.parse(event.createdAt) > OUTSIDE_FIGHT_MS) return 'That push is too old: outside a fight, push within 10 minutes of the spell.';
+  if (clock.laterResolved) return 'That push has passed: another roll was resolved since.';
+  if (clock.now - Date.parse(event.createdAt) > OUTSIDE_FIGHT_MS) return 'That push has passed: outside a fight, push within a minute of the spell.';
   return null;
 }
 
@@ -123,7 +131,7 @@ export function clearPushesMade(): void {
 
 /** Read the stored event and the grant it gives (grantIn), or the sentence why not. */
 export async function readGrant(campaignId: string, eventId: string, tokenId: string, mapId: string): Promise<PushGrant | string> {
-  const row = await prisma.combatEvent.findUnique({ where: { id: eventId }, select: { campaignId: true, data: true } });
+  const row = await prisma.combatEvent.findUnique({ where: { id: eventId }, select: { campaignId: true, data: true, createdAt: true } });
   const parsed = row && row.campaignId === campaignId ? CombatEventSchema.safeParse(row.data) : null;
   if (!parsed?.success) return 'That event is not in this campaign.';
   const event = parsed.data;
@@ -135,5 +143,13 @@ export async function readGrant(campaignId: string, eventId: string, tokenId: st
     features = collectSheetFeatures(sheet?.data).map((f) => f.name.trim().toLowerCase());
   }
   const fight = getState(campaignId);
-  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature), { active: fight.active, round: fight.round, now: Date.now() });
+  // Outside a fight, a later event resolved or applied ends it (the next action at the table has happened).
+  const laterResolved = !fight.active && !!(await prisma.combatEvent.findFirst({
+    where: {
+      campaignId, id: { not: eventId }, createdAt: { gt: row!.createdAt },
+      OR: (['resolved', 'applied'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })),
+    },
+    select: { id: true },
+  }));
+  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature), { active: fight.active, round: fight.round, now: Date.now(), laterResolved });
 }

@@ -363,6 +363,15 @@ describe('token.push granted by a combat event (P8)', () => {
     expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push is already made.' });
   });
 
+  it('outside a fight, is refused once a later event of the table is resolved', async () => {
+    const eventId = await stored();
+    expect(await granted(player, eventId, { preview: true })).toMatchObject({ ok: true });
+    await stored({ stage: 'rolled' });
+    expect(await granted(player, eventId, { preview: true })).toMatchObject({ ok: true });
+    await stored();
+    expect(await granted(player, eventId)).toEqual({ ok: false, error: 'That push has passed: another roll was resolved since.' });
+  });
+
   it('is made in the event\'s own round of the fight, and refused once the round has passed', async () => {
     await fight();
     const eventId = await stored({ round: getState(campaignId).round });
