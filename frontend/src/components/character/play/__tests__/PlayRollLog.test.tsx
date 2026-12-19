@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { PlayRollLog } from '../PlayRollLog';
 import { lineText } from '@/utils/logLine';
+import { castText } from '@/utils/sheetMechanics';
 import { CampaignRole, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { PlayLogEntry } from '../usePlayRolls';
@@ -65,11 +66,19 @@ it('draws a cast as a card with its total at the right and its expression on its
   expect(card.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 3rd level');
 });
 
-it('keeps a cast\'s filler as written when it is not the level alone', async () => {
-  const log = await open([line('c1', lineText('casts', 'Light', null, '1d4 = 3')), line('c2', lineText('casts', 'Detect Magic', 'ritual'))]);
-  const [light, ritual] = log.getAllByRole('listitem');
+it('reads the sheet\'s own cast line (castText): the level alone becomes the head\'s level, any other filler stays as written', async () => {
+  const log = await open([
+    line('c0', castText('Fireball', { level: 4 }, '9d6 = 31')),
+    line('c1', castText('Light', null, '1d4 = 3')),
+    line('c2', castText('Detect Magic', 'ritual')),
+    line('c3', castText('Hellish Rebuke', { source: 'Infernal Legacy', level: 2 })),
+  ]);
+  const [fireball, light, ritual, rebuke] = log.getAllByRole('listitem');
+  expect(fireball.querySelector('.row-line')).toHaveTextContent('casts Fireball 4th level');
+  expect(fireball.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 4th level');
   expect(light.querySelector('.row-line')).toHaveTextContent('casts Light');
   expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual)');
+  expect(rebuke.querySelector('.row-line')).toHaveTextContent('casts Hellish Rebuke (2nd level, Infernal Legacy)');
 });
 
 it('gives a line without a roll no total', async () => {
