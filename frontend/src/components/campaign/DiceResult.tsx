@@ -7,6 +7,7 @@ import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DieBox from '@/components/ui/DieBox';
+import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
 import OnLine from '@/components/ui/OnLine';
 import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
@@ -267,6 +268,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     const firstDice = detail.find((r) => r.type === 'dice' && r.sides !== undefined);
     const face = firstDice?.sides !== undefined ? dieForExpression(`1d${firstDice.sides}`) : null;
     const total = <><span className="sr-only">= </span>{result}</>;
+    // A giant roll (more than FOLD_AT dice) folds to "[die] 40 dice" and a chevron (Robin 19.12., B4); its sums per type are the right column's.
+    const diceCount = detail.reduce((n, group) => n + (group.type === 'dice' ? group.results?.length ?? 0 : 0), 0);
+    const sides = new Set(detail.flatMap((group) => (group.type === 'dice' && group.sides !== undefined ? [group.sides] : [])));
+    const foldDice = (boxes: ReactNode) => (diceCount > FOLD_AT ? <DiceFold count={diceCount} face={sides.size === 1 ? face : null}>{boxes}</DiceFold> : boxes);
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -343,7 +348,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
-            <div className="flex flex-wrap items-center gap-u4 empty:hidden">
+            {foldDice(<div className="flex flex-wrap items-center gap-u4 empty:hidden">
               {detail.flatMap((group, g) => {
                 if (group.type !== 'dice') return [];
                 const kept = keptMarks(group);
@@ -369,7 +374,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                   );
                 });
               })}
-            </div>
+            </div>)}
             {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}

@@ -156,3 +156,17 @@ it('shows no empty bonus and no formula for an automatic failure', () => {
   expect(card).not.toHaveTextContent('+ 0');
   expect(card).toHaveTextContent('Automatic failure');
 });
+
+it('folds a roll of more than twelve dice to "[die] N dice" and a chevron that opens the boxes (r14a, B4)', async () => {
+  const many = (n: number): DiceRolledEvent => ({ ...hit, expression: `${n}d6`, result: n * 3, breakdown: { expression: `${n}d6`, formula: '', total: n * 3, rolls: [{ type: 'dice', notation: `${n}d6`, count: n, sides: 6, results: Array(n).fill(3), total: n * 3 }] } });
+  const { text } = draw({ roll: many(40) });
+  const fold = text.querySelector('[data-dice-fold]');
+  expect(fold).toHaveTextContent('40 dice');
+  expect(fold!.querySelectorAll('svg').length).toBe(2);
+  expect(text.querySelectorAll('.rounded-md.font-mono')).toHaveLength(0);
+  const { fireEvent, screen } = await import('@testing-library/react');
+  fireEvent.click(screen.getByRole('button', { name: 'Show the dice' }));
+  expect(text.querySelectorAll('.rounded-md.font-mono')).toHaveLength(40);
+  // Twelve stay open.
+  expect(draw({ roll: many(12) }).text.querySelector('[data-dice-fold]')).toBeNull();
+});

@@ -18,12 +18,13 @@
 // dice and formula on one line, a line per damage type (06, 06-gross); before Apply the GM sees the amounts muted (06f, 06g).
 // ============================================
 
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronDown, Dices, WandSparkles } from 'lucide-react';
+import { type CSSProperties, type ReactNode } from 'react';
+import { Dices, WandSparkles } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
-import IconButton from '@/components/ui/IconButton';
+import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
+import { dieForExpression } from '@/utils/rollFormula';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
 import DieBox from '@/components/ui/DieBox';
@@ -62,8 +63,6 @@ function SymbolAmount({ type, children }: { type: DamageType; children: ReactNod
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 /** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
 const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
-/** Variant of a giant spell's head (Robin 18.12., 06i): ?dice=sums shows a sum per type in the right column and folds the boxes behind a chevron. */
-const DICE_SUMS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dice') === 'sums';
 
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
@@ -298,24 +297,21 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       {pending && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
     </>
   );
-  // Variant ?dice=sums (06i): a giant spell's boxes fold behind a chevron, the right column carries a sum per type over the total.
-  const folded = DICE_SUMS && types.length > 1;
-  const sums = folded ? (event.damage?.parts ?? []) : [];
-  const [diceOpen, setDiceOpen] = useState(false);
+  // A giant spell (more than FOLD_AT dice, Robin 19.12., B4 decided): the boxes fold to "[d6] 40 dice" (DiceFold, the live log's), the right
+  // column carries a sum per type over the total.
+  const count = types.reduce((n, line) => n + line.dice.length, 0);
+  const folded = count > FOLD_AT;
+  const sums = folded && types.length > 1 ? (event.damage?.parts ?? []) : [];
+  const faces = new Set(types.map((line) => dieForExpression(line.expression)));
   const dice = folded ? (
-    <>
-      <div className="flex items-center gap-u4">
-        <span className={cn('text-sm leading-5 text-ink-muted', CAP)}>{types.reduce((n, line) => n + line.dice.length, 0)} dice</span>
-        <IconButton icon={ChevronDown} label={diceOpen ? 'Hide the dice' : 'Show the dice'} aria-expanded={diceOpen} ghost size="hit"
-          className={cn('-my-1.5 [&_svg]:transition-transform', diceOpen && '[&_svg]:rotate-180')} onClick={() => setDiceOpen((o) => !o)} />
-      </div>
-      {diceOpen && <div className={NEXT_LINE}><DiceLines spell={spell} /></div>}
-    </>
+    <div className="flex flex-wrap items-center gap-y-(--row-l2)">
+      <DiceFold count={count} face={faces.size === 1 ? [...faces][0] : null}><DiceLines spell={spell} /></DiceFold>
+    </div>
   ) : types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />;
   const totalType = types.length === 1 ? s.damage?.type : undefined;
   // Every figure of the right column on the column's line, the typed sums too (brief 13b): a sum's box is as wide as the total's (laid in it
   // unseen, no height), so its symbol stands in the same slot as the total's.
-  const totalNode = total === undefined ? null : folded ? (
+  const totalNode = total === undefined ? null : sums.length > 0 ? (
     <>
       {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} centre className={CAST_LINE} />)}
       <TotalOnLine centre className={CAST_LINE}>{total}</TotalOnLine>
