@@ -72,9 +72,10 @@ function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReac
   return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }) };
 }
 
+/** What followed, as a player is sent it: only what the server put on (`applied`), never what still waits for the GM. */
 function consequencesFor(hp: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
   return list
-    .filter((c) => !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
+    .filter((c) => c.status === 'applied' && !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
     .map(({ effectId: _effectId, ...c }) => c as CombatConsequence);
 }
 
