@@ -128,7 +128,7 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
-/** A label with its symbol over the word (sheet width in rem: 45 up to where seven or six tiles are 128 px wide, 8 px of air to the longest word), with no letter-spacing left. Written out so Tailwind finds the classes. */
+/** The dev variant ?stack=1 (set only by the harness): a label with its symbol over the word (sheet width in rem: 45 up to where seven or six tiles are 128 px wide, 8 px of air to the longest word), with no letter-spacing left. Written out so Tailwind finds the classes. */
 const STACK_7 = '@min-[45rem]/sheet:@max-[61rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[61rem]/sheet:flex-col @min-[45rem]/sheet:@max-[61rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[61rem]/sheet:tracking-[0em]!';
 const STACK_6 = '@min-[45rem]/sheet:@max-[50.5rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[50.5rem]/sheet:flex-col @min-[45rem]/sheet:@max-[50.5rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[50.5rem]/sheet:tracking-[0em]!';
 
@@ -203,6 +203,8 @@ interface FifthEditionCharacterViewProps {
   /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
   advancement?: Advancement;
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
+  /** Dev variant (set only by the harness, ?stack=1): in a sheet of 45 to 61 rem the symbol stands over the word, no tile abbreviates. */
+  stackLabels?: boolean;
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
 }
 
@@ -253,7 +255,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -506,7 +508,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       flagText: extra.flag?.text,
       node: (stacked: string) => (
         <>
-          <VitalLabel {...VITAL_SYMBOLS[key]} label={extra.short ?? label} className={stacked} />
+          <VitalLabel {...VITAL_SYMBOLS[key]} label={extra.short ?? label} className={stacked} fullWords={stackLabels} />
           <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
           {extra.flag?.node}
         </>
@@ -541,7 +543,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: [`Hit Points ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (stacked: string) => (
           <>
-            <VitalLabel {...VITAL_SYMBOLS.hp} label="HP" className={stacked} />
+            <VitalLabel {...VITAL_SYMBOLS.hp} label="HP" className={stacked} fullWords={stackLabels} />
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
                 <span className={CAP}>{hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
@@ -593,7 +595,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
         node: (stacked: string) => (
           <>
-            <VitalLabel {...VITAL_SYMBOLS.hd} label="Hit Dice" className={stacked} />
+            <VitalLabel {...VITAL_SYMBOLS.hd} label="Hit Dice" className={stacked} fullWords={stackLabels} />
             <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
               <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
                 <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
@@ -616,7 +618,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
     const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
     // Where the 7 (or 6) tiles of one row are too narrow for the longest word (Proficiency) beside its symbol, every label of the row stacks the symbol over the word, so the values keep one line.
-    const stacked = columns >= 7 ? STACK_7 : columns === 6 ? STACK_6 : '';
+    const stacked = !stackLabels ? '' : columns >= 7 ? STACK_7 : columns === 6 ? STACK_6 : '';
     const singlePool = pools.length === 1 ? pools[0] : null;
     const body = (t: (typeof tiles)[number]) => (
       <>

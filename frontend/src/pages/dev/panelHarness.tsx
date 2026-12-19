@@ -144,6 +144,8 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
     character('char-w2', 'Mixed dice', 'p5', 'Lena', 'Fighter', 8, 30, 70, { hitDice: [{ die: 'd10', total: '5d10', remaining: 4 }, { die: 'd6', total: '3d6', remaining: 3 }] }),
     character('char-w3', 'Unknown', 'p6', 'Kai', 'Rogue', 3, 0, 0, { hp: {} }),
   ] : []),
+  // ?temp3: three-digit temporary hit points (round 14c-2).
+  ...(query.has('temp3') ? [character('char-t1', 'Titan', 'p7', 'Ben', 'Barbarian', 20, 280, 300, { hp: { maximum: 300, current: 280, temporary: 120 } })] : []),
   ...(STATE === 'long' ? Array.from({ length: 12 }, (_, i) => character(`char-x${i}`, `Wanderer ${i + 1}`, 'p1', 'Ilse', 'Rogue', 3, 20, 20)) : []),
 ];
 

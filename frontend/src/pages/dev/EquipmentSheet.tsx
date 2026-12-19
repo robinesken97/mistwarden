@@ -7,6 +7,7 @@
 //   /dev/equipment?mode=auto       the rule at Auto (also manual)
 //   /dev/equipment?state=knight    one sample alone (the ids below)
 //   /dev/equipment?sheet           the whole 5E sheet of one sample (?state=, the knight by default), in the viewer's padding
+//   /dev/equipment?sheet&stack         the vital tiles' label with its symbol over the word where the sheet is 45 to 61 rem wide (round 14c-2 variant)
 //   /dev/equipment?sheet&state=hd-two   the six vital tiles in a state of their own (TILE_SAMPLES below), never in the plain gallery;
 //                                  &reader gives the same sheet read-only
 //   /dev/equipment?fight           the knight in a fight on its own turn with a free weapon change left (the menu foot, the toasts);
@@ -187,7 +188,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: FIGHT && !sample.offline ? fightSocket : null });
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
-  if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} {...sheetProps} />{dialogs}</>;
+  if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} stackLabels={STATE.has('stack')} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;
   const props = { inventory: data.inventory, campaignId: character.campaignId ?? null, proficiencies: data.proficiencies as unknown as { armor: string; weapons: string }, live: sheetProps.live };
   return (

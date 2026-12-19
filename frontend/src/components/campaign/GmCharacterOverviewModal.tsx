@@ -38,7 +38,6 @@ import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/compone
 import {
   CAP,
   VITAL_LINE,
-  VITAL_NOTE,
   VITAL_TILE,
   VITAL_UNIT,
   VITAL_VALUE,
@@ -458,14 +457,12 @@ export default function GmCharacterOverviewModal({
                   >
                     <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
                   </VitalTile>
-                  {/* "Armor class" on the fact line under the figures, as the HP tile's bar (Robin 18.12.: "unter AC kann ruhig Armor Class stehen"): the tile is as high as HP's with its bar, so it filled with empty air. */}
                   <VitalTile
                     className="mt-u12"
                     icon={Shield}
                     label="AC"
                     name="Armor Class"
                     said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}
-                    foot={<div className={VITAL_NOTE} aria-hidden="true">Armor class</div>}
                   >
                     <span className={CAP}>{acValue ?? '—'}</span>
                   </VitalTile>

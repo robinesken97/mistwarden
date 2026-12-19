@@ -18,17 +18,32 @@ export const VITAL_SYMBOLS: Record<'hp' | 'ac' | 'speed' | 'init' | 'prof' | 'hd
 };
 
 /**
+ * Prof. and Init., only in a sheet of 45 rem or more (seven tiles in a row, tablet portrait: where even the least letter-spacing leaves a tile too narrow for
+ * symbol and word on one line, rules §6: tile labels stay on one line). `long` hides the full word, `short` shows the short one, each under the width the symbol
+ * and the full word need (measured at the label's tracking: Prof. 104 px, Init. 84, the label being as wide as the tile's inside). Written out so Tailwind finds
+ * the classes. A phone never abbreviates: its tiles only get less letter-spacing (sheetStyle VITAL_LABEL). `fullWords` (the dev variant ?stack=1, where the
+ * symbol stands over the word instead) never abbreviates.
+ */
+const VITAL_SHORT: Partial<Record<string, { text: string; long: string; short: string }>> = {
+  Proficiency: { text: 'Prof.', long: '@min-[45rem]/sheet:@max-[6.6rem]/vl:hidden', short: '@min-[45rem]/sheet:@max-[6.6rem]/vl:inline' },
+  Initiative: { text: 'Init.', long: '@min-[45rem]/sheet:@max-[5.3rem]/vl:hidden', short: '@min-[45rem]/sheet:@max-[5.3rem]/vl:inline' },
+};
+
+/**
  * A vital tile's label (look B, sheetStyle VITAL_*): the element's symbol and its name on one line of capitals, centred. The symbol
  * overhangs the capitals' 8.5 px line, so it never makes the label taller.
  * One face per element (rules §5/§6): an element with a standard abbreviation (AC, HP) is written short at every width, the caller passes that word
- * and puts the full name in the tile's styled tooltip. The other words stay whole: a narrow tile gets less letter-spacing (sheetStyle VITAL_LABEL), and where
- * even that is too wide the caller stacks the symbol over the word with `className` (the sheet's STACKED, for a whole row at once).
+ * and puts the full name in the tile's styled tooltip. The label is its own container (as wide as the tile's inside) for the Prof. and Init. above.
  */
-export function VitalLabel({ icon: Icon, inkY = 0, label, className }: { icon: LucideIcon; inkY?: number; label: string; className?: string }) {
+export function VitalLabel({ icon: Icon, inkY = 0, label, className, fullWords = false }: { icon: LucideIcon; inkY?: number; label: string; className?: string; fullWords?: boolean }) {
+  const short = fullWords ? undefined : VITAL_SHORT[label];
   return (
-    <div data-tile-label className={cn(VITAL_LABEL, 'flex w-full items-center justify-center gap-1.5', className)}>
+    <div data-tile-label className={cn(VITAL_LABEL, 'flex w-full items-center justify-center gap-1.5 @container/vl', className)}>
       <Icon viewBox={`0 ${inkY} 24 24`} className="-my-1 size-3.5 shrink-0 text-brand-ink" aria-hidden="true" />
-      <span className={CAP}>{label}</span>
+      <span className={CAP}>
+        <span className={short?.long}>{label}</span>
+        {short && <span className={cn('hidden', short.short)}>{short.text}</span>}
+      </span>
     </div>
   );
 }
