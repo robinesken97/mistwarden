@@ -103,6 +103,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.triggerCard.deleteMany({ where: { campaignId } });
+  await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [], fogEnabled: false } });
   await setMode('suggest');
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
     tok(zombie, 8, 10, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { creatureType: 'Medium undead', abilities: { dex: 6 } } }),
@@ -277,12 +279,203 @@ describe('the card', () => {
 });
 
 describe('placing a trigger', () => {
-  it('is the DM\'s alone, even with Players may draw on', async () => {
+  it('is the DM\'s alone, even with Players may draw on, but for a glyph its caster hides', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
     try {
       expect(await place(player, glyph({ hiddenFromPlayers: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trigger' });
+      expect(await place(player, glyph({ onceOnly: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trigger' });
+      // A Glyph of Warding as its caster places it: hidden, once only. Sent to no player, the caster included.
+      const silent = expectNoEvent(player, 'area:added', QUIET_MS);
+      const gmTold = waitForEvent<{ area: { id: string; authorId: string; hiddenFromPlayers: boolean } }>(gm, 'area:added', WAIT_MS);
+      const placed = await place(player, glyph());
+      expect(placed.ok).toBe(true);
+      expect((await gmTold).area).toMatchObject({ id: placed.id, authorId: playerId, hiddenFromPlayers: true });
+      await silent;
+      expect(areaIds(await areasFor(mapId, 'PLAYER', playerId))).not.toContain(placed.id);
     } finally {
       await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: false } });
     }
+  });
+
+  it('on a door names a door of this map', async () => {
+    expect(await place(gm, glyph({ triggerOn: 'door', triggerDoorId: randomUUID() }))).toMatchObject({ ok: false, error: 'The door that sets the trigger off is not on this map' });
+    expect(await place(gm, glyph({ triggerOn: 'door' }))).toMatchObject({ ok: false, error: 'A trigger set off by a door names that door' });
+  });
+});
+
+// ── Glyph of Warding (D3) ──
+
+/** A closed door on the line x = 9 squares, west of the glyph's square (rows 9 and 10: rows count up from the map's foot). */
+const DOOR_ID = randomUUID();
+const door = (type = 'door-closed') => ({ id: DOOR_ID, x1: 450, y1: 450, x2: 450, y2: 550, type });
+
+describe('explosive runes', () => {
+  it('deal to every creature in its 20-foot burst, the one that set it off among them, never an object', async () => {
+    await place(gm, glyph({ burstFt: 20 }));
+    const cards: TriggerFiredEvent[] = [];
+    const listen = (c: TriggerFiredEvent) => { cards.push(c); };
+    gm.on('trigger.fired', listen);
+    await move(zombie, 10, 10);
+    // The bandit at (8, 12) is 15 feet off; the crate is an object; the player's creature at (2, 2) is far.
+    await eventually(async () => cards, (list) => list.length >= 2);
+    await sleep(300);
+    gm.off('trigger.fired', listen);
+    expect(cards.map((c) => c.tokenId).sort()).toEqual([bandit, zombie].sort());
+    expect(cards[0]).toMatchObject({ burstFt: 20, triggerOn: 'enter', dice: '5d8' });
+  });
+
+  it('a creature that makes its DEX save takes half', async () => {
+    // DC 1: the bandit's +1 makes it whatever it rolls.
+    await place(gm, glyph({ burstFt: 20, saveDc: 1 }));
+    const cards: TriggerFiredEvent[] = [];
+    const listen = (c: TriggerFiredEvent) => { cards.push(c); };
+    gm.on('trigger.fired', listen);
+    await move(zombie, 10, 10);
+    await eventually(async () => cards, (list) => list.some((c) => c.tokenId === bandit));
+    gm.off('trigger.fired', listen);
+    const card = cards.find((c) => c.tokenId === bandit)!;
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', WAIT_MS);
+    await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' });
+    const event = await told;
+    expect(event).toMatchObject({ tokenId: bandit, save: { ability: 'dex', dc: 1, passed: true } });
+    expect(event.amount).toBe(Math.floor(event.rolled! / 2));
+  });
+});
+
+describe('a glyph on a door', () => {
+  it('goes off when a player opens the door, for the creature nearest, the opener\'s first; the player hears nothing of it', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [door()] } });
+    // The player's creature stands just west of the door; the zombie is nearer the glyph, not the door's opener.
+    const near = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === playerToken ? { ...t, position: { x: 8, y: 9 } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(near) } });
+    const placed = await place(gm, glyph({ triggerOn: 'door', triggerDoorId: DOOR_ID }));
+    expect(placed.ok).toBe(true);
+    // Walking in does not set off a door's glyph.
+    const quiet = expectNoEvent(gm, 'trigger.fired', 1000);
+    await move(zombie, 10, 10);
+    await quiet;
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    const playerHearsNothing = Promise.all([expectNoEvent(player, 'trigger.fired', 1500), expectNoEvent(player, 'area:removed', 1500)]);
+    player.emit('wall:update', { mapId, segment: door('door-open') });
+    expect(await fired).toMatchObject({ areaId: placed.id, tokenId: playerToken, triggerOn: 'door', hidden: true });
+    await playerHearsNothing;
+    expect(await prisma.mapArea.findUnique({ where: { id: placed.id! } })).toBeNull();
+  });
+});
+
+describe('a glyph the DM sets off', () => {
+  it('fires for the creature named, the DM\'s alone to do', async () => {
+    const placed = await place(gm, glyph({ triggerOn: 'manual' }));
+    expect(await call(player, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'Only the DM can set a trigger off' });
+    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: 'nobody' })).toMatchObject({ ok: false, error: 'That creature is not on this map' });
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: true });
+    expect(await fired).toMatchObject({ tokenId: bandit, triggerOn: 'manual' });
+    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'That trigger is not on this map' });
+  });
+});
+
+describe('a spell glyph', () => {
+  it('names the spell it holds, and Resolve deals no dice: the DM casts it', async () => {
+    await place(gm, glyph({ damage: null, damageType: null, saveAbility: null, saveDc: null, storedSpellName: 'Hold Person', storedSpellLevel: 3 }));
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    await move(bandit, 10, 10);
+    const card = await fired;
+    expect(card).toMatchObject({ tokenId: bandit, dice: null, storedSpell: { id: null, name: 'Hold Person', level: 3 } });
+    const quiet = expectNoEvent(gm, 'area.damage', 1000);
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true });
+    await quiet;
+    expect(await hpOf(bandit)).toBe(60);
+  });
+});
+
+describe('a glyph on a door with nobody on the map', () => {
+  it('still goes off and ends, and the GM gets a card for nobody that deals nothing', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [door()], tokens: [] } });
+    const placed = await place(gm, glyph({ triggerOn: 'door', triggerDoorId: DOOR_ID }));
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    gm.emit('wall:update', { mapId, segment: door('door-open') });
+    const card = await fired;
+    expect(card).toMatchObject({ areaId: placed.id, tokenId: null, tokenName: '', triggerOn: 'door' });
+    expect(await prisma.mapArea.findUnique({ where: { id: placed.id! } })).toBeNull();
+    const quiet = expectNoEvent(gm, 'area.damage', 1000);
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true });
+    await quiet;
+  });
+});
+
+describe('what a player is sent of a glyph', () => {
+  it('once shown, is a trigger without what sets it off, its burst or the spell it holds', async () => {
+    const placed = await place(gm, glyph({ hiddenFromPlayers: false, onceOnly: false, burstFt: 20, triggerOn: 'manual', storedSpellName: 'Banishment', storedSpellLevel: 4, glyphSlotLevel: 4 }));
+    const asPlayer = (await areasFor(mapId, 'PLAYER', playerId)).find((a) => a.id === placed.id);
+    expect(asPlayer).toMatchObject({ kind: 'trigger', triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null });
+    const asGm = (await areasFor(mapId, 'GM')).find((a) => a.id === placed.id);
+    expect(asGm).toMatchObject({ triggerOn: 'manual', burstFt: 20, storedSpellName: 'Banishment', storedSpellLevel: 4, glyphSlotLevel: 4 });
+    const shown = waitForEvent<{ areas: Array<{ id: string; burstFt: number | null; storedSpellName: string | null }> }>(player, 'areas:state');
+    player.emit('areas:request', { mapId });
+    expect((await shown).areas.find((a) => a.id === placed.id)).toMatchObject({ burstFt: null, storedSpellName: null });
+  });
+});
+
+describe('a player\'s share of a map\'s areas', () => {
+  const row = (hiddenFromPlayers: boolean) => {
+    const { x, y } = centre(10, 10);
+    return { mapId, authorId: playerId, audience: 'ALL' as const, shape: 'cube', anchorX: x, anchorY: y, sizeFt: 5, kind: hiddenFromPlayers ? 'trigger' : 'area', hiddenFromPlayers };
+  };
+
+  it('counts only the areas players are sent; hidden glyphs have a limit of their own', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
+    try {
+      await prisma.mapArea.createMany({ data: Array.from({ length: 100 }, () => row(true)) });
+      // A hundred hidden glyphs: a player still places an area, and is not told of them.
+      expect(await place(player, { shape: 'sphere', sizeFt: 10, anchorX: 100, anchorY: 100 })).toMatchObject({ ok: true });
+      expect(await place(player, glyph())).toMatchObject({ ok: false, error: 'This map holds 100 glyphs players have hidden already. Ask the DM to clear some.' });
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.mapArea.createMany({ data: Array.from({ length: 100 }, () => row(false)) });
+      expect(await place(player, { shape: 'sphere', sizeFt: 10, anchorX: 100, anchorY: 100 })).toMatchObject({ ok: false, error: 'The players have placed 100 areas on this map already. Erase one, then place it again.' });
+      // A hidden glyph is not counted with the areas players are sent.
+      expect(await place(player, glyph())).toMatchObject({ ok: true });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: false } });
+    }
+  });
+});
+
+describe('an open card across a restart', () => {
+  it('is kept in the database, read by a server started afresh, and answered there', async () => {
+    await place(gm, glyph());
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    await move(zombie, 10, 10);
+    const card = await fired;
+    expect(await prisma.triggerCard.findUnique({ where: { id: card.id } })).toMatchObject({ campaignId, mapId });
+
+    // A module loaded afresh, as a restarted process has it, finds the card.
+    let fresh: typeof import('../../services/areaTriggers') | undefined;
+    jest.isolateModules(() => { fresh = jest.requireActual<typeof import('../../services/areaTriggers')>('../../services/areaTriggers'); });
+    expect((await fresh!.openTriggers(campaignId, mapId)).map((c) => c.id)).toContain(card.id);
+
+    // The server stops and starts again; the DM's page asks for the map's areas and gets the card back.
+    for (const socket of open.splice(0)) socket.disconnect();
+    await server.close();
+    server = await createWsTestServer();
+    gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    open.push(gm, player);
+    const resent: TriggerFiredEvent[] = [];
+    const listen = (c: TriggerFiredEvent) => { resent.push(c); };
+    gm.on('trigger.fired', listen);
+    gm.emit('areas:request', { mapId });
+    await eventually(async () => resent, (list) => list.length > 0);
+    // Once, however often the server was started: no second card for one firing.
+    await sleep(QUIET_MS);
+    gm.off('trigger.fired', listen);
+    expect(resent).toEqual([card]);
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(1);
+    expect(await fresh!.openTriggers(campaignId, mapId)).toEqual([card]);
+
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', WAIT_MS);
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true, id: card.id });
+    expect(await told).toMatchObject({ tokenId: zombie, when: 'trigger', dice: '5d8' });
+    expect(await prisma.triggerCard.findUnique({ where: { id: card.id } })).toBeNull();
   });
 });

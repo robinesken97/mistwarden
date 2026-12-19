@@ -48,6 +48,9 @@ let pendingEffectId = '';
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
+/** A door with a mundane lock, for Knock: players are sent it as a closed door. */
+const lockedDoorId = randomUUID();
+const lockedDoor = { id: lockedDoorId, x1: 300, y1: 100, x2: 400, y2: 100, type: 'door-locked', lockDc: 15 };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
 /** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
@@ -66,7 +69,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
   tokens: toJson([token(tokenA), creatureB(), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
-  wallSegments: toJson([wall]),
+  wallSegments: toJson([wall, lockedDoor]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
 };
@@ -77,6 +80,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
+  'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
@@ -156,9 +160,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
 /**
  * GM-only events the table never hears of: the GM's own view and change of a
  * stat block creature's state (handlers/creatureCombat.ts), which no player is
- * ever sent. Answered to the GM and sent to the GM's pages alone.
+ * ever sent, and Knock on a locked door, which players were sent as closed
+ * before and still see closed after (services/doorLocks.ts). Answered to the
+ * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['token.creature.get', 'token.creature.update'];
+const GM_ALONE = ['door.knock', 'token.creature.get', 'token.creature.update'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
