@@ -67,6 +67,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
+import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
@@ -438,6 +439,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await onCreatureTurn(io, campaignId, change);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
+    // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
+    if (change.roundWrapped) await passDoorRounds(io, campaignId, 1);
   });
   // A token a teleport hid comes back as its turn starts (services/teleport.ts).
   await revealVanished(io, campaignId, change.next);
@@ -470,6 +473,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false });
   await passAreaTime(io, campaignId, minutes);
+  await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
   return ended;
