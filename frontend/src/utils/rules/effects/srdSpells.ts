@@ -203,7 +203,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // and one attack a turn; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
   slow: {
     name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
-    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }],
+    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }, { kind: 'noReactions' }],
     hooks: [
       { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
       { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
@@ -428,7 +428,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // Up to 1 minute, concentration.
   confusion: {
     name: 'Confusion', source: { kind: 'spell', name: 'Confusion' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
-    modifiers: [],
+    modifiers: [{ kind: 'noReactions' }],
     hooks: [
       said('turnStart', 'target', 'Confusion: no reactions. Roll a d10: 1 move in a random direction, no action; 2-6 no move, no action; 7-8 melee attack a random creature in reach (else nothing); 9-10 act and move as you like'),
       saveEnds('wis'),
@@ -551,6 +551,18 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
 
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
+
+/**
+ * The effects an SRD spell of several choices comes in, by the spell's own name ("Blindness/Deafness": blinded, deafened;
+ * "Bestow Curse": one per ability): each one's table key, for spellEffectFor, and its words ("blinded"). None for a spell
+ * of one effect. The Apply effect dialog offers them.
+ */
+export function srdSpellVariants(name: string): Array<{ key: string; label: string }> {
+  const base = `${name.trim().toLowerCase()} (`;
+  return Object.entries(SRD_SPELL_EFFECTS)
+    .filter(([key]) => key.startsWith(base))
+    .map(([key, effect]) => ({ key, label: effect.name.slice(effect.name.lastIndexOf('(') + 1, -1) }));
+}
 
 /** The effect an SRD spell puts on its targets, as a fresh copy, or undefined for a spell the table lacks. */
 export function srdSpellEffect(name: string): Effect | undefined {

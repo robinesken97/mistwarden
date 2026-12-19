@@ -13,6 +13,9 @@
  *   is offered one.
  * - A surprised combatant (services/turnEconomy.ts surpriseRefusal) is offered
  *   no card and cannot use one until its first turn ends.
+ * - A creature under an effect that takes its reactions (a `noReactions`
+ *   modifier: Confusion, Slow) is offered no card and cannot use one while it
+ *   lasts (reactionsBarred).
  * - A readied action (`economy.use` Ready) is offered when the DM fires it
  *   (`ready.fire`).
  * - A combat event's reaction window (services/combatEvents.ts) offers one
@@ -136,10 +139,13 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
   if (held.close) return held.close(io, held.offer, choice, by, answer, actor);
   if (choice === 'use') {
     const { rules } = await campaignSettings(held.campaignId);
-    // A skip (or the timeout) may have closed it during the read: from here to the drop nothing waits.
+    const reactor = (await mapTokens(held.campaignId, held.offer.mapId))?.tokens.find((t) => t.id === held.offer.reactorTokenId);
+    const barred = reactor ? (await reactionsBarred(held.campaignId, [reactor])).get(reactor.id) : undefined;
+    // A skip (or the timeout) may have closed it during the reads: from here to the drop nothing waits.
     if (over()) return { ok: false, error: 'That reaction is over' };
     const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
+    if (barred) return { ok: false, error: barred };
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
@@ -205,6 +211,8 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
   const { automation, rules } = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(entry, rules, 'react');
   if (surprised) return { ok: false, error: surprised };
+  const barred = (await reactionsBarred(actor.campaignId, [token])).get(token.id);
+  if (barred) return { ok: false, error: barred };
   const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
     kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
     triggerTokenId: null, triggerName: null, text: economy.readied.trigger, mode: 'auto',
@@ -262,6 +270,29 @@ export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'f
 
 const OUT_OF_ACTION = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 
+/**
+ * The creatures among `tokens` that an effect in force keeps from reacting (a `noReactions` modifier: Confusion, Slow),
+ * by token id: the refusal to give. An effect on a sheet counts for its token. A GM-only effect is not named.
+ */
+export async function reactionsBarred(campaignId: string, tokens: ReadonlyArray<Pick<Token, 'id' | 'characterId'>>): Promise<Map<string, string>> {
+  const barred = new Map<string, string>();
+  if (tokens.length === 0) return barred;
+  const characterIds = tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), OR: [{ targetTokenId: { in: tokens.map((t) => t.id) } }, ...(characterIds.length ? [{ targetCharacterId: { in: characterIds } }] : [])] },
+    select: { targetTokenId: true, targetCharacterId: true, effect: true, hidden: true },
+  });
+  for (const row of rows) {
+    const effect = readEffects([row.effect])?.[0];
+    if (!effect?.modifiers.some((m) => m.kind === 'noReactions')) continue;
+    for (const t of tokens) {
+      if (t.id !== row.targetTokenId && !(t.characterId && t.characterId === row.targetCharacterId)) continue;
+      if (!barred.has(t.id) || !row.hidden) barred.set(t.id, row.hidden ? 'It cannot take reactions now' : `${effect.name}: it cannot take reactions`);
+    }
+  }
+  return barred;
+}
+
 /** Whether a token can take a reaction now: not incapacitated, not at 0 hit points. */
 export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
   const conditions = (Array.isArray(token.conditions) ? token.conditions : []).map((c) => String(c).toLowerCase());
@@ -308,8 +339,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);
+  const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;
-  for (const foe of foes) {
+  for (const foe of foes.filter((f) => !barred.has(f.id))) {
     const offer = await offerReaction(io, event.campaignId, foe.controlledBy ?? null, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
       triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} leaves your reach.`, mode,

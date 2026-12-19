@@ -24,6 +24,7 @@ import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(40000);
 
@@ -273,6 +274,19 @@ describe('who is asked', () => {
     await until(() => last('gm', dazed.eventId!)?.stage === 'applied', 'the applied event');
     expect(offersTo('alice')).toEqual([]);
     expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('asks no confused creature (SRD 5.1: it can\'t take reactions), and refuses a card taken once it is confused', async () => {
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: wizardId }], sourceTokenId: 'orc', effect: srdSpellEffect('Confusion') })).toMatchObject({ ok: true });
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: false, error: 'Confusion: it cannot take reactions' });
+    expect(economy('pc')?.reaction).not.toBe(true);
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+    heard.alice = [];
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(offersTo('alice')).toEqual([]);
   });
 
   it('asks no player about a secret attack', async () => {
