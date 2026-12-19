@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Move has three looks: idle, armed (the accent, no longer dimmed while it waits for a pick) and refused (off, the server's reason as a red alert line, as a surprised caster's). Delete area is a 44 px soft button at the very end, only for who may erase the area. Close, Covers, Move and Delete work as before.
 - Dev page `/dev/forced-move?area` (dev builds only) shows the card in its states.
 - While Move is armed the card shrinks, at every width, to its head, Move in its armed look and the line under it; the parts line, Covers and Delete area come back when the move is done or put away. On a map narrower than 480 px the small card also docks across the edge (top or bottom) farther from the area, chosen when Move is armed and kept until it is done, so the squares around the area stay free to tap.
+- Each creature under Covers carries its token picture (or symbol) in the row's leading slot, as in the combat list; the list scrolls after about three rows.
 - The card keeps to the room beside the map's tool rail, so its X and buttons are no longer under the rail on a phone.
 - The empty Covers note sits 12 px under its sub-header through the shared group spacing (`.group-empty`), not a nudge. Move while it waits for a pick or the preview is `aria-disabled` (a second press does nothing), as before.
 

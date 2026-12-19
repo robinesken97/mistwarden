@@ -6,7 +6,7 @@
 // ghost X (ui/Modal CLOSE_BUTTON), a line of parts under the title (size with
 // its ruler, the dice with their damage symbol and type, the look, who sees
 // it; short hairlines, no middle dots), "Covers" as an accent sub-header with
-// its count over one row per token, Move (AreaMoveControls), and Delete as
+// its count over one row per token (its picture or symbol in the leading slot, as the combat list), Move (AreaMoveControls), and Delete as
 // the last, a soft button, for who may erase the area.
 //
 // While Move is armed the card shrinks to its head, Move and the line under it
@@ -28,6 +28,8 @@ import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import TitleTile from '@/components/ui/TitleTile';
+import FramedPicture from '@/components/assets/FramedPicture';
+import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { Hint } from '@/components/ui/Block';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -88,7 +90,16 @@ const LIST_ROWS = 3;
 
 export default function AreaCard({ area, covers, move, onClose, onDelete, className, style, ref, 'data-docked': docked }: AreaCardProps) {
   const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
-  const rows = covers.map((t) => <Row key={t.id} title={tokenDisplayName(t)} />);
+  // The combat list's block (InitiativeTracker): the token's picture, else its symbol disc, round, in the row's leading slot. The name is the row's title, so the picture says nothing of its own (a masked token's name never reaches it).
+  const rows = covers.map((t) => (
+    <Row
+      key={t.id}
+      title={tokenDisplayName(t)}
+      lead={t.imageUrl
+        ? <FramedPicture src={t.imageUrl} alt="" className="size-10 shrink-0 rounded-full border-2 border-moss-green/20 object-cover" />
+        : <TokenSymbolAvatar token={t} type={t.type} disposition={t.disposition} characterId={t.characterId} className="size-10" />}
+    />
+  ));
   // Armed: the map waits for a pick, so the card keeps to what the pick needs.
   const picking = move.armed && !!move.reach;
   return (
@@ -115,8 +126,8 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
             ? <Hint className="group-empty">No tokens you can see.</Hint>
             : covers.length <= LIST_ROWS
               ? <div className="row-list" data-area-covers="">{rows}</div>
-              // A scroller of its own: the sub-header gives back the first row's 12 px of air (index.css --sub-has), the box ends on its cut row, 16 px from the next block.
-              : <div ref={listRef} data-area-covers="" className={cn('flex max-h-40 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>{rows}</div>}
+              // A scroller of its own, about three rows and a cut fourth: the sub-header gives back the first row's 12 px of air (index.css --sub-has), the box ends on its cut row, 16 px from the next block.
+              : <div ref={listRef} data-area-covers="" className={cn('flex max-h-56 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>{rows}</div>}
         </RowGroup>
       </div>}
       <AreaMoveControls move={move} />

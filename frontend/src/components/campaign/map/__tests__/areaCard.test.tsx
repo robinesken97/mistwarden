@@ -38,6 +38,18 @@ describe('the tapped area card', () => {
     expect(screen.getByText('No tokens you can see.')).toBeTruthy();
   });
 
+  it('gives each covered creature its picture or symbol in the row\'s leading slot, with no name of its own on it', () => {
+    const withPicture = { id: 'p', name: 'Bandit', type: 'npc', imageUrl: '/api/assets/tokens/x' } as unknown as Token;
+    card({ covers: [...tokens('Goblin'), withPicture] });
+    const rows = [...document.querySelectorAll('[data-area-covers] .row')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.querySelector('.row-ring')).not.toBeNull();
+    expect(rows[0].querySelector('.row-ring img')?.getAttribute('src') ?? '').not.toContain('/tokens/');
+    const picture = rows[1].querySelector('.row-ring img');
+    expect(picture?.getAttribute('src')).toContain('/api/assets/tokens/x');
+    expect(picture?.getAttribute('alt')).toBe('');
+  });
+
   it('closes, and deletes only where it is given the means', async () => {
     const onClose = vi.fn(); const onDelete = vi.fn();
     const { unmount } = card({ onClose, onDelete });
