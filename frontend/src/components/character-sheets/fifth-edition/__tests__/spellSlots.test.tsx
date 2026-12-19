@@ -56,7 +56,8 @@ describe('the Spells tab', () => {
     );
     expect(screen.queryByText(/left$/)).toBeNull();
     expect(container.querySelectorAll('[data-slot]').length).toBe(4);
-    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toBeInTheDocument();
+    // Read-only gems are bare marks: the 7 px gap gives the buttons' 23 px pitch (8 px of ink between).
+    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toHaveClass('gap-1.75');
   });
 
   it('r14h: a total too large to draw keeps its count as words in the close-gem look', () => {
