@@ -638,6 +638,20 @@ describe('a card that outlasts the start of its reactor\'s own turn (SRD 5.1: th
     }
   });
 
+  it('closes the open card of a creature whose reaction the GM marks used by hand, so it takes no Shield on top of it once its turn begins', async () => {
+    const { thugId, card } = await lateCard();
+    try {
+      expect(await ask('gm', 'economy.set', { tokenId: 'thug', patch: { reaction: true } })).toMatchObject({ ok: true });
+      await until(() => resolvedTo('gm').some((r) => r.id === card.id), 'the card closing');
+      expect(resolvedTo('gm').find((r) => r.id === card.id)).toMatchObject({ choice: 'skip' });
+      setState(campaignId, startTurn({ ...getState(campaignId), currentTokenId: 'thug' }));
+      expect(await ask('gm', 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
+      expect((await sheetOf(thugId)).spellcasting.slots[1].expended).toBe(0);
+    } finally {
+      await prisma.character.deleteMany({ where: { id: thugId } });
+    }
+  });
+
   it('keeps two budgets: a reaction spent now leaves a late card open, a late use closes the other late ones', async () => {
     setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', turnId: 't1', combatants: [combatant('orc', 'npc'), combatant('pc', 'player'), combatant('bob', 'player')] });
     const hit = async (n: number) => {
