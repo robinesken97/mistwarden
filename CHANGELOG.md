@@ -11,7 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A granted push was lost when its event resolved as the round turned (a reaction card skipped after the caster's End turn, a save another player rolled late, the GM's Skip and pass). It holds until the caster's own next turn begins, on the server and in the push cards.
 - Outside a fight, the second beam of an Eldritch Blast ended the push of the first: an event of the same cast (`groupId`) no longer does.
 - A death save owed from a turn Next Round passed over stayed owed after the creature was healed, so a later drop could roll it at once. It lapses as the creature is healed, stable or dead.
-- Importing an archive with one table rule, optional rule or value this version does not know dropped every rule of its kind without a word. It drops that one alone.
+- Importing an archive with one table rule, or a value of one, that this version does not know dropped every table rule without a word. It drops that one alone.
 - `campaign.settings.updated` carries `playersSeeTargetNumbers`, and is sent when a save changes only that, so every open page follows the switch.
 
 ### Fixed (an instant spell's area no longer hits again)
@@ -29,8 +29,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A tapped Flaming Sphere or Moonbeam on the map has **Move** for its caster and the GM: tap where it goes, the server previews where it stops, Move sends `area.move`. Moonbeam moves 60 ft, passes over creatures, and costs its caster's action in a fight; the `area.move` answer carries `reach` (`feet`, `cost`).
 - Every refusal of `token.push` and `area.move` ends with a period, the socket handler's own included.
 - A granted push holds until its caster's own next turn begins (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps its grant.
-- New table rule `playersPushFreely` in `Campaign.rules` (Rules tab, "Players may push or pull creatures freely", beside Kill features on unseen creatures), off by default, no migration: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited.
-- **Upgrading:** existing campaigns read the rule as off, so their players lose the free Push or pull... they had (any distance, from a creature they control) until the DM turns "Players may push or pull creatures freely" on in the Rules tab. Pushes a spell grants, and the GM's own, work as before.
+- New table rule `playersPushFreely` in `Campaign.rules` (Rules tab, "Players may push or pull creatures", beside Kill features on unseen creatures), off by default, no migration: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited.
+- **Upgrading:** existing campaigns read the rule as off, so their players lose the free Push or pull they had (any distance, from a creature they control) until the DM turns "Players may push or pull creatures" on in the Rules tab. Pushes a spell grants, and the GM's own, work as before.
+- The Rules tab has a switch for the table rule "Players see AC and DC" (`playersSeeTargetNumbers`, off by default) beside the other table rules in "At the table". The server already stored it and withheld Armor Class and DC from players unless it is on; only the GM can change it (`PUT /api/campaigns/:id`). The Move button of a tapped area now stands 12 px from the line under it.
 - `area.move` in a fight: with no token of its concentrating character's or its author's in the fight, only the GM moves it. A move that goes nowhere (0 ft, nothing rammed) gives the spent bonus action or action back.
 
 ### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)

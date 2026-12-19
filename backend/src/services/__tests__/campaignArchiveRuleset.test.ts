@@ -60,7 +60,6 @@ it('a campaign that never set them is a 2014 campaign, and so is its import', as
 
 it('an archive of a newer version, with a rule or a value this one does not know, keeps every other rule', async () => {
   const rules = { surprise: '2024-disadvantage-initiative', restVariant: 'gritty', oneSlotPerTurn: true };
-  expect(CampaignSettingsSchema.parse({ name: 'x', optionalRules: { flanking: true, ruleOfTomorrow: true } }).optionalRules).toEqual({ flanking: true });
   expect((await roundTrip('Ruleset newer', { rules: { ...rules, ruleOfTomorrow: true, levelUpHp: 'ruleOfTomorrow' } })).rules).toEqual(rules);
 });
 

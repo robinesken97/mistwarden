@@ -142,7 +142,7 @@ export function TablePushPrompts({ userId, isGm, socket }: {
   const combat = useGameStore((s) => s.combat);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
   const push = useCallback((data: ForcedMoveRequest): Promise<ForcedMoveAck> => (
-    socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.' })
+    socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.', local: true as const })
   ), [socket]);
   if (!socket) return null;
   const cards = pushCandidates(Object.values(events), tokens, { userId, isGm, fight: combat.active ? combat : null }).filter((c) => !done.has(c.key));

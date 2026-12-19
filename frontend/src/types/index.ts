@@ -1501,6 +1501,7 @@ export interface UpdateCampaignRequest {
   /** Drafts a player gets per UTC day. */
   aiDraftsPerDay?: number;
   playersSeeDefenses?: boolean;
+  playersSeeTargetNumbers?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;

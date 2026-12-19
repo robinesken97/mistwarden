@@ -2364,7 +2364,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
   const areaMove = useAreaMove({ mapId: currentMap?.id ?? null, areaId: selectedArea?.id ?? null, anchor: selectedArea ? { x: selectedArea.anchorX, y: selectedArea.anchorY } : null, socket });
   // Forced movement (D2): token.push through the socket, for Push or pull...
-  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.' })), [socket]);
+  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.', local: true as const })), [socket]);
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
   // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.

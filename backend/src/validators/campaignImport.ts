@@ -136,10 +136,9 @@ export const ManifestSchema = z.object({
 
 // ── Campaign settings ───────────────────────────────────────────────────────
 
-/** A campaign's rules read key by key: one from a newer version that this one does not know, or a value it does not, drops only itself. */
-const eachKnownRule = <S extends z.ZodType>(schema: S) => z.record(z.string(), z.unknown())
-  .transform((stored): z.infer<S> => schema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => schema.safeParse({ [key]: value }).success))))
-  .optional().catch(undefined);
+/** The table rules read key by key: one from a newer version that this one does not know, or a value it does not, drops only itself. */
+const ImportRulesSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => RulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => RulesSchema.safeParse({ [key]: value }).success))));
 
 export const CampaignSettingsSchema = z.object({
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
@@ -173,9 +172,9 @@ export const CampaignSettingsSchema = z.object({
   advancement: z.enum(ADVANCEMENT_MODES).optional().catch(undefined),
   // Absent before the ruleset (Mistwarden, 2026-12-11), or unknown: a 2014 campaign with the 2014 rules.
   edition: EditionSchema.optional().catch(undefined),
-  rules: eachKnownRule(RulesSchema),
+  rules: ImportRulesSchema.optional().catch(undefined),
   // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
-  optionalRules: eachKnownRule(OptionalRulesSchema),
+  optionalRules: OptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
