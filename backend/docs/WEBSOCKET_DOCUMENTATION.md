@@ -1432,7 +1432,7 @@ _Who may send it is read from the shared permission predicates each handler call
 
 | Event | Who may send it | What it does |
 | --- | --- | --- |
-| `area.move` | GM and players | its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. |
+| `area.move` | GM and players | its caster moves an area that moves (Flaming Sphere 30 ft as a bonus action, rams; Moonbeam 60 ft as an action, passes over creatures) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped, whom it rammed and `reach` (`feet`, `cost`). |
 | `area:add` | Any member | Place a spell area on a map: the GM, or a player while Players may draw is on and the session is live. |
 | `area:clear` | Any member | Clear a map's areas: the GM every one, a player their own; never a spectator. |
 | `area:remove` | Any member | Erase one area: the GM any, a player their own, at any time. |

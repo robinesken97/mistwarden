@@ -115,4 +115,5 @@ export interface RuleParams {
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';
   unseenKillFeatures?: boolean;
+  playersPushFreely?: boolean;
 }
