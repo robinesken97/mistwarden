@@ -79,7 +79,7 @@ describe('Add Combatant\'s list', () => {
     const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).closest('button');
     expect(row('Lich')).toHaveTextContent(/^LichNPC$/);
     expect(row('Ward')).toHaveTextContent(/^WardObject$/);
-    expect(row('Scout')).toHaveTextContent(/^ScoutPlayerfriendly$/);
+    expect(row('Scout')).toHaveTextContent(/^ScoutPlayerFriendly$/);
   });
 });
 

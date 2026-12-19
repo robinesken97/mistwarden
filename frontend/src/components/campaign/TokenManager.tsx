@@ -4,7 +4,7 @@
 // ============================================
 
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { DISPOSITION_PICKED } from '@/utils/tokenColours';
+import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Loader2,
@@ -552,7 +552,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 <ChoiceSegments
                   label="Disposition"
                   value={disposition}
-                  options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+                  options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
                   onChange={(d) => { setDisposition(d); setShowHpBar(showHpBarByDefault(d)); }}
                   chosenClass={DISPOSITION_PICKED}
                 />

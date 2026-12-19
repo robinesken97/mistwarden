@@ -9,7 +9,7 @@
  * with the creature's stats copied into the token's statBlock field.
  */
 
-import { DISPOSITION_PICKED } from '@/utils/tokenColours';
+import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
@@ -1312,7 +1312,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         <ChoiceSegments
           label="Disposition"
           value={disposition}
-          options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+          options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
           onChange={setDisposition}
           chosenClass={DISPOSITION_PICKED}
         />

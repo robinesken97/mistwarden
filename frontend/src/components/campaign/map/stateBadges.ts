@@ -8,6 +8,7 @@
 // so a map of fifty tokens draws pictures, not paths, every frame.
 // ============================================
 
+import { themeRgb } from './themeRgb';
 import { STATE_ICON_GLYPHS, type StateIcon, type StateIconGlyph } from './stateIconData';
 import type { StateBadge, StateKind } from '@/utils/tokenStates';
 
@@ -124,15 +125,82 @@ export function drawStateBadge(ctx: CanvasRenderingContext2D, badge: StateBadge,
   ctx.restore();
 }
 
+/** A badge's size in screen pixels: 40 % of the token's width, at least 20 (18 at the smallest zoom steps) and at most 40, so a Large token's badges stay a badge. */
+export const BADGE_SHARE = 0.4;
+export const BADGE_MAX = 40;
+
 /**
- * Where a token's badges stand, in screen pixels from its centre, as the
- * mock places them: harmful lower left and beneficial lower right on one
- * line, neutral upper right above beneficial, each inside the token's box.
- * `box` is the token's width on screen, `radius` its disc's.
+ * Where a token's badges stand, in screen pixels from its centre: each centred on the token's rim, so half of it hangs over
+ * the edge (Robin 18.12., round 2): harmful lower left, beneficial lower right, neutral upper right. A round token puts them
+ * on its 45 degree points, a full-art one on the corners of its box. `box` is the token's width on screen, `radius` its disc's.
  */
-export function badgeLayout(box: number, radius: number, scale: number): { size: number; at: Record<StateKind, { x: number; y: number }> } {
-  const size = Math.max(18 * scale, Math.min(32, box * 0.26));
-  const lift = size / 2 + 3 * scale;
-  const out = Math.min(radius * 0.9 + 4 * scale, box / 2 - lift);
-  return { size, at: { harmful: { x: -out, y: lift }, beneficial: { x: out, y: lift }, neutral: { x: out, y: -lift } } };
+export function badgeLayout(box: number, radius: number, scale: number, square = false): { size: number; at: Record<StateKind, { x: number; y: number }> } {
+  const size = Math.max(20 * scale, Math.min(BADGE_MAX, box * BADGE_SHARE));
+  const d = square ? box / 2 : radius * Math.SQRT1_2;
+  return { size, at: { harmful: { x: -d, y: d }, beneficial: { x: d, y: d }, neutral: { x: d, y: -d } } };
+}
+
+/**
+ * How far a token's badges hang past its top and bottom edge, in screen pixels (their dark ring included): the HP bar and the name
+ * plate stand clear of them. Neutral sits above, harmful and beneficial below. A count rides inside the badge's own ring.
+ */
+export function badgeReach(box: number, radius: number, scale: number, badges: readonly StateBadge[], square = false): { above: number; below: number } {
+  const { size, at } = badgeLayout(box, radius, scale, square);
+  const past = (y: number, out: number) => Math.max(0, Math.abs(y) + out - (square ? box / 2 : radius));
+  let above = 0;
+  let below = 0;
+  for (const { kind, count } of badges) {
+    // A count rides at the badge's lower right (drawStateBadge): its figure and halo reach a little further down.
+    const down = count > 1 ? Math.max(size / 2 + OUTSET, size * 0.4 + 5 * scale + 2) : size / 2 + OUTSET;
+    if (kind === 'neutral') above = Math.max(above, past(at.neutral.y, size / 2 + OUTSET));
+    else below = Math.max(below, past(at[kind].y, down));
+  }
+  return { above, below };
+}
+
+/** The marks the GM's screen and the tracker add to a token: not rings, small discs at the token's upper left. */
+export type TokenMark = 'hidden' | 'spirit' | 'obscured' | 'pointer';
+const MARK_GLYPH: Record<Exclude<TokenMark, 'obscured'>, StateIcon> = { hidden: 'eyeoff', spirit: 'ghost', pointer: 'pointer' };
+/** A mark's disc and its glyph, from the palette: the spirit one takes the table's spirit accent. */
+const markTone = (mark: TokenMark, spirit: string): { fill: string; ink: string } => {
+  const light = themeRgb('ink', '236 235 232');
+  return mark === 'spirit' ? { fill: spirit, ink: light }
+    : mark === 'pointer' ? { fill: light, ink: themeRgb('bg-base', '20 20 19') }
+    : { fill: themeRgb('bg-surface-light', '70 68 80'), ink: light };
+};
+
+/** A mark's size: 30 % of the token's width, between 14 and 26 px at full size, smaller with the furniture scale (as the badges) on a zoomed-out map. */
+export const markSize = (box: number, scale = 1): number => Math.max(14 * scale, Math.min(26, box * 0.3));
+
+/** How far the marks hang past the token's top edge, in screen pixels: the HP bar stands clear of them. */
+export const markReach = (box: number, radius: number, scale = 1, square = false): number =>
+  Math.max(0, (square ? box / 2 : radius * Math.SQRT1_2) + markSize(box, scale) / 2 + OUTSET - (square ? box / 2 : radius));
+
+/**
+ * The marks of one token, the first centred on its rim at the upper left (half over the edge, as the badges),
+ * any more one step further out to the left. Drawn like a badge: a light edge and a ring in the map's dark.
+ */
+export function drawTokenMarks(
+  ctx: CanvasRenderingContext2D, marks: readonly TokenMark[], box: number, radius: number, scale: number, spirit: string, square = false,
+): void {
+  const size = markSize(box, scale);
+  const d = square ? box / 2 : radius * Math.SQRT1_2;
+  marks.forEach((mark, i) => {
+    const cx = -d - i * (size + OUTSET * 2 + 1);
+    const cy = -d;
+    const tone = markTone(mark, spirit);
+    const r = size / 2;
+    for (const [grow, fill] of [[OUTSET, MAP_BACKGROUND], [EDGE, 'rgba(236, 235, 232, 0.85)'], [0, tone.fill]] as const) {
+      ctx.beginPath(); ctx.arc(cx, cy, r + grow, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+    }
+    if (mark === 'obscured') {
+      ctx.font = `800 ${size * 0.72}px 'Inter', system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = tone.ink;
+      ctx.fillText('?', cx, cy + size * 0.04);
+    } else {
+      drawStateGlyph(ctx, MARK_GLYPH[mark], cx, cy, size * GLYPH_SHARE, tone.ink);
+    }
+  });
 }

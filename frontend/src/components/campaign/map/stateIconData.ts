@@ -48,11 +48,15 @@ export const STATE_ICON_GLYPHS = {
   crown: { x: 0, y: -0.5, parts: [{ d: 'M3 18h18M4 7l4 5 4-7 4 7 4-5-2 11H6Z' }] },
   ghost: { x: 0, y: 0, parts: [{ d: 'M6 20V10a6 6 0 0 1 12 0v10l-3-2-3 2-3-2Z' }, { d: 'M9.4 10A0.6 0.6 0 1 0 10.6 10A0.6 0.6 0 1 0 9.4 10Z' }, { d: 'M13.4 10A0.6 0.6 0 1 0 14.6 10A0.6 0.6 0 1 0 13.4 10Z' }] },
   glyph: { x: 0, y: 0, parts: [{ d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9Z' }, { d: 'M12 8v8M8.5 10l7 4M15.5 10l-7 4' }] },
+  pointer: { x: 0, y: -0.5, parts: [{ d: 'M5.5 6h13L12 18.5z', fill: true }] },
   target: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12Z' }, { d: 'M11.2 12A0.8 0.8 0 1 0 12.8 12A0.8 0.8 0 1 0 11.2 12Z' }] },
   sun: { x: 0, y: 0, parts: [{ d: 'M8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12Z' }, { d: 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5' }] },
   portal: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M8 12h8M13 9l3 3-3 3' }] },
   waves: { x: 0, y: 0, parts: [{ d: 'M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z' }, { d: 'M7.5 7.5a6 6 0 0 0 0 9M16.5 7.5a6 6 0 0 1 0 9M4.5 4.5a10 10 0 0 0 0 15M19.5 4.5a10 10 0 0 1 0 15' }] },
   wall: { x: 0, y: 0, parts: [{ d: 'M3 5h18v14H3ZM3 12h18M9 5v7M15 12v7' }] },
+  // The disposition cues of the name plate (lucide's swords and handshake, the app's icon set) [pending: Robin's reference pictures].
+  swords: { x: 0, y: 0, parts: [{ d: 'm13 19 6-6M14.5 17.5 3.586 6.586A2 2 0 013 5.172V3h2.172a2 2 0 011.414.586L17.5 14.5' }, { d: 'm14.828 6.172 2.586-2.586A2 2 0 0118.828 3H21v2.172a2 2 0 01-.586 1.414l-2.586 2.586M16 16l4 4M19 21l2-2M5 14l4 4M5 21l-2-2M7.5 16.5 4 20' }] },
+  handshake: { x: 0, y: 0, parts: [{ d: 'm11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4M21 3l1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8' }] },
 } satisfies Record<string, StateIconGlyph>;
 
 export type StateIcon = keyof typeof STATE_ICON_GLYPHS;

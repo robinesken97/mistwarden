@@ -10,7 +10,7 @@
 
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import HpStepper, { HpBar } from '@/components/ui/HpField';
-import { DISPOSITION_PICKED, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
+import { DISPOSITION_PICKED, DISPOSITION_WORDS, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { useState, useEffect, useCallback, useRef, useId } from 'react';
 import {
@@ -1058,7 +1058,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               label="Disposition"
               hideLabel
               value={disposition}
-              options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, 'Neutral'], [TokenDisposition.HOSTILE, 'Hostile']]}
+              options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
               onChange={setTokenDisposition}
               chosenClass={DISPOSITION_PICKED}
             />

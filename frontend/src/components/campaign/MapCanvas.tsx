@@ -81,7 +81,7 @@ import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTo
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
-import { cachedTokenImage, SELECT_RING_GAP } from './map/layers/drawTokens';
+import { cachedTokenImage, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
 import { exploredCellsFromCoverage, diffNew } from './map/exploration';
 import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
@@ -6075,8 +6075,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             label={many ? `${shown.length} tokens actions` : `${tokenDisplayName(selectedToken)} actions`}
             caption={many ? `${shown.length} tokens` : undefined}
             actions={actions}
-            // Clear of the selection ring round it (a fixed gap on screen) and its line.
-            anchor={{ x, top: top - SELECT_RING_GAP - 4, bottom: bottom + SELECT_RING_GAP + 4 }}
+            // Clear of the rings round it (a fixed gap on screen) and its line.
+            anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
             bounds={{ width: canvasSize.width - railPx - BAND_GAP, height: canvasSize.height }}
           />
         );

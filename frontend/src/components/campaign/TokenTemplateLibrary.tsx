@@ -41,6 +41,7 @@ import { assetNameFrom } from '@/utils/assetName';
 import { cn } from '@/utils/cn';
 import NumberField from '@/components/ui/NumberField';
 import { toQuarter } from '@/utils/tokenSize';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { OnOff } from '@/components/ui/SettingsBlocks';
@@ -802,7 +803,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           <Select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full text-xs">
             <option value="">None</option>
             <option value="friendly">Friendly</option>
-            <option value="neutral">Neutral</option>
+            <option value="neutral">{DISPOSITION_WORDS.neutral}</option>
             <option value="hostile">Hostile</option>
           </Select>
         </div>
