@@ -52,4 +52,32 @@ describe('PushDialog', () => {
     expect(await screen.findByText('Players cannot move tokens while the session is paused or ended')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('shows a refusal as an alert, keeps Push off until the input changes, then turns it on again', async () => {
+    const push = vi.fn(async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => (data.preview
+      ? { ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } }
+      : { ok: false, error: 'That push is already made.' }));
+    render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={vi.fn()} />);
+    await screen.findByText('It moves 10 ft.');
+    const button = screen.getByRole('button', { name: 'Push' });
+    expect(button).toBeEnabled();
+    await act(async () => { fireEvent.click(button); });
+    expect((await screen.findByRole('alert')).textContent).toBe('That push is already made.');
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '5' } });
+    expect(await screen.findByText('It moves 5 ft.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button).toBeEnabled();
+  });
+
+  it('in the grant form too: a push made elsewhere is refused at the preview, Push stays off', async () => {
+    const push = vi.fn(async (): Promise<ForcedMoveAck> => ({ ok: false, error: 'That push is already made.' }));
+    const grant = { eventId: 'ev', fromTokenId: 'ilse', feet: 10, direction: 'away' as const, source: 'Thunderwave' };
+    render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} grant={grant} onClose={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toBe('That push is already made.');
+    expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '12' } });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByText('Thunderwave pushes at most 10 ft.')).toBeTruthy();
+  });
 });

@@ -12,7 +12,7 @@
 //   ?practice  a practice campaign, so Delete campaign has its Reset row
 //   ?nooptional  Feats and Multiclassing off, so the rules that need them show disabled
 //   ?unseenoff   Kill features on unseen creatures off (on is the SRD default)
-//   ?pushon      Players may push or pull creatures freely on (off is the SRD default)
+//   ?pushon      Players may push or pull creatures on (off is the SRD default)
 //   ?numberson   Players see AC and DC on (off is the default)
 // Names are neutral.
 // ============================================

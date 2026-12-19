@@ -83,7 +83,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
 
   // Ask the server where it would stop whenever what is asked changes.
   useEffect(() => {
-    if (!ready) { setPreview(null); return; }
+    if (!ready) { setPreview(null); setProblem(null); return; }
     const n = ++asked.current;
     void push(request(true)).then((ack) => {
       if (n !== asked.current) return;
@@ -108,10 +108,15 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     if (known) { setFeetText(String(known.feet)); setDirection('away'); }
   };
 
+  // A refusal (the preview's or the push's) stands in the hint's slot, as the apply-effect dialog's error does, and keeps Push off until the input changes (the preview then clears it).
+  const note = (fallback: string | null) => (problem
+    ? <p role="alert" className="hint text-sm text-danger-ink">{problem}</p>
+    : <Hint>{fallback ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>);
+
   const footer = (
     <Fragment>
       <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
-      <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{direction === 'away' ? 'Push' : 'Pull'}</Button>
+      <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy || problem !== null}>{direction === 'away' ? 'Push' : 'Pull'}</Button>
     </Fragment>
   );
 
@@ -122,9 +127,9 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
       <Modal open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Feet" hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
-            {(control) => <Input {...control} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+            {(control) => <Input {...control} className="w-20!" type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
-          <Hint>{problem ?? (feet !== null && feet > grant.feet ? `${grant.source} pushes at most ${grant.feet} ft.` : preview) ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>
+          {note(feet !== null && feet > grant.feet ? `${grant.source} pushes at most ${grant.feet} ft.` : preview)}
         </form>
       </Modal>
     );
@@ -143,7 +148,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
           )}
         </Field>
         <Field label="Feet">
-          {(control) => <Input {...control} type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+          {(control) => <Input {...control} className="w-24!" type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
         </Field>
         <Field label="By" hint="Named in the chat's line">
           {(control) => (
@@ -153,7 +158,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
             </Select>
           )}
         </Field>
-        <Hint>{problem ?? preview ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>
+        {note(preview)}
       </form>
     </Modal>
   );

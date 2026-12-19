@@ -430,7 +430,7 @@ describe('the table rules', () => {
     await saved({ rules: { multiclassMinimums: false } });
     fireEvent.click(screen.getByRole('switch', { name: 'Kill features on unseen creatures' }));
     await saved({ rules: { unseenKillFeatures: false } });
-    fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures freely' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures' }));
     await saved({ rules: { playersPushFreely: true } });
   });
 

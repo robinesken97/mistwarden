@@ -4,8 +4,10 @@
 // route (/dev/forced-move, App.tsx, never in a production build). The push
 // cards (PushPrompts.tsx) after Thunderwave, after Thunderwave stopped by a
 // wall, and after Repelling Blast; the Push dialog fixed to a push (?dialog,
-// ?dialog=far for more feet than the push grants, ?dialog=refused for a push
-// the server refuses, here a push already made);
+// ?dialog=far for more feet than the push grants, ?dialog=free for the free form
+// without a grant, ?dialog=refused for a push the server refuses when Push is
+// pressed, here a push already made, ?dialog=gone for one it refuses already at
+// the preview, as when the push was made elsewhere before the dialog opened);
 // the tapped area's Move (AreaMoveControls.tsx) in its states: Flaming
 // Sphere before Move, armed, a point picked, refused on another turn, and Moonbeam. The real components,
 // fed by hand; the sockets are not asked. ?notice puts the first push card
@@ -42,7 +44,11 @@ const answering = (result: Omit<PushResult, 'movedFt'> & { movedFt?: number }) =
   { ok: true, moved: !data.preview, result: { ...result, movedFt: result.movedFt ?? data.feet } as PushResult }
 );
 const CLEAR = answering({ to: { x: 4, y: 3 }, path: [], stoppedBy: null });
-const REFUSED = async (): Promise<ForcedMoveAck> => ({ ok: false, error: 'That push is already made.' });
+const MADE = { ok: false, error: 'That push is already made.' } as const;
+/** `?dialog=gone`: made elsewhere before the dialog opened, so even the preview is refused. */
+const GONE = async (): Promise<ForcedMoveAck> => MADE;
+/** `?dialog=refused`: the preview is clear, the push (after Push is pressed) is refused. */
+const REFUSED = async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => (data.preview ? CLEAR(data) : MADE);
 const WALL = answering({ to: { x: 3, y: 3 }, path: [], movedFt: 5, stoppedBy: 'wall' });
 
 const area = (over: Partial<Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy'>>): Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy' | 'go'> => ({
@@ -84,7 +90,7 @@ export default function ForcedMove() {
     <>
       {QUERY.has('notice') && <><TableNoticeHost /><TableNotice data-push-card><PushCard candidate={grant({})} push={CLEAR} onDone={done} /></TableNotice></>}
       {dialog !== null && (
-        <PushDialog token={GOBLIN} mapId="dev" origins={[ILSE]} push={dialog === 'refused' ? REFUSED : CLEAR} grant={grant({})} onClose={done} key={dialog} />
+        <PushDialog token={GOBLIN} mapId="dev" origins={dialog === 'free' ? [ILSE, GOBLIN] : [ILSE]} push={dialog === 'refused' ? REFUSED : dialog === 'gone' ? GONE : CLEAR} grant={dialog === 'free' ? undefined : grant({})} onClose={done} key={dialog} />
       )}
       <main className="min-h-page bg-canvas p-4 text-ink">
         <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
