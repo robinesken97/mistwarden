@@ -2,7 +2,7 @@
 // ============================================
 // Steps 3 to 5 of /dev/target-pick: the table's own cards (components/campaign/combat/CombatCards.tsx) fed with the fixture's event, in the
 // states the pictures and the checker need (?card=):
-//   step 3  table (dice at the table), choice (a save with a choice of ability), heightened, trap (nobody casts)
+//   step 3  table (dice at the table), choice (a save with a choice of ability), heightened, trap (nobody casts), nodc (a DC that is not sent)
 //   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets)
 // ============================================
 
@@ -36,6 +36,7 @@ export default function StateCard({ step, spell, event, card }: { step: number; 
       eventId: event.id, tokenId: 'tamsin', mapId: 'm1', name: 'Tamsin', ability: s.ability, dc: s.dc, by: s.caster, spell: s.name,
       ...(card === 'choice' && { ability: 'str' as const, abilities: ['str', 'dex'] as const, by: 'Marsh Ogre', spell: null, dc: 13 }),
       ...(card === 'heightened' && { disadvantage: 'Heightened Spell' }),
+      ...(card === 'nodc' && { dc: null }),
       ...(card === 'trap' && { by: null, spell: null }),
     } as CombatSavePrompt;
     const facts = FACTS.tamsin;

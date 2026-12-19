@@ -196,6 +196,14 @@ describe('the GM\'s cards', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('says that the app sets nothing where a spell landed and nothing is proposed (by hand, immune)', () => {
+    const e = held('resolved', 'proposed');
+    store().eventArrived({ ...e, targets: e.targets.map(({ consequences: _none, ...t }) => t) });
+    gm({ effects: 'manual' });
+    expect(button('Done')).toBeInTheDocument();
+    expect(screen.getByRole('region')).toHaveTextContent('The app sets nothing here. Apply effect sets it by hand.');
+  });
+
   it('leaves a target the server could not decide to the GM', () => {
     const r = resolved();
     store().eventArrived({ ...r, targets: [{ creature: creature('orc', 'Grak'), outcome: null }, r.targets[1]] });

@@ -269,9 +269,11 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       className={cn(PLACE, 'max-w-[36rem]')}
     >
       {applied ? <Hint>The creature takes no more effects, or the caster no longer concentrates on the spell. Apply effect sets it by hand.</Hint>
-        : verb === 'Done' ? null : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
-          : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
-            : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
+        // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
+        : verb === 'Done' ? (event.spell && decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit') ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
+          : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
+            : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
+              : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
     </PromptCard>
   );
 }
