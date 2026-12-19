@@ -12,7 +12,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
-import type { ChoicePick } from '@/utils/rules/effects/choices';
+import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
 import type { ItemSpellList } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
@@ -345,6 +345,8 @@ export interface FifthEditionSpell {
   school?: string;
   /** The Spell Library row it was added from. */
   librarySpellId?: string;
+  /** The choice pick that wrote the row (a Pact of the Tome cantrip): taking the pick back removes this row alone (Mistwarden, 2026-12-19). */
+  fromChoice?: ChoiceSpellSource;
   /** The row whose fields were last applied. */
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
