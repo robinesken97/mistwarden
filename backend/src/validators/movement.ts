@@ -55,11 +55,11 @@ export const ForcedMoveSchema = z.object({
   mapId: id,
   fromTokenId: id.optional(),
   from: z.object({ x: z.number().finite(), y: z.number().finite() }).strict().optional(),
-  feet: z.number().int().min(1, { error: 'Push or pull at least 1 foot' }).max(FORCED_MOVE_MAX_FT, { error: `Push or pull at most ${FORCED_MOVE_MAX_FT} feet` }),
-  direction: z.enum(['away', 'toward'], { error: 'Push away or pull toward' }),
+  feet: z.number().int().min(1, { error: 'Push or pull at least 1 foot.' }).max(FORCED_MOVE_MAX_FT, { error: `Push or pull at most ${FORCED_MOVE_MAX_FT} feet.` }),
+  direction: z.enum(['away', 'toward'], { error: 'Push away or pull toward.' }),
   source: z.string().trim().min(1).max(100).optional(),
   preview: z.boolean().optional(),
-}).strict().refine((d) => (d.fromTokenId === undefined) !== (d.from === undefined), { error: 'Name the creature or the point it is pushed from, one of the two' });
+}).strict().refine((d) => (d.fromTokenId === undefined) !== (d.from === undefined), { error: 'Name the creature or the point it is pushed from, one of the two.' });
 export type ForcedMoveRequest = z.infer<typeof ForcedMoveSchema>;
 
 /**

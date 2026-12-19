@@ -84,7 +84,10 @@ export type PushWalked = PushResult & { blocker: string | null };
 
 export type ForcedMoveOutcome = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
 
-const refuse = (error: string): ForcedMoveOutcome => ({ ok: false, error });
+/** A refusal as a sentence: ending with a period. */
+export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+
+const refuse = (error: string): ForcedMoveOutcome => ({ ok: false, error: asSentence(error) });
 
 /** Wall types a body cannot pass: a wall, a closed or locked door, a window. An open door lets it through. */
 const BLOCKS_BODY = new Set(['wall', 'door-closed', 'door-locked', 'window']);

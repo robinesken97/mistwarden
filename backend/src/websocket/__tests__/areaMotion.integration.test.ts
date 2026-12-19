@@ -250,7 +250,7 @@ describe('token.push', () => {
     try {
       for (const preview of [true, false]) {
         const answer = await push(player, { tokenId: 'ogre', fromTokenId: 'brann', feet: 10, direction: 'away', preview });
-        expect(answer).toEqual({ ok: false, error: 'Token not found' });
+        expect(answer).toEqual({ ok: false, error: 'Token not found.' });
       }
       expect(await at('ogre')).toEqual({ x: 15, y: 15 });
       // The GM still moves it.
@@ -261,8 +261,8 @@ describe('token.push', () => {
   });
 
   it('lets a player push from their own creature only', async () => {
-    expect(await push(player, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
-    expect(await push(player, { tokenId: 'cultist', from: centre(5, 5), feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control' });
+    expect(await push(player, { tokenId: 'brann', fromTokenId: 'cultist', feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control.' });
+    expect(await push(player, { tokenId: 'cultist', from: centre(5, 5), feet: 5, direction: 'away' })).toEqual({ ok: false, error: 'Push or pull from a creature you control.' });
     expect(await push(player, { tokenId: 'cultist', fromTokenId: 'brann', feet: 5, direction: 'away', source: 'Shove' })).toMatchObject({ ok: true, moved: true });
     expect(await push(player, { tokenId: 'cultist', fromTokenId: 'brann', from: centre(1, 1), feet: 5, direction: 'away' })).toMatchObject({ ok: false });
   });
@@ -359,7 +359,7 @@ describe('Flaming Sphere', () => {
     const told = damageTold('ram');
     expect(await moveTo(id!, 8, 2)).toMatchObject({ ok: true, result: { to: { x: 4, y: 2 }, rammed: 'cultist', stoppedBy: 'creature' } });
     expect(await told).toMatchObject({ tokenId: 'cultist', dice: '2d6', damageType: 'fire', save: { ability: 'dex' } });
-    expect(await moveTo(id!, 4, 8)).toEqual({ ok: false, error: 'It was stopped: it moves no further this turn' });
+    expect(await moveTo(id!, 4, 8)).toEqual({ ok: false, error: 'It was stopped: it moves no further this turn.' });
   });
 
   it('rams a creature the player is not sent without naming it to them', async () => {
@@ -382,9 +382,9 @@ describe('Flaming Sphere', () => {
     await fight();
     expect(await moveTo(id!, 2, 4)).toMatchObject({ ok: true });
     expect(economy('brann')?.bonus).toBe(true);
-    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'The bonus action is already used this turn' });
+    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'The bonus action is already used this turn.' });
     await next();
-    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'Moving it is a bonus action on its caster\'s turn' });
+    expect(await moveTo(id!, 2, 6)).toEqual({ ok: false, error: 'Moving it is a bonus action on its caster\'s turn.' });
   });
 
   it('burns a creature that ends its turn within 5 feet, and none further off', async () => {
@@ -401,9 +401,9 @@ describe('Flaming Sphere', () => {
 
   it('is refused to another player and for an area of another spell', async () => {
     const web = await prisma.mapArea.create({ data: { mapId, shape: 'sphere', anchorX: centre(3, 3).x, anchorY: centre(3, 3).y, sizeFt: 20, exact: true, label: 'Web', authorId: playerId } });
-    expect(await moveTo(web.id, 6, 3)).toEqual({ ok: false, error: 'Only Flaming Sphere can be moved by its caster' });
+    expect(await moveTo(web.id, 6, 3)).toEqual({ ok: false, error: 'Only Flaming Sphere can be moved by its caster.' });
     const other = await prisma.mapArea.create({ data: { mapId, ...sphere(3, 3), concentrationOf: null, authorId: gmId } });
-    expect(await moveTo(other.id, 6, 3)).toEqual({ ok: false, error: 'Only its caster or the DM can move this area' });
+    expect(await moveTo(other.id, 6, 3)).toEqual({ ok: false, error: 'Only its caster or the DM can move this area.' });
   });
 });
 

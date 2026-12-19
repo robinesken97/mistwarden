@@ -41,7 +41,7 @@ import { gridFeet, straightPath } from '../utils/movementCost';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { frameOf, ramDamage, syncZones } from './areaZones';
 import { resendAreas } from './mapAreas';
-import { bodyWalls, memberSees, segmentCrosses } from './forcedMove';
+import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
 import { campaignSettings, changeEconomy, modeOf, spendsSlot, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
@@ -69,7 +69,7 @@ export interface AreaMoveResult {
 
 export type AreaMoveOutcome = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };
 
-const refuse = (error: string): AreaMoveOutcome => ({ ok: false, error });
+const refuse = (error: string): AreaMoveOutcome => ({ ok: false, error: asSentence(error) });
 
 /** Areas that rammed a creature in a fight, by id: the turn they stopped in (`round/token`). Outside a fight a ram stops that move only. */
 const stoppedThisTurn = new Map<string, string>();

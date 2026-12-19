@@ -166,7 +166,7 @@ describe('the area sends #406 added (area.move)', () => {
     const hidden = (await place({ followTokenId: lurker })).id!;
     const sphere = (await place({ label: 'Flaming Sphere', sizeFt: 5, anchorX: 125, anchorY: 125, followTokenId: undefined })).id!;
     // area.move refuses an area that follows a token (services/areaMove.ts), so it never moves one itself.
-    expect(await call(gm, 'area.move', { mapId, areaId: hidden, to: { x: 300, y: 300 } })).toMatchObject({ ok: false, error: 'This area follows its token' });
+    expect(await call(gm, 'area.move', { mapId, areaId: hidden, to: { x: 300, y: 300 } })).toMatchObject({ ok: false, error: 'This area follows its token.' });
     const state = waitForEvent<State>(player, 'areas:state');
     expect(await call(gm, 'area.move', { mapId, areaId: sphere, to: { x: 225, y: 125 } })).toMatchObject({ ok: true });
     expect((await state).areas.map((a) => a.id)).toEqual([sphere]);
