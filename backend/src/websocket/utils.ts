@@ -109,13 +109,15 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
   const sockets = await campaignSockets(io, campaignId);
   // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
   // else hears nothing of an NPC sheet (a change right after a hit would say
-  // it was hit), but that its tokens changed, where they are sent one.
+  // it was hit), but that its tokens changed, where they are sent one; the
+  // sheet named only where its tokens may name it (sheetIdsSentTo: its hit
+  // points are theirs), else just that the map changed.
   const rule = await sheetReadRule(campaignId, [character], sockets.map((s) => s as unknown as AuthenticatedFields));
   for (const s of sockets) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', { characterId: character.id, tokensChanged: true });
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.hp(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';

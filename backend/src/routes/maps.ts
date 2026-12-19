@@ -55,7 +55,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { resendSheetHp, sentBoundToken, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
+import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
@@ -2501,7 +2501,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
-      ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
+      ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
@@ -2697,7 +2697,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     const sourceNow = await prisma.map.findFirst({ where: { id: sourceId, campaignId }, select: { tokens: true } });
     for (const t of sourceNow ? readTokens(sourceNow.tokens) : []) {
       if (!wanted.has(t.id) || !t.characterId || boundBefore.has(t.characterId)) continue;
-      boundBefore.set(t.characterId, await sentBoundToken(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
+      boundBefore.set(t.characterId, await sheetHpReaders(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
     }
 
     const outcome = await withMapsLocked([sourceId, targetMapId], async (tx) => {
@@ -2825,7 +2825,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
 
     // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
     const boundTo = tokensArray[tokenIndex]?.characterId;
-    const sentBefore = boundTo ? await sentBoundToken(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
+    const sentBefore = boundTo ? await sheetHpReaders(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
 
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.

@@ -295,23 +295,25 @@ export async function sheetControlChanged(io: Server, campaignId: string, charac
   }
 }
 
-/** The players at the table now sent a token bound to this character (seenBy): taken before a token change, for resendSheetHp. */
-export async function sentBoundToken(io: Server, campaignId: string, characterId: string): Promise<Set<string>> {
-  const players = new Map((await campaignSockets(io, campaignId)).map(readerOf).flatMap((r) => (r.userId && r.role !== 'GM' ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
-  const seen = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
-  return new Set([...seen].filter(([, s]) => s.characterIds.has(characterId)).map(([userId]) => userId));
+/** The players at the table who may read this sheet's hit points now (sheetHpRule): taken before a token change, for resendSheetHp. */
+export async function sheetHpReaders(io: Server, campaignId: string, characterId: string): Promise<Set<string>> {
+  const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
+  if (!sheet) return new Set();
+  const players = (await campaignSockets(io, campaignId)).map(readerOf).filter((r) => r.userId && r.role !== 'GM');
+  const may = await sheetHpRule(campaignId, [sheet], players);
+  return new Set(players.filter((r) => may(r, sheet)).map((r) => r.userId as string));
 }
 
 /**
  * A token bound to this character now reaches players differently (placed,
  * removed, or its bar, controller, visibility, plane or mask changed). Each
  * player who may now read the sheet's hit points is sent them, so a bar the GM
- * turns on shows the sheet's numbers at once. A player sent a token bound to
- * it, before the change (`sentBefore`, from sentBoundToken) or after it, who
- * may not read them is sent `hp: null`, so their browser drops numbers it kept
- * (a bar turned off, also together with hiding the token, or a token removed).
- * Nobody else is sent anything: not a player who never saw a token of it (the
- * id alone would say the GM touched a hidden creature), nor the GM.
+ * turns on shows the sheet's numbers at once. A player who might read them
+ * before the change (`sentBefore`, from sheetHpReaders) and may not now is
+ * sent `hp: null`, so their browser drops numbers it kept (a bar turned off,
+ * also together with hiding the token, or a token removed). Nobody else is
+ * sent anything: not a player who never read them (the id alone would name an
+ * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM.
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
 export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set()): Promise<void> {
@@ -320,11 +322,10 @@ export async function resendSheetHp(io: Server, campaignId: string, characterId:
   if (!character || !hp) return;
   const sockets = await campaignSockets(io, campaignId);
   const may = await sheetHpRule(campaignId, [character], sockets.map(readerOf));
-  const sentNow = await sentBoundToken(io, campaignId, characterId);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
     if (reader.role === 'GM' || !reader.userId) continue;
     if (may(reader, character)) s.emit('character.hp.updated', { characterId, hp });
-    else if (sentBefore.has(reader.userId) || sentNow.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });
+    else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });
   }
 }

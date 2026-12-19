@@ -609,7 +609,10 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { effect: { ...(row.effect as object), markTargetId } as Prisma.InputJsonValue } });
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
-  return { ok: true, markTargetId };
+  // Answered as the row is sent to them (projectEffects): a sheet a token does not name to them goes as the token they picked.
+  if (member.role === 'GM' || !('tokenId' in target)) return { ok: true, markTargetId };
+  const named = (await sheetIdsSentTo(member.campaignId, [member], [markTargetId]))(member)(markTargetId);
+  return { ok: true, markTargetId: markTargetId === target.tokenId || named ? markTargetId : target.tokenId };
 }
 
 // ── End ──
