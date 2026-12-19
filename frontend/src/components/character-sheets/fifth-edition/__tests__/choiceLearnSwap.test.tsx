@@ -39,7 +39,11 @@ function Harness({ feature, learn, server = choiceServer(sample('tome')), spy }:
     ? <LearnPicker choice={choice} option={TOME} campaignId={null} change={change} onClose={() => {}} />
     : <ChoicePicker choice={choice} change={change} onClose={() => {}} />);
 }
-const cantrips = (server: ReturnType<typeof choiceServer>) => (server.sheet().spellcasting as { cantrips: string[] }).cantrips;
+/** The sheet's cantrips: typed by name, and spell rows of level 0 (where the Tome writes its own). */
+const cantrips = (server: ReturnType<typeof choiceServer>) => {
+  const casting = server.sheet().spellcasting as { cantrips: string[]; spells: Array<{ name: string; level: number }> };
+  return [...casting.cantrips, ...casting.spells.filter((s) => s.level === 0).map((s) => s.name)];
+};
 
 describe("Pact of the Tome's cantrips", () => {
   it('lists the cantrips of every class, none above, the chosen one checked, with the count', async () => {

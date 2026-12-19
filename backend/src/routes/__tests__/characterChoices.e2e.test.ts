@@ -180,7 +180,7 @@ describe('a change', () => {
     expect(learned.status).toBe(200);
     expect(learned.body.choice.picked[0].learn).toEqual({ count: 3, level: 0, spells: ['Testing Glint'], open: 2 });
     const data = await stored();
-    expect((data.spellcasting as { cantrips: string[] }).cantrips).toEqual(['Eldritch Blast', 'Testing Glint']);
+    expect(data.spellcasting).toMatchObject({ cantrips: ['Eldritch Blast'], spells: [{ level: 0, name: 'Testing Glint', librarySpellId: glint.id, fromChoice: { feature: pact, option: 'pact of the tome' } }] });
 
     const above = await change(owner, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: bolt.id });
     expect([above.status, above.body.message]).toEqual([400, 'Testing Bolt is not a cantrip']);
@@ -189,7 +189,7 @@ describe('a change', () => {
     expect(await stored()).toEqual(data);
 
     expect((await change(owner, { action: 'forget', feature: pact, option: 'Pact of the Tome', spell: 'Testing Glint' })).status).toBe(200);
-    expect(((await stored()).spellcasting as { cantrips: string[] }).cantrips).toEqual(['Eldritch Blast']);
+    expect((await stored()).spellcasting).toMatchObject({ cantrips: ['Eldritch Blast'], spells: [] });
   });
 
   it('refuses a malformed request', async () => {

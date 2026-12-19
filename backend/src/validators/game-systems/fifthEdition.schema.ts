@@ -457,6 +457,8 @@ const spellSchema = z.object({
   school: shortText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-19): the choice pick that wrote the row (a Pact of the Tome cantrip, rules/effects/choices.ts); taking the pick back removes this row alone.
+  fromChoice: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
 });
 
 /**

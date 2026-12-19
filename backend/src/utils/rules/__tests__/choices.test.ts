@@ -243,6 +243,9 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
   const tome = () => ok(pickChoice(warlock(3, { spellcasting: { cantrips: ['Eldritch Blast'], spells: [] } }), NO_ROWS, { feature: PACT, option: 'Pact of the Tome' }));
   const learn = (data: Record<string, unknown>, spell: LearnedSpell) => learnChoiceSpell(data, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell });
   const tomeView = (data: unknown) => view(data, PACT)!.picked[0].learn;
+  const FROM = { feature: PACT, option: 'pact of the tome' };
+  const casting = (data: Record<string, unknown>) => data.spellcasting as { cantrips: string[]; spells: Array<Record<string, unknown>> };
+  const rowNames = (data: Record<string, unknown>) => casting(data).spells.map((s) => s.name);
 
   it('the list shows the count, the cantrips chosen and how many are open; another option has none', () => {
     expect(tomeView(tome())).toEqual({ count: 3, level: 0, spells: [], open: 3 });
@@ -250,10 +253,15 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
     expect(view(blade, PACT)!.picked[0]).not.toHaveProperty('learn');
   });
 
-  it('a cantrip from any class list lands in the cantrips and on the pick, three at most', () => {
+  it('a cantrip from any class list lands in the spells as a row marked with the pick, and on the pick, three at most', () => {
     let data = tome();
-    for (const [name, cls] of [['Guidance', 'Cleric'], ['Shillelagh', 'Druid'], ['Vicious Mockery', 'Bard']]) data = ok(learn(data, cantrip(name, [cls])));
-    expect((data.spellcasting as { cantrips: string[] }).cantrips).toEqual(['Eldritch Blast', 'Guidance', 'Shillelagh', 'Vicious Mockery']);
+    const ids = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003'];
+    [['Guidance', 'Cleric'], ['Shillelagh', 'Druid'], ['Vicious Mockery', 'Bard']].forEach(([name, cls], i) => { data = ok(learn(data, { ...cantrip(name, [cls]), librarySpellId: ids[i] })); });
+    expect(casting(data).cantrips).toEqual(['Eldritch Blast']);
+    expect(casting(data).spells[0]).toEqual({ level: 0, name: 'Guidance', prepared: false, ritual: false, concentration: false, librarySpellId: ids[0], fromChoice: FROM });
+    expect(rowNames(data)).toEqual(['Guidance', 'Shillelagh', 'Vicious Mockery']);
+    // The sheet schema keeps the mark, so a save does not drop it.
+    expect(fifthEditionCharacterDataSchema.pick({ spellcasting: true }).parse({ spellcasting: data.spellcasting }).spellcasting!.spells![0]).toHaveProperty('fromChoice', FROM);
     expect(readChoicePicks(data.choices)[0]).toEqual({ feature: PACT, option: 'pact of the tome', level: 3, spells: ['Guidance', 'Shillelagh', 'Vicious Mockery'] });
     expect(tomeView(data)).toMatchObject({ spells: ['Guidance', 'Shillelagh', 'Vicious Mockery'], open: 0 });
     expect(error(learn(data, cantrip('Light')))).toBe('Pact of the Tome has all 3 cantrips');
@@ -279,13 +287,26 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
   it('forget takes one back from the pick and the cantrips; taking the boon back takes them all', () => {
     const two = ok(learn(ok(learn(tome(), cantrip('Guidance'))), cantrip('Light')));
     const one = ok(forgetChoiceSpell(two, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'guidance' }));
-    expect((one.spellcasting as { cantrips: string[] }).cantrips).toEqual(['Eldritch Blast', 'Light']);
+    expect(rowNames(one)).toEqual(['Light']);
     expect(tomeView(one)).toMatchObject({ spells: ['Light'], open: 2 });
     expect(error(forgetChoiceSpell(one, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' }))).toBe('Guidance is not chosen for Pact of the Tome');
     const none = ok(forgetChoiceSpell(one, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Light' }));
     expect(readChoicePicks(none.choices)[0]).not.toHaveProperty('spells');
     const back = ok(unpickChoice(two, NO_ROWS, { feature: PACT, option: 'Pact of the Tome' }));
-    expect((back.spellcasting as { cantrips: string[] }).cantrips).toEqual(['Eldritch Blast']);
+    expect(casting(back)).toEqual({ cantrips: ['Eldritch Blast'], spells: [] });
+  });
+
+  it('takes back only the row the pick wrote: the same cantrip from a class, a species or typed by name stays', () => {
+    const learned = ok(learn(tome(), cantrip('Light')));
+    // Later the character knows Light from elsewhere too: typed in the cantrips, and as a row of its own (a class's, a feat's).
+    const elsewhere = { ...learned, spellcasting: { ...casting(learned), cantrips: ['Eldritch Blast', 'Light'], spells: [...casting(learned).spells, { level: 0, name: 'Light', prepared: false, ritual: false, concentration: false, class: 'Cleric' }] } };
+    const forgot = ok(forgetChoiceSpell(elsewhere, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Light' }));
+    expect(casting(forgot)).toEqual({ cantrips: ['Eldritch Blast', 'Light'], spells: [{ level: 0, name: 'Light', prepared: false, ritual: false, concentration: false, class: 'Cleric' }] });
+    const unpicked = ok(unpickChoice(elsewhere, NO_ROWS, { feature: PACT, option: 'Pact of the Tome' }));
+    expect(casting(unpicked)).toEqual(casting(forgot));
+    // A row the pick wrote and the player removed by hand: nothing else is taken in its place.
+    const removed = { ...learned, spellcasting: { cantrips: ['Eldritch Blast', 'Light'], spells: [] } };
+    expect(casting(ok(forgetChoiceSpell(removed, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Light' })))).toEqual({ cantrips: ['Eldritch Blast', 'Light'], spells: [] });
   });
 });
 

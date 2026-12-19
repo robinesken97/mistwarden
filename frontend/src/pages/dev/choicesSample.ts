@@ -29,7 +29,11 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
   {
     id: 'tome', caption: 'Warlock 5: Pact of the Tome 1 of 3 cantrips chosen; Invocations 3 of 3, picked at lower levels (Replace one is offered)',
     data: base({
-      class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }], spellcasting: { cantrips: ['Eldritch Blast', 'Guidance'], spells: [] },
+      class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }], spellcasting: {
+        cantrips: ['Eldritch Blast'],
+        // The Tome's cantrip: a row of its own, marked with the pick that wrote it.
+        spells: [{ level: 0, name: 'Guidance', prepared: false, ritual: false, concentration: false, librarySpellId: 'spell-guidance', fromChoice: { feature: 'class:warlock:pact boon', option: 'pact of the tome' } }],
+      },
       featuresAndTraits: [
         feature('Eldritch Invocations', 'warlock', 2), feature('Pact Boon', 'warlock', 3), { name: 'Agonizing Blast', description: '' },
         { name: 'Armor of Shadows', description: '' }, { name: 'Beast Speech', description: '' }, { name: 'Pact of the Tome', description: '' },

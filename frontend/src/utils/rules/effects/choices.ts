@@ -23,8 +23,10 @@
  *   a new level opens, for the level-up's choice step.
  * - An option whose mapping lets the character pick spells (`learn.pick`:
  *   Pact of the Tome's three cantrips) keeps them on its pick (`spells`),
- *   each also written into the sheet's spells; `learnChoiceSpell` and
- *   `forgetChoiceSpell` change one, and taking the option back takes them.
+ *   each also written into the sheet's spells as a row of its own marked
+ *   with the pick (`fromChoice`); `learnChoiceSpell` and `forgetChoiceSpell`
+ *   change one, and taking the option back takes them. Only the marked row
+ *   goes: a cantrip the character knows from anything else stays.
  *
  * Rules references: SRD 5.1, Fighter, Paladin and Ranger (Fighting Style),
  * Champion (Additional Fighting Style), Ranger (Favored Enemy, Natural
@@ -371,8 +373,8 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   if (needs.length) return refuse(`${needs.map((o) => o.name).join(', ')} needs ${input.option}: take ${needs.length > 1 ? 'those' : 'it'} back first`);
   const option = r.choice.options.find((o) => optionId(o.name) === id) ?? { name: input.option };
   const nextPicks = picks.filter((_, i) => i !== at);
-  // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome).
-  const next = { ...sheet, ...withoutSpells(sheet, picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
+  // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
+  const next = { ...sheet, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }
 
@@ -404,22 +406,24 @@ export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { 
 
 // ── Spells a pick lets the character learn ──
 
+/** The pick a spell row was written for (`FifthEditionSpell.fromChoice`): taking the pick or the spell back removes that row, no other. */
+export interface ChoiceSpellSource { feature: string; option: string }
+
 /** A spell as the library has it, for a pick's `learn`: what the server read for the id the client sent. */
 export interface LearnedSpell { name: string; level: number; classes?: readonly string[]; ritual?: boolean; concentration?: boolean; librarySpellId?: string }
 
-/** The sheet's spellcasting with `names` taken out: a cantrip from the names, any other from the spell rows (the first of each name). */
-function withoutSpells(sheet: Record<string, unknown>, names: readonly string[]): { spellcasting?: Record<string, unknown> } {
-  if (!names.length || !sheet.spellcasting) return {};
+/**
+ * The sheet's spellcasting with the rows the pick wrote for `names` taken out: only a spell row marked with this pick
+ * (`fromChoice`). A cantrip typed by name, a row of a class, a species or a feat, or one of another pick is never touched.
+ */
+function withoutPickSpells(sheet: Record<string, unknown>, pick: ChoiceSpellSource, names: readonly string[]): { spellcasting?: Record<string, unknown> } {
   const casting = rec(sheet.spellcasting);
-  const cantrips = Array.isArray(casting.cantrips) ? [...casting.cantrips] : undefined;
-  const spells = Array.isArray(casting.spells) ? [...casting.spells] : undefined;
-  for (const name of names) {
-    const c = cantrips?.findIndex((n) => lower(n) === lower(name)) ?? -1;
-    if (c >= 0) { cantrips!.splice(c, 1); continue; }
-    const s = spells?.findIndex((row) => lower(rec(row).name) === lower(name)) ?? -1;
-    if (s >= 0) spells!.splice(s, 1);
-  }
-  return { spellcasting: { ...casting, ...(cantrips && { cantrips }), ...(spells && { spells }) } };
+  if (!names.length || !Array.isArray(casting.spells)) return {};
+  const ours = (row: unknown) => {
+    const from = rec(rec(row).fromChoice);
+    return lower(from.feature) === pick.feature && lower(from.option) === pick.option && names.some((n) => lower(n) === lower(rec(row).name));
+  };
+  return casting.spells.some(ours) ? { spellcasting: { ...casting, spells: casting.spells.filter((row) => !ours(row)) } } : {};
 }
 
 /** The pick of `option` for a choice, with its learn block; or why there is none. */
@@ -439,8 +443,9 @@ function learningPick(sheet: Record<string, unknown>, rows: readonly MappingRow[
 
 /**
  * The sheet with one more spell learned through a picked option (Pact of the Tome: "choose three cantrips from any class's
- * spell list"): written into the sheet's spells as the level-up writes one (a cantrip to the names, any other a spell row)
- * and kept on the pick. Refused past the count, above the level, off the list the mapping names, or known already.
+ * spell list"): written into the sheet's spells as a row of its own, a cantrip too (level 0), linked to the library and
+ * marked with the pick (`fromChoice`), and kept on the pick. Refused past the count, above the level, off the list the
+ * mapping names, or known already (the pick never claims a spell the character has from elsewhere).
  */
 export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], input: { feature: string; option: string; spell: LearnedSpell }): ChoiceResult {
   const sheet = rec(data);
@@ -456,15 +461,14 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
   if (knowsSpell(sheet, spell.name)) return refuse(`${spell.name} is known already`);
   if (mine.length >= learn.count) return refuse(`${name} has all ${learn.count} ${what}`);
   const casting = rec(sheet.spellcasting);
-  const spellcasting = spell.level === 0
-    ? { ...casting, cantrips: [...(Array.isArray(casting.cantrips) ? casting.cantrips : []), spell.name] }
-    : {
-      ...casting,
-      spells: [...(Array.isArray(casting.spells) ? casting.spells : []), {
-        level: spell.level, name: spell.name, prepared: false, ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
-        ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }),
-      }],
-    };
+  const fromChoice: ChoiceSpellSource = { feature: r.key, option: picks[at].option };
+  const spellcasting = {
+    ...casting,
+    spells: [...(Array.isArray(casting.spells) ? casting.spells : []), {
+      level: spell.level, name: spell.name, prepared: false, ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
+      ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }), fromChoice,
+    }],
+  };
   const nextPicks = picks.map((p, i) => (i === at ? { ...p, spells: [...mine, spell.name] } : p));
   const next = { ...sheet, spellcasting, choices: nextPicks };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
@@ -485,7 +489,7 @@ export function forgetChoiceSpell(data: unknown, rows: readonly MappingRow[], in
     const { spells: _gone, ...rest } = p;
     return left.length ? { ...rest, spells: left } : rest;
   });
-  const next = { ...sheet, ...withoutSpells(sheet, [known]), choices: nextPicks };
+  const next = { ...sheet, ...withoutPickSpells(sheet, picks[at], [known]), choices: nextPicks };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }
 
