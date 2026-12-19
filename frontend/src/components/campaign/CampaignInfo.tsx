@@ -26,10 +26,10 @@ interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
   onLeft: (revoked: AccessRevoked) => void;
   /**
-   * The "Your role" row's value (Robin 18.12., "nicht mehr vertikal zentriert mit your role"), round 13c variants beside today's 'pill' until he picks:
-   * 'x' keeps the words on the label's baseline and centres the pill's FRAME on the words' x-height band (the lowercase body, which is what the eye compares), 'plain' is no pill, a muted word.
+   * The "Your role" row's value (Robin 18.12./19.12., "nicht mehr vertikal zentriert mit your role"), two looks until he picks: 'pill' (today: capitals of the words,
+   * the frame and the label on one middle, rules §3) or 'plain' (no pill, a muted word on the label's line, rules §2).
    */
-  roleLook?: 'pill' | 'x' | 'plain';
+  roleLook?: 'pill' | 'plain';
 }
 
 /**
@@ -175,10 +175,10 @@ export default function CampaignInfo({ onLeft, roleLook = 'pill' }: CampaignInfo
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
-                  } ${roleLook === 'x' ? '-mb-[calc(1cap-1ex)]' : ''}`}
+                  }`}
                 >
-                  {/* Today: the words trimmed to their capitals (rules §3) in a fixed 22 px pill, frame and capitals on one middle. 'x': the words trimmed to their x-height band, so the frame is centred on the lowercase body, half of (1 cap - 1 ex) lower than the capitals' middle; a bottom margin of minus that whole difference makes the row centre the capitals (and not grow), so the words keep the label's baseline. */}
-                  <span className={roleLook === 'x' ? '[text-box:trim-both_ex_alphabetic]' : '[text-box:trim-both_cap_alphabetic]'}>{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+                  {/* The words trimmed to their capitals (rules §3) in a fixed 22 px pill: frame, words and the label's capitals on one middle. */}
+                  <span className="[text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
                 </span>
               )}
             />
