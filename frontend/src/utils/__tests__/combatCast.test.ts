@@ -65,7 +65,7 @@ describe('castWithTargets', () => {
 });
 
 describe('castWithTargets at its edges (pinned as they are: request first, sheet after)', () => {
-  it('a sheet that refuses the spend without saying so leaves the event standing and nothing spent: ok, and the slot is lost to the table', async () => {
+  it('a sheet that refuses the spend without saying so: ok, the event stands and nothing is spent', async () => {
     const sheet = { slots: 1 };
     const refuse = vi.fn(async () => { /* the last slot went in another tab: the sheet says why itself and spends nothing */ });
     const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: 'g1' }));

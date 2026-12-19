@@ -56,6 +56,34 @@
     },
     "secret": true
   },
+  "weaponAttackCrit": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "autoCrit": true,
+    "knockOut": true,
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    }
+  },
   "creatureBite": {
     "kind": "attack",
     "mapId": "map-1",
@@ -128,6 +156,37 @@
           "Heightened Spell"
         ],
         "heightened": "tok-orc"
+      }
+    }
+  ],
+  "spellSaveArea": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-goblin"
+      ],
+      "ability": "dex",
+      "area": {
+        "shape": "sphere",
+        "anchorX": 300,
+        "anchorY": 450,
+        "sizeFt": 20
+      },
+      "damage": {
+        "expression": "8d6",
+        "parts": [
+          {
+            "expression": "8d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "f",
+        "name": "Fireball",
+        "slotLevel": 3
       }
     }
   ],

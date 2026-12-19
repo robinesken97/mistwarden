@@ -10,22 +10,24 @@
  * sheet's attack list and compares).
  *
  * What the server adds itself is never put in: a critical hit's doubled dice, Brutal Critical's extra dice, Overchannel's
- * most damage, the cover's AC, the target's saves. `secret` is sent only as `true` (the table's own roll path sends it
- * only for a map the GM prepares): a `false` would make a hidden token's roll public, the server reads a missing flag
- * from the token (`request.secret ?? actor.visible === false`).
+ * most damage, the cover's AC, the target's saves. `secret` is sent only as `true`, as the table's own roll path does
+ * (MapCanvas rollAtTable while the GM prepares a map the table is not on; InitiativeTracker rollFor and the sheet viewer's
+ * `secretRolls` for a combatant on a map the table is not on; the concentration save passes the same through
+ * `rollContext`): a `false` would make a hidden token's roll public, the server reads a missing flag from the token
+ * (`request.secret ?? actor.visible === false`). The caller decides it from those sources; the builders only forward it.
  *
  * A builder gives `{ ok: false, reason }` where no request would say what the sheet's own path does (the caller keeps the
  * sheet's roll path then), and `notCarried` for what a built request leaves out, to be said to the player.
  */
 
-import type { CombatAttackRequest, CombatCasting, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
+import type { CombatArea, CombatAttackRequest, CombatCasting, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
 import { attackDamageRoll } from '@/utils/sheetAttacks';
 import {
   optionRider, itemHit, readDamageType, withSpellDamageMods,
   type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { spellDamage } from '@/utils/spellDice';
-import { applyRollMode, type RollConditions, type RollMode } from '@/utils/rollModes';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
@@ -42,17 +44,19 @@ export type BuiltMany = { ok: true; requests: CombatRequest[]; notCarried: strin
 export interface RequestContext {
   mapId: string;
   actorTokenId: string;
-  /** What the table's own roll path would send as `secret`: true for a map the GM prepares, else nothing (the server reads a hidden token). */
+  /** What the table's own roll path would send as `secret` (see the head of this file): true or nothing, never false (the server reads a hidden token). */
   secret?: boolean;
   /** The asker is the GM: only then the request may carry a DC or what a passed save does (the server refuses it from a player). */
   gm?: boolean;
 }
 
-/** What the attacker's client worked out of the target (SheetRollPopup): the mode, cover and an automatic critical hit. */
+/**
+ * What the attacker's client worked out of the target (SheetRollPopup): the mode the roll menu ended on (the rules' mode
+ * in Auto, the player's pick otherwise), cover and an automatic critical hit. An attack the rules fail (a condition) or
+ * the map rules out (out of range) is the caller's refusal: no request is built for it.
+ */
 export interface AttackSituation {
-  /** The mode rolled; `conditions` lets the rules count the sheet's conditions as the roll menu does. */
   mode?: RollMode;
-  conditions?: RollConditions;
   cover?: CoverLevel;
   ignoresCover?: boolean;
   /** A melee hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
@@ -66,11 +70,8 @@ const bonus = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const refused = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
 const COVER_REFUSAL = 'Total cover: it cannot be targeted';
 
-/** The d20 as the roll menu rolls it in `situation`, or why it is not rolled. */
-function d20(toHit: number, s: AttackSituation): { expression: string } | { reason: string } {
-  const rolled = applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION', s.conditions);
-  return rolled.autoFail ? { reason: `Automatic failure: ${(rolled.reasons ?? []).filter((r) => r.effect === 'fail').map((r) => r.label).join(', ')}` } : { expression: rolled.expression };
-}
+/** The d20 as the roll menu rolls it in the mode it ended on. */
+const d20 = (toHit: number, s: AttackSituation): { expression: string } => ({ expression: applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression });
 
 /** The request's cover: half or three-quarters only (the server adds its AC); total cover is no attack. */
 function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { reason: string } {
@@ -131,7 +132,6 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const onOptions = o.options ?? [];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
   const roll = d20(toHit, situation);
-  if ('reason' in roll) return refused(roll.reason);
   const cover = coverOf(situation);
   if ('reason' in cover) return refused(cover.reason);
 
@@ -194,17 +194,15 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  * A stat block action (`{ name, description }`) as one request: an attack where the text names a bonus "to hit", else a
  * save where it names "DC n Ability saving throw". Read from the prose by the SRD 5.1 wording: a hit's damage is the
  * first sentence after "Hit:" up to a "or ... if used with two hands" alternative; "or half as much damage on a
- * successful one" is `onSuccess: 'half'`, any other save with damage `none`. Only the GM acts with a stat block.
+ * successful one" is `onSuccess: 'half'`, any other save with damage `none`. A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control.
  */
 export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
-  if (!ctx.gm) return refused('Only the DM acts with a stat block');
   const text = action.description ?? '';
   const atk = extractAttackBonus(text);
   const save = SAVE_DC.exec(text);
   if (atk !== null) {
     if (targetTokenIds.length !== 1) return refused('An attack is made on one target');
     const roll = d20(atk, situation);
-    if ('reason' in roll) return refused(roll.reason);
     const cover = coverOf(situation);
     if ('reason' in cover) return refused(cover.reason);
     const hitText = /\bHit:\s*([^]*)/i.exec(text)?.[1] ?? '';
@@ -229,6 +227,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     };
   }
   if (!save) return refused('The action names neither an attack bonus nor a save');
+  // The server refuses a DC and what a passed save does from a player, and a creature has no sheet DC to fall back on.
+  if (!ctx.gm) return refused('Only the DM sets a DC');
   if (targetTokenIds.length === 0) return refused('A save needs a target');
   const parts = readDamage(text, false);
   if (parts.length > PARTS_MAX) return refused('The damage has more parts than a request takes');
@@ -274,6 +274,8 @@ export interface SpellCastInput {
   /** Per target (token id): cover, mode and an automatic critical hit, as for a weapon. */
   situations?: Readonly<Record<string, AttackSituation>>;
   casting?: CombatCasting;
+  /** A save's area: the server adds every creature whose centre is in it, those the caster is not sent included; `targets` may then be empty. */
+  area?: CombatArea;
   /** A spell a feature gives: a player's DC is their sheet's, which may not be its own. */
   innate?: boolean;
   /** The GM's DC; ignored for a player (the server reads the sheet's). */
@@ -296,7 +298,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   if (linked.delayedDamage) return refused('Damage at the end of the next turn is not carried');
   if (linked.hpPool) return refused('A pool of hit points is not a request yet');
   if (!!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
-  if (i.targets.length === 0) return refused('Pick a target first');
+  if (i.targets.length === 0 && !(i.area && linked.saveAbility)) return refused('Pick a target first');
 
   const level = i.slotLevel ?? i.spell.level;
   const parts = withSpellDamageMods(
@@ -314,7 +316,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     if (i.innate && !ctx.gm) return refused('A player\'s DC is the sheet\'s, which is not this spell\'s');
     const request: CombatSaveRequest = {
       kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...i.targets], ability: ABILITY_BY_WORD[linked.saveAbility],
-      ...(damage && { damage }), ...(ctx.gm && i.dc !== undefined && { dc: i.dc }), spell, ...casting, ...secretOf(ctx),
+      ...(i.area && { area: i.area }), ...(damage && { damage }), ...(ctx.gm && i.dc !== undefined && { dc: i.dc }), spell, ...casting, ...secretOf(ctx),
     };
     return { ok: true, requests: [request], notCarried: [] };
   }
@@ -326,7 +328,6 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   for (const targetTokenId of i.targets) {
     const situation = i.situations?.[targetTokenId] ?? {};
     const roll = d20(i.attackBonus, situation);
-    if ('reason' in roll) return refused(roll.reason);
     const cover = coverOf(situation);
     if ('reason' in cover) return refused(cover.reason);
     requests.push({

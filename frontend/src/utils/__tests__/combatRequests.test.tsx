@@ -4,7 +4,7 @@
  * utils/combatRequests: the requests carry what the sheet's own roll path rolls. The weapon attack is compared with the
  * arguments the real attack list hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
  * sheet, a creature's action with npcRolls' actionRolls. The built requests are kept as JSON beside the backend's tests,
- * which send them through the server's schema (backend validators/__tests__/combatRequestFixtures.test.ts).
+ * which reads them and sends them through the server's schema (backend validators/__tests__/combatRequestFixtures.test.ts).
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,7 +26,7 @@ import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import fixtures from '../../../../backend/src/__tests__/fixtures/combatRequests.json';
+import fixtures from './fixtures/combatRequests.json';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
@@ -228,6 +228,8 @@ describe('creatureActionRequest', () => {
   it('refuses what it cannot read, a player, a second target for an attack, no target for a save', () => {
     expect(creatureActionRequest(gm, { name: 'Multiattack', description: 'The creature makes two attacks.' }, ['a'])).toMatchObject({ ok: false });
     expect(creatureActionRequest({ ...ctx, gm: false }, breath, ['a'])).toMatchObject({ ok: false });
+    // An attack with a creature a player controls is one the server takes; only a DC is the GM's.
+    expect(creatureActionRequest({ ...ctx, gm: false }, handaxe, ['a'])).toMatchObject({ ok: true, request: { kind: 'attack' } });
     expect(creatureActionRequest(gm, handaxe, ['a', 'b'])).toMatchObject({ ok: false });
     expect(creatureActionRequest(gm, breath, [])).toMatchObject({ ok: false });
   });
@@ -269,6 +271,13 @@ describe('spellRequests', () => {
       }],
     });
     expect(sent.expression).toBe('9d6+5');
+  });
+
+  it('a save with an area and no creature named: the server adds the creatures in it', () => {
+    const area = { shape: 'sphere' as const, anchorX: 300, anchorY: 450, sizeFt: 20 };
+    const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: [], area };
+    expect(spellRequests(ctx, input)).toMatchObject({ ok: true, requests: [{ kind: 'save', targetTokenIds: [], area }] });
+    expect(spellRequests(ctx, { ...input, area: undefined })).toEqual({ ok: false, reason: 'Pick a target first' });
   });
 
   it('a player\'s save carries no DC; the GM\'s may', () => {
@@ -333,9 +342,11 @@ describe('the stored requests', () => {
   };
   keep('weaponAttack', weaponAttackRequest(ctx, 'tok-orc', club, { situation: { mode: 'advantage', cover: 'half' }, item: { rarity: 'uncommon' } }));
   keep('weaponAttackSecret', weaponAttackRequest({ ...ctx, secret: true }, 'tok-orc', club));
+  keep('weaponAttackCrit', weaponAttackRequest(ctx, 'tok-orc', club, { situation: { autoCrit: true, knockOut: true } }));
   keep('creatureBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 3 (1d6) fire damage.' }, ['tok-pc']));
   keep('creatureBreath', creatureActionRequest(gm, { name: 'Fire Breath', description: 'Each creature must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' }, ['tok-pc', 'tok-orc']));
   keep('spellSave', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc', 'tok-goblin'], casting: { metamagic: ['Heightened Spell'], heightened: 'tok-orc' } }));
+  keep('spellSaveArea', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-goblin'], area: { shape: 'sphere', anchorX: 300, anchorY: 450, sizeFt: 20 } }));
   keep('spellRays', spellRequests(ctx, {
     spell: { name: 'Scorching Ray', level: 2 }, linked: { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary,
     slotLevel: 2, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc', 'tok-orc', 'tok-goblin'], situations: { 'tok-goblin': { cover: 'threeQuarters' } },
@@ -343,7 +354,7 @@ describe('the stored requests', () => {
 
   it('are the ones the builders build now (UPDATE_COMBAT_FIXTURES=1 rewrites the file)', () => {
     if (process.env.UPDATE_COMBAT_FIXTURES) {
-      writeFileSync(resolve(process.cwd(), '../backend/src/__tests__/fixtures/combatRequests.json'), `${JSON.stringify(built, null, 2)}\n`);
+      writeFileSync(resolve(process.cwd(), 'src/utils/__tests__/fixtures/combatRequests.json'), `${JSON.stringify(built, null, 2)}\n`);
     }
     expect(fixtures).toEqual(JSON.parse(JSON.stringify(built)));
   });

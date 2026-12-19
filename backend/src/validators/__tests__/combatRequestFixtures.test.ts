@@ -1,14 +1,17 @@
 // Added for Mistwarden on 2026-12-19.
 /**
  * The requests the client's builders (frontend utils/combatRequests.ts) make, sent through the server's schema. The file
- * is written by the frontend's test of the builders (UPDATE_COMBAT_FIXTURES=1 npx vitest run combatRequests), which
+ * (in the frontend, as the stored sheets are) is written by the frontend's test of the builders (UPDATE_COMBAT_FIXTURES=1 npx vitest run combatRequests), which
  * fails when the builders and the file differ; so what is parsed here is what the client builds.
  */
 
-import fixtures from '../../__tests__/fixtures/combatRequests.json';
+import fs from 'fs';
+import path from 'path';
 import { CombatRequestSchema } from '../combatEvent';
 
-const requests = Object.entries(fixtures as Record<string, unknown>).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((request, i) => [`${name}[${i}]`, request] as const));
+const fixtures: Record<string, unknown> = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils/__tests__/fixtures/combatRequests.json'), 'utf8'));
+
+const requests = Object.entries(fixtures).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((request, i) => [`${name}[${i}]`, request] as const));
 
 describe('combat requests built by the client', () => {
   it('has requests to check', () => {
