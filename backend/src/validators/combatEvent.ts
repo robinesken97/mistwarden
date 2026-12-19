@@ -35,6 +35,8 @@ const name = z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH);
 const expression = z.string().min(1).max(200);
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 const ability = z.enum(ABILITY_KEYS);
+/** A save's choice of abilities: two to six, each once. */
+const abilities = z.array(ability).min(2).max(ABILITY_KEYS.length).refine((list) => new Set(list).size === list.length, { error: 'Each ability once' });
 const damageType = z.enum(DAMAGE_TYPES);
 /** A stored part's type: JSON drops an undefined one, so an absent type reads as null (unknown). */
 const storedType = damageType.nullable().optional().transform((t) => t ?? null);
@@ -87,20 +89,23 @@ const CombatSaveRequestSchema = z.object({
   targetTokenIds: z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
   area: area.optional(),
   ability,
+  abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
   spell: spell.optional(),
   secret: z.boolean().optional(),
-}).strict().refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' });
+}).strict()
+  .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' })
+  .refine((r) => !r.abilities || r.abilities.includes(r.ability), { error: 'The ability must be one of the abilities' });
 
 /** `combat.request`: an attack on one target, or saves of several. */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema]);
 
 /** `combat.save`: a pending save answered (CombatSaveAnswer). */
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
-  z.object({ eventId: id, tokenId: id, choice: z.literal('roll') }).strict(),
-  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20) }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('roll'), ability: ability.optional() }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional() }).strict(),
   z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
 ]);
 
@@ -158,6 +163,7 @@ const target = z.object({
   ac: whole(0, 100).nullable().optional(),
   cover: z.object({ label: z.string().max(200), amount: whole(0, 10) }).strict().optional(),
   roll: roll.optional(),
+  ability: ability.optional(),
   outcome: z.enum(COMBAT_OUTCOMES).nullable().optional(),
   critical: z.literal(true).optional(),
   damage: z.object({
@@ -185,7 +191,7 @@ export const CombatEventSchema = z.object({
   targets: z.array(target).max(EFFECT_TARGETS_MAX),
   against: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('ac') }).strict(),
-    z.object({ kind: z.literal('dc'), dc: whole(1, 40), ability }).strict(),
+    z.object({ kind: z.literal('dc'), dc: whole(1, 40), ability, abilities: abilities.optional() }).strict(),
   ]).nullable(),
   roll: roll.optional(),
   damage: z.object({
