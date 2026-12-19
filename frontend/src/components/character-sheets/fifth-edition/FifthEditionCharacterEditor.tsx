@@ -3700,9 +3700,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           onPick={(item) => {
             const inventory = formData.inventory ?? [];
             const next = withLibraryItem(inventory, item);
-            if (!listChangeAllowed(next.length, inventory.length)) return listFullMessage(SHEET_LIST_MAX);
+            if (!listChangeAllowed(next.length, inventory.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('inventory', next);
-            return next.length > inventory.length ? `Added ${item.name}` : `One more ${item.name}`;
+            return next.length > inventory.length ? `Added ${item.name}.` : `One more ${item.name}.`;
           }}
         />
       )}
@@ -3713,10 +3713,10 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           onPick={(spell) => {
             const spells = formData.spellcasting?.spells ?? [];
             const next = withLibrarySpell(spells, spell);
-            if (next.length === spells.length) return `${spell.name} is on the sheet already`;
-            if (!listChangeAllowed(next.length, spells.length)) return listFullMessage(SHEET_LIST_MAX);
+            if (next.length === spells.length) return { refused: `${spell.name} is on the sheet already.` };
+            if (!listChangeAllowed(next.length, spells.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('spellcasting.spells', next);
-            return `Added ${spell.name}`;
+            return `Added ${spell.name}.`;
           }}
         />
       )}

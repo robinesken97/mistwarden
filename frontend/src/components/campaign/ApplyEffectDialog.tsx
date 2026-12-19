@@ -425,8 +425,12 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           rows={found.map((t) => ({ id: t.id, name: tokenDisplayName(t), group: t.type === TokenType.PLAYER ? 'Players' : 'Creatures' }))
             .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))}
           onPick={(id) => {
-            setTargetIds((list) => (list.includes(id) || list.length >= TARGETS_MAX ? list : [...list, id]));
-            return `Added ${tokenDisplayName(tokens[id])}`;
+            const name = tokenDisplayName(tokens[id]);
+            // Said only when it happened: a target already in the list, or the list full, is no "Added".
+            if (targetIds.includes(id)) return { refused: `${name} is a target already.` };
+            if (targetIds.length >= TARGETS_MAX) return { refused: `A cast takes at most ${TARGETS_MAX} targets.` };
+            setTargetIds((list) => [...list, id]);
+            return `Added ${name}.`;
           }}
           onClose={() => { setPicking(null); setSearch(''); }}
         />

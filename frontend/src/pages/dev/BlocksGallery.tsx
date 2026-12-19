@@ -117,7 +117,7 @@ function PickerSample() {
         <FilterSelect key="shape" aria-label="Shape" widest={['Any shape', 'Area only']} short="Area only" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></FilterSelect>,
       ]}
       query={{ isLoading: false, isError: false, error: null }} total={PICKER_ROWS.length} rows={shown}
-      onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}`} onClose={() => {}} />
+      onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}.`} onClose={() => {}} />
   );
 }
 

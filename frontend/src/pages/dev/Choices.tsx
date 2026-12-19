@@ -16,7 +16,7 @@
 //   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
 //   /dev/choices?picker=second                     the Champion's second Fighting Style: Archery, taken by the class's style, is off with "Taken already"
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
-//   /dev/choices?picker=levelup                    the level-up's spell step for a Land druid (Bonus Cantrip): the druid's and the wizard's list, cantrips first, a pick answers "Added ..."
+//   /dev/choices?picker=levelup                    the level-up's spell step for a Land druid (Bonus Cantrip): the druid's and the wizard's list, cantrips first, a pick answers "Added ...", the same spell again is refused
 // ============================================
 
 import { useRef, useState } from 'react';
@@ -89,9 +89,18 @@ function Picker({ id, feature }: { id: string; feature: string }) {
   return <ChoicePicker choice={choice} change={change} onClose={() => {}} replacing={PICKER === 'swap'} />;
 }
 
+/** The level-up's own answers (LevelUpWizard.tsx): "Added X." once, and a refusal for a spell chosen already. */
+function LevelUpSpells() {
+  const chosen = useRef(new Set<string>());
+  return (
+    <SpellPicker campaignId={null} classLists={['druid', 'wizard']} maxLevel={1} initialLevel={0} onClose={() => {}}
+      onPick={(s) => { if (chosen.current.has(s.id)) return { refused: `${s.name} is chosen already.` }; chosen.current.add(s.id); return `Added ${s.name}.`; }} />
+  );
+}
+
 export default function Choices() {
   // The level-up wizard's own call (LevelUpWizard.tsx, the spell step): the pick's list and the levelled class's, the pick's level first.
-  if (PICKER === 'levelup') return <main className="min-h-page bg-canvas"><SpellPicker campaignId={null} classLists={['druid', 'wizard']} maxLevel={1} initialLevel={0} onClose={() => {}} onPick={(s) => `Added ${s.name}`} /></main>;
+  if (PICKER === 'levelup') return <main className="min-h-page bg-canvas"><LevelUpSpells /></main>;
   const sample = CHOICE_SAMPLES.find((s) => s.id === STATE) ?? CHOICE_SAMPLES[0];
   if (PICKER && KEYS[PICKER]) return <main className="min-h-page bg-canvas"><Picker id={sample.id} feature={KEYS[PICKER]} /></main>;
   return (

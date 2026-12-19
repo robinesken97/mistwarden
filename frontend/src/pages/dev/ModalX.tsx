@@ -9,6 +9,7 @@
 //   c=aside    a tile, the title centred between pills, a line below
 //   c=confirm  the shared ConfirmDialog
 //   c=chooser  the New character chooser (its own dialog, the same X)
+//   c=wide     a wide (lg) dialog with two footer buttons: they stay at the right
 //   ?open      starts open (else the "Open dialog" button opens it)
 // ============================================
 
@@ -47,7 +48,8 @@ export default function ModalX() {
           icon={KIND === 'plain' ? undefined : Bell}
           titleAside={KIND === 'aside' ? <StatusPill>Draft</StatusPill> : undefined}
           titleBelow={KIND === 'aside' ? <span className="text-sm text-ink-muted">Saved a minute ago.</span> : undefined}
-          footer={<Button variant="soft" onClick={close}>Done</Button>}
+          size={KIND === 'wide' ? 'lg' : undefined}
+          footer={KIND === 'wide' ? <><Button variant="soft" onClick={close}>Cancel</Button><Button variant="soft-accent" onClick={close}>Save</Button></> : <Button variant="soft" onClick={close}>Done</Button>}
         >
           <p className="text-sm text-ink-muted">Nothing here is saved. The X in the head is the control under test.</p>
         </Modal>

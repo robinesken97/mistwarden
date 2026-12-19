@@ -66,6 +66,9 @@ interface Row {
   describedBy?: string;
 }
 
+/** What a pick answers: the line saying what it did ("Added Rope."), or `{ refused }` for the words of a pick that was not made (shown as an alert in the danger colour). */
+export type PickReply = string | { refused: string };
+
 /**
  * A picker that takes several, each pressed on and taken back (the sheet's choices: Invocations, Metamagic). The rows say which are
  * `chosen`; the dialog changes nothing itself.
@@ -79,14 +82,18 @@ export interface PickerToggles {
   problem?: string;
   /** A short list (up to 8 options) needs no search field. */
   noSearch?: boolean;
+  /** The choice has a target number: false while a pick is open (the closing button is off, described by `countId`), true once it is complete or nothing is left to choose (the button is primary). Left out: no number, the button stays as it is. */
+  complete?: boolean;
+  /** The id of the count line, the off closing button's description (as the Choose buttons' since #453). */
+  countId?: string;
 }
 
 interface PickerProps<T> {
   /** null: the instance's library (the builder without a campaign). */
   campaignId: string | null;
   onClose: () => void;
-  /** Adds the row to the form; says what it did ("Added Rope"). */
-  onPick: (row: T) => string;
+  /** Adds the row to the form; says what it did ("Added Rope.") or why it did not ({ refused }). */
+  onPick: (row: T) => PickReply;
 }
 
 /**
@@ -194,6 +201,8 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
   // A filter with nothing to choose is not drawn: one level (cantrips only) leaves the level filter out, and a classed list with one level offers the class instead.
   const levelFilter = maxLevel > 0;
   const classFilter = classed && !levelFilter && lists.length > 1;
+  // A level beside the facts only where the rows differ in it: not under a level filter, and not where the list offers one level.
+  const levelPart = classed && levelFilter && level === '' && new Set(spells.map((s) => s.level)).size > 1;
   return (
     <PickerDialog
       campaignId={campaignId}
@@ -222,13 +231,13 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       total={spells.length}
       groupPicture={classed ? (group) => classPicture({ name: group }) : undefined}
       rows={placed.map(([group, s]) => {
-        // By class, a level beside the facts where the list offers more than one.
-        const facts: React.ReactNode[] = [classed && levelFilter && levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
+        const facts: React.ReactNode[] = [levelPart && levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
         return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} bare />, ...rowState?.(s) };
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
-      toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(spells.find((s) => s.id === id)!) }}
+      // Complete also where picks are open but every spell the list offers is chosen (or it has none): judged on the whole list, never on the rows a search leaves.
+      toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(spells.find((s) => s.id === id)!), complete: toggles.complete === false ? !query.isLoading && !spells.some((s) => !rowState?.(s).chosen) : toggles.complete }}
     />
   );
 }
@@ -259,7 +268,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   rows: Row[];
   /** A group's symbol picture before its head (a class's), where it has one. */
   groupPicture?: (group: string) => string | undefined;
-  onPick: (id: string) => string;
+  onPick: (id: string) => PickReply;
   onClose: () => void;
   /** The action's word in each row's slot: "Add" (a sheet), "Use" (a field that takes one). Its button is named "<action> <name>". */
   action?: string;
@@ -267,7 +276,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   chosenId?: string;
   toggles?: PickerToggles;
 }) {
-  const [said, setSaid] = useState('');
+  const [said, setSaid] = useState<PickReply>('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   const shownRows = rows.slice(0, SHOWN_MAX);
@@ -275,6 +284,10 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   // A row under two groups (a spell on two class lists) is one row of the list: counted once, chosen in both.
   const found = new Set(rows.map((r) => r.id)).size;
   const byGroup = grouped(shownRows);
+  // A spell that stands under two groups says its group in the names of its buttons (a screen reader reads no region before each).
+  const twice = new Set(shownRows.filter((r, i) => shownRows.findIndex((o) => o.id === r.id) !== i).map((r) => r.id));
+  // The refusal, an alert, takes the place of what the last pick said.
+  const refusal = toggles?.problem ?? (typeof said === 'object' ? said.refused : '');
   // One set of columns for the whole list, so every row's toggle and action stand in the same place.
   const symbols = shownRows.some((r) => r.symbol);
   const details = shownRows.some((r) => r.details);
@@ -288,7 +301,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       icon={icon}
       layer="overlay"
       fitViewport
-      footer={<Button type="button" variant="soft" onClick={onClose}>Done</Button>}
+      // A choice with a target number: off until it is complete, then the primary button. The word stays Done: every Choose saves at once, so "Accept" would promise the X throws the picks away.
+      footer={<Button type="button" variant={toggles?.complete ? 'soft-accent' : 'soft'} disabled={toggles?.complete === false} aria-describedby={toggles?.complete === false ? toggles.countId : undefined} onClick={onClose}>Done</Button>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
       <div className="flex shrink-0 flex-col gap-3 pb-3">
@@ -317,7 +331,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
               // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
               // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
               // The count muted 16/400 on the header's baseline right beside it (BlockHeader count, as the token roster's and the creature library's); a class's symbol before it, 20 px in the accent ink.
-              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />} className="mt-(--grp-line) mb-[calc(var(--sub-gap)-var(--row-air))]">{group}</BlockHeader>
+              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />} className={cn(
+                // The first group under the filter row: as much air under the list's hairline as the filters' words have over it (20 of ink, the Library's row).
+                g === 0 && filterList.length > 0 ? 'mt-[calc(var(--grp-line)+0.25rem)]' : 'mt-(--grp-line)',
+                // A filled first row (the chosen one) starts at its frame, which is its ink: the whole 16 px, not the 4 that its own air completes.
+                !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
             )}
             {/* No hairline over the first row, under a sub-header or not (ROWS). */}
             <ul className="[&>li:first-child]:border-t-0">
@@ -326,8 +344,10 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                 // Several can be chosen at once in a toggling picker: no fill then (two filled rows would lose the line between them), the check button says it.
                 const filled = chosen && !toggles;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);
-                // A row under two groups opens in its own (the same id twice on the page would break the aria links).
-                const rk = `${g}-${r.id}`;
+                // A row under two groups opens in its own, kept by the group's name and the row (the groups' places shift under a search or a filter); the page's ids are slugs (an aria link is a list split at spaces).
+                const rk = `${group ?? ''}|${r.id}`;
+                const domId = `pick-details-${`${group ?? ''}-${r.id}`.replace(/\W+/g, '-')}`;
+                const where = twice.has(r.id) && group ? ` (${group})` : '';
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
                   <li key={r.id} className={cn('border-t', filled || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
@@ -339,18 +359,18 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
-                        <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(rk)} aria-controls={`pick-details-${rk}`} onClick={() => toggle(rk)}
+                        <button type="button" aria-label={`Show description of ${r.name}${where}`} aria-expanded={open.has(rk)} aria-controls={domId} onClick={() => toggle(rk)}
                           className="touch-target grid size-11 place-items-center rounded-[10px] text-ink-muted hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
                           <ChevronDown className={cn('size-5 transition-transform', open.has(rk) && 'rotate-180')} aria-hidden="true" />
                         </button>
                       ) : <span />)}
                       {chosen && toggles
-                        ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
+                        ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}${where}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
-                        ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
+                        ? <span className="flex justify-center"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
+                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}${where}`}>{action}</Button>}
                     </div>
-                    {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={`pick-details-${rk}`} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
+                    {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={domId} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
                   </li>
                 );
               })}
@@ -362,7 +382,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         )}
       </div>
       {/* A refusal or what was done: 12 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
-      <Hint role="status" className={cn('mt-3 shrink-0 empty:mt-0', toggles?.problem ? 'text-danger-ink!' : 'text-success-ink!')}>{toggles?.problem ?? said}</Hint>
+      <Hint role="status" className="mt-3 shrink-0 text-success-ink! empty:mt-0">{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
+      <Hint role="alert" className="mt-3 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>
     </Modal>
   );
 }

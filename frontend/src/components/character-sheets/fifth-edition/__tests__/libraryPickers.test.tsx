@@ -89,9 +89,9 @@ describe('the item picker', () => {
     expect(within(dialog).queryByRole('button', { name: 'Add Moth Lamp' })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Added Ironwood Staff');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^Added Ironwood Staff\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('One more Ironwood Staff');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^One more Ironwood Staff\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
     const saved = await save();
@@ -123,7 +123,7 @@ describe('the spell picker', () => {
     chooseOption(within(dialog).getByLabelText('Level'), '1');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Hush Bell' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Hush Bell is on the sheet already');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/^Hush Bell is on the sheet already\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
     expect((await save()).spellcasting.spells).toEqual([{
@@ -216,7 +216,7 @@ describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
 
 describe('the spell picker description toggle', () => {
   it('shows a spell\'s description only after its toggle, without picking the spell', async () => {
-    const onPick = vi.fn().mockReturnValue('Added Sleet Lance');
+    const onPick = vi.fn().mockReturnValue('Added Sleet Lance.');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={onPick} />

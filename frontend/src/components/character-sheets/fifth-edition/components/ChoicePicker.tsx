@@ -107,7 +107,9 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const cancel = <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace(null); setAsking(null); setDetail(''); setProblem(undefined); }}>Cancel</Button>;
   const line = !replace
     ? <CountLine id={countId} text={choiceSummary(choice)} button={choice.swapOpen && <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace({}); setAsking(null); setProblem(undefined); }}>Replace one</Button>} />
-    : <CountLine text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
+    : <CountLine id={countId} text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
+  // Complete: no pick is open, or none of the options can be taken (an unmet prerequisite would keep the button off for ever). Judged on the whole choice, never on the rows a search leaves.
+  const complete = choice.open === 0 || !choice.options.some((o) => o.available);
   return (
     <PickerDialog
       title={choice.name}
@@ -132,6 +134,8 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
       toggles={{
         onUnpick: (id) => void run({ action: 'unpick', feature: choice.feature, option: choice.picked.find((p) => p.option === id)!.name }),
         problem,
+        complete,
+        countId,
         noSearch: choice.picked.length + choice.options.length < SEARCH_FROM,
         summary: (
           <>
@@ -206,6 +210,9 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       toggles={{
         onUnpick: (spell) => void run({ action: 'forget', feature: choice.feature, option: pick.name, spell: spell.name }),
         problem,
+        // Off while picks are open; SpellPicker turns it on where the whole library has nothing left to choose.
+        complete: learn.open === 0,
+        countId,
         summary: <CountLine id={countId} text={learnSummary(learn)} />,
       }}
     />
