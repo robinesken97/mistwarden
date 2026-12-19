@@ -48,6 +48,21 @@ with the track's title in place of *Title*.
 
 UI icons are provided by [Lucide](https://lucide.dev/), licensed under the ISC License (Copyright (c) Lucide Icons and Contributors). The icons Lucide derives from [Feather](https://github.com/feathericons/feather) are under the MIT License (Copyright (c) 2013-present Cole Bemis). The action symbols (`frontend/src/components/campaign/map/actionIconData.ts`) are Lucide path data (rabbit, arrow-big-left-dash, handshake, venetian-mask, bell-ring, binoculars, package-open, anchor, arrow-right-to-line, mountain-snow, waves-horizontal, siren, chevrons-down) redrawn on the app's glyph grid; Stand up is Mistwarden's own.
 
+### Element symbols
+
+The symbols of a few game elements (reaction, pointer, half damage, resisted, immune, vulnerable, the upcast slot, cloak, the DC target, dice set, languages) come from open icon sets and are drawn by one component, `frontend/src/components/ui/ElementIcon.tsx`. The Lucide ones are components of the `lucide-react` package above. The rest are path data in `frontend/src/components/campaign/map/elementIconData.ts`, scaled and re-centred on the app's glyph grid and otherwise unchanged. [game-icons.net](https://game-icons.net/) icons are licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) (CC BY 3.0); [Phosphor Icons](https://github.com/phosphor-icons/core) (Copyright (c) 2023 Phosphor Icons) and [Tabler Icons](https://github.com/tabler/tabler-icons) (Copyright (c) 2020-2026 Paweł Kuna) are MIT-licensed, with the notice in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+| Element | Icon | Credit |
+|---------|------|--------|
+| Reaction | riposte | Icons by Andy Meneely from game-icons.net, CC BY 3.0 |
+| Half damage | half-heart | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| Cloak | cape | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| Dice set | dice-twenty-faces-twenty | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| Pointer | hand-pointing | Phosphor Icons, MIT |
+| Resisted | barricade | Phosphor Icons, MIT |
+| DC target | target-arrow | Tabler Icons, MIT |
+| Immune, vulnerable, upcast slot, languages | ban, heart-crack, diamond-plus, languages | Lucide, ISC |
+
 ## Pictures
 
 The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net where the table names an icon. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.

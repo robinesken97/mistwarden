@@ -44,7 +44,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard from '@/components/ui/PromptCard';
-import ActionIcon from '@/components/ui/ActionIcon';
+import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -152,8 +152,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   return (
     <PromptCard
       title={title}
-      // Both are reactions: the Ready action's symbol until Robin picks one for a reaction.
-      icon={<ActionIcon name="ready" size={20} />}
+      // Both are reactions: the reaction's own symbol (Robin 19.12.), not the Ready action's bell.
+      icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left, total } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> leaves {reach}.</> : offer.text}
       note={opportunity ? 'Not asked when the creature took Disengage.' : undefined}

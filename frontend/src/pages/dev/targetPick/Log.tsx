@@ -8,7 +8,7 @@
 //            a short hairline between the columns that hold something, the same x in every entry.
 // Neither form is built in the app yet (DiceResult has no consequence column): this is an ARRANGEMENT of the app's
 // own parts (the row classes, RESULT_COLUMN, TOTAL, the damage and state symbols, the dice boxes of
-// DiceResult) after the spec, fed by a CombatEvent. The consequence symbols are placeholders (parts.tsx).
+// DiceResult) after the spec, fed by a CombatEvent. The consequence symbols are the shared ui/ConsequenceMark (parts.tsx).
 // Round 3 (Robin 18.12.): the saves of a cast are one group, indented under it on a line from the cast's ring (Z1);
 // an amount shows only once the result is applied (Z3); the consequence marks stand before the number (Z4); value
 // columns are centred on their own line; "Save WIS DC 15" is one line, no "vs."; the narrow form breaks every entry
