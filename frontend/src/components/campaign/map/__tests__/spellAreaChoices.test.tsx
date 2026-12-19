@@ -42,6 +42,14 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null });
   });
 
+  it('sends an instantaneous spell\'s area with no dice, save or clock, and a lasting one\'s with them', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE({ id: 'fb', name: 'Fireball', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire', duration: 'Instantaneous', damage: '8d6 fire', saveAbility: 'dexterity' })!));
+    expect(result.current.zone('sphere', true)).toMatchObject({ remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, damageWhen: 'enter' });
+    act(() => result.current.applySpell(spellAoE({ id: 'mb', name: 'Moonbeam', level: 2, area: { shape: 'cylinder', sizeFt: 5 }, element: 'radiant', duration: 'Concentration, up to 1 minute', damage: '2d10 radiant', saveAbility: 'constitution' })!));
+    expect(result.current.zone('cylinder', true)).toMatchObject({ remainingRounds: 10, effect: 'dimLight', damage: '2d10', damageType: 'radiant', saveAbility: 'con' });
+  });
+
   it('sends the wall flags for a DM\'s line only', () => {
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.setBlocksSight(true));

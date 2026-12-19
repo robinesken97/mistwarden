@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (an instant spell's area no longer hits again)
+- The area of an instantaneous spell (Fireball, Thunderwave, Cone of Cold) was placed with the spell's dice and save and no clock, so it stayed on the map for good and dealt them again to every creature that walked in or started its turn inside. Placed from the spell (sheet, item, picker), it is now a plain template: Effect Nothing, no dice, no save. Areas of lasting spells (Moonbeam, Spirit Guardians) and ones the DM sets to Damage by hand are unchanged; areas already on a map keep their dice until erased.
+
 ### Fixed (a plain creature's save no longer goes to the whole table)
 - A save the server rolls for a creature with a stat block and no sheet outside a combat event (a trigger's Resolve, a zone's dice, a turn hook's save) was sent to every member as a public `dice.rolled`, its save bonus in the expression and the DC in the label. It is now a secret roll: the GMs get it (`dice.rolled.secret`, or `dice.rolled` for the campaign owner), and, where a player controls the creature, that player too, as their own roll; nobody else, live or in `GET /api/campaigns/:id/dice-rolls`. A hidden trigger's dice and save, whoever they meet, are the GMs' alone, and so is any save rolled for a hidden effect. Such a save names its DC in the label only where it reaches the GMs alone or the campaign's `playersSeeTargetNumbers` is on ("the save DC" otherwise), a player character's save included. A combat event's rolls are unchanged (they already went to the GM and the controller alone).
 
