@@ -25,7 +25,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
-import { KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
+import { KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
 import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -194,10 +194,9 @@ const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
 );
 
 /** One width for each column of the wide form, the same x in every entry: ring + text, dice (the rest), consequence, outcome, symbol + sum. A save's text column is 2 rem narrower: its indent. */
-// The total column (--total-col, set by the list) holds the figure on the column's line and the symbol's slot left of the list's one figure box,
-// mirrored on the right, plus 16 px of air from the hairline and to the card's edge: 7 rem for two digits, 8 for three (brief 13b). The
-// outcome column gives that width back (together 14 rem, "Success" needs 5), so the minimum stays 56 rem, where the list turns wide.
-const WIDE_REST = 'minmax(9rem,1fr) 9rem calc(14rem - var(--total-col)) var(--total-col)';
+// The total column is as wide as its content, the same in every entry: 16 px of air after its hairline, the symbol's slot and the list's one
+// figure box (its widest total), flush on the card's content line (Robin 19.12., A4: no mirrored slot on its right). "Success" needs 5 rem of the outcome's 7.
+const WIDE_REST = 'minmax(9rem,1fr) 9rem 7rem auto';
 const wideGrid = (indented: boolean) => `var(--row-ring) minmax(0,${indented ? 'calc(16.5rem - var(--row-ring) - var(--row-lead-gap))' : '16.5rem'}) ${WIDE_REST}`;
 /** A column's hairline at its left, as tall as the entry's text block (rules 2, R19), 16 px of air to its content. */
 const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-ink/12';
@@ -205,8 +204,8 @@ const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:ins
 const VALUE = cn(SEP, 'flex items-center justify-center');
 /** A value column of values on their line (OnLine): its lines stretched across it. */
 const VALUE_LINES = cn(SEP, 'flex flex-col items-stretch justify-center gap-(--row-l2)');
-/** The last column runs to the card's edge, not to a hairline: 16 px on the right as well, so its line is the middle of hairline and edge (brief 13b, 06c). */
-const LAST = cn(VALUE_LINES, 'pr-4 text-2xl');
+/** The last column ends on the card's content line, its figures flush there (TotalOnLine, Robin 19.12., A4: "rechtsbündig"). */
+const LAST = cn(VALUE_LINES, 'text-2xl');
 
 interface CastProps { spell: SpellKey; event: CombatEvent; sent: CombatEventSent; form: LogForm }
 
@@ -288,10 +287,10 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   // unseen, no height), so its symbol stands in the same slot as the total's.
   const totalNode = total === undefined ? null : folded ? (
     <>
-      {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} total={total} className={CAST_LINE} />)}
-      <TotalOnLine className={CAST_LINE}>{total}</TotalOnLine>
+      {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} centre className={CAST_LINE} />)}
+      <TotalOnLine centre className={CAST_LINE}>{total}</TotalOnLine>
     </>
-  ) : <TotalOnLine type={totalType} className={CAST_LINE}>{total}</TotalOnLine>;
+  ) : <TotalOnLine type={totalType} centre className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
@@ -334,7 +333,7 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
   const word = pending ? <WaitingWord /> : <OutcomeWord outcome={outcome} />;
   return (
     <span className={RESULT_COLUMN}>
-      {total !== undefined && <TotalOnLine>{total}</TotalOnLine>}
+      {total !== undefined && <TotalOnLine centre>{total}</TotalOnLine>}
       {word}
     </span>
   );
@@ -413,8 +412,9 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
 /** The entries of a cast in order: the cast, then a save per target, as `viewer` is sent it (with the campaign's switches). */
 export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags }) {
   const sent = sentTo(event, viewer, flags);
-  // One total width for the whole list (DiceResult rollColumns): the longest total, two digits at least.
-  const digits = Math.max(2, String(event.damage?.total ?? '').length, ...event.targets.map((t) => String(t.roll?.total ?? '').length));
+  // One figure box for the whole list (DiceResult rollColumns): the widest total. The narrow columns still count its figures, two at least.
+  const totals = [String(event.damage?.total ?? ''), ...sent.targets.map((t) => String(t.roll?.total ?? ''))];
+  const digits = Math.max(2, ...totals.map((t) => t.length));
   // One amount box for the whole list: the longest amount the viewer is sent (OnLine puts every amount's symbol in one slot left of it).
   const amountDigits = Math.max(1, ...sent.targets.map((t) => String(t.damage?.amount ?? '').length));
   // The conditions of the list, for the one word box of the consequence column.
@@ -424,10 +424,10 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   // 3.875 and 4.75 rem keep the phone's lines whole (as before); the result column's 0.4 px short moves its figures 0.2 px (OnLine's clamp).
   const columns: Record<string, string> = form === 'narrow'
     ? { '--dmg-col': amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
-    : { '--total-col': digits > 2 ? '8rem' : '7rem' };
+    : {};
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
-    <ul className={cn('row-list', LOG_AIR, form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--dmg-digits': `${amountDigits}ch`, ...columns } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
+    <ul className={cn('row-list', LOG_AIR, form === 'narrow' && '@container')} style={{ ...widestTotal(totals), '--dmg-digits': `${amountDigits}ch`, ...columns } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />

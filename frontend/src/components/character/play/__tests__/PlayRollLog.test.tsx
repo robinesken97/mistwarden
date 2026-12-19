@@ -121,7 +121,7 @@ it('shows a three-figure total on a long line, and sizes the total column for it
   expect(cards[0].querySelector('.row-trail')).toHaveTextContent('140');
   expect(cards[0]).toHaveTextContent('40d6');
   expect(cards[1].querySelector('.row-trail')).toHaveTextContent('3');
-  expect(cards[0].parentElement?.getAttribute('style')).toContain('--roll-total: 3ch');
+  expect(cards[0].parentElement?.getAttribute('style')).toMatch(/--roll-widest: "[^"]*\b140\b/);
 });
 
 it('names who rolled, muted and short, when it is not the sheet\'s own player, and only then', async () => {

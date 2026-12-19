@@ -81,9 +81,9 @@ it('draws a line per type over the total when a roll has more than one, each sum
   const { right } = draw({ damageByType: TWO });
   const lines = [...right.querySelectorAll('[data-dice-type]')];
   expect(lines.map(seen)).toEqual(['Piercing17', 'Radiant3']);
-  // Round 13d: OnLine, the symbol in the slot left of the figure box, the sum in the total's box (the total laid in it unseen).
+  // Round 13d: OnLine, the symbol in the slot left of the figure box, the sum in the total's box (the list's widest total laid in it unseen, r14a).
   expect(lines.every((el) => el.querySelector('[aria-hidden="true"] svg') && el.querySelector('.grid-cols-\\(--on-line\\)'))).toBe(true);
-  expect(lines.every((el) => el.querySelector('.invisible')?.textContent === '20')).toBe(true);
+  expect(lines.every((el) => el.querySelector('.invisible .after\\:content-\\(--roll-widest\\)'))).toBe(true);
   expect(right.lastElementChild).toHaveTextContent('= 20');
   // The symbol is no tab stop and carries no tooltip of its own: its name is text for a screen reader.
   expect(right.querySelector('[tabindex], [aria-label]')).toBeNull();
@@ -136,14 +136,17 @@ it('shows no symbol where the roll does not say which term is of which type', ()
   expect(draw({ roll: some }).text.querySelector('[data-dice-line="expr"]')).toHaveTextContent('1d8 + 1d4Radiant + 2');
 });
 
-it('centres every entry\'s numbers on one line: one figure box for the list, the symbol\'s slot on both sides of it', () => {
-  expect(rollColumns([hit, { ...hit, id: 'h2', result: 140 }])).toEqual({ '--roll-total': '3ch' });
-  // The typed sums sit in the total's box: they need no width of their own.
-  expect(rollColumns([stored([['2d8+4', 'piercing'], ['1d6', 'radiant']], [[6, 7], [3]])])).toEqual({ '--roll-total': '2ch' });
-  expect(draw().right.firstElementChild!.className).toMatch(/min-w-\[calc\(var\(--roll-total,2ch\)\+2\.75rem\)\]/);
-  // The phone's sheet log (its list a roll-log container under 30 rem) drops the mirrored slot, so the head lines stay whole.
-  expect(draw().right.firstElementChild!.className).toMatch(/@max-\[30rem\]\/roll-log:min-w-\[calc\(var\(--roll-total,2ch\)\+1\.375rem\)\]/);
-  expect(draw().right.innerHTML).toMatch(/@max-\[30rem\]\/roll-log:grid-cols-\[auto_auto_0\]/);
+it('centres every entry\'s numbers on one line: one figure box for the list, flush on the right line, the symbol\'s slot left of it', () => {
+  // Every distinct total of the list, a line each, laid in the one figure box unseen: the box is as wide as the widest by its advance.
+  expect(rollColumns([{ ...hit, result: 140 }, { ...hit, id: 'h2', result: 9 }, { ...hit, id: 'h3', result: 140 }])).toEqual({ '--roll-widest': '"140\\A 9"' });
+  expect(rollColumns([{ ...hit, result: 11 }], ['28'])).toEqual({ '--roll-widest': '"11\\A 28"' });
+  expect(rollColumns([])).toEqual({});
+  // Two tracks (slot, box) and no mirrored slot: the box ends on the column's right edge, on every line of the column.
+  const lines = [...draw().right.querySelectorAll<HTMLElement>('.grid-cols-\\(--on-line\\)')];
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.every((l) => l.style.getPropertyValue('--on-line') === 'minmax(1.375rem,1fr) auto')).toBe(true);
+  expect(lines.every((l) => l.children.length === 2)).toBe(true);
+  expect(draw().right.innerHTML).toMatch(/after:content-\(--roll-widest\)/);
   expect(draw().right.innerHTML).toMatch(/text-center/);
 });
 

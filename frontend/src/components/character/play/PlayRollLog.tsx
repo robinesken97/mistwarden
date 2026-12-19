@@ -11,7 +11,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, LOG_AIR, RIGHT_COLUMN, RIGHT_LINE, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, LOG_AIR, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -143,7 +143,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={RIGHT_COLUMN}><TotalOnLine className={RIGHT_LINE}><span className="sr-only">= </span>{total}</TotalOnLine></span>
+            <span className={RIGHT_COLUMN}><TotalOnLine><span className="sr-only">= </span>{total}</TotalOnLine></span>
           </span>
         )}
       </motion.div>
@@ -207,8 +207,8 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the longest total sets it. A container, so a phone's narrow list keeps its head lines (RIGHT_COLUMN).
-              <ul className={cn('@container/roll-log flex flex-col gap-2', LOG_AIR)} style={columnsOf(entries)}>
+              // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
+              <ul className={cn('flex flex-col gap-2', LOG_AIR)} style={columnsOf(entries)}>
                 {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
                   <li key={entry.key} className={CARD}>
                     <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} />

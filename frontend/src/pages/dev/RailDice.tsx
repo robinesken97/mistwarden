@@ -113,7 +113,8 @@ const DICE: DiceRolledEvent[] = [
   sample('d5', ME, 8, '(1d6+2)*2', [{ sides: 6, results: [4] }], 2, 12, { characterName: 'Brann', kind: 'custom', label: 'Doubled', purpose: 'Doubled' }),
   sample('d6', ME, 7, '16+3+4', [], null, 23, { characterName: 'Ilse', kind: 'heal', label: 'Cure Wounds (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)' }),
   typed('d7', ME, 6, [['10d6+40', 'force']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3]], { characterName: 'Ilse', kind: 'damage', label: 'Disintegrate (force)', purpose: 'Disintegrate Damage (force)' }),
-  typed('d8', ME, 5, [['20d6', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3, 5, 5, 1, 4, 6, 2, 3, 3, 4, 6]], { characterName: 'Odo', kind: 'damage', label: 'Meteor Swarm (fire)', purpose: 'Meteor Swarm Damage (fire)' }),
+  // A giant spell (r14a): 40 dice of two types, a three-figure total (77 + 73 = 150), the widest of the log.
+  typed('d8', ME, 5, [['20d6', 'fire'], ['20d6', 'bludgeoning']], [[3, 6, 2, 5, 4, 1, 6, 6, 2, 3, 5, 5, 1, 4, 6, 2, 3, 3, 4, 6], [4, 2, 5, 3, 6, 1, 3, 4, 5, 2, 6, 3, 4, 1, 5, 6, 2, 3, 4, 4]], { characterName: 'Odo', kind: 'damage', label: 'Meteor Swarm (fire, bludgeoning)', purpose: 'Meteor Swarm Damage (fire, bludgeoning)' }),
   typed('d9', ME, 4, [['8d6kh6+2', 'fire']], [[3, 6, 2, 5, 4, 1, 6, 6]], { characterName: 'Odo', kind: 'damage', label: 'Chromatic Orb (fire)', purpose: 'Chromatic Orb Damage (fire)' }),
   sample('d10', ME, 3, '4d6kh3', [{ sides: 6, results: [4, 2, 6, 5], kept: [4, 6, 5], notation: '4d6kh3' }], null, 15),
   sample('d11', ME, 2, '1d20+0', [], 0, 0, { characterName: 'Brann', kind: 'save', label: 'Strength', purpose: 'Strength Save (Automatic failure: Paralyzed)' }),
