@@ -166,17 +166,17 @@ export default function GmWallControls({
       {finishing && (
         <div ref={finishRef} className="grid shrink-0 auto-cols-fr grid-flow-col gap-2">
           {wallMode === 'wall-draw' ? (
-            <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does" pressed>Done</CardButton>
+            <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does." pressed>Done</CardButton>
           ) : (<>
             <CardButton
               onClick={() => onClosePolygon?.()}
               disabled={polygonCorners < 3}
-              title={polygonCorners < 3 ? 'Place at least three corners first' : 'Close the shape, as a double-click does'}
+              title={polygonCorners < 3 ? 'Place at least three corners first.' : 'Close the shape, as a double-click does.'}
               pressed
             >
               Done
             </CardButton>
-            <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does">Cancel</CardButton>
+            <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does.">Cancel</CardButton>
           </>)}
         </div>
       )}
@@ -238,7 +238,7 @@ export default function GmWallControls({
 
       {(onUndo || onRedo) && (
         <ButtonRow>
-          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z)">Undo</CardButton>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z).">Undo</CardButton>
           <CardButton onClick={() => onRedo?.()} disabled={!canRedo} icon={Redo2} title="Redo wall change (Ctrl+Y)">Redo</CardButton>
         </ButtonRow>
       )}
@@ -249,7 +249,7 @@ export default function GmWallControls({
           onClick={handleClearAll}
           onBlur={() => setConfirmClear(false)}
           danger
-          title={confirmClear ? 'Press again to confirm: delete all walls' : 'Delete all wall segments'}
+          title={confirmClear ? 'Press again to confirm: delete all walls.' : 'Delete all wall segments'}
         >
           {confirmClear ? 'Confirm clear all?' : `Clear all (${wallCount})`}
         </CardButton>

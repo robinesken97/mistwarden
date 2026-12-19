@@ -38,7 +38,7 @@ router.get('/status', async (_req: Request, res: Response) => {
     logger.error('Error checking setup status', { err: error });
     res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to check setup status',
+      message: 'Failed to check setup status.',
     });
   }
 });

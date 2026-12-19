@@ -35,6 +35,7 @@ import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { CHOICE_PICKS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -663,6 +664,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
+  // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
+  overchannelUsed: z.number().int().min(0).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),
@@ -738,6 +741,21 @@ export const fifthEditionCharacterDataSchema = z.object({
       })
     )
     .max(GRANTED_DICE_MAX)
+    .optional(),
+  // Mistwarden (2026-12-18): the options picked for a feature's choice (rules/effects/choices.ts), by the choice's mapping
+  // key; each also written as a feature entry. Picks, their counts and prerequisites are checked where they are made
+  // (POST /api/characters/:id/choices), not here.
+  choices: z
+    .array(
+      z.object({
+        feature: z.string().trim().min(1).max(220),
+        option: z.string().trim().min(1).max(CHOICE_TEXT_MAX),
+        level: z.number().int().min(1).max(20).optional(),
+        detail: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
+        replaced: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
+      })
+    )
+    .max(CHOICE_PICKS_MAX)
     .optional(),
 });
 

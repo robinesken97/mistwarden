@@ -37,6 +37,21 @@ describe('a rest from the sheet', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Take a long rest?' })).toBeNull());
   });
 
+  // The campaign's table rules (Rules tab): the rest variant sets the time the dialog names, the healing rule what a long rest does for hit points.
+  it.each([
+    [undefined, 'A long rest takes 8 hours.', ['Uses back: Second Wind (1)', 'Hit points 5 → 20']],
+    [{ restVariant: 'gritty' }, 'A long rest takes 7 days.', ['Uses back: Second Wind (1)', 'Hit points 5 → 20']],
+    [{ restVariant: 'epic', longRestHealing: 'slow' }, 'A long rest takes 1 hour.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
+    [{ longRestHealing: 'none' }, 'A long rest takes 8 hours.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
+  ])('names the time and the healing a long rest has under %o', async (rules, takes, lines) => {
+    const campaign = { id: 'c1', name: 'The Keep', ...(rules && { rules }) } as NonNullable<Character['campaign']>;
+    render(<CharacterSheetViewerModal character={{ ...tired, campaign }} membership={undefined as unknown as CampaignMembership} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Take a long rest?' });
+    expect(dialog).toHaveTextContent(takes);
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual(lines);
+  });
+
   it('ticks a use and saves it', async () => {
     const fresh = fifthEditionCharacter({ featuresAndTraits: [{ name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' } }] });
     api.getCharacter.mockResolvedValue({ character: fresh });

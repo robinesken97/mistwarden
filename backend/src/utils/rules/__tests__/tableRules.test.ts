@@ -1,0 +1,134 @@
+// Added for Mistwarden on 2026-12-18 (table rules).
+import fs from 'fs';
+import path from 'path';
+import {
+  LOAD_SPEED_PENALTY, TABLE_RULE_DEFAULTS, TABLE_RULE_KEYS, carriedWeight, durationWords, heavyLoad, levelUpHpAllowed, levelUpHpDie, levelUpHpWays,
+  loadLevel, loadSpeedPenalty, longRestHeals, mayMulticlassInto, restMinutes, restTakes, tableRulesOf,
+} from '../tableRules';
+
+const root = path.resolve(__dirname, '../../../../..');
+const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+describe('tableRules, kept in step', () => {
+  it('is the same file on the server and the client, and so is the rules file that reads it', () => {
+    expect(read('frontend/src/utils/rules/tableRules.ts')).toBe(read('backend/src/utils/rules/tableRules.ts'));
+    expect(read('frontend/src/utils/rules/fifthEdition.ts')).toBe(read('backend/src/utils/rules/fifthEdition.ts'));
+  });
+});
+
+describe('the table rules, read', () => {
+  it('default to the SRD 5.1 rule, whatever is stored or not', () => {
+    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple' });
+    for (const stored of [undefined, null, {}, [], 'x', { exhaustion: '2024-stacking', equipCostWeapon: 'bonus' }]) expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
+  });
+
+  it('take each stored choice, and count one that is no choice as left out', () => {
+    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' }))
+      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' });
+    expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
+    // `none` was the first name of slow natural healing: it still reads.
+    expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
+    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off' })).toEqual(TABLE_RULE_DEFAULTS);
+  });
+
+  it('name exactly the six keys', () => {
+    expect([...TABLE_RULE_KEYS].sort()).toEqual(['encumbrance', 'freeFeatAtLevel1', 'levelUpHp', 'longRestHealing', 'multiclassMinimums', 'restVariant']);
+  });
+});
+
+describe('rest variant', () => {
+  it('is an hour and eight hours normally, eight hours and seven days gritty, five minutes and an hour epic', () => {
+    expect([restMinutes('normal', 'short'), restMinutes('normal', 'long')]).toEqual([60, 480]);
+    expect([restMinutes('gritty', 'short'), restMinutes('gritty', 'long')]).toEqual([480, 10080]);
+    expect([restMinutes('epic', 'short'), restMinutes('epic', 'long')]).toEqual([5, 60]);
+  });
+
+  it('says it in words for the rest dialog and the time control', () => {
+    expect([5, 60, 480, 10080, 1440, 90].map(durationWords)).toEqual(['5 minutes', '1 hour', '8 hours', '7 days', '1 day', '90 minutes']);
+    expect(restTakes('normal', 'short')).toBe('A short rest takes 1 hour.');
+    expect(restTakes('gritty', 'long')).toBe('A long rest takes 7 days.');
+    expect(restTakes('epic', 'short')).toBe('A short rest takes 5 minutes.');
+  });
+});
+
+describe('healing on a long rest', () => {
+  it('heals only under the SRD rule', () => {
+    expect(longRestHeals('full')).toBe(true);
+    expect(longRestHeals('slow')).toBe(false);
+  });
+});
+
+describe('hit points on level-up', () => {
+  it('opens the average and the roll as each rule has it', () => {
+    expect(levelUpHpWays('choose')).toEqual({ average: true, roll: true });
+    expect(levelUpHpWays('average')).toEqual({ average: true, roll: false });
+    expect(levelUpHpWays('roll')).toEqual({ average: false, roll: true });
+    expect(levelUpHpWays('rerollOnes')).toEqual({ average: false, roll: true });
+  });
+
+  it('judges a recorded level-up by them', () => {
+    expect([levelUpHpAllowed('choose', 'average'), levelUpHpAllowed('choose', 'roll')]).toEqual([true, true]);
+    expect([levelUpHpAllowed('average', 'average'), levelUpHpAllowed('average', 'roll')]).toEqual([true, false]);
+    expect([levelUpHpAllowed('roll', 'average'), levelUpHpAllowed('roll', 'roll')]).toEqual([false, true]);
+    expect([levelUpHpAllowed('rerollOnes', 'average'), levelUpHpAllowed('rerollOnes', 'roll')]).toEqual([false, true]);
+    expect(levelUpHpAllowed('choose', 'something')).toBe(false);
+  });
+
+  it('rolls a 1 once more only where the rule says so, and the second roll stands', () => {
+    const seq = (...rolls: number[]) => { const left = [...rolls]; return () => left.shift()!; };
+    expect(levelUpHpDie('rerollOnes', 8, seq(1, 5))).toBe(5);
+    expect(levelUpHpDie('rerollOnes', 8, seq(1, 1))).toBe(1);
+    expect(levelUpHpDie('rerollOnes', 8, seq(4))).toBe(4);
+    expect(levelUpHpDie('roll', 8, seq(1))).toBe(1);
+    expect(levelUpHpDie('choose', 8, seq(1))).toBe(1);
+  });
+});
+
+describe('multiclass minimums', () => {
+  const scores = (s: Record<string, number>) => (a: string) => s[a] ?? 10;
+  it('ask 13 in the new class and in every class held, under the SRD rule', () => {
+    const on = { multiclassMinimums: true };
+    expect(mayMulticlassInto(on, 'Wizard', ['Fighter'], scores({ intelligence: 13, strength: 13 }))).toBe(true);
+    expect(mayMulticlassInto(on, 'Wizard', ['Fighter'], scores({ intelligence: 12, strength: 15 }))).toBe(false);
+    expect(mayMulticlassInto(on, 'Wizard', ['Fighter'], scores({ intelligence: 15, strength: 8, dexterity: 8 }))).toBe(false);
+    expect(mayMulticlassInto(on, 'Monk', ['Rogue'], scores({ dexterity: 14, wisdom: 12 }))).toBe(false);
+    expect(mayMulticlassInto(on, 'Fighter', ['Rogue'], scores({ strength: 8, dexterity: 14 }))).toBe(true);
+  });
+
+  it('ask nothing of a class the SRD does not list, or when the table ignores them', () => {
+    expect(mayMulticlassInto({ multiclassMinimums: true }, 'Artificer', ['Fighter'], scores({ strength: 14 }))).toBe(true);
+    expect(mayMulticlassInto({ multiclassMinimums: false }, 'Wizard', ['Fighter'], scores({}))).toBe(true);
+  });
+});
+
+describe('encumbrance', () => {
+  const pack = (weight: number) => [{ name: 'Pack', weight, quantity: 1 }];
+
+  it('adds up weight times quantity, an item with no weight counting nothing and one with no quantity one', () => {
+    expect(carriedWeight([{ weight: 2, quantity: 3 }, { weight: 5 }, { quantity: 9 }, null, { weight: -4 }])).toBe(11);
+    expect(carriedWeight(undefined)).toBe(0);
+  });
+
+  it('is light up to 5 times Strength, encumbered over it, heavy over 10 times', () => {
+    expect(['light', 'light', 'encumbered', 'encumbered', 'heavy'].every((level, i) => loadLevel([50, 80, 81, 160, 161][i], 16) === level)).toBe(true);
+    expect(loadLevel(500, 0)).toBe('light');
+  });
+
+  it('takes 10 feet off the speed when encumbered and 20 when heavy, under the variant only', () => {
+    const variant = { encumbrance: 'variant' as const };
+    expect(loadSpeedPenalty(variant, true, pack(81), 16)).toBe(10);
+    expect(loadSpeedPenalty(variant, true, pack(161), 16)).toBe(20);
+    expect(loadSpeedPenalty(variant, true, pack(40), 16)).toBe(0);
+    expect(LOAD_SPEED_PENALTY).toEqual({ light: 0, encumbered: 10, heavy: 20 });
+    // The SRD's simple rule, and a campaign that tracks no weight: nothing.
+    expect(loadSpeedPenalty({ encumbrance: 'simple' }, true, pack(400), 16)).toBe(0);
+    expect(loadSpeedPenalty(variant, false, pack(400), 16)).toBe(0);
+  });
+
+  it('gives disadvantage only when heavily encumbered under the variant', () => {
+    expect(heavyLoad({ encumbrance: 'variant' }, true, pack(161), 16)).toBe(true);
+    expect(heavyLoad({ encumbrance: 'variant' }, true, pack(100), 16)).toBe(false);
+    expect(heavyLoad({ encumbrance: 'simple' }, true, pack(400), 16)).toBe(false);
+    expect(heavyLoad({ encumbrance: 'variant' }, false, pack(400), 16)).toBe(false);
+  });
+});

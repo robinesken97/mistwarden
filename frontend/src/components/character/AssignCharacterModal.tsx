@@ -65,7 +65,7 @@ export default function AssignCharacterModal({
       const response = await api.listCampaigns();
       setCampaigns(response.campaigns);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to load campaigns');
+      setError(apiErrorMessage(err) || 'Failed to load campaigns.');
     } finally {
       setLoadingCampaigns(false);
     }
@@ -81,7 +81,7 @@ export default function AssignCharacterModal({
       await onConfirm(character.id, selectedCampaignId);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to assign character');
+      setError(apiErrorMessage(err) || 'Failed to assign character.');
     } finally {
       setLoading(false);
     }

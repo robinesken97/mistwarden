@@ -223,7 +223,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     const answer = await socket.emitEffectApply(applyRequest({
       effect, source, targets, duration, concentration, hidden,
       control: control ? { controlledBy: controlledBy || null, ...(returnsTo !== null && { returnsTo: returnsTo || null }), time: controlTime, endsOnDamage } : null,
-    })).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server' }));
+    })).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : 'No answer from the server.' }));
     setBusy(false);
     if (answer.ok) onClose();
     else setError(answer.error);
@@ -235,7 +235,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const durationHint = [
     spell && spellDuration(spell.duration) && `${capital(spellDuration(spell.duration))}, from the spell`,
     duration.unit !== 'none' && `Counts down at the start of ${sourceName}'s turn`,
-  ].filter(Boolean).join('. ');
+  ].filter(Boolean).join('. ').replace(/(.)$/, '$1.');
   const conditionWords = condition && CONDITION_TEXTS[capital(condition)]?.summary;
 
   return (
@@ -264,7 +264,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
             onClick={() => setPicking('spell')}
           />
-          <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control</Hint>
+          <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
         </Block>
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
@@ -273,7 +273,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={GHOST_IN_BLOCK}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
-            <Hint>A higher slot adds what the spell says. Dispel Magic reads it</Hint>
+            <Hint>A higher slot adds what the spell says. Dispel Magic reads it.</Hint>
           </Block>
         )}
 
@@ -333,7 +333,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {/* Control: a group of its own, set apart by a hairline (mock 8). */}
         <Block className="block-group">
           <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
-          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target" bare>
+          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target." bare>
             <OnOff label="Hands over control" checked={control} onChange={setControl} />
           </SettingsRow>
           {control && (<>
@@ -357,13 +357,13 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             <Block className="mt-3">
               <FieldLabel htmlFor={`${ids.control}-for`}>For</FieldLabel>
               <SpanField id={`${ids.control}-for`} label="Control lasts" span={controlTime} onChange={setControlTime} none="As long as the effect" />
-              <Hint>{controlTime.unit === 'none' ? 'Until the effect ends' : 'Or until the effect ends, whichever comes first'}</Hint>
+              <Hint>{controlTime.unit === 'none' ? 'Until the effect ends.' : 'Or until the effect ends, whichever comes first.'}</Hint>
             </Block>
           </>)}
         </Block>
 
         {control && (
-          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell" bare>
+          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell." bare>
             <OnOff label="Ends when it takes damage" checked={endsOnDamage} onChange={setEndsOnDamage} />
           </SettingsRow>
         )}

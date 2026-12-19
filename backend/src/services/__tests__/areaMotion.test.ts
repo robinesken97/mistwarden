@@ -14,7 +14,7 @@ import { tokenCentre } from '../../utils/tokenCentre';
 import { feetInside, timesDice, withinAreaReach, zoneEffect } from '../areaZones';
 import { pushMessage, pushSent, segmentCrosses, walkPush } from '../forcedMove';
 import { walkArea } from '../areaMove';
-import { holdsArea } from '../areaConcentration';
+import { concentrationChange, holdsArea } from '../areaConcentration';
 import type { Token } from '../../websocket/shared';
 
 const FRAME: AreaFrame = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance' };
@@ -153,7 +153,34 @@ describe('the concentration that holds an area', () => {
     expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
     expect(holdsArea({}, { spellId: null, label: 'Wall of Fire' }, null)).toBe(false);
     expect(holdsArea({ concentration: null }, { spellId: null, label: null }, null)).toBe(false);
-    // Nothing names the area's spell: any concentration holds it.
-    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: null }, null)).toBe(true);
+    // An area that names no spell is held by no concentration; a sheet that names none holds what the area names.
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: null }, null)).toBe(false);
+    expect(holdsArea({ concentration: { spell: 'Bless' } }, { spellId: null, label: '  ' }, null)).toBe(false);
+    expect(holdsArea({ concentration: {} }, { spellId: null, label: 'Wall of Fire' }, null)).toBe(true);
+  });
+});
+
+describe('how a sheet\'s concentration moved', () => {
+  const held = (spell: string, startedAt?: string, librarySpellId?: string) => ({ concentration: { spell, ...(startedAt ? { startedAt } : {}), ...(librarySpellId ? { librarySpellId } : {}) } });
+  it('another spell is switched; the same spell cast again is a recast only when newer', () => {
+    expect(concentrationChange(held('Bless'), held('Haste'))).toBe('switched');
+    expect(concentrationChange(held('Bless', '2026-12-18T10:00:00Z'), held('bless', '2026-12-18T10:05:00Z'))).toBe('recast');
+    expect(concentrationChange(held('Bless', '2026-12-18T10:05:00Z'), held('Bless', '2026-12-18T10:00:00Z'))).toBeNull();
+    expect(concentrationChange(held('Bless', '2026-12-18T10:00:00Z'), held('Bless', '2026-12-18T10:00:00Z'))).toBeNull();
+    expect(concentrationChange(held('Bless'), held('Bless', '2026-12-18T10:00:00Z'))).toBe('recast');
+    expect(concentrationChange(held('Bless', '2026-12-18T10:00:00Z'), held('Bless'))).toBeNull();
+  });
+  it('two that name no spell and no library spell are the same spell', () => {
+    expect(concentrationChange(held('', '2026-12-18T10:00:00Z'), held('', '2026-12-18T10:00:00Z'))).toBeNull();
+    expect(concentrationChange(held('', '2026-12-18T10:00:00Z'), held('', '2026-12-18T10:05:00Z'))).toBe('recast');
+    expect(concentrationChange(held(''), held('Bless'))).toBe('switched');
+  });
+  it('the library spell decides where both name one', () => {
+    expect(concentrationChange(held('Bless', '2026-12-18T10:00:00Z', 'a'), held('Blessing', '2026-12-18T10:05:00Z', 'a'))).toBe('recast');
+    expect(concentrationChange(held('Bless', undefined, 'a'), held('Bless', undefined, 'b'))).toBe('switched');
+  });
+  it('no concentration before or after is no move', () => {
+    expect(concentrationChange({}, held('Bless'))).toBeNull();
+    expect(concentrationChange(held('Bless'), { concentration: null })).toBeNull();
   });
 });

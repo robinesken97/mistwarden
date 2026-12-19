@@ -1,0 +1,102 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * The pure halves of "a token names an NPC sheet only to who may know it" (services/sheetHp.ts sheetIdsSentTo):
+ * the token rule (utils/tokenMask.ts tokenSentTo `sheetNamed`), the effect rows (services/effects.ts projectEffects
+ * `namesSheet`: a sheet not named goes as its bound token) and a combat event's creatures (services/combatEventView.ts
+ * `namesSheet`). The sockets are npcSheetIdPrivacy.integration.test.ts. No database.
+ */
+
+import type { ActiveEffect } from '@prisma/client';
+import { tokenSentTo, type MaskableToken } from '../../utils/tokenMask';
+import { projectEffects, type Seen } from '../effects';
+import { projectCombatEvent, eventSheetIds, type CombatViewer } from '../combatEventView';
+import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+
+const token = (over: Partial<MaskableToken> = {}): MaskableToken => ({
+  id: 't', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, name: 'Vizier', imageUrl: '',
+  rotation: 0, conditions: [], metadata: {}, characterId: 'npc-sheet', controlledBy: null, ...over,
+});
+
+describe('tokenSentTo: the sheet a token names', () => {
+  it('is null for a recipient the sheet is not named to, and when the caller says nothing', () => {
+    expect(tokenSentTo(token(), false, false, false, false).characterId).toBeNull();
+    expect(tokenSentTo(token(), false).characterId).toBeNull();
+  });
+  it('is kept where the sheet is named to them, and always for the controller', () => {
+    expect(tokenSentTo(token(), false, false, false, true).characterId).toBe('npc-sheet');
+    expect(tokenSentTo(token(), true).characterId).toBe('npc-sheet');
+  });
+  it('leaves a token with no sheet as it is', () => {
+    expect(tokenSentTo(token({ characterId: null }), false).characterId).toBeNull();
+    expect(tokenSentTo(token({ characterId: undefined }), false).characterId).toBeUndefined();
+  });
+});
+
+describe('projectEffects: a sheet the player is not named', () => {
+  const row = (over: Partial<ActiveEffect>) => ({
+    id: 'r1', campaignId: 'c', targetTokenId: null, targetCharacterId: null, sourceTokenId: null, sourceCharacterId: null, appliedById: null,
+    hidden: false, pending: false, concentrationOf: null, clockTokenId: null, remainingRounds: null, control: null, controlRounds: null,
+    setConditions: [], createdAt: new Date(0), effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [] }, ...over,
+  }) as unknown as ActiveEffect;
+  // The player is sent 'vt' (bound to the NPC sheet) and 'pt' (bound to a PC sheet).
+  const seen: Seen = {
+    tokenIds: new Set(['vt', 'pt']), sent: new Set(['vt', 'pt']), characterIds: new Set(['npc-sheet', 'pc-sheet']), controlled: new Set(),
+    raw: new Map([['vt', { id: 'vt', characterId: 'npc-sheet' }], ['pt', { id: 'pt', characterId: 'pc-sheet' }]]) as unknown as Seen['raw'],
+  };
+  const viewer = { isGm: false, userId: 'u1', role: 'PLAYER' };
+  const names = (id: string) => id === 'pc-sheet';
+
+  it('targets its bound token in place of the sheet; a PC sheet stays named', () => {
+    const [npc] = projectEffects([row({ targetCharacterId: 'npc-sheet' })], viewer, seen, new Map(), names);
+    expect(npc.targetTokenId).toBe('vt');
+    expect(npc).not.toHaveProperty('targetCharacterId');
+    const [pc] = projectEffects([row({ targetCharacterId: 'pc-sheet' })], viewer, seen, new Map(), names);
+    expect(pc.targetCharacterId).toBe('pc-sheet');
+  });
+  it('names its source and its mark by the bound token too, and never the sheet', () => {
+    const marked = row({
+      targetCharacterId: 'pc-sheet', sourceCharacterId: 'npc-sheet',
+      effect: { name: 'Mark', source: { kind: 'spell', name: 'Mark' }, modifiers: [], markTargetId: 'npc-sheet' } as unknown as ActiveEffect['effect'],
+    });
+    const [view] = projectEffects([marked], viewer, seen, new Map(), names);
+    expect(view.sourceTokenId).toBe('vt');
+    expect(view.effect.markTargetId).toBe('vt');
+    expect(JSON.stringify(view)).not.toContain('npc-sheet');
+  });
+  it('gives the GM the stored row', () => {
+    const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());
+    expect(view.targetCharacterId).toBe('npc-sheet');
+    expect(view.sourceCharacterId).toBe('npc-sheet');
+  });
+});
+
+describe('projectCombatEvent: a creature\'s sheet', () => {
+  const creature = (tokenId: string, characterId?: string) => ({ tokenId, mapId: 'm', name: tokenId, ...(characterId && { characterId }) });
+  const event: CombatEvent = {
+    id: 'e', kind: 'attack', stage: 'resolved', groupId: null, actor: creature('vt', 'npc-sheet'),
+    targets: [{ creature: creature('pt', 'pc-sheet'), outcome: 'hit', reactions: [{ name: 'Parry', by: creature('vt', 'npc-sheet') }] }],
+    against: { kind: 'ac' }, round: 1, turn: creature('vt', 'npc-sheet'), secret: false, createdAt: '2026-12-18T10:00:00.000Z',
+  };
+  const viewer = (over: Partial<CombatViewer> = {}): CombatViewer => ({
+    isGm: false, controlsActor: false, readsHp: () => false, readsSave: () => false, readByAll: () => false, seeTargetNumbers: false, seeDefenses: false,
+    seen: { tokenIds: new Set(['vt', 'pt']), sent: new Set(['vt', 'pt']), characterIds: new Set(), controlled: new Set(), raw: new Map() },
+    namesSheet: (id) => id === 'pc-sheet', ...over,
+  });
+
+  it('lists every sheet the event names, once', () => {
+    expect(eventSheetIds(event).sort()).toEqual(['npc-sheet', 'pc-sheet']);
+  });
+  it('leaves out an NPC sheet\'s id everywhere for a player; a PC keeps its id', () => {
+    const sent = projectCombatEvent(event, viewer());
+    expect(sent?.actor).not.toHaveProperty('characterId');
+    expect(sent?.turn).not.toHaveProperty('characterId');
+    expect(sent?.targets[0].creature).toMatchObject({ characterId: 'pc-sheet' });
+    expect(JSON.stringify(sent)).not.toContain('npc-sheet');
+  });
+  it('leaves it out for the actor\'s controller too where the sheet is not named to them', () => {
+    expect(projectCombatEvent(event, viewer({ controlsActor: true }))?.actor).not.toHaveProperty('characterId');
+  });
+  it('gives the GM every id', () => {
+    expect(JSON.stringify(projectCombatEvent(event, viewer({ isGm: true })))).toContain('npc-sheet');
+  });
+});

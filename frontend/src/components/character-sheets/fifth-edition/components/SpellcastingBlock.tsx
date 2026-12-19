@@ -23,7 +23,12 @@ import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concent
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
-import { innateSpells, readDamageType, sheetModifiers, spellTermText, withSpellDamageMods, type DamageRollPart, type InnateSpell, type SourcedModifier } from '@/utils/rules/effects';
+import {
+  extendedDuration, innateSpells, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable, sheetModifiers,
+  spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
+} from '@/utils/rules/effects';
+import { collectSheetFeatures } from '@/utils/featureEntries';
+import TogglePill from '@/components/ui/TogglePill';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -164,6 +169,9 @@ function rollHeadline(expression: string): string {
   return formatFormula(`${dice.join('')}${flat || !dice.length ? `${dice.length || flat < 0 ? signed(flat) : flat}` : ''}`);
 }
 
+/** The casting options picked in the Cast at block (castingOptions.ts). */
+interface CastOptions { metamagic: Metamagic[]; overchannel: boolean }
+
 /** What a cast at one level rolls, for the Cast at block to show before the cast: the heal and the damage. */
 interface CastPreview {
   heal: (SpellHeal & { purpose: string; /** The expression without the dice at their highest, for the headline and the die. */ plain: string; chips: Array<{ text: string; tone: StatusPillTone }>; notes: string[] }) | null;
@@ -194,9 +202,9 @@ const levelWord = (level: number, many: boolean) => (many ? String(level) : leve
  * comes here only for the second question. A spell a feature gives without a slot (`innate`) asks to spend its own
  * use instead of a slot (suggest mode, where it has a count) and then the second question.
  */
-function CastPicker({ spell, linked, spellcasting, live, held, build, preview, cantrip, innate, commit, healsOther, onHealsOther, onRollDamage, onClose }: {
-  spell: Spell; linked: SpellSummary | null; spellcasting: Spellcasting; live: SheetLive; held: FifthEditionConcentration | null;
-  build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean) => CastRequest; preview: (slotLevel: number | null) => CastPreview;
+function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, preview, cantrip, innate, commit, healsOther, onHealsOther, onRollDamage, onClose }: {
+  spell: Spell; linked: SpellSummary | null; spellcasting: Spellcasting; sheet?: FifthEditionCharacterData; live: SheetLive; held: FifthEditionConcentration | null;
+  build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions) => CastRequest; preview: (slotLevel: number | null) => CastPreview;
   cantrip: boolean; innate?: { asksUse: boolean }; commit: React.MutableRefObject<(() => void) | null>; healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler; onClose: () => void;
 }) {
   const mode = spendsOnCast(live.slotsOnCast);
@@ -207,19 +215,40 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
   const [step, setStep] = useState<CastStep>(innate?.asksUse ? { kind: 'use' } : asksOnly ? { kind: 'concentration', level: null, spend: !!innate && mode === 'spend' } : { kind: 'level' });
   const levels = castLevels({ spellcasting }, spell.level);
   const blocked = (left: number) => mode !== 'leave' && left === 0;
+  // A ritual only where the sheet's class casts it as one (castingOptions.ts ritualCastable); kept by hand (manual) or without the sheet, as the spell says.
+  const ritual = sheet && mode !== 'leave' ? ritualCastable(sheet, spell) : spell.ritual;
   const [chosen, setChosen] = useState<string>(() => {
     const first = levels.find(({ left }) => !blocked(left));
-    return first ? String(first.level) : spell.ritual ? 'ritual' : '';
+    return first ? String(first.level) : ritual ? 'ritual' : '';
   });
-  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep)); onClose(); };
+  const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
+  const [overchannel, setOverchannel] = useState(false);
+  // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
+  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic: picked, overchannel: overchanneled })); onClose(); };
   const afterSlot = (level: number | null, spend: boolean) => (asksToEnd ? setStep({ kind: 'concentration', level, spend }) : send(level, spend));
   const choose = (level: number) => (mode === 'ask' ? setStep({ kind: 'slot', level }) : afterSlot(level, mode === 'spend'));
   commit.current = step.kind === 'level' && chosen ? () => (chosen === 'ritual' ? afterSlot(null, false) : choose(Number(chosen))) : null;
   const level = chosen && chosen !== 'ritual' ? Number(chosen) : null;
   const shown = preview(level);
   const heal = shown.heal;
-  const many = levels.length + (spell.ritual ? 1 : 0) > 6;
-  const options = [...levels.map(({ level: l }) => [String(l), levelWord(l, many)] as const), ...(spell.ritual ? [['ritual', 'Ritual'] as const] : [])];
+  const many = levels.length + (ritual ? 1 : 0) > 6;
+  const options = [...levels.map(({ level: l }) => [String(l), levelWord(l, many)] as const), ...(ritual ? [['ritual', 'Ritual'] as const] : [])];
+  // Casting options (castingOptions.ts): the sheet's Metamagic that fits the spell, and Overchannel; only fitting ones are offered.
+  const castLevel = level ?? spell.level;
+  const facts: CastFacts = {
+    level: castLevel, range: linked?.range ?? spell.range, duration: linked?.duration ?? spell.duration, castingTime: castingTimeOf({ spell, linked }),
+    save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area,
+  };
+  const fitting = sheet ? knownMetamagic(sheet).filter((o) => !metamagicProblem(o, facts)) : [];
+  const overchannels = !!sheet && !overchannelProblem(sheet, { level: castLevel, damage: !!linked?.damage, classes: linked?.classes });
+  const picked = metamagic.filter((o) => fitting.includes(o));
+  const cost = metamagicTotal(picked, castLevel);
+  const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
+  // One option per cast; Empowered Spell may join another.
+  const toggle = (o: Metamagic) => setMetamagic((on) => (on.includes(o) ? on.filter((x) => x !== o) : o === 'Empowered Spell' ? [...on, o] : [...on.filter((x) => x === 'Empowered Spell'), o]));
+  // Overchannel as it goes with the cast: picked and still offered at the level chosen.
+  const overchanneled = overchannel && overchannels;
+  const selfDice = overchanneled ? overchannelSelfDamage(castLevel, sheet?.overchannelUsed ?? 0) : null;
   const left = mode === 'leave' ? null : `Left: ${levels.map(({ level: l, left: n }) => `${n === 0 ? 'none' : n} at ${levelWord(l, false)}`).join(', ')}.`;
   const step1 = readHigherLevel(linked?.higherLevel);
   const per = step1?.kind === 'slot' ? `${step1.dice} per ${step1.every === 2 ? 'two levels' : 'level'}` : null;
@@ -239,6 +268,20 @@ function CastPicker({ spell, linked, spellcasting, live, held, build, preview, c
               disabledValues={levels.filter(({ left: n }) => blocked(n)).map(({ level: l }) => String(l))} />
             <Hint id={noteId}>{[chosen ? 'Pick the spell slot.' : 'No spell slot is left.', left, grows].filter(Boolean).join(' ')}</Hint>
           </Block>
+          {(fitting.length > 0 || overchannels) && (
+            <Block>
+              <BlockHeader as="div" icon={WandSparkles}>Casting options</BlockHeader>
+              <div className="flex flex-wrap gap-1.5">
+                {fitting.map((o) => <TogglePill key={o} on={picked.includes(o)} onToggle={() => toggle(o)} data-cast-option={o}>{o}</TogglePill>)}
+                {overchannels && <TogglePill on={overchannel} onToggle={() => setOverchannel((on) => !on)} data-cast-option={OVERCHANNEL}>{OVERCHANNEL}</TogglePill>}
+              </div>
+              <Hint>{[
+                fitting.length > 0 && 'One Metamagic option per spell, Empowered Spell may join it.',
+                cost > 0 && (spent && 'problem' in spent ? `${spent.problem}.` : `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
+                overchanneled && (selfDice ? `Most damage. You take ${selfDice} necrotic damage.` : 'Most damage. The first use after a long rest does not hurt you.'),
+              ].filter(Boolean).join(' ')}</Hint>
+            </Block>
+          )}
           {heal && (
             <RollEntry expression={heal.plain} headline={rollHeadline(heal.plain)} at={level !== null ? `at ${levelName(level)}` : undefined}
               label={`Roll healing ${heal.expression} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(heal.expression, heal.purpose))} dieAttrs={sheetRoll}>
@@ -355,7 +398,7 @@ const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): DamageRollPar
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
-  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes });
+  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, name: spell.name });
 }
 
 /** What the library says of a spell above its level or, for a cantrip, as the character grows: the dice, or its text when it is not dice. */
@@ -449,23 +492,31 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
       .map((part) => ({ expression: part.expression, type: part.type, purpose: damagePurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...part.terms.map(spellTermText)].join(', ') || undefined) })) : [],
   });
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
-  const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean): CastRequest => {
+  const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions): CastRequest => {
     // The level it goes at: the slot's, or for an innate spell the level its feature gives (Hellish Rebuke as a 2nd-level spell).
     const at = innate ? innate.level : slotLevel;
-    const raised = at !== null && at > spell.level && linked?.damage
+    const metamagic = options?.metamagic ?? [];
+    const overchannel = options?.overchannel === true;
+    // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
+    const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
+    // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
+    const raised = at !== null && (at > spell.level || overchannel) && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
     const grown = raised && modifiedDamage([raised], spell, linked, at!, sheet, mods)[0];
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the Cast at block.
     const healed = live?.slotsOnCast === 'auto' ? healAt(at) : null;
     return {
-      name: spell.name, spellLevel: spell.level, slotLevel: innate ? null : slotLevel, ...(spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
+      name: spell.name, spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
+      // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
+      ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && slotLevel === null && spell.level > 0 ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
+      ...(metamagic.length ? { metamagic } : {}), ...(overchannel ? { overchannel: true } : {}),
       ...(healed ? { heal: {
         expression: healed.expression, terms: healed.terms, selfTerms: healed.selfTerms, ...(healed.maximizedBy ? { maximizedBy: healed.maximizedBy } : {}),
         purpose: healed.purpose, ...(healsOther && healed.selfTerms.length ? { healsOther: true } : {}),
       } } : {}), ritual: !innate && slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
       ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
       ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(at!), ...grown.terms.map(spellTermText)].join(', ')), damageParts: typedPart(grown) } } : {}),
-      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) }, keepConcentration } : {}),
+      ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(lasts ? { duration: lasts } : {}) }, keepConcentration } : {}),
     };
   };
   // A cantrip and an innate spell cast at once, unless the rules ask something first: to end the concentration held, or (innate, with a count) whether to spend its use.
@@ -522,7 +573,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
           <Button variant="soft" onClick={() => setAskingCast(false)}>Cancel</Button>
         </div>
       )}
-      {live && picking && <CastPicker spell={spell} linked={linked} spellcasting={spellcasting} live={live} held={held} build={build} preview={preview} cantrip={spell.level === 0} innate={innate ? { asksUse: innateAsks } : undefined} commit={commit}
+      {live && picking && <CastPicker spell={spell} linked={linked} spellcasting={spellcasting} sheet={sheet} live={live} held={held} build={build} preview={preview} cantrip={spell.level === 0} innate={innate ? { asksUse: innateAsks } : undefined} commit={commit}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
         // Under the text column, no frame (ui rules: opened row details start right of the symbol column).

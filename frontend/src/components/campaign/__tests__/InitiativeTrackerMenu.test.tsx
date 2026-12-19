@@ -221,7 +221,7 @@ describe('the menu from a click on the name', () => {
   it('says so in its tooltip', () => {
     render(<InitiativeTracker />);
 
-    expect(screen.getByRole('button', { name: 'Alice' })).toHaveAttribute('title', 'Click for the sheet and rolls, or double-click to open the sheet');
+    expect(screen.getByRole('button', { name: 'Alice' })).toHaveAttribute('title', 'Click for the sheet and rolls, or double-click to open the sheet.');
   });
 
   it('gives way to a double-click, which closes the menu its first click opened and opens the sheet', async () => {

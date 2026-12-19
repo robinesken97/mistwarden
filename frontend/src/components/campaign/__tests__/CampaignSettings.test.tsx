@@ -270,7 +270,7 @@ describe('Players may draw', () => {
 
     expect(pill('Players may draw')).not.toBeChecked();
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersMayDraw: false }));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only you can draw on the map now', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only you can draw on the map now.', 'success'));
   });
 
   it('goes back as it was, saying why, when the save fails', async () => {
@@ -309,7 +309,7 @@ describe('Creature size from stat block', () => {
     fireEvent.click(pill('Creature size from stat block'));
     expect(pill('Creature size from stat block')).toBeChecked();
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { useCreatureSize: true }));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Creatures are placed at their stat block size now', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Creatures are placed at their stat block size now.', 'success'));
   });
 
   it('goes back as it was, saying why, when the save fails', async () => {

@@ -63,7 +63,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     return res.json({ templates, total, limit: take, offset: skip });
   } catch (error) {
     logger.error('Error listing token templates:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list token templates' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list token templates.' });
   }
 });
 
@@ -85,7 +85,7 @@ router.get('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     return res.json(template);
   } catch (error) {
     logger.error('Error getting token template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get token template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get token template.' });
   }
 });
 
@@ -141,7 +141,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     return res.status(201).json(template);
   } catch (error) {
     logger.error('Error creating token template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create token template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create token template.' });
   }
 });
 
@@ -197,7 +197,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     return res.json(updated);
   } catch (error) {
     logger.error('Error updating token template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update token template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update token template.' });
   }
 });
 
@@ -219,7 +219,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     return res.json({ message: 'Token template deleted' });
   } catch (error) {
     logger.error('Error deleting token template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete token template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete token template.' });
   }
 });
 
@@ -275,7 +275,7 @@ router.post('/from-token', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.status(201).json(template);
   } catch (error) {
     logger.error('Error saving token as template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save token as template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save token as template.' });
   }
 });
 
@@ -357,7 +357,7 @@ router.post('/:id/copy-to/:targetCampaignId', campaignGM, async (req: Authentica
     return res.status(201).json(copy);
   } catch (error) {
     logger.error('Error copying token template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to copy token template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to copy token template.' });
   }
 });
 

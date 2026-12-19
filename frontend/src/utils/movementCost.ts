@@ -172,9 +172,9 @@ export function standUpCostFt(speedFt: number): number {
  * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
  */
 export function standUpRefusal(speedFt: number, economy: { dashed?: boolean; movementFt: number }): string | null {
-  if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up';
+  if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up.';
   const cost = standUpCostFt(speedFt);
-  if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn`;
+  if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;
   return null;
 }
 

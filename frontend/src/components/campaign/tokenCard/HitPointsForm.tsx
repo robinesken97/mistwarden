@@ -30,7 +30,6 @@ import api from '@/services/api';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useCharacterHp, useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { withAutomationDefaults } from '@/constants/automation';
-import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
 import { itemHit } from '@/utils/rules/effects/attacks';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -264,15 +263,15 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         onResult?.(mode === 'heal' ? [' heals ', { what: String(Math.min(typed, hp.max - hp.current)) }] : [' gains ', { what: String(typed) }, ' temporary hit points']);
       } else {
         if (!campaign || !mapId) throw new Error('The token\'s map is not loaded');
-        // Temporary hit points do not add up: the typed number takes the place of any the creature has.
-        const next = mode === 'heal' ? applyHitPointChange(hp, typed) : { ...hp, temp: typed };
-        const saved = await api.updateToken(campaign.id, mapId, token.id, { hp: next });
+        // Sent as the change, made by the server on the hit points stored then (F13). Temporary hit points
+        // do not add up: the typed number takes the place of any the creature has.
+        const saved = await api.updateToken(campaign.id, mapId, token.id, { hpChange: mode === 'heal' ? { delta: typed } : { temp: typed } });
         if (saved.token) useGameStore.getState().replaceToken(saved.token, mapId);
-        onResult?.(mode === 'heal' ? [' heals ', { what: String(next.current - hp.current) }] : [' gains ', { what: String(typed) }, ' temporary hit points']);
+        onResult?.(mode === 'heal' ? [' heals ', { what: String(Math.min(typed, hp.max - hp.current)) }] : [' gains ', { what: String(typed) }, ' temporary hit points']);
       }
       onClose();
     } catch (err) {
-      setRefused(apiErrorMessage(err) || (err instanceof Error ? err.message : 'The change was not saved'));
+      setRefused(apiErrorMessage(err) || (err instanceof Error ? err.message : 'The change was not saved.'));
     } finally {
       setBusy(false);
     }

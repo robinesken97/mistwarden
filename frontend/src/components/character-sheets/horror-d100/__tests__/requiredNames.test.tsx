@@ -25,14 +25,14 @@ it('refuses a cleared profession and says so', () => {
   fireEvent.change(screen.getByLabelText('Profession'), { target: { value: ' ' } });
   fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
   expect(onSave).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Profession is required');
+  expect(screen.getByRole('alert')).toHaveTextContent('Profession is required.');
 });
 
 it('refuses a weapon with no name and opens its tab', () => {
   const onSave = open({ weapons: [{ name: '', skill: 'Brawl', skillValue: 25, damage: '1d3', range: 'Short', attacks: 1 }] });
   fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
   expect(onSave).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Name this weapon, or remove it');
+  expect(screen.getByRole('alert')).toHaveTextContent('Name this weapon, or remove it.');
   expect(screen.getByLabelText('Name of weapon 1')).toBeInTheDocument();
 });
 
@@ -40,7 +40,7 @@ it('refuses a piece of armor with no name, opens its tab and marks the box', () 
   const onSave = open({ armor: [{ name: 'Coat' }, { name: ' ' }] });
   fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
   expect(onSave).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).toHaveTextContent('Name this armor, or remove it');
+  expect(screen.getByRole('alert')).toHaveTextContent('Name this armor, or remove it.');
   expect(screen.getByLabelText('Name of armor 2')).toBeInvalid();
   expect(screen.getByLabelText('Name of armor 1')).toBeValid();
 });

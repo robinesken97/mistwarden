@@ -172,6 +172,8 @@ export type Modifier =
   | { kind: 'turn'; hook: FeatureTurnHook }
   /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
   | { kind: 'kill'; hook: KillHook }
+  /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
+  | { kind: 'reaction'; reaction: ReactionHook }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
@@ -247,19 +249,20 @@ export interface AuraGrants {
   zeroHpRegain?: Formula;
   hpMaxKept?: true;
 }
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'kill', 'reaction'];
 
 /**
  * A spell modifier, by what it does:
  * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
+ *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
  * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
  * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true }
+  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
   | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
   | { do: 'maximize'; on: 'healing' };
 
@@ -297,6 +300,16 @@ export type FeatureTurnHook =
  *   `hostile`: only where the creature was hostile (a token marked hostile).
  */
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
+
+/**
+ * A reaction, by what it does when its trigger `on` happens to the holder (the trigger words are `Trigger`'s;
+ * `hit`: an attack hits it, before the damage is applied):
+ * - `ac`: `amount` more Armor Class against the triggering attack, and an effect with it on the holder for `rounds`
+ *   on the holder's own clock, so it ends as its next turn starts at 1 (Shield: 5, 1);
+ * - `halve`: the triggering attack's damage halved (Uncanny Dodge).
+ * A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ */
+export type ReactionHook = { on: 'hit'; do: 'ac'; amount: number; rounds: number } | { on: 'hit'; do: 'halve' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

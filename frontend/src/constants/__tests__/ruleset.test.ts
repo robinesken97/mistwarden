@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULESET_PRESETS, derivePreset, withDefaults } from '../ruleset';
 import { EQUIP_RULE_KEYS } from '@/utils/rules/equipCosts';
+import { TABLE_RULE_KEYS } from '@/utils/rules/tableRules';
 
 describe('the house equipment settings next to the presets', () => {
   it('are no part of an edition: a changed cost leaves 2014 and 2024 as they are', () => {
@@ -26,5 +27,15 @@ describe('the house equipment settings next to the presets', () => {
     const shown = withDefaults({ equipCostWorn: 'bonus', armorInCombat: true });
     expect(shown).toMatchObject({ equipCostWorn: 'bonus', armorInCombat: true, exhaustion: '2014-levels' });
     expect(derivePreset('2014', shown)).toBe('2014');
+  });
+});
+
+describe('the table rules next to the presets', () => {
+  it('are no part of an edition, and a pick leaves them as they are', () => {
+    expect(derivePreset('2014', { restVariant: 'gritty', longRestHealing: 'none', levelUpHp: 'roll', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' })).toBe('2014');
+    for (const edition of ['2014', '2024'] as const) {
+      const saved = JSON.parse(JSON.stringify(RULESET_PRESETS[edition])) as { rules: Record<string, unknown> };
+      for (const key of TABLE_RULE_KEYS) expect(saved.rules).not.toHaveProperty(key);
+    }
   });
 });

@@ -103,6 +103,8 @@ export interface RollSent {
 export interface CombatRoll {
   combatEventId: string;
   audience: (userId: string | undefined, role: string | undefined) => boolean;
+  /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
+  reroll?: (sides: number, value: number) => string | null;
 }
 
 /** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
@@ -247,7 +249,10 @@ export async function rollForMember(
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
   const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
   const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
-  const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
+  const castReroll = combat?.reroll;
+  const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
+    ? (sides, value) => (rerolls.length ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value) ?? null
+    : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   if (rerolled.length) spentText.push(rerollLogText(rerolled));
   const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);

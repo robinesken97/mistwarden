@@ -9,7 +9,7 @@ import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
-  TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor,
+  TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, type SheetIdSent,
 } from '../../utils/spirit-layer';
 import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsDecide';
 import type { Map as MapRow } from '@prisma/client';
@@ -23,6 +23,7 @@ import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../../services/movement';
 import { resendInitiativeState } from '../../services/initiative';
 import { withMagicalDarkness } from '../../services/areaZones';
+import { tokenSheetIdsSentTo } from '../../services/sheetHp';
 import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
@@ -145,9 +146,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       .filter((a) => a.role !== 'GM' && a.userId)
       .map((a) => a.userId as string);
     const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+    const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), tokens);
     for (const s of stillInCampaign(members, campaignId)) {
       if (s.id === socket.id) continue;
-      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility);
+      const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility, sheetIdsOf(s as unknown as AuthenticatedSocket));
       if (!recipient) continue;
       audience.recipients.set(s.id, recipient);
       if (recipient.sees(token)) audience.holding.add(s.id);
@@ -160,14 +162,16 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * may not have it wherever it goes: every GM, and a player for whom the
    * role filter keeps it (visible, on their plane), with the line of sight
    * their tokens have on a lit map. A map the GM is preparing is theirs
-   * until they switch to it.
+   * until they switch to it. A token's sheet is named to them as the map
+   * names it (`sheetIdSent`, services/sheetHp.ts sheetIdsSentTo).
    */
   function frameRecipient(
     member: AuthenticatedSocket,
     map: MapRow & { campaign: { currentMapId: string | null } & TimeOfDay },
     tokens: Token[],
     tokenId: string,
-    spiritVisibility: Map<string, boolean>
+    spiritVisibility: Map<string, boolean>,
+    sheetIdSent: SheetIdSent
   ): FrameRecipient | null {
     if (!canReadMap(member.role, map.id, map.campaign.currentMapId)) return null;
     if (member.role === 'GM') return { sees: () => true, shown: (t) => t };
@@ -175,7 +179,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     const forRole = filterTokensByRole(tokens, member.role ?? 'PLAYER', spiritVisibility.get(member.userId) ?? false, member.userId);
     if (!forRole.some((t) => t.id === tokenId)) return null;
     const viewer = viewerIdFor(member.role, member.userId);
-    const shown = (t: Token) => tokenForRecipient(t, viewer);
+    const shown = (t: Token) => tokenForRecipient(t, viewer, false, sheetIdSent);
     if (!map.lightingEnabled) return { sees: () => true, shown };
     const sight = playerSightOnLitMap(
       forRole, viewer, map.wallSegments as unknown as WallSegment[],
@@ -321,12 +325,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, told.map((s) => s as unknown as AuthenticatedSocket), [token]);
         const back = { tokenId, mapId: drag.mapId, x: token.position.x, y: token.position.y, movedBy: null };
         for (const s of told) {
           // A map the table has left since is the GM's again: nothing of it,
           // the token going included, goes to anyone else.
           if (!canReadMap((s as unknown as AuthenticatedSocket).role, map.id, map.campaign.currentMapId)) continue;
-          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility);
+          const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility, sheetIdsOf(s as unknown as AuthenticatedSocket));
           const holds = audience.holding.has(s.id);
           if (recipient?.sees(token)) {
             if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId: drag.mapId });
@@ -427,7 +432,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       logger.debug('token.move.start', { tokenId, userId: socket.userId, mapId });
     } catch (error) {
       logger.error('token.move.start failed', { err: error });
-      socket.emit('error', { message: 'Failed to start token movement' });
+      socket.emit('error', { message: 'Failed to start token movement.' });
     } finally {
       done?.();
     }
@@ -623,6 +628,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
         const sightMap = await withMagicalDarkness(map);
+        const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => drops.some((d) => d.tokenId === t.id)));
         for (const { tokenId: id } of drops) {
           const token = now.find((t) => t.id === id);
           if (!token) continue;
@@ -631,7 +637,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const back = { tokenId: id, mapId, x: token.position.x, y: token.position.y, movedBy: null };
           for (const s of members) {
             if (s.id !== socket.id && !audience?.recipients.has(s.id)) continue;
-            const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, now, id, spiritVisibility);
+            const recipient = frameRecipient(s as unknown as AuthenticatedSocket, sightMap, now, id, spiritVisibility, sheetIdsOf(s as unknown as AuthenticatedSocket));
             const holds = s.id === socket.id || audience === null || audience.holding.has(s.id);
             if (recipient && recipient.sees(token)) {
               if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId });
@@ -759,6 +765,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(socket.campaignId, playerIds);
         const sightMap = await withMagicalDarkness({ ...stored, id: mapId });
+        // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+        const sheetIdsOf = await tokenSheetIdsSentTo(socket.campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
         for (const s of stillInCampaign(members, socket.campaignId)) {
           const authedSocket = s as unknown as AuthenticatedSocket;
           if (authedSocket.role === 'GM') {
@@ -773,7 +781,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             updatedTokens,
             authedSocket.role ?? 'PLAYER',
             spiritVisibility.get(authedSocket.userId) ?? false,
-            authedSocket.userId
+            authedSocket.userId,
+            sheetIdsOf(authedSocket)
           );
           const visible = filterTokensByLighting(
             forRole,
@@ -849,7 +858,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     } catch (error) {
       releaseMove(reserved);
       logger.error('token.move.end failed', { err: error });
-      socket.emit('error', { message: 'Failed to finalize token movement' });
+      socket.emit('error', { message: 'Failed to finalize token movement.' });
     } finally {
       for (const free of done) free();
     }

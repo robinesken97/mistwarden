@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
+import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
   COMBAT_CONSEQUENCE_KINDS,
   COMBAT_EVENT_KINDS,
@@ -35,6 +36,8 @@ const name = z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH);
 const expression = z.string().min(1).max(200);
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 const ability = z.enum(ABILITY_KEYS);
+/** A save's choice of abilities: two to six, each once. */
+const abilities = z.array(ability).min(2).max(ABILITY_KEYS.length).refine((list) => new Set(list).size === list.length, { error: 'Each ability once' });
 const damageType = z.enum(DAMAGE_TYPES);
 /** A stored part's type: JSON drops an undefined one, so an absent type reads as null (unknown). */
 const storedType = damageType.nullable().optional().transform((t) => t ?? null);
@@ -42,6 +45,15 @@ const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
 const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
+const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
+/** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */
+const casting = z.object({
+  metamagic: z.array(z.enum(METAMAGIC)).max(METAMAGIC.length).optional(),
+  careful: tokenIds.optional(),
+  sculpt: tokenIds.optional(),
+  heightened: id.optional(),
+  overchannel: z.boolean().optional(),
+}).strict();
 const BREAKDOWN_MAX_PARTS = 16;
 const BREAKDOWN_MAX_CHARS = 8000;
 /** Display only: a list of parts, bounded in count and size; its shape is #328's and is not read to decide anything. */
@@ -61,7 +73,9 @@ const CombatAttackRequestSchema = z.object({
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
   knockOut: z.boolean().optional(),
+  weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional() }).strict().optional(),
   spell: spell.optional(),
+  casting: casting.optional(),
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
@@ -83,23 +97,27 @@ const CombatSaveRequestSchema = z.object({
   kind: z.literal('save'),
   mapId: id,
   actorTokenId: id.nullable(),
-  targetTokenIds: z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' }),
+  targetTokenIds: tokenIds,
   area: area.optional(),
   ability,
+  abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none']).optional(),
   spell: spell.optional(),
+  casting: casting.optional(),
   secret: z.boolean().optional(),
-}).strict().refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' });
+}).strict()
+  .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' })
+  .refine((r) => !r.abilities || r.abilities.includes(r.ability), { error: 'The ability must be one of the abilities' });
 
 /** `combat.request`: an attack on one target, or saves of several. */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema]);
 
 /** `combat.save`: a pending save answered (CombatSaveAnswer). */
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
-  z.object({ eventId: id, tokenId: id, choice: z.literal('roll') }).strict(),
-  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20) }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('roll'), ability: ability.optional() }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional() }).strict(),
   z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
 ]);
 
@@ -157,6 +175,7 @@ const target = z.object({
   ac: whole(0, 100).nullable().optional(),
   cover: z.object({ label: z.string().max(200), amount: whole(0, 10) }).strict().optional(),
   roll: roll.optional(),
+  ability: ability.optional(),
   outcome: z.enum(COMBAT_OUTCOMES).nullable().optional(),
   critical: z.literal(true).optional(),
   damage: z.object({
@@ -173,6 +192,8 @@ const target = z.object({
   reactions: reactions.optional(),
   pending: z.literal(true).optional(),
   added: z.literal(true).optional(),
+  passedBy: name.optional(),
+  disadvantage: name.optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -184,7 +205,7 @@ export const CombatEventSchema = z.object({
   targets: z.array(target).max(EFFECT_TARGETS_MAX),
   against: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('ac') }).strict(),
-    z.object({ kind: z.literal('dc'), dc: whole(1, 40), ability }).strict(),
+    z.object({ kind: z.literal('dc'), dc: whole(1, 40), ability, abilities: abilities.optional() }).strict(),
   ]).nullable(),
   roll: roll.optional(),
   damage: z.object({
@@ -195,6 +216,7 @@ export const CombatEventSchema = z.object({
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
+  options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),

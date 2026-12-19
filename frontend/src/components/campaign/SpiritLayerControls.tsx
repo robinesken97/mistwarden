@@ -203,7 +203,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
   const handleStyleSelect = (styleId: SpiritStyleId) => {
     setSelectedStyle(styleId);
-    void saveStyle(encodeStyle(styleId, customColor, customEffect), 'Failed to save style');
+    void saveStyle(encodeStyle(styleId, customColor, customEffect), 'Failed to save style.');
   };
 
   // The picker reports every move: shown at once, saved once it rests.
@@ -212,12 +212,12 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
   const handleCustomColorChange = (color: string) => {
     setCustomColor(color);
     if (colourSave.current) clearTimeout(colourSave.current);
-    colourSave.current = setTimeout(() => { void saveStyle(encodeStyle('custom', color, customEffect), 'Failed to save colour'); }, 400);
+    colourSave.current = setTimeout(() => { void saveStyle(encodeStyle('custom', color, customEffect), 'Failed to save colour.'); }, 400);
   };
 
   const handleCustomEffectChange = (effect: CustomEffectId) => {
     setCustomEffect(effect);
-    void saveStyle(encodeStyle('custom', customColor, effect), 'Failed to save effect');
+    void saveStyle(encodeStyle('custom', customColor, effect), 'Failed to save effect.');
   };
 
   // ============================================
@@ -233,7 +233,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       try {
         socket.emitSpiritLayerTokenToggle(viewedMap.id, token.id, !token.visible);
       } catch {
-        setErrorMsg('Failed to toggle token visibility');
+        setErrorMsg('Failed to toggle token visibility.');
       } finally {
         setTokenTogglingIds((prev) => {
           const next = new Set(prev);
@@ -263,7 +263,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Sep />
       <GroupHeading>For everyone in this campaign</GroupHeading>
       {/* The server opens or closes the veil; the control waits for its answer. */}
-      <Binary label="Spirit realm" hint="Open, players may cross into it" off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
+      <Binary label="Spirit realm" hint="Open, players may cross into it." off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
       <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
       <div className="relative shrink-0">
         <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
@@ -297,7 +297,7 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
             <Binary
               key={token.id}
               label={token.name}
-              hint={token.visible ? 'Players in the realm see it' : 'Only you see it'}
+              hint={token.visible ? 'Players in the realm see it.' : 'Only you see it.'}
               off="Hidden"
               on="Shown"
               value={token.visible}

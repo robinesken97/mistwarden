@@ -101,7 +101,7 @@ export default function CharacterEditorPage() {
         }
       } catch (err: unknown) {
         console.error('Failed to fetch character:', errorSummary(err));
-        setError(errorMessage(err) || 'Failed to load character');
+        setError(errorMessage(err) || 'Failed to load character.');
       } finally {
         setLoading(false);
       }
@@ -229,7 +229,7 @@ export default function CharacterEditorPage() {
           refusedSaveMessage(
             validationErrors ?? [],
             apiErrorMessage(err) || errorMessage(err),
-            'Failed to save character'
+            'Failed to save character.'
           ),
           'error'
         );
@@ -422,7 +422,7 @@ export default function CharacterEditorPage() {
               <Button
                 onClick={() => setShowSaveAsTemplate(true)}
                 variant="secondary" className="flex items-center gap-2"
-                title="Publish this sheet as a template others can copy"
+                title="Publish this sheet as a template others can copy."
               >
                 <FileText className="w-4 h-4" />
                 <span className="hidden sm:inline">Save as Template</span>

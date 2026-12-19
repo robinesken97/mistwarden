@@ -1159,7 +1159,7 @@ describe('the eraser', () => {
     mouse.up(surface(), px(200, 100));
 
     expect(sentOf('drawing:remove')).toEqual([]);
-    expect(screen.getByText('You can erase only your own drawings')).toBeInTheDocument();
+    expect(screen.getByText('You can erase only your own drawings.')).toBeInTheDocument();
   });
 
   it('erases anyone’s for the DM, the topmost where two cross', () => {

@@ -82,7 +82,7 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
         await mapService.updateMap(campaignId, id, body);
       } catch (err) {
         show(id, before);
-        onRefused(apiErrorMessage(err) || 'Could not save the difficult terrain');
+        onRefused(apiErrorMessage(err) || 'Could not save the difficult terrain.');
       }
     });
     await saves.current;

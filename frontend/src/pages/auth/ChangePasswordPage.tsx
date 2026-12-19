@@ -38,16 +38,16 @@ export default function ChangePasswordPage() {
       errors.current = 'Enter the password you just signed in with';
     }
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     } else if (!allRequirementsMet) {
-      errors.password = 'Password does not meet requirements';
+      errors.password = 'Password does not meet requirements.';
     } else if (password === currentPassword) {
-      errors.password = 'New password must differ from your current one';
+      errors.password = 'New password must differ from your current one.';
     }
     if (!confirmPassword) {
-      errors.confirm = 'Please confirm your password';
+      errors.confirm = 'Please confirm your password.';
     } else if (password !== confirmPassword) {
-      errors.confirm = 'Passwords do not match';
+      errors.confirm = 'Passwords do not match.';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;

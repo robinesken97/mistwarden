@@ -45,7 +45,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     return res.json({ playlists: playlists.map(view) });
   } catch (error) {
     logger.error('Error listing own playlists', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load playlists' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load playlists.' });
   }
 });
 
@@ -63,7 +63,7 @@ router.post('/', authenticated, gmActionLimiter, async (req: AuthenticatedReques
     return res.status(201).json({ playlist: view(created) });
   } catch (error) {
     logger.error('Error creating an own playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create playlist.' });
   }
 });
 
@@ -92,7 +92,7 @@ router.patch('/:playlistId', authenticated, gmActionLimiter, async (req: Authent
     return res.json({ playlist: view((await findOwn(userId, playlistId))!) });
   } catch (error) {
     logger.error('Error updating an own playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update playlist.' });
   }
 });
 
@@ -107,7 +107,7 @@ router.delete('/:playlistId', authenticated, gmActionLimiter, async (req: Authen
     return res.status(204).end();
   } catch (error) {
     logger.error('Error deleting an own playlist', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete playlist.' });
   }
 });
 

@@ -250,6 +250,7 @@
     }
   ],
   "songOfRestHeard": true,
+  "overchannelUsed": 1,
   "deathSaves": {
     "successes": 2,
     "failures": 3
@@ -775,6 +776,15 @@
       "on": [
         "check"
       ]
+    }
+  ],
+  "choices": [
+    {
+      "feature": "feature 9101",
+      "option": "option 9102",
+      "level": 3,
+      "detail": "detail 9103",
+      "replaced": "replaced 9104"
     }
   ]
 }

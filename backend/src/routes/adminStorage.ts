@@ -30,7 +30,7 @@ router.get('/orphaned-files', async (_req, res) => {
     return res.status(200).json({ ...report, minimumAgeMinutes: MINIMUM_AGE_MINUTES });
   } catch (error) {
     logger.error('Error listing leftover uploads', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check the uploads folder' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check the uploads folder.' });
   }
 });
 
@@ -60,7 +60,7 @@ router.delete('/orphaned-files', async (req, res) => {
     return res.status(200).json(result);
   } catch (error) {
     logger.error('Error deleting leftover uploads', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the files' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the files.' });
   }
 });
 

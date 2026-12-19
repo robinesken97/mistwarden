@@ -171,7 +171,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
               onDoubleClick={(e) => e.stopPropagation()}
               onClick={onClose}
               aria-label="Done painting"
-              title="Put Mapmaker away; what is not saved stays on the map"
+              title="Put Mapmaker away; what is not saved stays on the map."
               className="touch-target inline-flex shrink-0 items-center justify-center gap-0.5 h-8 px-1.5 rounded border border-stone-600/60 text-xs text-stone-300 hover:text-stone-100 hover:bg-stone-700"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -406,7 +406,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       <button
         type="button"
         onClick={onDownload}
-        title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map"
+        title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map."
         className={`${actionButton} justify-center`}
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />

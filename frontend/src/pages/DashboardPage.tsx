@@ -57,7 +57,7 @@ export default function DashboardPage() {
   const loading = campaignsQuery.isPending || charactersQuery.isPending || invitationsQuery.isPending;
   const queryError = campaignsQuery.error || charactersQuery.error || invitationsQuery.error;
   const error = queryError
-    ? (apiErrorMessage(queryError) || 'Failed to load data')
+    ? (apiErrorMessage(queryError) || 'Failed to load data.')
     : '';
 
   // Refresh button + post-invitation-response resync
@@ -81,7 +81,7 @@ export default function DashboardPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns });
       navigate(`/campaigns/${campaign.id}`);
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to open the practice campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to open the practice campaign.', 'error');
       setOpeningPractice(false);
     }
   };
@@ -315,7 +315,7 @@ export default function DashboardPage() {
                     Manage Your Assets
                   </p>
                   <p className="text-xs text-warm-gray">
-                    Upload and organize maps, tokens, audio, and avatar images
+                    Upload and organize maps, tokens, audio, and avatar images.
                   </p>
                 </div>
               </div>
@@ -357,7 +357,7 @@ export default function DashboardPage() {
                     Read Without Leaving the Table
                   </p>
                   <p className="text-xs text-warm-gray">
-                    Upload a PDF, text or Markdown file and read it here or in any campaign a DM shares it with
+                    Upload a PDF, text or Markdown file and read it here or in any campaign a DM shares it with.
                   </p>
                 </div>
               </div>
@@ -397,7 +397,7 @@ export default function DashboardPage() {
                     Start From a Template
                   </p>
                   <p className="text-xs text-warm-gray">
-                    Copy a shared sheet into a character, or publish one for others
+                    Copy a shared sheet into a character, or publish one for others.
                   </p>
                 </div>
               </div>

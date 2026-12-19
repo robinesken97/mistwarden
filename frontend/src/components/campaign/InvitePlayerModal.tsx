@@ -90,7 +90,7 @@ export default function InvitePlayerModal({
         setError('');
       } catch (err) {
         if (!current) return;
-        setError(apiErrorMessage(err) || 'Failed to search for people to invite');
+        setError(apiErrorMessage(err) || 'Failed to search for people to invite.');
       } finally {
         if (current) setSearching(false);
       }
@@ -108,7 +108,7 @@ export default function InvitePlayerModal({
 
   const handleInvite = async () => {
     if (!selectedUserId) {
-      setError('Pick the person to invite');
+      setError('Pick the person to invite.');
       return;
     }
     try {
@@ -130,7 +130,7 @@ export default function InvitePlayerModal({
       onClose();
     } catch (err) {
       console.error('Error sending invitation:', errorSummary(err));
-      setError(apiErrorMessage(err) || 'Failed to send invitation');
+      setError(apiErrorMessage(err) || 'Failed to send invitation.');
     } finally {
       setSending(false);
     }

@@ -58,7 +58,7 @@ export async function requireSetupComplete(
     logger.error('Error checking setup status', { err: error });
     res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to verify setup status',
+      message: 'Failed to verify setup status.',
     });
   }
 }

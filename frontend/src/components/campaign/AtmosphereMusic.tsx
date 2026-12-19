@@ -367,7 +367,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
       {holdsQueue && (
         <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
           <Repeat className="size-3.5 shrink-0" aria-hidden="true" />
-          Waits for Next: the track loops
+          Waits for Next: the track loops.
         </p>
       )}
       {backTo && (
