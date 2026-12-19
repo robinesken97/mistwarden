@@ -387,3 +387,6 @@ export interface CombatSavePrompt {
  * srdSpells.ts) in phase 2; a new outcome needs no new field.
  */
 export type OutcomeEffects = Partial<Record<CombatOutcome, Effect[]>>;
+
+/** The server's refusal of the GM's Next, Next Round or End turn while a reaction card of the turn is open (services/combatEvents.ts turnPassRefusal): the tracker asks to skip it, and passes with `skipCards`. */
+export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
