@@ -24,7 +24,6 @@ import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
-import Button from '@/components/ui/Button';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
@@ -48,8 +47,8 @@ const RING: Record<OriginKind, string> = {
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
-/** The Choose button's slot: its word at 16 px semibold and a 44 px box, as the picker's action slot but narrower. */
-const CHOOSE_SLOT = 80;
+/** The Choose button's slot: "Choose" at 16 px semibold (a touch screen's control text) with 12 px either side. */
+const CHOOSE_SLOT = 88;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
@@ -123,10 +122,18 @@ interface RowProps {
 /** "1 of 2 chosen": the line 2 part of a feature that offers a choice. */
 const chosenPart = (c: ChoiceView) => `${c.picked.length} of ${c.count} chosen`;
 
-/** The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). Its 44 px box sits inside the row's air. */
+/**
+ * The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). As the uses pill beside it
+ * it is 28 px high with the 44 px touch area around it, so it never sets the row's height (rules §2: a trailing control never changes the row height).
+ */
 function ChooseButton({ choice, onChoose }: { choice: ChoiceView; onChoose: (feature: string) => void }) {
   const word = choice.open > 0 ? 'Choose' : 'Change';
-  return <Button type="button" variant="soft" className="w-full px-0!" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}>{word}</Button>;
+  return (
+    <button type="button" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}
+      className="relative z-10 inline-grid h-7 w-full cursor-pointer place-items-center rounded-full bg-fill text-[13px] pointer-coarse:text-base font-semibold text-ink after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
+      <span className={CAP}>{word}</span>
+    </button>
+  );
 }
 
 function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, onChoose }: RowProps) {

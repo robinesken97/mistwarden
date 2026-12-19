@@ -62,7 +62,7 @@ interface Row {
  * `chosen`; the dialog changes nothing itself.
  */
 export interface PickerToggles {
-  /** Takes a chosen row back (its check is the button). */
+  /** Takes a chosen row back (its check is the button, filled as the Choose beside it, so every row keeps the same air around its hairlines). */
   onUnpick: (id: string) => void;
   /** Under the search field: the count ("2 of 3 chosen"), or a question a pick needs. */
   summary?: React.ReactNode;
@@ -266,12 +266,14 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
             <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
                 const chosen = r.id === chosenId || !!r.chosen;
+                // Several can be chosen at once in a toggling picker: no fill then (two filled rows would lose the line between them), the check button says it.
+                const filled = chosen && !toggles;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
-                  <li key={r.id} className={cn('border-t', chosen || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+                  <li key={r.id} className={cn('border-t', filled || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
                     {/* ROWS: the row air (12 px of ink, the 44 px button's frame included), the name cap-trimmed so the meta sits 8 px under it and the symbol and button centre on the text block. */}
-                    <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
+                    <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', filled && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
                         <span className={cn('row-title block text-base font-bold', r.disabled && !chosen ? 'text-ink-muted' : 'text-ink')}>{r.name}</span>
@@ -284,7 +286,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                         </button>
                       ) : <span />)}
                       {chosen && toggles
-                        ? <Button type="button" variant="soft-ghost" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
+                        ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
                         ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
                         : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}

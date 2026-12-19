@@ -7,6 +7,7 @@
 //   /dev/choices?state=fighter                     a Fighting Style no feature row carries: its own row under "Choices to make"
 //   /dev/choices?state=sorcerer                    Metamagic all chosen: the button reads Change
 //   /dev/choices?state=ranger                      three rows, the humanoids asking for their races
+//   /dev/choices?reader                            any sample read-only (a player who does not own it, a print): no Choose, the rows as every feature row
 //   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
 // ============================================
@@ -24,6 +25,7 @@ import { CHOICE_SAMPLES, choiceServer } from './choicesSample';
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STATE = QUERY.get('state') ?? 'warlock';
 const PICKER = QUERY.get('picker');
+const READER = QUERY.has('reader');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
   metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
@@ -49,7 +51,7 @@ Object.assign(api, {
 
 function Sheet({ id }: { id: string }) {
   const [character, setCharacter] = useState(() => STORED.get(id)!);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: true, isGm: false });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !READER, isGm: false });
   return <><FifthEditionCharacterView character={character} {...sheetProps} />{dialogs}</>;
 }
 
