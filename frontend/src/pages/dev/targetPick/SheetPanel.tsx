@@ -7,7 +7,7 @@
 // description block, SpellDetails), with a description written for the page.
 // ============================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -54,7 +54,8 @@ const noop = () => {};
 const LIVE = { cast: noop, slotsOnCast: 'auto', concentrationMode: 'suggest', markSlot: noop, concentrate: noop, setPrepared: noop, endConcentration: noop } as unknown as SheetLive;
 const click = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.click();
 
-export default function SheetPanel({ spell, opened = false }: { spell: SpellKey; opened?: boolean }) {
+/** `plain` (r14h, ?plain): no spell's block opened, the rail scrolled to the 2nd level's head, for the level-head pictures. `spent`: levels whose slots are all used (?spent=3,4). */
+export default function SheetPanel({ spell, opened = false, plain = false, spent = [], levelHead }: { spell: SpellKey; opened?: boolean; plain?: boolean; spent?: number[]; levelHead?: ComponentProps<typeof SpellcastingBlock>['levelHead'] }) {
   const client = useQueryClient();
   const [ready] = useState(() => {
     client.setQueryData(queryKeys.campaignSpells(SHEET_CAMPAIGN), LIBRARY);
@@ -62,7 +63,17 @@ export default function SheetPanel({ spell, opened = false }: { spell: SpellKey;
     return true;
   });
   // The mock's state: the spell's Cast at block open, at the 3rd level.
+  const spellcasting = useMemo(() => {
+    const slots = Object.fromEntries(Object.entries(SHEET.spellcasting.slots).map(([level, slot]) => [level, spent.includes(Number(level)) ? { ...slot, expended: slot.total } : slot]));
+    return { ...SHEET.spellcasting, slots };
+  }, [spent]);
   useEffect(() => {
+    if (plain) {
+      const box = document.querySelector<HTMLElement>('[data-scroll=sheet]');
+      const head = box && [...box.querySelectorAll<HTMLElement>('*')].find((e) => e.childElementCount === 0 && e.textContent?.trim() === '2nd level');
+      if (box && head) box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 16;
+      return;
+    }
     const name = spell === 'fireball' ? 'Fireball' : 'Hold Person';
     if (opened) click(`[aria-label="Details of ${name}"]`);
     else click(`[aria-label="Cast ${name}"]`);
@@ -83,10 +94,10 @@ export default function SheetPanel({ spell, opened = false }: { spell: SpellKey;
       }
       if (button && !opened) Object.assign(button.style, { outline: '2px dashed rgb(232 156 24)', outlineOffset: '3px' });
     }, 120);
-  }, [spell, opened]);
+  }, [spell, opened, plain]);
   return (
     <div style={sheetAccentVariables(undefined)} className="px-4 pb-4 pt-4">
-      {ready && <SpellcastingBlock spellcasting={SHEET.spellcasting as never} character={SHEET} campaignId={SHEET_CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
+      {ready && <SpellcastingBlock spellcasting={spellcasting as never} character={SHEET} levelHead={levelHead} campaignId={SHEET_CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
       <div data-mock-spacer="" aria-hidden="true" />
     </div>
   );

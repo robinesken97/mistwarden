@@ -73,6 +73,8 @@ interface SpellcastingBlockProps {
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
+  /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; `line: 'none'` drops the accent line under the head for the group break (16 / hairline / 16). */
+  levelHead?: { slots?: 'group' | 'after'; line?: 'none' };
 }
 
 /**
