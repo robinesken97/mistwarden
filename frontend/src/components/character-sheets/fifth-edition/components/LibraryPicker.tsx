@@ -318,7 +318,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
-      <p role="status" className={cn('min-h-5 shrink-0 pt-2 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{toggles?.problem ?? said}</p>
+      {/* 12 px of ink under the list: the words cap-trimmed, the line keeps its 20 px so a refusal moves nothing. */}
+      <p role="status" className={cn('min-h-5 shrink-0 pt-3 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}><span className="block [text-box:trim-both_cap_alphabetic]">{toggles?.problem ?? said}</span></p>
     </Modal>
   );
 }

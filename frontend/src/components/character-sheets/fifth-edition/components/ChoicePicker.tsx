@@ -41,12 +41,12 @@ export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
 }
 
 /** The reason of an option that is off only because every pick is made (the unmet ones say their own): muted, it is no fault of the option. */
-const fullReason = (count: number) => `All ${count} chosen`;
+const FULL_REASON = 'No picks left.';
 
 /** "2 of 3 chosen", and when no pick is left to make but there is more to choose from, how to make room. */
 const countLine = (picked: number, count: number, more: boolean): string => {
   const line = `${picked} of ${count} chosen`;
-  return picked >= count && more ? `${line}. Take one back to choose another.` : line;
+  return picked >= count && more ? `${line}. Remove one to choose another.` : line;
 };
 export const choiceSummary = (choice: ChoiceView): string => countLine(choice.picked.length, choice.count, choice.open === 0 && choice.options.length > 0);
 export const learnSummary = (learn: ChoiceLearnView): string => countLine(learn.spells.length, learn.count, learn.open === 0);
@@ -98,7 +98,7 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }) }));
   // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
   const full = !replace && choice.open === 0 && choice.picked.length > 0;
-  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: full && o.unmet.length === 0 ? [...optionParts(o), fullReason(choice.count)] : optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available) }));
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: full && o.unmet.length === 0 ? [...optionParts(o), FULL_REASON] : optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available) }));
   const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
     : replace ? offered
       : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
@@ -196,7 +196,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       rowState={(spell) => {
         const is = chosen.has(spell.name.toLowerCase());
         const off = !is && learn.open === 0;
-        return { chosen: is, disabled: busy || off, ...(off && { reason: fullReason(learn.count) }) };
+        return { chosen: is, disabled: busy || off, ...(off && { reason: FULL_REASON }) };
       }}
       toggles={{
         onUnpick: (spell) => void run({ action: 'forget', feature: choice.feature, option: pick.name, spell: spell.name }),

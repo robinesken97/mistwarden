@@ -94,7 +94,7 @@ describe('picking', () => {
 
   it('refuses past the count, an unknown option, a second pick of one option', () => {
     const one = ok(pickChoice(sheet([{ name: 'Fighter', level: 1 }]), NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }));
-    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Dueling' }))).toBe('Fighting Style has all 1 picks.');
+    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Dueling' }))).toBe('Fighting Style has no picks left.');
     expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }))).toBe('Defense is picked already.');
     expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Blind Fighting' }))).toBe('Blind Fighting is not an option of Fighting Style.');
     expect(error(pickChoice(one, NO_ROWS, { feature: INVOCATIONS, option: 'Beast Speech' }))).toBe(`The character has no choice ${INVOCATIONS}.`);
@@ -105,7 +105,7 @@ describe('picking', () => {
     const first = ok(pickChoice(base, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Archery' }));
     const second = 'subclass:champion:additional fighting style';
     expect(view(first, second)!.options.find((o) => o.name === 'Archery')).toMatchObject({ available: false, unmet: ['taken already'] });
-    expect(error(pickChoice(first, NO_ROWS, { feature: second, option: 'Archery' }))).toBe('Archery needs taken already.');
+    expect(error(pickChoice(first, NO_ROWS, { feature: second, option: 'Archery' }))).toBe('Archery is taken already.');
     const both = ok(pickChoice(first, NO_ROWS, { feature: second, option: 'Defense' }));
     expect(names(both)).toEqual(['Fighting Style: Archery', 'Fighting Style: Defense']);
     expect((both.featuresAndTraits as unknown[])[1]).toMatchObject({ origin: { kind: 'subclass', owner: 'champion', level: 10 } });

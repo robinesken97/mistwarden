@@ -74,7 +74,11 @@ function Picker({ id, feature }: { id: string; feature: string }) {
       filled.current = true;
       SERVERS.get(id)!.change({ action: 'pick', feature, option: 'Beast Speech' });
     }
-    const answer = await api.changeCharacterChoice(id, body);
+    // As the sheet's hook does: a refusal means the list drawn is out of date, so it is read again under the refusal.
+    const answer = await api.changeCharacterChoice(id, body).catch((error: unknown) => {
+      setChoice(SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
+      throw error;
+    });
     setChoice(answer.choice);
     return answer.choice;
   };

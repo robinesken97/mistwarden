@@ -88,9 +88,9 @@ describe("Pact of the Tome's cantrips", () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Light' }));
     await screen.findByText('2 of 3 chosen');
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mage Hand' }));
-    await screen.findByText('3 of 3 chosen. Take one back to choose another.');
+    await screen.findByText('3 of 3 chosen. Remove one to choose another.');
     expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toBeDisabled();
-    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).getByText('All 3 chosen')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).getByText('No picks left.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Guidance' }));
     await screen.findByText('2 of 3 chosen');
     expect(spy).toHaveBeenLastCalledWith({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });
@@ -159,7 +159,7 @@ describe('Replace one (a swap on a class level)', () => {
     await screen.findByRole('button', { name: 'Take back Mire the Mind' });
     expect(spy).toHaveBeenCalledOnce();
     expect(spy).toHaveBeenCalledWith({ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' });
-    expect(screen.getByText('3 of 3 chosen. Take one back to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
     // One swap per level.
     expect(screen.queryByRole('button', { name: 'Replace one' })).toBeNull();
   });

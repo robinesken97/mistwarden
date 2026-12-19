@@ -47,7 +47,11 @@ export function useCharacterChoices(characterId: string, updatedAt: string | und
   return {
     list: query.data,
     change: async (change) => {
-      const answer = await api.changeCharacterChoice(characterId, change);
+      const answer = await api.changeCharacterChoice(characterId, change).catch((error: unknown) => {
+        // A refusal means the list drawn is out of date (another device filled it): read it again, so the picker shows the true state under the refusal.
+        void client?.invalidateQueries({ queryKey: keys.all(characterId) });
+        throw error;
+      });
       // The list under the version this save made, so the picker shows the new state at once; the other choices of the group are read again.
       client?.setQueryData(keys.list(characterId, answer.character.updatedAt), (list: ChoiceView[] | undefined) => (list ?? query.data).map((c) => (c.feature === answer.choice.feature ? answer.choice : c)));
       void client?.invalidateQueries({ queryKey: keys.all(characterId) });

@@ -110,7 +110,7 @@ export function choiceServer(initial: Record<string, unknown>, rows: readonly Ma
         if (change.action === 'forget') return forgetChoiceSpell(sheet, rows, change);
         // The route reads the spell from the campaign's library by its id.
         const found = library.find((s) => s.id === change.spellId);
-        if (!found) return { ok: false, error: 'That spell is not in the library' };
+        if (!found) return { ok: false, error: 'That spell is not in the library.' };
         return learnChoiceSpell(sheet, rows, { feature: change.feature, option: change.option, spell: { name: found.name, level: found.level, classes: found.classes, librarySpellId: found.id } });
       })();
       if (!result.ok) throw refused(result.error);
