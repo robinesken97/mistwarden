@@ -132,9 +132,12 @@ export const SPELL_MARK_LUCIDE = {
 } as const;
 export type SpellMarkLucide = keyof typeof SPELL_MARK_LUCIDE;
 
+/** A lucide icon whose ink sits off the middle of its 24-unit box (measured at 20 px on the disc, 4x, 0.5 px bar): the box's origin moves, as stateIconData's x and y do. */
+const INK_ORIGIN: Partial<Record<SpellMarkLucide, string>> = { Grab: '0 1.94 24 24' };
+
 export default function SpellMarkIcon({ mark, size = 20 }: { mark: Exclude<SpellMark, `glyph:${string}`>; size?: number }) {
   const [kind, name] = mark.split(':') as ['state' | 'lucide', string];
   if (kind === 'state') return <StateIcon name={name as StateIconName} size={size} />;
   const Icon = SPELL_MARK_LUCIDE[name as SpellMarkLucide];
-  return <Icon aria-hidden="true" strokeWidth={1.6} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} className="shrink-0" />;
+  return <Icon aria-hidden="true" strokeWidth={1.6} viewBox={INK_ORIGIN[name as SpellMarkLucide]} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} className="shrink-0" />;
 }
