@@ -253,7 +253,8 @@ export function learningOfFeature(list: readonly ChoiceView[], feature: FeatureE
 
 /**
  * The own symbol of the option a feature row is: the row's base name is a pick's ("Fighting Style: Archery", "Agonizing Blast") of a choice
- * the row is not itself. Needs the sheet's choices, so a reader without them sees the class's symbol.
+ * the row is not itself; or the row is the choice of one with its one pick in its name ("Draconic Ancestry (Red)"). Needs the sheet's
+ * choices, so a reader without them sees the class's symbol.
  */
 export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: FeatureEntry): DiscSymbol | undefined {
   const base = mappingName(feature.name);
@@ -262,7 +263,9 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
     const pick = choice.picked.find((p) => mappingName(p.name) === base);
     if (pick) return optionSymbol(choice.feature, pick.option);
   }
-  return undefined;
+  const named = /\(([^)]*)\)\s*$/.exec(feature.name)?.[1].trim().toLowerCase();
+  const own = named ? choiceOfFeature(list, feature) : undefined;
+  return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
 }
 
 export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, choices, onChoose }: GroupsProps) {

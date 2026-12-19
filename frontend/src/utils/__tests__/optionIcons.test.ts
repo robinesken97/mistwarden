@@ -3,6 +3,9 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { choiceSymbol, optionIconKey, optionSymbol, OPTION_RING, SRD_SPECIES_NAMES } from '../optionIcons';
 import { spellSymbol } from '../libraryRowContent';
+import { optionSymbolOfFeature } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
+import type { ChoiceView } from '../rules/effects';
+import type { FeatureEntry } from '../featureEntries';
 import { SRD_CHOICE_FEATURES } from '../rules/effects/srdFeatures.choices';
 
 describe('optionIconKey', () => {
@@ -108,5 +111,23 @@ describe('option symbols', () => {
     expect(dragon('Black').tint?.ink).toBe('#fff');
     expect(optionSymbol('subclass:draconic bloodline:dragon ancestor', 'Red')).toEqual(dragon('Red'));
     expect(choiceSymbol('sorcerer', 'subclass:draconic bloodline:dragon ancestor', 'Red').src).toBe(choiceSymbol('sorcerer').src);
+  });
+
+  it('shows the sheet row of an option, and of a choice of one with its one pick named, with that option’s symbol', () => {
+    const view = (feature: string, name: string, count: number, picked: string[]): ChoiceView => ({
+      feature, name, classLevel: 1, count, picked: picked.map((n) => ({ option: n.toLowerCase(), name: n })), open: Math.max(0, count - picked.length), over: 0, options: [],
+    });
+    const list = [
+      view('species:dragonborn:draconic ancestry', 'Draconic Ancestry', 1, ['Red']),
+      view('class:ranger:favored enemy', 'Favored Enemy', 2, ['Beasts']),
+      view('class:fighter:fighting style', 'Fighting Style', 1, ['Archery']),
+    ];
+    const row = (name: string): FeatureEntry => ({ name, description: '' });
+    expect(optionSymbolOfFeature(list, row('Draconic Ancestry (Red)'))?.damage).toBe('fire');
+    expect(optionSymbolOfFeature(list, row('Draconic Ancestry (Blue)'))).toBeUndefined();
+    expect(optionSymbolOfFeature(list, row('Favored Enemy (Beasts)'))).toBeUndefined();
+    expect(optionSymbolOfFeature(list, row('Fighting Style: Archery'))).toEqual(optionSymbol('class:fighter:fighting style', 'archery'));
+    expect(optionSymbolOfFeature(list, row('Fighting Style'))).toBeUndefined();
+    expect(optionSymbolOfFeature(list, row('Homebrew feature'))).toBeUndefined();
   });
 });

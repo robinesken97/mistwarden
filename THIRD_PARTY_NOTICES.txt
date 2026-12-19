@@ -124,7 +124,7 @@ is at the end of this file and in frontend/src/assets/fonts/OFL.txt:
 
   Library symbols (pictures, bundled)
     The symbols of the Library's rows and of a class feature's options, in
-    frontend/src/assets/library-icons/: icons by Lorc, Delapouite, Darkzaitzev
+    frontend/src/assets/library-icons/: icons by Lorc, Delapouite, Sbed, DarkZaitzev
     and Caro Asercion from game-icons.net. Each file names its icon in
     THIRD_PARTY_CREDITS.md; the changes are a width and height added to its
     <svg> tag, the black background square removed, and for the files marked

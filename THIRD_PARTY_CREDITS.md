@@ -177,9 +177,9 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/choice-barbed-spear.svg` | barbed-spear | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-blade-bite.svg` | blade-bite | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-broken-shield.svg` | broken-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-burning-eye.svg` | burning-eye | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-burning-eye.svg` | burning-eye | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-carnival-mask.svg` | carnival-mask | Icons by Delapouite from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-chameleon-glyph.svg` | chameleon-glyph | Icons by Darkzaitzev from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-chameleon-glyph.svg` | chameleon-glyph | Icons by DarkZaitzev from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-chat-bubble.svg` | chat-bubble | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-chisel.svg` | chisel | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-cowled.svg` | cowled | Icons by Lorc from game-icons.net, CC BY 3.0 |
@@ -196,17 +196,17 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/choice-frog.svg` | frog | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-giant.svg` | giant | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-heart-bottle.svg` | heart-bottle | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-heart-shield.svg` | heart-shield | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-heart-shield.svg` | heart-shield | Icons by Delapouite from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-high-grass.svg` | high-grass | Icons by Delapouite from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-hourglass.svg` | hourglass | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-imp-laugh.svg` | imp-laugh | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-imp.svg` | imp | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-jump-across.svg` | jump-across | Icons by Delapouite from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-lighthouse.svg` | lighthouse | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-lighthouse.svg` | lighthouse | Icons by Delapouite from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-mirror-mirror.svg` | mirror-mirror | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-mountains.svg` | mountains | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-parrot-head.svg` | parrot-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-pine-tree.svg` | pine-tree | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-pine-tree.svg` | pine-tree | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-psychic-waves.svg` | psychic-waves | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-relic-blade.svg` | relic-blade | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-robot-golem.svg` | robot-golem | Icons by Lorc from game-icons.net, CC BY 3.0 |
@@ -214,7 +214,7 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/choice-secret-book.svg` | secret-book | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-shadow-follower.svg` | shadow-follower | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-shield-opposition.svg` | shield-opposition | Icons by Delapouite from game-icons.net, CC BY 3.0 |
-| `frontend/src/assets/library-icons/choice-shouting.svg` | shouting | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/choice-shouting.svg` | shouting | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
 | `frontend/src/assets/library-icons/choice-skull-crossed-bones.svg` | skull-crossed-bones | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-slime.svg` | slime | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/choice-snail.svg` | snail | Icons by Lorc from game-icons.net, CC BY 3.0 |
