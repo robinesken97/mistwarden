@@ -25,6 +25,11 @@
  * - A passed save does what the spell's row says (SpellTemplate.saveEffect, #396), the GM's word first, else half.
  * - A critical weapon hit rolls the attacker's extra weapon dice (Brutal Critical, Savage Attacks: attacks.ts
  *   critDiceOf) where the request names the weapon's range (`weaponAttack.range`; up to 10 ft is melee).
+ * - A cast's options (`casting`, rules/effects/castingOptions.ts), checked against the actor's sheet and the spell's
+ *   row: Careful Spell and Sculpt Spells let the creatures named pass their save without a roll (Sculpt: nothing on a
+ *   success), Heightened Spell gives one target disadvantage on its save, Empowered Spell rolls low damage dice again,
+ *   Overchannel rolls the damage at its most. Twinned Spell is a second target (a save of two, or a second attack of
+ *   the group). The sorcery points and Overchannel's cost are the sheet's cast path's, as the slot is.
  * - A target in a form is attacked against the form's Armor Class and saves with the form's bonus (formViewOf; see
  *   armorClassOf and effectClock.ts saveRoller for what of the character counts).
  * - A save with a choice of ability (`abilities`): its controller's pick, checked against the list; a save the server
@@ -74,6 +79,9 @@ import type {
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
+import {
+  charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
+} from '../utils/rules/effects/castingOptions';
 import type { AbilityKey } from '../utils/rules/effects/model';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
@@ -121,22 +129,89 @@ export function formHpOf(sheet: unknown): FormHitPoints | null {
  * then its own, then the instance's, then the SRD's). Half where the spell has no row or the row no value.
  */
 export async function spellSaveEffect(campaignId: string, spell: CombatSaveRequest['spell']): Promise<CombatOnSuccess> {
-  if (spell) {
-    const library = await campaignLibrary(campaignId);
-    const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
-    const rows = await prisma.spellTemplate.findMany({
-      // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
-      where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
-      select: { id: true, name: true, campaignId: true, source: true, saveEffect: true },
-      orderBy: [{ source: 'asc' }, { id: 'asc' }],
-    });
-    const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
-    const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
-    const row = rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0];
-    if (row?.saveEffect === 'half' || row?.saveEffect === 'none') return { damage: row.saveEffect, from: 'spell' };
-  }
+  const row = spell ? await spellRowOf(campaignId, spell) : null;
+  if (row?.saveEffect === 'half' || row?.saveEffect === 'none') return { damage: row.saveEffect, from: 'spell' };
   return { damage: 'half', from: 'default' };
 }
+
+/** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. */
+async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
+  const library = await campaignLibrary(campaignId);
+  const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
+  const rows = await prisma.spellTemplate.findMany({
+    // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
+    where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
+    select: {
+      id: true, name: true, campaignId: true, source: true, saveEffect: true,
+      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true,
+    },
+    orderBy: [{ source: 'asc' }, { id: 'asc' }],
+  });
+  const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
+  const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
+  return rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/** What a cast's options act on, once checked: the targets that pass by themselves, the one with disadvantage, the dice. */
+interface Casting {
+  passes: Map<string, string>;
+  heightened: string | null;
+  empowered: number;
+  overchannel: boolean;
+  names: string[];
+}
+
+/**
+ * A request's casting options checked against the actor's 5E sheet and the spell's row (castingOptions.ts): known
+ * Metamagic that fits the spell, one per cast (Empowered aside); Careful and Heightened on a save only, Careful up to the
+ * Charisma modifier; Sculpt Spells with the feature on an evocation, up to 1 + the cast's level; Overchannel with the
+ * feature on a damaging wizard spell of 1st to 5th level; Twinned with no area and at most two named. Ids that name no
+ * target of the event are left alone. Null where the request has none.
+ */
+const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
+
+async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown): Promise<Casting | string | null> {
+  const c = request.casting;
+  if (!c) return null;
+  if (!request.spell) return 'Casting options go with a spell';
+  if (sheet === null) return 'Casting options need the caster\'s 5E sheet';
+  const row = await spellRowOf(campaignId, request.spell);
+  // Closed where the library has no row: what Twinned and Overchannel check (an area, the classes) is the row's.
+  if (!row && (c.metamagic?.includes('Twinned Spell') || c.overchannel)) return `${c.overchannel ? OVERCHANNEL : 'Twinned Spell'} needs the spell in the library`;
+  // The level it is cast at: the slot's, never below the spell's own (a 6th-level spell is no 3rd-level one for Overchannel).
+  const level = Math.max(request.spell.slotLevel ?? 0, row?.level ?? 0);
+  const save = request.kind === 'save';
+  const metamagic = c.metamagic ?? [];
+  const area = save ? request.area !== undefined || !!row?.area : !!row?.area;
+  const problem = metamagicSetProblem(metamagic, knownMetamagic(sheet), {
+    level, range: row?.range, duration: row?.duration, castingTime: row?.castingTime, save, damage: !!request.damage, area,
+  });
+  if (problem) return problem;
+  if (metamagic.includes('Twinned Spell') && save && request.targetTokenIds.length > 2) return 'Twinned Spell names at most two creatures';
+  if ((c.careful?.length ?? 0) > 0 && !metamagic.includes('Careful Spell')) return 'Name the creatures of Careful Spell with Careful Spell';
+  if (c.heightened && !metamagic.includes('Heightened Spell')) return 'Name the creature of Heightened Spell with Heightened Spell';
+  if ((c.careful?.length ?? 0) > charismaCount(sheet)) return `Careful Spell protects at most ${creatures(charismaCount(sheet))}`;
+  if (c.sculpt?.length) {
+    if (!save) return `${SCULPT_SPELLS} is for a spell that asks for a save`;
+    const sculpt = sculptProblem(sheet, row?.school);
+    if (sculpt) return sculpt;
+    if (c.sculpt.length > sculptCount(level)) return `${SCULPT_SPELLS} protects at most ${creatures(sculptCount(level))}`;
+  }
+  if (c.overchannel) {
+    const over = overchannelProblem(sheet, { level, damage: !!request.damage, classes: row?.classes });
+    if (over) return over;
+  }
+  const passes = new Map<string, string>([...(c.careful ?? []).map((id) => [id, 'Careful Spell'] as const), ...(c.sculpt ?? []).map((id) => [id, SCULPT_SPELLS] as const)]);
+  return {
+    passes, heightened: c.heightened ?? null,
+    empowered: metamagic.includes('Empowered Spell') ? charismaCount(sheet) : 0,
+    overchannel: c.overchannel === true,
+    names: [...metamagic, ...(c.sculpt?.length ? [SCULPT_SPELLS] : []), ...(c.overchannel ? [OVERCHANNEL] : [])],
+  };
+}
+
+/** Every die at its highest (Overchannel): the dice parser's random at its top. */
+const AT_MOST = () => 1 - Number.EPSILON;
 
 // ── Seams for work not in dev yet ──
 
@@ -392,7 +467,7 @@ function turnOf(campaignId: string, tokens: readonly Token[], mapId: string): { 
 }
 
 /** Roll an event's own dice (its attack, its damage) as the asker, stored with it and sent to its audience. */
-async function rollFor(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>) {
+async function rollFor(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: Casting | null) {
   // Named as a roll from the sheet or token is (dice.roll): services/dice.ts sends a sheet's name only to who reads it whole, the token's to the rest.
   const sheetName = asked.actor?.characterId
     ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
@@ -401,7 +476,7 @@ async function rollFor(io: Server, asked: Asked, eventId: string, audience: Comb
     ...data,
     ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
     ...(asked.actor?.characterId && asked.member.role !== 'GM' && { characterId: asked.actor.characterId }),
-  }, undefined, undefined, { combatEventId: eventId, audience });
+  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(cast?.empowered && { reroll: empoweredReroll(cast.empowered) }) });
   return rolled.ok ? rolled.roll : null;
 }
 
@@ -409,15 +484,15 @@ async function rollFor(io: Server, asked: Asked, eventId: string, audience: Comb
  * The damage the request names, rolled once for every target (doubled dice on a critical hit, `extra` more of the
  * first die: critDiceOf), by type.
  */
-async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0) {
+async function rollDamage(io: Server, asked: Asked, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<CombatRequest['damage']>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0, cast?: Casting | null) {
   const twice = (e: string, more = 0) => (critical ? critExpression(e, more) : e);
   const roll = await rollFor(io, asked, eventId, audience, {
-    expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}`, label: name,
+    expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}`, label: name,
     // The extra dice are the weapon's, so on its part (the first) only, as attacks.ts attackDamage puts them.
     ...(damage.parts && { damageParts: damage.parts.map((p, i) => ({ ...p, expression: twice(p.expression, i === 0 ? extra : 0) })) }),
     ...('weapon' in damage && damage.weapon && { weapon: true }),
     ...(secret && { secret: true }),
-  });
+  }, cast);
   if (!roll) return null;
   const parts = damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) ?? [{ amount: roll.result, type: null }];
   // Damage is never below 0 ("1d4-5"), as a stored event reads it back.
@@ -498,6 +573,16 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   };
 
   const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
+  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null);
+  if (typeof cast === 'string') return refuse(cast);
+  if (cast) {
+    event.options = cast.names;
+    for (const target of event.targets) {
+      const by = cast.passes.get(target.creature.tokenId);
+      if (by && request.kind === 'save') target.passedBy = by;
+      else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
+    }
+  }
   if (request.kind === 'save') {
     // A player's DC is their sheet's; the GM's is theirs to set, else the actor's sheet.
     const dc = request.dc ?? (actorSheet ? fifthEditionSpellSaveDC(actorSheet.data) : null);
@@ -513,11 +598,11 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   // A save answered at once must not be overwritten by this request's later, older copy.
   return oneAtATime(event.id, async () => {
     const audience = await audiences(campaignId, event);
-    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience))) {
+    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast))) {
       await prisma.combatEvent.delete({ where: { id: event.id } });
       return refuse('The attack could not be rolled');
     }
-    if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience);
+    if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
     return { ok: true as const, eventId: event.id, groupId: event.groupId };
   });
 }
@@ -537,7 +622,7 @@ function badDice(expressions: readonly string[]): string | null {
 
 async function resolveAttack(
   io: Server, asked: Asked, event: CombatEvent, request: CombatAttackRequest, actorSheet: { data: unknown } | null,
-  mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>,
+  mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null,
 ): Promise<boolean> {
   const campaignId = asked.member.campaignId;
   const name = request.spell?.name ?? 'Attack';
@@ -567,7 +652,7 @@ async function resolveAttack(
     // the weapon's range (up to 10 ft is melee: attacks.ts attackFits); without one nothing is read as melee.
     const weapon = request.weaponAttack;
     const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf(weapon, mods, actorSheet.data).count : 0;
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits, extra);
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, name, target.critical === true, event.secret, traits, extra, cast);
     if (rolled) {
       event.damage = rolled;
       const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
@@ -579,16 +664,20 @@ async function resolveAttack(
 }
 
 /** The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. */
-async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>): Promise<void> {
+async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null): Promise<void> {
   const campaignId = asked.member.campaignId;
   if (request.damage && mode !== 'manual') {
-    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, request.spell?.name ?? 'Save', false, event.secret, { magical: !!request.spell });
+    const rolled = await rollDamage(io, asked, event.id, audience.event, request.damage, request.spell?.name ?? 'Save', false, event.secret, { magical: !!request.spell }, 0, cast);
     if (rolled) event.damage = rolled;
   }
   const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
   for (const target of event.targets) {
     const token = asked.table.tokens.find((t) => t.id === target.creature.tokenId)!;
-    if (token.controlledBy && players.has(token.controlledBy)) target.pending = true;
+    // Careful Spell, Sculpt Spells: a success with no roll, never asked of its player.
+    if (target.passedBy) {
+      target.outcome = 'success';
+      await saveDamage(campaignId, event, target, token);
+    } else if (token.controlledBy && players.has(token.controlledBy)) target.pending = true;
     else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
   }
   await storeEvent(campaignId, event);
@@ -608,6 +697,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none).
   const saved = await rollRowSave(io, campaignId, row, ability, event.spell?.name ?? 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }),
+    ...(target.disadvantage && { disadvantage: target.disadvantage }),
     combat: { combatEventId: event.id, audience },
   });
   delete target.pending;
@@ -624,7 +714,9 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
 async function saveDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<void> {
   if (!event.damage) return;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
-  await damageTarget(campaignId, token, target, event.damage.parts, event.onSuccess?.damage ?? 'half', event.damage.traits ?? { magical: !!event.spell }, acts, false);
+  // Sculpt Spells: the creatures it names take nothing on their success, whatever the spell does on one.
+  const onSuccess = target.passedBy === SCULPT_SPELLS ? 'none' : event.onSuccess?.damage ?? 'half';
+  await damageTarget(campaignId, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false);
 }
 
 /** The prompt card of a pending save, to the creature's player and the GMs. */
@@ -642,6 +734,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   return {
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: event.spell?.name ?? null,
+    ...(target.disadvantage && { disadvantage: target.disadvantage }),
   };
 }
 
