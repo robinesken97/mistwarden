@@ -88,7 +88,7 @@ describe("the current combatant's row", () => {
     expect(rowOf('Unknown creature')).not.toHaveAttribute('aria-current');
   });
 
-  it("rings the picture in the accent, 2 px apart, in the row's fill; the others have no ring", () => {
+  it("rings the picture in the map's turn gold, 2 px apart, in the row's fill; the others have no ring", () => {
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'h',
       combatants: [entry('v', '', 18), { ...entry('h', 'Hero', 12), imageUrl: '/api/assets/tokens/hero' }],
@@ -96,7 +96,7 @@ describe("the current combatant's row", () => {
 
     render(<InitiativeTracker />);
 
-    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-accent)"]');
+    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-warning-ink)"]');
     expect(ring(rowOf('Hero'))).not.toBeNull();
     expect(ring(rowOf('Hero'))?.className).toContain('0_0_0_2px_var(--color-fill-on)');
     expect(ring(rowOf('Unknown creature'))).toBeNull();
@@ -111,7 +111,7 @@ describe("the current combatant's row", () => {
     render(<InitiativeTracker />);
 
     expect(rowOf('Hero')).not.toHaveAttribute('aria-current');
-    expect(document.querySelector('[class*="var(--color-accent)"]')).toBeNull();
+    expect(document.querySelector('[class*="var(--color-warning-ink)"]')).toBeNull();
   });
 });
 
