@@ -50,6 +50,20 @@ describe('the Spells tab', () => {
     expect(container.querySelectorAll('[data-slot]').length).toBe(4);
   });
 
+  it('r14h: the close-gem look draws the same gems without words and names what is left in its group', () => {
+    const { container } = render(
+      <SpellcastingBlock levelHead={{ slots: 'group' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 4 }), spells: [] })} />
+    );
+    expect(screen.queryByText(/left$/)).toBeNull();
+    expect(container.querySelectorAll('[data-slot]').length).toBe(4);
+    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toBeInTheDocument();
+  });
+
+  it('r14h: a total too large to draw keeps its count as words in the close-gem look', () => {
+    render(<SpellcastingBlock levelHead={{ slots: 'after' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />);
+    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
+  });
+
   it('never shows fewer than none left', () => {
     render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} />);
     expect(screen.getByText('0 of 2 left')).toBeInTheDocument();

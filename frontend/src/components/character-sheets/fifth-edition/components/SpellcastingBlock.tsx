@@ -1100,8 +1100,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         const headClass = noLine ? HEAD_PLAIN : cn(HEAD_ROW, 'mt-5');
         const slotsLook = levelHead?.slots;
         return (
-          // line 'none' (r14h): the group break of ROWS instead of the accent line: the last row's 12 + 4 above the hairline, 16 under it to the head's caps.
-          <div key={level} className={noLine ? (first ? 'mt-5' : 'mt-1 border-t border-ink/12 pt-4') : undefined}>
+          // line 'none' (r14h): the group break of ROWS instead of the accent line: 16 of ink above the hairline (under the filter, or the last row's 12 + 4), 16 under it to the head's caps.
+          <div key={level} className={noLine ? cn('border-t border-ink/12 pt-4', first ? 'mt-4' : 'mt-1') : undefined}>
             <h4 className={slotsLook === 'after' ? headClass.replace('justify-between', 'justify-start') : headClass}>
               <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
               {level === 0 ? <span className={cn(HEAD_NOTE, CAP, 'ml-auto')}>at will</span> : pools && (
