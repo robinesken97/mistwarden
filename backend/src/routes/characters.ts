@@ -51,6 +51,9 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
+import { tableRulesOf } from '../utils/rules/tableRules';
+import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
+import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
 import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templates';
@@ -86,6 +89,12 @@ function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknow
 
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
   return fifthEditionLevelsGained(storedData, nextData) > 0;
+}
+
+/** The campaign's table rules applied to the level-ups an incoming sheet adds (utils/levelUpRules.ts), for a player. Null if all are within the rules. */
+async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonValue, nextData: unknown) {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, optionalRules: true } });
+  return levelUpRefusal(tableRulesOf(campaign?.rules), optionalRulesOf(campaign?.optionalRules).multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue));
 }
 
 /**
@@ -821,6 +830,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (character.levelUpApproved) {
         updateData.levelUpApproved = false;
       }
+    }
+    // The table rules for hit points and new classes bind a player, as the approval does; the GM can always level up.
+    // A new class is judged on any 5E save that adds one, a level-up entry or not.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm && character.campaignId !== null
+      && addsLevelUpOrClass(readJsonObject(character.data), readJsonObject(sheetData as Prisma.JsonValue))) {
+      const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
+      if (refusal) return res.status(403).json(refusal);
     }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,
