@@ -38,7 +38,7 @@ vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', ()
   useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
 }));
 
-const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false };
+const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false, secret: false };
 const gm: RequestContext = { ...ctx, actorTokenId: 'tok-boss', gm: true };
 
 // ---- A weapon attack, against the attack list's own callbacks ----
@@ -104,7 +104,7 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const { attack, roll, damage } = await rolledByList(fighter, 'Longbow', { applied, target: { tokenId: 'tok-wight' } });
     const built = weaponAttackRequest(ctx, 'tok-wight', attack);
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2] });
     expect(damage[0]).toBe('1d8+4+1d6');
     expect(built.ok && built.spent).toEqual([]);
     // Switched off by the player: the dice are not in the request.
@@ -164,7 +164,7 @@ describe('`secret` is as the table\'s own roll path sends it', () => {
   const fireBolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10', school: 'Evocation' } as SpellSummary;
   const cast = (over: Partial<SpellCastInput> = {}): SpellCastInput => ({ spell: { name: 'Fire Bolt', level: 0 }, linked: fireBolt, slotLevel: null, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc'], ...over });
 
-  it('true is in the request; false or absent leaves the key out so the server reads the token', () => {
+  it('true is in the request; false leaves the key out so the server reads the token', () => {
     const asked = [
       (c: RequestContext) => weaponAttackRequest(c, 't', club),
       (c: RequestContext) => creatureActionRequest({ ...c, gm: true }, bite, ['t']),
@@ -179,8 +179,48 @@ describe('`secret` is as the table\'s own roll path sends it', () => {
       };
       expect(requestOf({ ...ctx, secret: true }).secret).toBe(true);
       expect(requestOf({ ...ctx, secret: false })).not.toHaveProperty('secret');
-      expect(requestOf(ctx)).not.toHaveProperty('secret');
     }
+  });
+});
+
+describe('`damage.weapon` is sent only where Great Weapon Fighting may reroll', () => {
+  const row = { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str' as const };
+  const weaponOf = (attack: Parameters<typeof weaponAttackRequest>[2], o?: Parameters<typeof weaponAttackRequest>[3]) => {
+    const built = weaponAttackRequest(ctx, 't', attack, o);
+    if (!built.ok) throw new Error(built.reason);
+    return { weapon: built.request.damage?.weapon, notCarried: built.notCarried };
+  };
+  const vest = (expression: string, label = 'Hex') => ({ name: label, damage: { expression, dice: 1, sides: 6, bonus: 0, label }, effectName: label, on: true, type: null, effectId: 'fx-1' });
+
+  it('a two-handed melee weapon: yes, also with a flat option beside it', () => {
+    expect(weaponOf(row)).toEqual({ weapon: true, notCarried: [] });
+    expect(weaponOf(row, { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] }).weapon).toBe(true);
+  });
+
+  it('a ranged weapon is not melee, although a longbow is two-handed; a one-handed melee weapon is not two-handed', () => {
+    expect(weaponOf({ ...row, name: 'Longbow', range: 150, properties: ['ammunition', 'heavy', 'two-handed', 'range 150/600'] }).weapon).toBeUndefined();
+    expect(weaponOf({ ...row, name: 'Spear', range: 20, properties: ['thrown (20/60)', 'versatile'], hands: 2 }).weapon).toBeUndefined();
+    expect(weaponOf({ ...row, name: 'Shortsword', damageRoll: '1d6+3', properties: ['finesse', 'light'] }).weapon).toBeUndefined();
+    expect(weaponOf({ ...row, name: 'Unarmed Strike', damageRoll: '1', properties: [] }).weapon).toBeUndefined();
+  });
+
+  it('a versatile weapon only where the row says both hands', () => {
+    const sword = { ...row, name: 'Longsword', damageRoll: '1d8+3', properties: ['versatile'] };
+    expect(weaponOf(sword).weapon).toBeUndefined();
+    expect(weaponOf({ ...sword, hands: 1 }).weapon).toBeUndefined();
+    expect(weaponOf({ ...sword, hands: 2 }).weapon).toBe(true);
+    // Two hands on a weapon that is not versatile (a one-handed row held in two) is not read as a grip.
+    expect(weaponOf({ ...sword, properties: ['finesse'], hands: 2 }).weapon).toBeUndefined();
+  });
+
+  it('with a rider\'s dice in the roll the server would reroll them too: weapon stays off and the request says so', () => {
+    const built = weaponOf({ ...row, riders: [vest('+1d6')] });
+    expect(built.weapon).toBeUndefined();
+    expect(built.notCarried).toEqual(['Great Weapon Fighting, Brutal Critical and Savage Attacks are not applied: the roll has more dice than the weapon\'s own, which the server cannot tell apart']);
+    // A ranged weapon with a rider: no note, the grip features are melee ones.
+    expect(weaponOf({ ...row, range: 150, properties: ['ammunition'], riders: [vest('+1d6')] }).notCarried).toEqual([]);
+    // A weapon row of two dice terms is not told apart either.
+    expect(weaponOf({ ...row, damageRoll: '2d6+1d4' }).weapon).toBeUndefined();
   });
 });
 
@@ -211,7 +251,7 @@ describe('creatureActionRequest', () => {
   it('a save after the hit is not carried', () => {
     const built = creatureActionRequest(gm, spider, ['tok-pc']);
     expect(built.ok && built.request).toMatchObject({ kind: 'attack', damage: { expression: '1d8+3' } });
-    expect(built.ok && built.notCarried).toEqual(['A saving throw after the hit (DC 11 Constitution saving throw) is not carried']);
+    expect(built.ok && built.notCarried).toEqual(['A saving throw after the hit (DC 11 Constitution saving throw) is not carried', 'Further dice in the text (damage after the hit, healing) are not carried']);
   });
 
   it('a save: the DC, the ability, the dice and half on a success, for all targets', () => {
@@ -232,6 +272,68 @@ describe('creatureActionRequest', () => {
     expect(creatureActionRequest({ ...ctx, gm: false }, handaxe, ['a'])).toMatchObject({ ok: true, request: { kind: 'attack' } });
     expect(creatureActionRequest(gm, handaxe, ['a', 'b'])).toMatchObject({ ok: false });
     expect(creatureActionRequest(gm, breath, [])).toMatchObject({ ok: false });
+  });
+});
+
+// ---- The stat block reader is never wrong silently: one synthetic sentence per class of mistake ----
+
+describe('creatureActionRequest reads the plain forms and refuses the rest', () => {
+  const run = (description: string, c: RequestContext = gm, targets: string[] = ['t']) => creatureActionRequest(c, { name: 'Action', description }, targets);
+  const atk = (hit: string) => `Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: ${hit}`;
+  const refusal = (description: string) => {
+    const built = run(description);
+    return built.ok ? null : built.reason;
+  };
+
+  it('a flat hit: the number, the type, one die-less part the server rolls', () => {
+    const built = run(atk('1 piercing damage.'));
+    expect(built).toEqual({ ok: true, notCarried: [], request: expect.objectContaining({ kind: 'attack', damage: { expression: '1', parts: [{ expression: '1', type: 'piercing' }] } }) });
+  });
+
+  it('a hit that names damage the reader did not read says so, or is refused', () => {
+    expect(run('Melee Weapon Attack: +3 to hit, reach 5 ft., one target. The target takes damage.')).toMatchObject({ ok: true, notCarried: ['The damage the text names is not carried'] });
+    expect(refusal(atk('The target takes 4 (1d8) fire damage.'))).toMatch(/not in a form/);
+    expect(refusal(atk('5 damage.'))).toMatch(/not in a form|alternatives/);
+  });
+
+  it('versatile with a rider part after it: the plus part stays', () => {
+    const built = run(atk('7 (1d8 + 3) bludgeoning damage, or 8 (1d10 + 3) bludgeoning damage if used with two hands, plus 3 (1d6) fire damage.'));
+    expect(built).toMatchObject({
+      ok: true, notCarried: ['The alternative damage (two hands) is not carried'],
+      request: { damage: { expression: '1d8+3+1d6', parts: [{ expression: '1d8+3', type: 'bludgeoning' }, { expression: '1d6', type: 'fire' }] } },
+    });
+  });
+
+  it('refuses what is not certain: "or" types, damage by place or condition, a second part that is not "plus"', () => {
+    expect(refusal(atk('5 (1d6 + 2) lightning or thunder damage.'))).toMatch(/not in a form/);
+    expect(refusal(atk('9 (2d6 + 2) piercing damage in melee or 5 (1d6 + 2) piercing damage at range.'))).toMatch(/alternatives/);
+    expect(refusal(atk('7 (2d6) piercing damage, or 3 (1d6) piercing damage if it has half of its hit points or fewer.'))).toMatch(/alternatives/);
+    expect(refusal(atk('5 (1d6 + 2) piercing damage and 4 (1d8) fire damage.'))).toMatch(/alternatives/);
+    expect(refusal(atk('5 (1d6 + 2) magical damage.'))).toMatch(/type/);
+    expect(refusal(`${atk('5 (1d6) cold damage.')} Ranged Weapon Attack: +4 to hit, range 30 ft. Hit: 3 (1d4) cold damage.`)).toMatch(/several attacks/);
+  });
+
+  it('damage after the hit is named, not added', () => {
+    const built = run(atk('7 (1d8 + 3) piercing damage. The target takes 5 (2d4) poison damage at the start of each of its turns.'));
+    expect(built).toMatchObject({ ok: true, notCarried: ['Further dice in the text (damage after the hit, healing) are not carried'], request: { damage: { expression: '1d8+3' } } });
+  });
+
+  it('a save: half, none, a plus part, and a save with no damage', () => {
+    const half = 'Each creature in that area must make a DC 15 Dexterity saving throw, taking 22 (5d8) fire damage plus 7 (2d6) cold damage on a failed save, or half as much damage on a successful one.';
+    expect(run(half)).toMatchObject({ ok: true, request: { ability: 'dex', dc: 15, onSuccess: 'half', damage: { expression: '5d8+2d6', parts: [{ expression: '5d8', type: 'fire' }, { expression: '2d6', type: 'cold' }] } } });
+    expect(run('Each creature within 10 feet must succeed on a DC 14 Strength saving throw or take 15 (2d6 + 8) bludgeoning damage and be knocked prone.')).toMatchObject({ ok: true, request: { onSuccess: 'none', damage: { expression: '2d6+8' } } });
+    expect(run('The creature must succeed on a DC 12 Wisdom saving throw or take the same damage and be frightened.')).toMatchObject({ ok: true, notCarried: expect.arrayContaining(['The damage the text names is not carried']) });
+  });
+
+  it('a save the text says twice, or in other words, is refused: several saves, several breaths, per-turn damage, another half', () => {
+    expect(refusal('The dragon uses one of the following breath weapons. Fire Breath. Each creature must make a DC 15 Dexterity saving throw, taking 22 (5d8) fire damage on a failed save, or half as much damage on a successful one. Cold Breath. Each creature must make a DC 15 Constitution saving throw, taking 22 (5d8) cold damage on a failed save, or half as much damage on a successful one.')).toMatch(/several saving throws/);
+    expect(refusal('A creature must make a DC 15 Strength saving throw. On a failure, the target takes 13 (2d8 + 4) bludgeoning damage and is grappled. At the start of each of its turns it takes 13 (2d8 + 4) bludgeoning damage.')).toMatch(/outside|not in a plain/);
+    expect(refusal('Whenever it enters a space, a creature there must make a DC 12 Dexterity saving throw, taking 10 (3d6) acid damage on a failed save, or half as much damage on a successful one.')).toMatch(/plain form/);
+    expect(refusal('A creature must make a DC 14 Dexterity saving throw, taking 10 (3d6) acid damage on a failed save, or half the acid damage on a successful one.')).toMatch(/plain form|words/);
+    expect(refusal('A creature must make a DC 14 Constitution saving throw, taking 10 (3d6) acid damage on a failed save. It takes half the damage on a success.')).toMatch(/plain form|words/);
+    expect(refusal('A creature must succeed on a DC 13 Strength or Dexterity saving throw or fall.')).toMatch(/not in the form/);
+    expect(refusal('If a rock is hurled at it, the creature can, with a successful DC 10 Dexterity saving throw, catch the missile.')).toMatch(/not one the targets roll/);
+    expect(refusal('A creature must make a DC 14 Dexterity saving throw, taking 10 (3d6) acid damage or 7 (2d6) fire damage on a failed save.')).toMatch(/plain form/);
   });
 });
 
@@ -307,6 +409,23 @@ describe('spellRequests', () => {
     expect(built.ok && (built.requests[0] as { spell: object }).spell).not.toHaveProperty('slotLevel');
   });
 
+  it('Flame Strike, Ice Storm and Meteor Swarm add their entries up in one save; a higher slot says what is missing', () => {
+    const row = (name: string, level: number, damage: string) => ({ id: name, name, level, school: 'Evocation', saveAbility: 'dexterity', damage } as SpellSummary);
+    const cast = (name: string, level: number, damage: string, slotLevel = level) => spellRequests(ctx, { spell: { name, level }, linked: row(name, level, damage), slotLevel, characterLevel: 17, mods: [], attackBonus: 0, targets: ['a'] });
+    const strike = cast('Flame Strike', 5, '4d6 fire; 4d6 radiant');
+    expect(strike).toMatchObject({ ok: true, notCarried: [], requests: [{ kind: 'save', damage: { expression: '4d6+4d6', parts: [{ expression: '4d6', type: 'fire' }, { expression: '4d6', type: 'radiant' }] } }] });
+    expect(cast('Ice Storm', 4, '2d8 bludgeoning; 4d6 cold')).toMatchObject({ ok: true, requests: [{ damage: { parts: [{ type: 'bludgeoning' }, { type: 'cold' }] } }] });
+    expect(cast('Meteor Swarm', 9, '20d6 fire; 20d6 bludgeoning')).toMatchObject({ ok: true, requests: [{ damage: { expression: '20d6+20d6' } }] });
+    expect(cast('Flame Strike', 5, '4d6 fire; 4d6 radiant', 6)).toMatchObject({ ok: true, notCarried: ['The dice a higher slot adds are not in the library row and not added'] });
+  });
+
+  it('Eldritch Blast: one beam, and the request says so from level 5', () => {
+    const blast: SpellSummary = { id: 'eb', name: 'Eldritch Blast', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 force' } as SpellSummary;
+    const at = (characterLevel: number) => spellRequests(ctx, { spell: { name: 'Eldritch Blast', level: 0 }, linked: blast, slotLevel: null, characterLevel, mods: [], attackBonus: 7, targets: ['a'] });
+    expect(at(4)).toMatchObject({ ok: true, notCarried: [] });
+    expect(at(5)).toMatchObject({ ok: true, notCarried: ['Eldritch Blast: the row has no beam count, one beam is requested (two from level 5, three from 11, four from 17)'] });
+  });
+
   it('casting options go with every request', () => {
     const casting = { metamagic: ['Empowered Spell' as const] };
     const built = spellRequests(ctx, ray({ casting }));
@@ -324,7 +443,8 @@ describe('spellRequests', () => {
     expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid', missEffect: 'half' })).toMatch(/missed/);
     expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid' })).toMatch(/next turn/);
     expect(reason('Sleep', { saveAbility: null, hpPool: '5d8' })).toMatch(/pool/);
-    expect(reason('Ice Storm', { saveAbility: 'dexterity', damage: '2d8 bludgeoning; 4d6 cold' })).toMatch(/several damage entries/);
+    expect(reason('Chromatic Orb', { attackType: 'ranged', damage: '3d8 acid; 3d8 cold' })).toMatch(/several damage entries/);
+    expect(reason('Prismatic Spray', { saveAbility: 'dexterity', damage: '10d6 fire; 10d6 cold' })).toMatch(/several damage entries/);
     expect(reason('Bless', {})).toMatch(/no attack/);
     expect(reason('Fireball', null)).toMatch(/no library row/);
     expect(spellRequests(ctx, { ...base, linked: { ...FIREBALL, saveAbility: 'dexterity' }, targets: [] })).toEqual({ ok: false, reason: 'Pick a target first' });
@@ -344,8 +464,11 @@ describe('the stored requests', () => {
   keep('weaponAttackSecret', weaponAttackRequest({ ...ctx, secret: true }, 'tok-orc', club));
   keep('weaponAttackCrit', weaponAttackRequest(ctx, 'tok-orc', club, { situation: { autoCrit: true, knockOut: true } }));
   keep('creatureBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 3 (1d6) fire damage.' }, ['tok-pc']));
+  keep('weaponAttackTwoHanded', weaponAttackRequest(ctx, 'tok-orc', { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str' }));
+  keep('creatureFlatBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 1 piercing damage.' }, ['tok-pc']));
   keep('creatureBreath', creatureActionRequest(gm, { name: 'Fire Breath', description: 'Each creature must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' }, ['tok-pc', 'tok-orc']));
   keep('spellSave', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc', 'tok-goblin'], casting: { metamagic: ['Heightened Spell'], heightened: 'tok-orc' } }));
+  keep('spellSaveTwoParts', spellRequests(ctx, { spell: { name: 'Flame Strike', level: 5 }, linked: { id: 'fs', name: 'Flame Strike', level: 5, school: 'Evocation', saveAbility: 'dexterity', damage: '4d6 fire; 4d6 radiant' } as SpellSummary, slotLevel: 5, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc'] }));
   keep('spellSaveArea', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-goblin'], area: { shape: 'sphere', anchorX: 300, anchorY: 450, sizeFt: 20 } }));
   keep('spellRays', spellRequests(ctx, {
     spell: { name: 'Scorching Ray', level: 2 }, linked: { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary,

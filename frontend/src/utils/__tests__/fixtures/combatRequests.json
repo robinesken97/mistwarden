@@ -14,8 +14,7 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ],
-      "weapon": true
+      ]
     },
     "traits": {
       "magical": true
@@ -44,8 +43,7 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ],
-      "weapon": true
+      ]
     },
     "weaponAttack": {
       "range": 5,
@@ -71,8 +69,7 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ],
-      "weapon": true
+      ]
     },
     "autoCrit": true,
     "knockOut": true,
@@ -102,6 +99,51 @@
         {
           "expression": "1d6",
           "type": "fire"
+        }
+      ]
+    }
+  },
+  "weaponAttackTwoHanded": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+6"
+    },
+    "damage": {
+      "expression": "2d6+3",
+      "parts": [
+        {
+          "expression": "2d6+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "heavy",
+        "two-handed"
+      ],
+      "ability": "str"
+    }
+  },
+  "creatureFlatBite": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-boss",
+    "targetTokenId": "tok-pc",
+    "roll": {
+      "expression": "1d20+4"
+    },
+    "damage": {
+      "expression": "1",
+      "parts": [
+        {
+          "expression": "1",
+          "type": "piercing"
         }
       ]
     }
@@ -156,6 +198,35 @@
           "Heightened Spell"
         ],
         "heightened": "tok-orc"
+      }
+    }
+  ],
+  "spellSaveTwoParts": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-orc"
+      ],
+      "ability": "dex",
+      "damage": {
+        "expression": "4d6+4d6",
+        "parts": [
+          {
+            "expression": "4d6",
+            "type": "fire"
+          },
+          {
+            "expression": "4d6",
+            "type": "radiant"
+          }
+        ]
+      },
+      "spell": {
+        "id": "fs",
+        "name": "Flame Strike",
+        "slotLevel": 5
       }
     }
   ],
