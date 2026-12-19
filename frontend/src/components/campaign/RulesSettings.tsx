@@ -270,7 +270,7 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
               v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
           </SettingsRow>
-          <SettingsRow label="Players see AC and DC" hint="Rolls and combat results show a creature's Armor Class and a spell's save DC.">
+          <SettingsRow label="Players see AC and DC" hint="Shows a creature's AC and a spell's save DC in rolls and combat results.">
             <OnOff label="Players see AC and DC" checked={playersSeeTargetNumbers} onChange={(v) => void save({ playersSeeTargetNumbers: v }, 'Could not change who sees AC and DC.',
               v ? 'Players see AC and DC now.' : 'Only you see AC and DC now.')} />
           </SettingsRow>
@@ -280,7 +280,7 @@ export default function RulesSettings() {
                 v ? 'Kill features count unseen creatures now.' : 'Kill features count only creatures the player sees now.')} />
             </SettingsRow>
           )}
-          <SettingsRow label="Players may push or pull creatures" hint="From a creature they control, without a spell. When off, only a spell or feature lets them.">
+          <SettingsRow label="Players may push or pull creatures" hint="From a creature they control, without a spell. When off, only a spell, a feature or a won Shove does it.">
             <OnOff label="Players may push or pull creatures" checked={table.playersPushFreely} onChange={(v) => saveTable({ playersPushFreely: v },
               v ? 'Players may push or pull creatures now.' : 'Players push or pull only when a spell lets them now.')} />
           </SettingsRow>

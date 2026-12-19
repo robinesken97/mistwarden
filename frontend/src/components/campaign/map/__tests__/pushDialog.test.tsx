@@ -70,6 +70,35 @@ describe('PushDialog', () => {
     expect(button).toBeEnabled();
   });
 
+  it('does not lock Push for a lost connection or a missing answer, so it can be tried again', async () => {
+    let tries = 0;
+    const push = vi.fn(async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => {
+      if (data.preview) return { ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } };
+      return ++tries === 1 ? { ok: false, error: 'No answer from the server.', local: true } : { ok: true, moved: true, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } };
+    });
+    const onClose = vi.fn();
+    render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={onClose} />);
+    await screen.findByText('It moves 10 ft.');
+    const button = screen.getByRole('button', { name: 'Push' });
+    await act(async () => { fireEvent.click(button); });
+    expect((await screen.findByRole('alert')).textContent).toBe('No answer from the server.');
+    expect(button).toBeEnabled();
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('says why Push is off for an empty, zero or too long Feet (free form: 1 to 1000)', async () => {
+    const push = vi.fn(async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => ({ ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } }));
+    render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={vi.fn()} />);
+    await screen.findByText('It moves 10 ft.');
+    const feet = screen.getByLabelText('Feet');
+    for (const [value, words] of [['', 'Enter the feet as a whole number.'], ['0', 'Enter at least 1 ft.'], ['1001', 'A push is at most 1000 ft.']] as const) {
+      fireEvent.change(feet, { target: { value } });
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
+    }
+  });
+
   it('in the grant form too: a push made elsewhere is refused at the preview, Push stays off', async () => {
     const push = vi.fn(async (): Promise<ForcedMoveAck> => ({ ok: false, error: 'That push is already made.' }));
     const grant = { eventId: 'ev', fromTokenId: 'ilse', feet: 10, direction: 'away' as const, source: 'Thunderwave' };
