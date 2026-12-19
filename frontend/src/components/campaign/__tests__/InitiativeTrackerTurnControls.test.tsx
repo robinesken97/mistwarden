@@ -135,7 +135,9 @@ describe("the GM's turn controls", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('A reaction card of this turn is still open. Skip it and pass the turn?')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Skip and pass' }));
+    // The turn passes while the dialog is open: the skip still names the refused turn, so the server passes nothing.
+    act(() => { fight('g', 'turn-8'); });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Skip and pass' }));
     expect(emits.emitInitiativeNext).toHaveBeenLastCalledWith('turn-7', true);
   });
 

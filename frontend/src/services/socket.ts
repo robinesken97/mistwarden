@@ -1023,7 +1023,8 @@ class SocketClient {
   }
 
   private askTurnPass(event: string, data: Record<string, unknown>): Promise<TurnPassAnswer> {
-    return this.askFor<{ ok: true; advanced?: boolean }>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
+    // Next round passes every turn left before it answers: a minute, not a roll's ten seconds.
+    return this.askFor<{ ok: true; advanced?: boolean }>(event, data, 60_000, 'No answer from the server.').then((answer) => {
       if (!answer.ok && 'error' in answer && answer.error !== TURN_CARDS_OPEN) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error });
       return answer;
     });
