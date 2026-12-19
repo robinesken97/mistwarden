@@ -88,7 +88,10 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
  */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting) acting.economy = freshEconomy();
+  if (acting) {
+    acting.economy = freshEconomy();
+    state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
+  }
   state.turnId = randomUUID();
   return state;
 }
@@ -109,6 +112,13 @@ export interface CombatState {
    * `initiative.next` name it, so a request sent twice, or after the turn has passed, ends nothing (services/initiative.ts).
    */
   turnId?: string;
+  /**
+   * How many turns of its own each combatant has begun in this fight (`startTurn`): whether a reaction card is from before
+   * its reactor's latest turn (services/reactions.ts cardLate). Server only: projectCombatState names its fields one by
+   * one and leaves it out, so no player is told when a hidden creature's turn began. Stored with the fight; an older
+   * stored fight without it reads as 0.
+   */
+  turnsBegun?: Record<string, number>;
 }
 
 const campaignStates = new Map<string, CombatState>();

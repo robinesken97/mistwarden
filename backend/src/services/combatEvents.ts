@@ -93,7 +93,7 @@ import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
@@ -587,6 +587,9 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   targets.splice(EFFECT_TARGETS_MAX);
 
   const secret = request.secret ?? actor?.visible === false;
+  // The moment of the hit, in one step with the event's round and turn: a turn that passes while the dice are rolled changes neither.
+  const now = getCombatState(campaignId);
+  const at: CardMoment = { turnId: now.turnId, turnsBegun: now.turnsBegun?.[targets[0].token.id] ?? 0 };
   const event: CombatEvent = {
     id: randomUUID(),
     // A spell is a cast whether it makes an attack or asks for a save; `against` says which (#392).
@@ -632,7 +635,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   // A save answered at once must not be overwritten by this request's later, older copy.
   return oneAtATime(event.id, async () => {
     const audience = await audiences(campaignId, event);
-    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast))) {
+    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at))) {
       await prisma.combatEvent.delete({ where: { id: event.id } });
       return refuse('The attack could not be rolled');
     }
@@ -664,7 +667,7 @@ function badDice(expressions: readonly string[]): string | null {
 
 async function resolveAttack(
   io: Server, asked: Asked, event: CombatEvent, request: CombatAttackRequest, actorSheet: { data: unknown } | null,
-  mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null,
+  mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null, at: CardMoment,
 ): Promise<boolean> {
   const campaignId = asked.member.campaignId;
   const name = request.spell?.name ?? 'Attack';
@@ -701,7 +704,7 @@ async function resolveAttack(
       await damageTarget(campaignId, token, target, rolled.parts, 'half', traits, acts, request.knockOut === true);
     }
   }
-  await finish(io, campaignId, event);
+  if (!(await openReactionWindow(io, campaignId, event, at))) await settle(io, campaignId, event);
   return true;
 }
 
@@ -729,7 +732,8 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   await storeEvent(campaignId, event);
   for (const target of event.targets.filter((t) => t.pending)) await promptSave(io, campaignId, event, target, asked.table.tokens);
   if (event.targets.some((t) => t.pending)) return sendCombatEvent(io, campaignId, event);
-  await finish(io, campaignId, event);
+  // Only an attack opens a reaction window: a save's event is settled at once.
+  await settle(io, campaignId, event);
 }
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
@@ -782,12 +786,6 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: event.spell?.name ?? null,
     ...(target.disadvantage && { disadvantage: target.disadvantage }),
   };
-}
-
-/** An event whose outcomes are all in: its reaction window first, where a target can react; else it is settled. */
-async function finish(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  if (await openReactionWindow(io, campaignId, event)) return;
-  await settle(io, campaignId, event);
 }
 
 /** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts. */
@@ -877,7 +875,7 @@ async function reactionsOf(campaignId: string, token: Token, rules: Record<strin
  * Open the reaction window of an event whose outcomes are in: a card to each hit target that can react, to its
  * controller and the GMs. False where none can: the event goes on.
  */
-async function openReactionWindow(io: Server, campaignId: string, event: CombatEvent): Promise<boolean> {
+async function openReactionWindow(io: Server, campaignId: string, event: CombatEvent, at: CardMoment): Promise<boolean> {
   const hits = event.against?.kind === 'ac' ? event.targets.filter((t) => t.outcome === 'hit') : [];
   if (hits.length === 0 || !getCombatState(campaignId).active) return false;
   const { automation, rules } = await campaignSettings(campaignId);
@@ -909,7 +907,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
       triggerTokenId: known ? event.actor!.tokenId : null, triggerName: attacker,
       text: `${event.spell ? `${attacker}'s ${event.spell.name}` : `${attacker}'s attack`} hits you.`, mode,
       options: options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) })),
-    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), getCombatState(campaignId).turnId);
+    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), at);
     if (offer) offered += 1;
   }
   return offered > 0;
@@ -990,17 +988,19 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const barred = (await reactionsBarred(campaignId, [token])).get(token.id);
   if (barred) return refuse(barred);
   // The reaction first (in memory, at once, so two cards cannot both spend it), then the slot; a slot refused gives it back.
-  const marked = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
+  // A card from before the reactor's own turn paid with the reaction of before it (reactions.ts cardLate): nothing is marked.
+  const late = offerLate(card.id);
+  const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
   if (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto') {
     const taken = await prisma.$transaction((tx) => takeSpellSlot(tx, sheet.id, slotLevel));
     if (!taken.ok) {
-      changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
+      if (!late) changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
       return refuse(taken.error);
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
-  void skipEventCardsOf(campaignId, token.id, card.id);
+  void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
 
   const by = creatureOf(token, target.creature.mapId);
@@ -1014,7 +1014,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       delete target.damage;
       delete target.consequences;
     }
-    const effect = reactionEffect(option);
+    // The turn may begin during the reads above: asked again, and no row once late.
+    const effect = offerLate(card.id) ? undefined : reactionEffect(option);
     // The bonus for the rest of the round, on the reactor's clock, as Dodge puts its effect on (services/turnEconomy.ts).
     const applied = effect && await applyEffect(io, { campaignId, userId: actor?.userId ?? sheet.userId, role: 'GM' }, {
       targets: [{ tokenId: token.id }], effect, sourceTokenId: token.id, clockTokenId: token.id,
@@ -1079,7 +1080,7 @@ async function afterAnswer(io: Server, campaignId: string, event: CombatEvent): 
     await storeEvent(campaignId, event);
     return sendCombatEvent(io, campaignId, event);
   }
-  await finish(io, campaignId, event);
+  await settle(io, campaignId, event);
 }
 
 /**

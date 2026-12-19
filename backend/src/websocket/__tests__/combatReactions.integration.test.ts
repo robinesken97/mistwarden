@@ -15,13 +15,16 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { createTestUser } from '../../__tests__/helpers/db';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
-import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, getState, setState, startTurn, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
@@ -570,6 +573,120 @@ describe('closing the window without a reaction', () => {
       expect((await sheetOf(wizardId)).hp.current).toBe(280);
     } finally {
       timers.mockRestore();
+    }
+  });
+});
+
+describe('a card that outlasts the start of its reactor\'s own turn (SRD 5.1: the reaction comes back then)', () => {
+  const app = createTestApp();
+  const rest = async (who: 'gm' | 'alice') => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: `reactions-${who}-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const effects = () => prisma.activeEffect.findMany({ where: { campaignId } });
+  /** A thug with Shield on the GM's own sheet, in a fight on Aldra's turn; Aldra hits it. Its card is the GM's. */
+  async function lateCard() {
+    const thugId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Thug', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'thug', name: 'Thug', position: { x: 4, y: 1 }, characterId: thugId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null }]) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: 't1', combatants: [combatant('pc', 'player'), combatant('thug', 'npc'), combatant('bob', 'player')] });
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'thug', roll: { expression: `1d1+${AC}` }, damage: { expression: '1d1+9' } });
+    await until(() => offersTo('gm').length === 1, "the thug's card");
+    return { thugId, eventId: eventId!, card: offersTo('gm')[0] };
+  }
+
+  it('counts a Shield taken after the reactor\'s turn began for that attack only: slot spent, the miss, no reaction marked, no effect row, and nothing of it sent to a player', async () => {
+    const { thugId, eventId, card } = await lateCard();
+    try {
+      expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 't1' })).toMatchObject({ ok: true, advanced: true });
+      expect(getState(campaignId).currentTokenId).toBe('thug');
+      expect(getState(campaignId).turnsBegun).toEqual({ thug: 1 });
+      expect(economy('thug')?.reaction).toBe(false);
+      expect(await ask('gm', 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+      expect(economy('thug')?.reaction).toBe(false);
+      expect(await effects()).toHaveLength(0);
+      expect((await sheetOf(thugId)).spellcasting.slots[1].expended).toBe(1);
+      expect(last('gm', eventId)?.targets[0]).toMatchObject({ outcome: 'miss', reactions: [{ name: 'Shield' }] });
+      // Aldra's copy masks the window: she heard no card, and no counter of any turn reaches a player.
+      expect(heard.alice.filter(([e]) => e === 'reaction.offer')).toEqual([]);
+      sockets.alice.emit('initiative.request_state');
+      await quiet();
+      expect(JSON.stringify(heard.alice)).not.toMatch(/turnsBegun/);
+      expect(JSON.stringify(heard.bob)).not.toMatch(/turnsBegun/);
+      // REST: a player is refused the fight, the GM's answer carries no counter.
+      const player = await rest('alice');
+      const gmRest = await rest('gm');
+      const refused = await player.get(`/api/campaigns/${campaignId}/initiative`);
+      expect(refused.status).toBe(403);
+      expect(JSON.stringify(refused.body)).not.toMatch(/turnsBegun/);
+      const ok = await gmRest.get(`/api/campaigns/${campaignId}/initiative`);
+      expect(ok.status).toBe(200);
+      expect(JSON.stringify(ok.body)).not.toMatch(/turnsBegun/);
+    } finally {
+      await prisma.character.deleteMany({ where: { id: thugId } });
+    }
+  });
+
+  it('counts the same card used before the turn passes as ever: the reaction marked, the row on', async () => {
+    const { thugId, card } = await lateCard();
+    try {
+      expect(await ask('gm', 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+      expect(economy('thug')?.reaction).toBe(true);
+      expect((await effects()).map((r) => (r.effect as { name: string }).name)).toEqual(['Shield']);
+    } finally {
+      await prisma.character.deleteMany({ where: { id: thugId } });
+    }
+  });
+
+  it('keeps two budgets: a reaction spent now leaves a late card open, a late use closes the other late ones', async () => {
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', turnId: 't1', combatants: [combatant('orc', 'npc'), combatant('pc', 'player'), combatant('bob', 'player')] });
+    const hit = async (n: number) => {
+      await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: `1d1+${AC}` }, damage: { expression: '1d1+4' } });
+      await until(() => offersTo('alice').length === n, `card ${n}`);
+    };
+    await hit(1);
+    await hit(2);
+    // Aldra's own turn begins with the two cards open (no End turn: it would be refused while they are).
+    setState(campaignId, startTurn({ ...getState(campaignId), currentTokenId: 'pc' }));
+    await hit(3);
+    const [first, second, third] = offersTo('alice').map((o) => o.id);
+    const open = () => [first, second, third].filter((id) => !resolvedTo('alice').some((r) => r.id === id));
+    expect(await ask('alice', 'reaction.resolve', { id: third, choice: 'use' })).toMatchObject({ ok: true });
+    await quiet();
+    expect(open()).toEqual([first, second]);
+    expect(economy('pc')?.reaction).toBe(true);
+    expect(await ask('alice', 'reaction.resolve', { id: first, choice: 'use' })).toMatchObject({ ok: true });
+    await quiet();
+    expect(open()).toEqual([]);
+    expect(resolvedTo('alice').find((r) => r.id === second)).toMatchObject({ choice: 'skip' });
+    // Only the card of this turn put Shield on.
+    expect(await effects()).toHaveLength(1);
+  });
+
+  it('reads the turn with the request: a turn that passes while the dice are rolled is not held by the card, which is late', async () => {
+    const thugId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Thug', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
+    const real = dice.rollForMember;
+    const spy = jest.spyOn(dice, 'rollForMember').mockImplementationOnce(async (...args) => {
+      // The GM's Next, in the middle of the request's first roll.
+      setState(campaignId, startTurn({ ...getState(campaignId), currentTokenId: 'thug' }));
+      return real(...args);
+    });
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'thug', name: 'Thug', position: { x: 4, y: 1 }, characterId: thugId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null }]) } });
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: 't1', combatants: [combatant('pc', 'player'), combatant('thug', 'npc'), combatant('bob', 'player')] });
+      await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'thug', roll: { expression: `1d1+${AC}` }, damage: { expression: '1d1+9' } });
+      await until(() => offersTo('gm').length === 1, "the thug's card");
+      expect(spy).toHaveBeenCalled();
+      const now = getState(campaignId);
+      expect(now.currentTokenId).toBe('thug');
+      // The card holds turn t1, not the thug's own: the GM's Next is not refused.
+      expect(await ask('gm', 'initiative.next', { turnId: now.turnId })).toMatchObject({ ok: true, advanced: true });
+      // Taken now, it is late: no reaction marked.
+      expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+      expect(economy('thug')?.reaction).toBe(false);
+    } finally {
+      spy.mockRestore();
+      await prisma.character.deleteMany({ where: { id: thugId } });
     }
   });
 });
