@@ -750,18 +750,6 @@ describe('drawTokens', () => {
       expect(plateAt(true) - plateAt(false)).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
     });
 
-    it('stands an HP bar equally high whether the token carries a badge, a pointer mark or neither', () => {
-      const barTops = (extra: Record<string, unknown>, peek: string | null) => {
-        const ctx = makeMockCtx();
-        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { hp: { current: 5, max: 7, temp: 0 }, showHpBar: true, ...extra })], peekTokenId: peek }), viewport3x3);
-        // The bar is drawn before the badge rows, so its translate comes first.
-        return (ctx.calls.filter((c) => c.method === 'translate')[0].args as number[])[1];
-      };
-      const plain = barTops({}, null);
-      expect(barTops({ conditions: ['Concentrating'] }, null)).toEqual(plain);
-      expect(barTops({}, 'a')).toEqual(plain);
-    });
-
     it('inks the name in the map\'s dark on the gold', () => {
       const ctx = makeMockCtx();
       const inks: string[] = [];

@@ -15,7 +15,7 @@ import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
-import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, STATE_TONES, type TokenMark } from '../stateBadges';
+import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, STATE_TONES, type TokenMark } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
@@ -761,9 +761,7 @@ export function drawTokens(
     const box = Math.min(tokenWidth, tokenHeight) * zoom;
     // Badges and marks hang over the rim: the HP bar and the name plate stand clear of them (screen px).
     const hang = compact ? { above: 0, below: 0 } : badgeReach(box, radius * zoom, scale, badges, square);
-    // The bar's room above the token is the one the upper-right (neutral) badge needs, whether or not the token carries one: a mark (smaller) fits in it too.
-    // Fixed per token size, so bars of equal tokens stand equally high whatever each carries (Robin 19.12., Odo and Goblin).
-    const barSlot = compact ? 0 : badgeReach(box, radius * zoom, scale, [{ kind: 'neutral', icon: 'neutral', count: 1 }], square).above;
+    const markAbove = marks.length === 0 ? 0 : markReach(box, radius * zoom, scale, square);
 
     // HP bar — NPC tokens use token.hp (GM-controlled visibility); player
     // tokens follow the character sheet. Shared with the hover panel so the
@@ -784,10 +782,10 @@ export function drawTokens(
     const hpFill = hpSource ? hpFillColour(Math.max(0, Math.min(1, hpSource.current / hpSource.max))) : '';
     if (hpSource && !compact) {
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      // 2 px clear of the badge slot, and above the outermost ring like the plate under it.
+      // As the plate stands under the token: 2 px clear of a badge or mark, and above an acting token's gold ring.
       const barRoom = Math.max(
-        Math.max(OVER_TOKEN_GAP * scale, barSlot + 2) / zoom,
-        outerRing > 0 ? outerRing + PLATE_BELOW_RING / zoom : 0,
+        Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2) / zoom,
+        active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
