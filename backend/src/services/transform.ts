@@ -49,6 +49,7 @@ import {
   type FormCreature, type FormView, type LimitsAtLevel, type TransformRule,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
+import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { TokenSizeSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
@@ -448,8 +449,34 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!(await sheetReadRule(member.campaignId, [character], [reader])).whole(reader, character)) return refuse('Character not found');
   const form = formOf(character.data);
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null };
-  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
-  const view = creature ? formView(character.data, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(character.data)) : null;
-  return { ok: true, form, view, remainingRounds: row?.remainingRounds ?? null };
+  return { ok: true, form, view: await formViewOf(character.data), remainingRounds: row?.remainingRounds ?? null };
+}
+
+/**
+ * The values of the form a sheet is in (its Armor Class and saves for combat events and saves, services/combatEvents.ts,
+ * effectClock.ts saveRoller), its creature read from the library; null outside a form or where its creature is gone.
+ */
+export async function formViewOf(sheet: unknown): Promise<FormView | null> {
+  const form = formOf(sheet);
+  const creature = await formCreatureOf(sheet);
+  return form && creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
+}
+
+/**
+ * What of a sheet still counts on a creature in a form (its Armor Class, saves and defenses; services/combatEvents.ts,
+ * effectClock.ts saveRoller): the effects on the creature itself (the sheet's own active effects, source kind `manual`:
+ * Shield of Faith, Barkskin) always; where the form keeps its mind (Wild Shape) its features too, all but its items
+ * (gear that merges into the form is the GM's call). The table's effects (ActiveEffect rows) are the caller's to add.
+ */
+export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind']): SourcedModifier[] {
+  return collectModifiers({ sheet }).filter((m) => m.source.kind === 'manual' || (mind === 'own' && m.source.kind !== 'item'));
+}
+
+/** The library creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind; null outside a form or where it is gone. */
+export async function formCreatureOf(sheet: unknown): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
+  const form = formOf(sheet);
+  if (!form) return null;
+  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
+  return creature && { ...creature, mind: form.mind };
 }

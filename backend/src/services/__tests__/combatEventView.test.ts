@@ -148,6 +148,17 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(save(), player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.roll).toEqual({ rollId: 'r2', total: 9, face: 7 });
   });
 
+  it('keeps a save\'s choice of abilities with a withheld DC, and a target\'s pick where its roll is kept', () => {
+    const event = save();
+    event.against = { kind: 'dc', dc: 29, ability: 'str', abilities: ['str', 'dex'] };
+    event.targets[1].ability = 'dex';
+    const other = player({ seen: seen(['pc', 'orc', 'bob', 'mage']), readsSave: (id) => id !== 'bob' });
+    const sent = projectCombatEvent(event, other)!;
+    expect(sent.against).toEqual({ kind: 'dc', ability: 'str', abilities: ['str', 'dex'] });
+    expect(sent.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.ability).toBeUndefined();
+    expect(projectCombatEvent(event, player())!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'bob')?.ability).toBe('dex');
+  });
+
   it('shows another player\'s character\'s amount and defense marks once applied, the switches off; an NPC\'s stays hidden', () => {
     const applied = (): CombatEvent => ({ ...save(), stage: 'applied', targets: [
       { creature: creature('bob', 'Brannoc'), outcome: 'fail', damage: { amount: 8471, applied: true, defenses: ['resistance'] } },

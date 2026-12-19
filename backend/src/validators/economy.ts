@@ -91,8 +91,13 @@ export const ContestRollSchema = z.object({
 }).strict();
 export type ContestRoll = z.infer<typeof ContestRollSchema>;
 
-/** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. */
-export const ReactionResolveSchema = z.object({ id, choice: z.enum(['use', 'skip']) }).strict();
+/** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. On a combat event's card, `option` names the reaction (one of its `options`) and `slotLevel` a spell's slot. */
+export const ReactionResolveSchema = z.object({
+  id,
+  choice: z.enum(['use', 'skip']),
+  option: z.string().min(1).max(200).optional(),
+  slotLevel: z.number().int().min(1).max(9).optional(),
+}).strict();
 export type ReactionResolve = z.infer<typeof ReactionResolveSchema>;
 
 /** `ready.fire`: the DM says a readied trigger happened. */

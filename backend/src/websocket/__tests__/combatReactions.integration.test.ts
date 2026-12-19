@@ -1,0 +1,350 @@
+// Added for Mistwarden on 2026-12-18.
+/**
+ * The reaction window of a combat event (services/combatEvents.ts, cards by services/reactions.ts), end to end over real
+ * sockets, in a fight:
+ * - Shield (SRD 5.1): a hit the +5 turns into a miss deals nothing; the reaction is marked, the slot spent, the effect on
+ *   (a later attack that round meets the higher AC, and no card);
+ * - Uncanny Dodge (SRD 5.1, rogue 5th level): the attack's damage halved;
+ * - no card where the reaction is used, the creature is at 0 hit points or incapacitated (its sheet), the attack is secret,
+ *   the reactions automation is manual, or for another player's creature; no Uncanny Dodge without rolled damage;
+ * - a reaction spent on one event closes the creature's card on another as Skip;
+ * - the GM skips every card at once (`combat.resolve`), a card's timeout counts as Skip, and so does a fight that ends.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestUser } from '../../__tests__/helpers/db';
+import { toJson } from '../../utils/prisma-json';
+import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+
+jest.setTimeout(40000);
+
+const runId = randomUUID().slice(0, 8);
+type Who = 'gm' | 'alice' | 'bob';
+const WHO: Who[] = ['gm', 'alice', 'bob'];
+let server: WsTestServer;
+const ids = {} as Record<Who, string>;
+let campaignId: string, mapId: string, wizardId: string, rogueId: string;
+const sockets = {} as Record<Who, ClientSocket>;
+const heard: Record<Who, Array<[string, unknown]>> = { gm: [], alice: [], bob: [] };
+
+const stats = {
+  strength: { score: 10, modifier: 0 }, dexterity: { score: 14, modifier: 2 }, constitution: { score: 14, modifier: 2 },
+  intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 8, modifier: -1 },
+};
+const wizard = () => ({
+  characterName: 'Aldra', classes: [{ name: 'Wizard', level: 3 }], level: 3, race: 'Human', proficiencyBonus: 2, spellcastingAbility: 'intelligence', acMode: 'computed',
+  stats, hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
+  spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] },
+});
+const rogue = () => ({
+  characterName: 'Brannoc', classes: [{ name: 'Rogue', level: 5 }], level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'manual', armorClass: 14,
+  stats, hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
+});
+const AC = fifthEditionArmorClass(wizard()).value!;
+
+const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
+const tokens = () => [
+  { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: wizardId, controlledBy: ids.alice, type: 'player', hp: null },
+  { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: rogueId, controlledBy: ids.bob, type: 'player', hp: null },
+  { ...base, id: 'orc', name: 'Orc', position: { x: 3, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 15, max: 15, temp: 0 }, statBlock: { ac: 13 } },
+];
+const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({
+  tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: null,
+});
+/** The orc's turn in round 1. */
+const fight = () => setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [combatant('orc', 'npc'), combatant('pc', 'player'), combatant('bob', 'player')] });
+const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+
+const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; eventId?: string }>;
+const last = (who: Who, id: string) => heard[who].filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent).at(-1);
+const offersTo = (who: Who) => heard[who].filter(([e]) => e === 'reaction.offer').map(([, p]) => p as ReactionOffer);
+const resolvedTo = (who: Who) => heard[who].filter(([e]) => e === 'reaction.resolved').map(([, p]) => p as { id: string; choice: string; by: string });
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 400));
+const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as ReturnType<typeof wizard>;
+const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
+
+/** The orc attacks: a total of `total` (no d20, so no natural 20), 20 slashing damage unless `damage` says. */
+const orcAttack = (targetTokenId: string, total: number, extra: { damage?: number; roll?: string; secret?: boolean } = {}) => ask('gm', 'combat.request', {
+  kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId, roll: { expression: extra.roll ?? `1d1+${total - 1}` },
+  damage: { expression: `1d1+${(extra.damage ?? 20) - 1}`, parts: [{ expression: `1d1+${(extra.damage ?? 20) - 1}`, type: 'slashing' }] },
+  ...(extra.secret && { secret: true }),
+});
+
+beforeAll(async () => {
+  for (const who of WHO) ids[who] = (await createTestUser({ email: `reactions-${who}-${runId}@test.mistwarden.local`, displayName: `Reactions ${who}` })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Reactions ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
+  rogueId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(rogue()) } })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: ids.gm, campaignId, role: 'GM', characterIds: [] },
+      { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [wizardId] },
+      { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [rogueId] },
+    ],
+  });
+  mapId = (await prisma.map.create({
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+  })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  for (const who of WHO) {
+    sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
+    sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
+  }
+});
+
+afterAll(async () => {
+  for (const s of Object.values(sockets)) s?.disconnect();
+  await server?.close();
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  fight();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  await prisma.character.update({ where: { id: rogueId }, data: { data: toJson(rogue()) } });
+  await automation({ effects: 'auto' });
+  await quiet();
+  for (const who of WHO) heard[who] = [];
+});
+
+describe('Shield', () => {
+  it('turns a hit into a miss: the reaction marked, the slot spent, the effect on, nothing applied', async () => {
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    const card = offersTo('alice')[0];
+    expect(card).toMatchObject({ kind: 'event', eventId, reactorTokenId: 'pc', text: "Orc's attack hits you.", options: [{ key: 'spell:shield', name: 'Shield', slotLevels: [1] }] });
+    expect(offersTo('gm').map((o) => o.id)).toEqual([card.id]);
+    expect(last('gm', eventId!)?.stage).toBe('awaitingReaction');
+    // Nothing is applied while the window is open, even under auto.
+    expect((await sheetOf(wizardId)).hp.current).toBe(300);
+    expect(await ask('gm', 'combat.apply', { eventId })).toEqual({ ok: false, error: 'That event still waits for reactions' });
+
+    expect(await ask('alice', 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    const gm = last('gm', eventId!) as CombatEvent;
+    expect(gm.targets[0]).toMatchObject({ outcome: 'miss', ac: AC + 5, reactions: [{ name: 'Shield', by: { tokenId: 'pc' }, ac: AC + 5 }] });
+    expect(gm.targets[0].damage).toBeUndefined();
+    // A player is not told the Armor Class (playersSeeTargetNumbers off), only that Shield was taken.
+    const alice = last('alice', eventId!)!;
+    expect(alice.targets[0]).toMatchObject({ outcome: 'miss', reactions: [{ name: 'Shield' }] });
+    expect(alice.targets[0].reactions?.[0].ac).toBeUndefined();
+    expect(resolvedTo('alice')).toEqual([{ id: card.id, choice: 'use', by: 'player' }]);
+
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 1 });
+    expect((await sheetOf(wizardId)).hp.current).toBe(300);
+    const rows = await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: wizardId } });
+    expect(rows.map((r) => (r.effect as { name: string }).name)).toEqual(['Shield']);
+
+    // The +5 holds for the rest of the round; the reaction is spent, so no card.
+    heard.alice = [];
+    const again = await orcAttack('pc', AC + 4);
+    await until(() => last('gm', again.eventId!)?.stage === 'applied', 'the second attack');
+    expect(last('gm', again.eventId!)?.targets[0]).toMatchObject({ outcome: 'miss', ac: AC + 5 });
+    expect(offersTo('alice')).toEqual([]);
+  });
+
+  it('leaves a hit the +5 does not reach a hit, its damage applied', async () => {
+    const { eventId } = await orcAttack('pc', AC + 5);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use', option: 'spell:shield', slotLevel: 1 })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 20, applied: true }, reactions: [{ name: 'Shield', ac: AC + 5 }] });
+    expect((await sheetOf(wizardId)).hp.current).toBe(280);
+  });
+
+  it('leaves a critical hit a hit whatever the +5', async () => {
+    // Every d20 a 20.
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.99999);
+    try {
+      const { eventId } = await orcAttack('pc', 0, { roll: '1d20' });
+      await until(() => offersTo('alice').length === 1, "Aldra's card");
+      expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      expect(last('gm', eventId!)?.roll).toMatchObject({ total: 20, face: 20 });
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true, ac: AC + 5, damage: { applied: true } });
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
+  it('refuses a slot level the sheet has none of, and the card stays open', async () => {
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    const card = offersTo('alice')[0];
+    expect(await ask('alice', 'reaction.resolve', { id: card.id, choice: 'use', slotLevel: 3 })).toEqual({ ok: false, error: 'No level 3 slot left for Shield' });
+    expect(await ask('alice', 'reaction.resolve', { id: card.id, choice: 'use', option: 'feature:uncanny dodge' })).toEqual({ ok: false, error: 'Pick one of the reactions offered' });
+    expect(economy('pc')?.reaction).not.toBe(true);
+    expect(await ask('alice', 'reaction.resolve', { id: card.id, choice: 'skip' })).toMatchObject({ ok: true });
+  });
+});
+
+describe('Uncanny Dodge', () => {
+  it('halves the damage of the attack that hits', async () => {
+    const { eventId } = await orcAttack('bob', 50);
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    const card = offersTo('bob')[0];
+    expect(card.options).toEqual([{ key: 'feature:uncanny dodge', name: 'Uncanny Dodge' }]);
+    expect(await ask('bob', 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 10, applied: true }, reactions: [{ name: 'Uncanny Dodge', damage: 'half' }] });
+    expect((await sheetOf(rogueId)).hp.current).toBe(290);
+    expect(economy('bob')).toMatchObject({ reaction: true });
+  });
+
+  it('rounds odd damage down', async () => {
+    const { eventId } = await orcAttack('bob', 50, { damage: 21 });
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: 10, applied: true });
+  });
+
+  it('is not offered where the attack damage is rolled by hand: nothing to halve', async () => {
+    await automation({ effects: 'auto', attackDamage: 'manual' });
+    const { eventId } = await orcAttack('bob', 50);
+    await until(() => last('gm', eventId!)?.stage === 'applied' || last('gm', eventId!)?.stage === 'resolved', 'the event');
+    await quiet();
+    expect(offersTo('bob')).toEqual([]);
+    expect(last('gm', eventId!)?.targets[0].damage).toBeUndefined();
+  });
+});
+
+describe('who is asked', () => {
+  it('asks only the creature\'s player and the GM: another player hears no card and cannot answer it', async () => {
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    await quiet();
+    expect(offersTo('bob')).toEqual([]);
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can answer this' });
+  });
+
+  it('asks nobody whose reaction is used this round: the event goes on at once', async () => {
+    const state = getState(campaignId);
+    state.combatants.find((c) => c.tokenId === 'pc')!.economy = { action: false, bonus: false, reaction: true, movementFt: 0 };
+    setState(campaignId, state);
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(offersTo('alice')).toEqual([]);
+    expect(offersTo('gm')).toEqual([]);
+    expect((await sheetOf(wizardId)).hp.current).toBe(280);
+  });
+
+  it('asks no creature at 0 hit points or incapacitated on its sheet', async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 300, current: 0, temporary: 0 } }) } });
+    const down = await orcAttack('pc', AC);
+    await until(() => last('gm', down.eventId!)?.stage === 'applied', 'the applied event');
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), conditions: ['incapacitated'] }) } });
+    const dazed = await orcAttack('pc', AC);
+    await until(() => last('gm', dazed.eventId!)?.stage === 'applied', 'the applied event');
+    expect(offersTo('alice')).toEqual([]);
+    expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('asks no player about a secret attack', async () => {
+    const { eventId } = await orcAttack('pc', AC, { secret: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    expect(offersTo('gm')).toEqual([]);
+    expect((await sheetOf(wizardId)).hp.current).toBe(280);
+  });
+
+  it('closes the creature\'s card on another event as Skip once its reaction is spent: that event goes on', async () => {
+    const first = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, 'the first card');
+    const second = await orcAttack('pc', AC + 10);
+    await until(() => offersTo('alice').length === 2, 'the second card');
+    const [one, two] = offersTo('alice');
+    expect([one.eventId, two.eventId]).toEqual([first.eventId, second.eventId]);
+    expect(await ask('alice', 'reaction.resolve', { id: one.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', first.eventId!)?.stage === 'applied' && last('gm', second.eventId!)?.stage === 'applied', 'both events applied');
+    expect(resolvedTo('alice')).toEqual(expect.arrayContaining([{ id: one.id, choice: 'use', by: 'player' }, { id: two.id, choice: 'skip', by: 'dm' }]));
+    expect(last('gm', second.eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 20, applied: true } });
+    expect(last('gm', second.eventId!)?.targets[0].reactions).toBeUndefined();
+  });
+
+  it('asks nobody where the reactions automation is manual, nor outside a fight', async () => {
+    await automation({ effects: 'auto', reactions: 'manual' });
+    const manual = await orcAttack('pc', AC);
+    await until(() => last('gm', manual.eventId!)?.stage === 'applied', 'the applied event');
+    await automation({ effects: 'auto' });
+    clearState(campaignId);
+    const outside = await orcAttack('pc', AC);
+    await until(() => last('gm', outside.eventId!)?.stage === 'applied', 'the applied event');
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('closing the window without a reaction', () => {
+  it('lets the GM skip every card at once with combat.resolve', async () => {
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('alice', 'combat.resolve', { eventId })).toMatchObject({ ok: false });
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 20, applied: true } });
+    expect(last('gm', eventId!)?.targets[0].reactions).toBeUndefined();
+    expect(economy('pc')?.reaction).not.toBe(true);
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+  });
+
+  it('counts the card of a fight that ended as Skip: the event goes on', async () => {
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    clearState(campaignId);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: false, error: 'That reaction is over' });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+    expect((await sheetOf(wizardId)).hp.current).toBe(280);
+  });
+
+  it('counts a card whose time ran out as Skip', async () => {
+    await automation({ effects: 'auto', reactionTimeout: '30s' });
+    const timers = jest.spyOn(global, 'setTimeout');
+    try {
+      const { eventId } = await orcAttack('pc', AC);
+      await until(() => offersTo('alice').length === 1, "Aldra's card");
+      expect(offersTo('alice')[0].expiresAt).toEqual(expect.any(Number));
+      // The card's own timer, run now rather than in 30 seconds.
+      const timeout = timers.mock.calls.find(([, ms]) => ms === 30_000)?.[0] as (() => void) | undefined;
+      expect(timeout).toBeDefined();
+      timeout!();
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'timeout' }]);
+      expect((await sheetOf(wizardId)).hp.current).toBe(280);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+});
