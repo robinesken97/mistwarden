@@ -4,7 +4,7 @@
 // entry, every other roll and every line of the page's own stays where it is. Oldest first, as the log keeps its entries.
 // ============================================
 
-import { loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
+import { loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
 import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
 import type { DiceRolledEvent } from '@/types';
 import { PLAY_LOG_LIMIT, type PlayLogEntry } from './usePlayRolls';
@@ -23,7 +23,7 @@ export function playLogItems(entries: readonly PlayLogEntry[], events: Readonly<
   const visible = viewerIsGm ? Object.fromEntries(Object.entries(events).filter(([id, e]) => !e.secret || own.has(id))) : events;
   // A roll of an event that is not in this log is a secret one (other people's are left out) or older than the history: its row shows the outcome only.
   const known = new Set(rolls.flatMap((r) => (r.id === undefined ? [] : [r.id])));
-  const hidden = (roll: CombatRoll | null | undefined) => roll != null && roll.rollId !== null && !known.has(roll.rollId) && (roll.secret === true || viewerIsGm);
+  const hidden = (roll: CombatRoll | null | undefined) => roll != null && roll.rollId !== null && !known.has(roll.rollId) && (markedSecret(roll) || viewerIsGm);
   const shown = Object.fromEntries(Object.entries(visible).map(([id, e]): [string, CombatEventSent] => [id, {
     ...e,
     roll: hidden(e.roll) ? undefined : e.roll,

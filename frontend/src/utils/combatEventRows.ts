@@ -20,6 +20,7 @@
 // ============================================
 
 import type { DiceRolledEvent } from '@/types';
+import type { CombatRoll } from '@/utils/rules/effects/combatEvent';
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
 import { FOLD_AT } from '@/components/ui/DiceFold';
 import { dieForExpression, type DieFace } from '@/utils/rollFormula';
@@ -482,3 +483,6 @@ export function mergeEventRolls<R extends EventRoll>({ rolls, order, events, ren
   for (; next < loose.length; next++) placed.push({ kind: 'event', key: `event:${loose[next].id}`, event: loose[next], rolls: [] });
   return order === 'newestFirst' ? placed.reverse() : placed;
 }
+
+/** A roll the server marks secret (`secret: true`, sent to GMs; #458 adds it to the mirrored CombatRoll type, so it is read off it here). */
+export const markedSecret = (roll: CombatRoll | null | undefined): boolean => (roll as (CombatRoll & { secret?: boolean }) | null | undefined)?.secret === true;

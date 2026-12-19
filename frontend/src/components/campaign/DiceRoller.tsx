@@ -20,8 +20,8 @@ import { CampaignStatus } from '@/types';
 import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
 import EventEntry, { resultWidth } from './combat/EventLog';
 import { useCombatEvents } from '@/stores/combatEventsStore';
-import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { combatColumns, loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
+import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
+import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -516,7 +516,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   // The log's entries, newest first as the rolls are: an event with its rolls in it, every other roll as it is. A secret event goes with the secret rolls.
   // With the eye off, a target whose roll is one of the secret rolls (an NPC's save) shows its outcome alone, as an onlooker reads it: no die, no total.
   const secretRollIds = new Set(rolls.flatMap((r) => (r.secret && r.id !== undefined ? [r.id] : [])));
-  const isSecretRoll = (roll: { rollId: string | null; secret?: boolean } | null | undefined) => roll != null && (roll.secret === true || (roll.rollId !== null && secretRollIds.has(roll.rollId)));
+  const isSecretRoll = (roll: CombatRoll | null | undefined) => roll != null && (markedSecret(roll) || (roll.rollId !== null && secretRollIds.has(roll.rollId)));
   const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret).map(([id, e]): [string, CombatEventSent] => [id, {
     ...e,
     roll: isSecretRoll(e.roll) ? undefined : e.roll,

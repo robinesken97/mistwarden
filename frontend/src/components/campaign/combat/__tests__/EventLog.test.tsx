@@ -312,7 +312,7 @@ describe('the sheet\'s log', () => {
 
   it('strips a roll the server marks secret, for any viewer, when the log does not hold it', () => {
     const event = sampleEvents('gm')['ev-fire'];
-    const marked: CombatEventSent = { ...event, targets: event.targets.map((t) => ('tokenId' in t.creature && t.creature.tokenId === 'odo' && t.roll ? { ...t, roll: { ...t.roll, secret: true } } : t)) };
+    const marked: CombatEventSent = { ...event, targets: event.targets.map((t) => ('tokenId' in t.creature && t.creature.tokenId === 'odo' && t.roll ? { ...t, roll: { ...t.roll, secret: true } as typeof t.roll } : t)) };
     show([], marked, false);
     openLog();
     expect(rowOf('odo').textContent).not.toContain('1d20');
