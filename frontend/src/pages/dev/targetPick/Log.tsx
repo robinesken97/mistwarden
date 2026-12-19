@@ -26,7 +26,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
 import { dieForExpression } from '@/utils/rollFormula';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
-import { AFTER_SUMS, KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
+import { AFTER_SUMS, KIND_INK, LOG_AIR, ON_TEXT_LINES, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
 import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -256,14 +256,14 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   ) : <TotalOnLine type={totalType} centre className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
-      <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
+      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, sums.length > 0 && ON_TEXT_LINES)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it).
             A giant spell folds here too (r14a2: the same DiceFold as the Dice tab), its sums per type over the total in the last column. */}
         <div className={cn(SEP, 'col-span-3 flex items-center')}>{dice}</div>
         {total !== undefined ? (
-          <div className={LAST}>
+          <div className={cn(LAST, sums.length > 0 && 'justify-start')}>
             {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} />)}
             <TotalOnLine type={sums.length ? undefined : totalType} className={sums.length ? AFTER_SUMS : undefined}>{total}</TotalOnLine>
           </div>
@@ -272,7 +272,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
     );
   }
   return (
-    <li data-log-entry="cast" className={cn('row row-lead', ENTRY)}>
+    <li data-log-entry="cast" className={cn('row row-lead', ENTRY, sums.length > 0 && ON_TEXT_LINES)}>
       {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
       {/* The boxes under the head's lines, inside the text block: the ring and the total centre on all of it, however many lines the head wraps to (03, 06i). */}
       <div className="row-text">{lines}<div className={NEXT_LINE}>{dice}</div></div>

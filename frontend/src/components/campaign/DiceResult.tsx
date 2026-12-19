@@ -35,8 +35,13 @@ export const TIME_LINE = '[vertical-align:.069em]';
 const SMALL_WORD = 'text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
-/** The list of a dice log (rules §6, the dice panel and the sheet's roll log alike): 16 px of ink from the hairline to an entry's first words, between all its lines and from its last words to the next hairline. */
-export const LOG_AIR = '[--row-air:1rem] [--row-l2:1rem]';
+/**
+ * The list of a dice log (rules §6, the dice panel and the sheet's roll log alike): 16 px of ink from the hairline to an entry's first words,
+ * between all its lines and from its last words to the next hairline. A text that wraps keeps the same 16 px between its own lines (Robin
+ * 19.12., "Meteor / Swarm" stood 8.5 apart): every line of an entry is one pitch, its capitals and --row-l2 (--row-l2-lh, which the rows'
+ * second lines use; the titles take it here). Only where text-box trims the capitals: without it a line box keeps its 20 px.
+ */
+export const LOG_AIR = '[--row-air:1rem] [--row-l2:1rem] supports-[text-box:trim-both_cap_alphabetic]:[--row-l2-lh:calc(1cap+var(--row-l2))] [&_.row-title]:leading-(--row-l2-lh)';
 /** A total: 24 px extrabold, on its capitals. Its box is as wide as the list's widest total (WIDEST, laid in it unseen by OnLine). */
 export const TOTAL = cn('text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 /** The list's totals (--roll-widest, set by widestTotal), a line each in an empty TOTAL span's ::after: OnLine lays it unseen in every figure box of the list, so every box is as wide as the widest of them by its own advance. */
@@ -110,6 +115,15 @@ export function SumOnLine({ type, amount, centre = false, className }: { type?: 
  * sum step under the last sum's. The ink between the last sum and the total is that much under --row-l2.
  */
 export const AFTER_SUMS = 'text-2xl -mt-[calc(1cap/6)]';
+
+/**
+ * A row whose right column is several lines (typed sums over the total, Robin 19.12.: "nicht schwebend"): one line grid for both columns.
+ * Text block and column stand at the row's top, not centred, so the n-th sum stands on the n-th line of the text (both 16 px words, one
+ * pitch: their capitals and --row-l2). The text starts as far down as the first sum's symbol overhangs its capitals, so that symbol is the
+ * row's first ink, --row-air under the hairline, and the name's capitals and the first sum's share one top. Lines of another height (a row of
+ * dice boxes, the fold) keep their own 16 px; from there the sums keep their even step instead (rules §6).
+ */
+export const ON_TEXT_LINES = '[&>.row-text]:self-start [&>.row-text]:text-base [&>.row-text]:pt-[calc((1rem-1cap)/2)] [&>.row-trail]:self-start';
 
 /**
  * The outcome column of a roll against a number (Robin 18.12., 03/03b/06b/06g): one fixed width for every entry of a list
@@ -302,7 +316,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         transition={{ duration: 0.3, ease: 'easeOut' }}
         data-dice-card
         // The app's one row (index.css ROWS): a ring, the text block and the total; the hairline over a row that follows a row is the rows' own.
-        className="row row-lead"
+        className={cn('row row-lead', sums.length > 1 && ON_TEXT_LINES)}
       >
         <span aria-hidden="true" className="row-ring">
           <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
@@ -336,7 +350,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               label's baseline (rules §6); the label's capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
-            className={cn(LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
+            className={cn(LINE_GAP, 'text-base leading-(--row-l2-lh) text-ink-muted [overflow-wrap:anywhere]', CAP)}
           >
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word; a hit with riders names each type, 8 px apart. */}
             {typesInLine
@@ -395,7 +409,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 });
               })}
             </div>)}
-            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
+            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}

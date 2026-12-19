@@ -20,7 +20,8 @@ const ON_CAPS_14 = 'inline-block [vertical-align:calc(.35em-.4375rem)] supports-
 
 /**
  * "[d6] 40 dice" (14/20 muted, the die the roll is made of, the plain dice for mixed dice) and the chevron that opens the boxes; open, the
- * boxes (`children`) take a line of their own under it, --row-l2 of ink apart. The chevron's 44 px hit area overhangs the 20 px line.
+ * boxes (`children`) take a line of their own under it, --row-l2 of ink apart. The chevron's 44 px hit area overhangs the line whole (its
+ * margins take it out of the line's height), so the line is as tall as its words' capitals and keeps --row-l2 of ink to the lines around it.
  */
 export default function DiceFold({ count, face, children }: { count: number; face: DieFace | null; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -32,7 +33,7 @@ export default function DiceFold({ count, face, children }: { count: number; fac
           {count} dice
         </span>
         <IconButton icon={ChevronDown} label={open ? 'Hide the dice' : 'Show the dice'} aria-expanded={open} ghost size="hit"
-          className={cn('-my-3 [&_svg]:transition-transform', open && '[&_svg]:rotate-180')} onClick={() => setOpen((o) => !o)} />
+          className={cn('-my-5.5 [&_svg]:transition-transform', open && '[&_svg]:rotate-180')} onClick={() => setOpen((o) => !o)} />
       </span>
       {open && <div className="basis-full">{children}</div>}
     </>
