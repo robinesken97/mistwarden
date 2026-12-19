@@ -31,16 +31,17 @@ import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, Parts, WaitingWord } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, Parts, WaitingWord, type MarkKind } from './parts';
+import Tooltip from '@/components/ui/Tooltip';
 import { damageLines, FACTS, SPELLS, sentTo, tokenById, type SpellKey, type TableFlags, type Viewer } from './data';
 
 export type LogForm = 'narrow' | 'wide';
 /** The list switches by its own width, never by the viewport (spec 15.12.): the wide form from 56 rem of list, the Dice tab's form under it. */
-export function AutoLog({ event, spell, viewer = 'gm', flags }: { event: CombatEvent; spell: SpellKey; viewer?: Viewer; flags?: TableFlags }) {
+export function AutoLog({ event, spell, viewer = 'gm', flags, dmg }: { event: CombatEvent; spell: SpellKey; viewer?: Viewer; flags?: TableFlags; dmg?: DamageLook }) {
   return (
     <div className="@container">
-      <div className="@min-[56rem]:hidden"><LogList event={event} spell={spell} form="narrow" viewer={viewer} flags={flags} /></div>
-      <div className="hidden @min-[56rem]:block"><LogList event={event} spell={spell} form="wide" viewer={viewer} flags={flags} /></div>
+      <div className="@min-[56rem]:hidden"><LogList event={event} spell={spell} form="narrow" viewer={viewer} flags={flags} dmg={dmg} /></div>
+      <div className="hidden @min-[56rem]:block"><LogList event={event} spell={spell} form="wide" viewer={viewer} flags={flags} dmg={dmg} /></div>
     </div>
   );
 }
@@ -100,10 +101,12 @@ function ConsequencesLead({ target, rolled, type, words }: { target: CombatTarge
   return <>{items}</>;
 }
 
+/** The marks of what changed a target's amount: half (a passed save), then its defense. */
+const marksOf = (t: CombatTargetSent): MarkKind[] => [...(t.damage?.half ? ['half' as const] : []), ...(t.damage?.defenses ?? []).filter((level) => level !== 'both')];
+
 /** What changed an amount: the struck rolled sum and the marks of half and a defense, or nothing. */
 function ChangedBy({ target, rolled }: { target: CombatTargetSent; rolled?: number }) {
-  const hit = target.damage;
-  const marks = [...(hit?.half ? ['half' as const] : []), ...(hit?.defenses ?? []).filter((level) => level !== 'both')];
+  const marks = marksOf(target);
   if (!isStruck(target, rolled) && !marks.length) return null;
   return (
     <span className="inline-flex items-center gap-u4">
@@ -135,18 +138,45 @@ function ConsequenceItem({ c, words }: { c: CombatConsequence; words?: string[] 
 }
 
 /**
+ * How the damage column words what changed an amount (Robin 19.12., A14 "unruhig"; the dev page's ?dmg=, r14a):
+ *   a = the struck rolled sum under the amount, each centred on the column's line by its figures, the marks in a fixed slot RIGHT of the struck sum
+ *       (the line no longer moves with one or two marks);
+ *   b = one line: [symbol] amount [marks], the amount on the line, the rolled sum in the amount's tooltip;
+ *   c = the amount on the line, the marks alone centred under it; no struck sum (it is the cast's total, in the cast's head).
+ */
+export type DamageLook = 'a' | 'b' | 'c';
+/** The marks' slot: two 16 px marks 4 px apart and 4 px to the figure (half and a defense are the most a target has). */
+const SLOT_MARKS = '2.5rem';
+const STRUCK = cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums text-ink-muted line-through', CAP);
+const Marks = ({ marks, className }: { marks: MarkKind[]; className?: string }) => <span className={cn('flex items-center gap-u4', className)}>{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>;
+
+/**
  * A target's damage in a value column, the narrow list's damage column and the wide form's consequence column alike (Robin 18.12.,
  * 05ck "centre on the text", brief 13b): the amount on the column's own line, its symbol in the slot left of the list's one amount box;
- * under it, 8 px of air, what changed it (the struck rolled sum, the marks), centred on the same line. A target the viewer is sent no
- * amount for gets nothing (no lone symbol).
+ * what changed it as `look` says (DamageLook). A target the viewer is sent no amount for gets nothing (no lone symbol).
  */
-export function DamageOnLine({ target, rolled, type, bold }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean }) {
+export function DamageOnLine({ target, rolled, type, bold, look = 'a' }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; look?: DamageLook }) {
   const hit = target.damage;
   if (!hit || hit.amount === undefined) return null;
+  const applied = bold ?? !!hit.applied;
+  const marks = marksOf(target);
+  const struck = isStruck(target, rolled);
+  if (look === 'b') {
+    const figure = <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={applied ? '' : undefined}>{hit.amount}</span>;
+    return (
+      <span className="flex w-full whitespace-nowrap" data-consequence="damage">
+        <OnLine slot={SLOT_MARKS} symbol={<span className={cn('flex', SYMBOL_GAP.typed.mr)}><DamageTypeIcon type={type} size={16} /></span>} after={marks.length > 0 && <Marks marks={marks} className="ml-1" />}>
+          {struck ? <Tooltip content={`${rolled} rolled.`} tap>{figure}</Tooltip> : figure}
+        </OnLine>
+      </span>
+    );
+  }
   return (
     <span className="flex w-full flex-col items-center gap-2 whitespace-nowrap" data-consequence="damage">
-      <AmountOnLine type={type} applied={bold ?? !!hit.applied}>{hit.amount}</AmountOnLine>
-      <ChangedBy target={target} rolled={rolled} />
+      <AmountOnLine type={type} applied={applied}>{hit.amount}</AmountOnLine>
+      {look === 'c'
+        ? marks.length > 0 && <Marks marks={marks} />
+        : (struck || marks.length > 0) && <OnLine slot={SLOT_MARKS} after={marks.length > 0 && <Marks marks={marks} className="ml-1" />}><span className={STRUCK}>{struck ? rolled : ''}</span></OnLine>}
     </span>
   );
 }
@@ -156,11 +186,11 @@ export function DamageOnLine({ target, rolled, type, bold }: { target: CombatTar
  * every line centred on the column's own vertical line, in every row alike (rules 2); the whole content is centred vertically on the
  * row (Robin 18.12., 06b, "centre all of it vertically"), so a row with the second line has no amount above the middle of its neighbours.
  */
-function DamageCell({ target, rolled, type }: { target: CombatTargetSent; rolled?: number; type: DamageType }) {
+function DamageCell({ target, rolled, type, look }: { target: CombatTargetSent; rolled?: number; type: DamageType; look?: DamageLook }) {
   if (target.damage?.amount === undefined) return <div aria-hidden="true" />;
   return (
     <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column="">
-      <DamageOnLine target={target} rolled={rolled} type={type} />
+      <DamageOnLine target={target} rolled={rolled} type={type} look={look} />
     </div>
   );
 }
@@ -340,7 +370,7 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
 }
 
 /** One target's save, from the stored event as the viewer is sent it: indented under its cast, on the cast's line (Z1). */
-export function SaveEntry({ spell, target, form, rolled, words = [], settled = false }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; rolled?: number; /** The list's conditions (one word box per column). */ words?: string[]; /** The GM's log of a resolved cast: a target nothing happened to says so (06c). A player is not sent hidden consequences, so never there. */ settled?: boolean }) {
+export function SaveEntry({ spell, target, form, rolled, words = [], settled = false, dmg }: { spell: SpellKey; target: CombatTargetSent; form: LogForm; rolled?: number; /** The list's conditions (one word box per column). */ words?: string[]; /** The GM's log of a resolved cast: a target nothing happened to says so (06c). A player is not sent hidden consequences, so never there. */ settled?: boolean; dmg?: DamageLook }) {
   const s = SPELLS[spell];
   const id = (target.creature as CombatCreature).tokenId;
   const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
@@ -368,7 +398,7 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
         {dice ? <div className={cn(SEP, 'flex items-center')}>{dice}</div> : <div aria-hidden="true" />}
         {hasConsequence(target) ? (AMOUNTS_LEAD
           ? <div className={cn(VALUE, 'flex-col gap-(--row-l2)', target.damage?.amount !== undefined && 'items-start')}><ConsequencesLead target={target} rolled={rolled} type={type} words={words} /></div>
-          : <div className={VALUE_LINES}><DamageOnLine target={target} rolled={rolled} type={type} />{target.consequences?.map((c) => <ConsequenceItem key={c.kind} c={c} words={words} />)}</div>)
+          : <div className={VALUE_LINES}><DamageOnLine target={target} rolled={rolled} type={type} look={dmg} />{target.consequences?.map((c) => <ConsequenceItem key={c.kind} c={c} words={words} />)}</div>)
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
         {roll ? <div className={LAST}><TotalOnLine>{roll.total}</TotalOnLine></div> : <div aria-hidden="true" />}
@@ -386,7 +416,7 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
         {/* A condition on a line of its own, so every entry breaks the same way (Robin 18.12., 06e); the damage has its column. */}
         {!!target.consequences?.length && <div className={cn(NEXT_LINE, 'flex items-center gap-u12')}>{target.consequences.map((c) => <ConsequenceItem key={c.kind} c={c} />)}</div>}
       </div>
-      <DamageCell target={target} rolled={rolled} type={type} />
+      <DamageCell target={target} rolled={rolled} type={type} look={dmg} />
       <span className="row-trail"><Result outcome={target.outcome as 'success' | 'fail'} total={roll?.total} /></span>
     </li>
   );
@@ -410,7 +440,7 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
 }
 
 /** The entries of a cast in order: the cast, then a save per target, as `viewer` is sent it (with the campaign's switches). */
-export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags }) {
+export function LogList({ event, spell, form, viewer = 'gm', flags, dmg = 'a' }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags; dmg?: DamageLook }) {
   const sent = sentTo(event, viewer, flags);
   // One figure box for the whole list (DiceResult rollColumns): the widest total. The narrow columns still count its figures, two at least.
   const totals = [String(event.damage?.total ?? ''), ...sent.targets.map((t) => String(t.roll?.total ?? ''))];
@@ -422,8 +452,11 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
   // column also as wide as a struck sum with two marks (28 + H + R, 61 px); a three-digit list widens both. Two digits need 60.9 and 76.4 px:
   // 3.875 and 4.75 rem keep the phone's lines whole (as before); the result column's 0.4 px short moves its figures 0.2 px (OnLine's clamp).
+  // Damage looks a and b (r14a) centre a figure between the marks' slot and its mirror: the column is the amount box and two marks' slots wide
+  // where any target has a mark (a bold 16 px figure is under 11 px; ch here would be the regular one's and move a bold amount 1 px).
+  const marked = dmg !== 'c' && sent.targets.some((t) => marksOf(t).length > 0);
   const columns: Record<string, string> = form === 'narrow'
-    ? { '--dmg-col': amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
+    ? { '--dmg-col': marked ? `calc(${amountDigits} * .6875rem + 2 * ${SLOT_MARKS})` : amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
     : {};
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
@@ -431,7 +464,7 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />
-        : <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} rolled={event.damage?.total} words={words} settled={viewer === 'gm' && event.stage !== 'rolled'} />)}
+        : <SaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} target={t} form={form} rolled={event.damage?.total} words={words} settled={viewer === 'gm' && event.stage !== 'rolled'} dmg={dmg} />)}
     </ul>
   );
 }

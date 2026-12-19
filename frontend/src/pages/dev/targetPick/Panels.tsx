@@ -32,7 +32,7 @@ import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import OnLine from '@/components/ui/OnLine';
 import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
-import { DamageOnLine } from './Log';
+import { DamageOnLine, type DamageLook } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -297,12 +297,12 @@ const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify
 const FOLGE_W = 'w-[8.5rem]';
 
 /** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `words` (the card's conditions): in the column, the condition's word on the column's line in a box as wide as the longest, its symbol in the slot left of the box (Robin 18.12., 05c; OnLine). */
-function Folge({ t, rolled, words, digits }: { t: CombatTarget; rolled: number | null; words?: string[]; /** In the column: the card's longest amount (one box for every amount). */ digits?: number }) {
+function Folge({ t, rolled, words, digits, dmg }: { t: CombatTarget; rolled: number | null; words?: string[]; /** In the column: the card's longest amount (one box for every amount). */ digits?: number; dmg?: DamageLook }) {
   const hit = t.damage;
   const condition = t.consequences?.find((c) => c.kind === 'condition');
   // In the column: the amount on the column's line, its symbol in the slot, the struck sum and the marks under it (the log's DamageOnLine, brief 13b).
   if (hit && digits) {
-    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold /></span>;
+    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold look={dmg} /></span>;
   }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
@@ -340,7 +340,7 @@ function Folge({ t, rolled, words, digits }: { t: CombatTarget; rolled: number |
   return <span className={cn('inline-block text-center text-sm text-ink-muted', FOLGE_W, CAP)}>No effect</span>;
 }
 
-export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: CombatEvent; auto: boolean }) {
+export function ResultCard({ spell, event, auto, dmg }: { spell: SpellKey; event: CombatEvent; auto: boolean; dmg?: DamageLook }) {
   const s = SPELLS[spell];
   const ability = s.ability as Ab;
   const rolled = event.damage?.total ?? null;
@@ -364,7 +364,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         trailing={(
           <>
             <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
-            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} digits={digits} /></span>
+            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} digits={digits} dmg={dmg} /></span>
           </>
         )} />
     );
