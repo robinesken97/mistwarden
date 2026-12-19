@@ -183,6 +183,14 @@ export const modifierSchema = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
+  // A reaction (effects/reactions.ts): more Armor Class against the triggering hit and the rounds after (Shield), or its damage halved (Uncanny Dodge).
+  z.object({
+    kind: z.literal('reaction'),
+    reaction: z.discriminatedUnion('do', [
+      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: whole(1, 10), rounds: whole(1, 10) }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('halve') }).strict(),
+    ]),
+  }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19) }).strict(),
@@ -353,7 +361,7 @@ export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
-/** `time.pass`: minutes, or a rest (an hour, or eight). */
+/** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */
 export const TimePassSchema = z.union([
   z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
   z.object({ rest: z.enum(['short', 'long']) }).strict(),

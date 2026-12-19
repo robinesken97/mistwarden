@@ -29,6 +29,7 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
+import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
@@ -79,13 +80,8 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
 const plusMinus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${-n}`);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; Fighter either. Shown, not enforced. */
-export const PREREQUISITES: Record<string, { all?: Ability[]; any?: Ability[] }> = {
-  barbarian: { all: ['strength'] }, bard: { all: ['charisma'] }, cleric: { all: ['wisdom'] }, druid: { all: ['wisdom'] },
-  fighter: { any: ['strength', 'dexterity'] }, monk: { all: ['dexterity', 'wisdom'] }, paladin: { all: ['strength', 'charisma'] },
-  ranger: { all: ['dexterity', 'wisdom'] }, rogue: { all: ['dexterity'] }, sorcerer: { all: ['charisma'] },
-  warlock: { all: ['charisma'] }, wizard: { all: ['intelligence'] },
-};
+/** SRD 5.1 "Multiclassing", Prerequisites (utils/rules/tableRules.ts): every ability listed, 13 or higher; Fighter either. The campaign's table rule decides whether they bind. */
+export const PREREQUISITES: Readonly<Record<string, { all?: readonly Ability[]; any?: readonly Ability[] }>> = MULTICLASS_PREREQUISITES;
 
 const CASTER_WORDS: Record<string, string> = { full: 'Full', half: 'Half', third: 'Third', pact: 'Pact', none: 'None' };
 
@@ -221,6 +217,11 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // shortcut: kept by the wizard and the builder only; the server saves a sheet with a feat or a second class all the same. Refuse it there if a player edits round it.
   const shownCampaign = useOptionalCampaign()?.campaign;
   const optional = optionalRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.optionalRules : character.campaign?.optionalRules);
+  // The table rules (Campaign.rules, utils/rules/tableRules.ts): how a level's hit points are taken, and whether a new class asks for its ability scores. The server judges the saved level-up by them too.
+  const table = tableRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.rules : character.campaign?.rules);
+  // The DM can always level up (the server lets the DM through): the table's hit point and class rules bind the players.
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  const hpWays = levelUpHpWays(isGm ? 'choose' : table.levelUpHp);
   const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);
 
   const needsSplit = !sheet.classes?.length;
@@ -232,8 +233,12 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   const [classId, setClassId] = useState<string | null>(null);
   const [subclassName, setSubclassName] = useState('');
-  const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
+  const [pickedHpMode, setHpMode] = useState<'average' | 'roll'>('average');
+  // A rule that allows one way only sets it, whatever was picked.
+  const hpMode: 'average' | 'roll' = !hpWays.average ? 'roll' : !hpWays.roll ? 'average' : pickedHpMode;
   const [roll, setRoll] = useState(1);
+  // A roll counts once it is made, here or at the table: a rule that leaves only the roll starts without one.
+  const [rolled, setRolled] = useState(false);
   const [chosenImprovement, setImprovement] = useState<ImprovementMode>('two');
   const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
@@ -325,9 +330,13 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       : null;
   const splitTotal = classes.reduce((sum, c) => sum + c.level, 0);
   const splitReady = classes.length > 0 && splitTotal === sheet.level && classes.every((c) => c.level > 0 && c.name.trim());
+  // A new class asks for its ability scores and those of the classes held, where the campaign enforces them (SRD 5.1, Multiclassing).
+  const abilityScore = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
+  const minimumsUnmet = !isGm && !!classRow && classes.length > 0 && !classes.some((c) => sameName(c.name, classRow.name)) && !mayMulticlassInto(table, classRow.name, classes.map((c) => c.name), abilityScore);
   const subclassMissing = !!preview?.subclassDue && subclassOptions.length > 0 && !subclassName;
   const canNext = step === 'split' ? splitReady
-    : step === 'class' ? !!classRow && !!preview && !subclassMissing
+    : step === 'class' ? !!classRow && !!preview && !subclassMissing && !minimumsUnmet
+      : step === 'hp' ? hpMode === 'average' || rolled
       : notNeeded ? true
       : step === 'asi' ? improvement === 'feat' ? !!feat.name.trim() : !!asi
         : true;
@@ -434,6 +443,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             )}
             {step === 'class' && (
               <ClassStep
+                enforced={table.multiclassMinimums}
                 sheet={sheet}
                 library={offered}
                 classes={classes}
@@ -443,11 +453,11 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 subclassOptions={subclassOptions}
                 subclassName={subclassName}
                 onSubclass={setSubclassName}
-                onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); }}
+                onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); setRolled(false); }}
               />
             )}
             {step === 'hp' && cls && (
-              <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={setRoll} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
+              <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={isGm ? 'choose' : table.levelUpHp} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
             )}
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
@@ -613,7 +623,9 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detailTexts, preview, subclassOptions, subclassName, onSubclass, onSelect }: {
+function ClassStep({ sheet, library, classes, selected, detailTexts, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced }: {
+  /** The campaign asks for the ability minimums of a new class. */
+  enforced: boolean;
   sheet: FifthEditionCharacterData;
   library: ClassListRow[];
   classes: FifthEditionClassLevel[];
@@ -686,7 +698,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
                 { key: 'new', dot: prereqMet(prereq) ? 'bg-success' : 'bg-danger', children: <>{selected.name}: {prereqText(prereq)}</> },
                 ...ownPrereqs.map((p, i) => ({ key: `own-${i}`, dot: prereqMet(p) ? 'bg-success' : 'bg-danger', children: <>{classes[i]?.name}: {prereqText(p)}</> })),
               ]} />
-              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">SRD 5.1 asks for these; the DM decides.</p>
+              <p className="mt-[0.375rem] text-[0.8125rem] leading-[1.45] text-ink-muted">{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these; this campaign ignores them.'}</p>
             </div>
           )}
           {preview.subclassDue && (
@@ -712,26 +724,33 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
 }
 
 /** One of the two hit-point choices: name, description and a 44-px control row beside a big value; a phone stacks name, value, control. */
-function HpChoice({ on, name, description, value, control, onClick }: {
+function HpChoice({ on, name, description, value, control, onClick, disabled }: {
   on: boolean; name: string; description: string; value: React.ReactNode; control: React.ReactNode; onClick: () => void;
+  /** The campaign's rule leaves this way out. */
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-pressed={on}
+      disabled={disabled}
       onClick={onClick}
       className={cn(OPTION, on ? OPTION_ON : OPTION_OFF, 'flex flex-col items-center gap-u8 px-u12 py-3 text-center sm:p-u16')}
     >
       <span className="font-heading text-base font-bold leading-6 sm:text-[1.1875rem]">{name}</span>
-      <span className="-mt-u8 text-[0.875rem] leading-[1.125rem] text-ink-muted max-sm:hidden">{description}</span>
+      <span className={cn('-mt-u8 text-[0.875rem] leading-[1.125rem] text-ink-muted', !disabled && 'max-sm:hidden')}>{description}</span>
       <span className={cn('font-heading text-[2.75rem] font-bold leading-[2.75rem] sm:text-[3.5rem] sm:leading-none', !on && 'text-ink-muted')}>{value}</span>
-      <span className="flex">{control}</span>
+      {!disabled && <span className="flex">{control}</span>}
     </button>
   );
 }
 
-function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
+function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, rule }: {
+  /** The die has been rolled (or entered): until then a rolled choice shows no number and no gain. */
+  rolled: boolean;
   sheet: FifthEditionCharacterData; cls: LibraryClass; mode: 'average' | 'roll'; roll: number;
+  /** The campaign's hit points on level-up rule: which ways are open, and whether a rolled 1 is rolled again. */
+  rule: LevelUpHp;
   onMode: (m: 'average' | 'roll') => void; onRoll: (n: number) => void; gain?: number; after?: number;
 }) {
   const die = cls.progression.hitDie;
@@ -739,37 +758,41 @@ function HpStep({ sheet, cls, mode, roll, onMode, onRoll, gain, after }: {
   const average = averageHitDie(die);
   const before = sheet.hp?.maximum;
   const chosen = <span className="inline-flex h-11 items-center gap-u8 whitespace-nowrap rounded-full border border-brand/60 bg-brand/14 px-u16 text-sm font-semibold text-brand-ink"><Check className="size-4" aria-hidden="true" /> Chosen</span>;
-  const rollDie = () => { onRoll(1 + Math.floor(Math.random() * die)); onMode('roll'); };
+  const ways = levelUpHpWays(rule);
+  const rollDie = () => { onRoll(levelUpHpDie(rule, die, (sides) => 1 + Math.floor(Math.random() * sides))); onMode('roll'); };
   return (
     <>
       <div className="grid grid-cols-2 gap-[0.625rem] sm:gap-u12">
         <HpChoice
           on={mode === 'roll'}
           name={`Roll d${die}`}
-          description="Roll at the table or here."
-          value={mode === 'roll' ? roll : '–'}
-          onClick={rollDie}
-          control={mode === 'roll' ? chosen : <span className={ACCENT_BUTTON}><Box className="size-[1.125rem]" aria-hidden="true" /> Roll</span>}
+          description={!ways.roll ? 'Not open in this campaign.' : rule === 'rerollOnes' ? 'Roll at the table or here. A 1 is rolled once more.' : 'Roll at the table or here.'}
+          value={mode === 'roll' && rolled ? roll : '–'}
+          disabled={!ways.roll}
+          // A rule that leaves only the roll takes the first one; a click after it is no second try.
+          onClick={mode === 'roll' && rolled && !ways.average ? () => undefined : rollDie}
+          control={mode === 'roll' && rolled ? chosen : <span className={ACCENT_BUTTON}><Box className="size-[1.125rem]" aria-hidden="true" /> Roll</span>}
         />
         <HpChoice
           on={mode === 'average'}
           name="Take the average"
-          description={`The fixed value for a d${die}.`}
+          description={!ways.average ? 'Not open in this campaign.' : `The fixed value for a d${die}.`}
           value={average}
+          disabled={!ways.average}
           onClick={() => onMode('average')}
           control={mode === 'average' ? chosen : <span className={BUTTON}>Choose</span>}
         />
       </div>
-      {mode === 'roll' && <Stepper label={`d${die} rolled at the table`} value={roll} min={1} max={die} onChange={onRoll} />}
+      {mode === 'roll' && rolled && <Stepper label={`d${die} rolled at the table`} value={roll} min={1} max={die} onChange={onRoll} />}
       <div className="grid grid-cols-2 gap-[0.625rem] sm:grid-cols-3 sm:gap-u12">
         <Stat className="max-sm:hidden" label="Hit die" icon={Dices} value={`d${die}`} note={cls.name} />
-        <Stat label="Gained" icon={HeartPlus} value={gain === undefined ? '–' : signed(gain)} note={`${mode === 'average' ? average : roll} ${plusMinus(con)} Constitution`} />
+        <Stat label="Gained" icon={HeartPlus} value={gain === undefined || (mode === 'roll' && !rolled) ? '–' : signed(gain)} note={`${mode === 'average' ? average : roll} ${plusMinus(con)} Constitution`} />
         <Stat
           label="New maximum"
           icon={Heart}
           before={before}
-          value={after ?? '–'}
-          note={gain === undefined ? undefined : <><span className="max-sm:hidden">Current hit points rise by {gain} too</span><span className="sm:hidden">Current HP too</span></>}
+          value={mode === 'roll' && !rolled ? '–' : after ?? '–'}
+          note={gain === undefined || (mode === 'roll' && !rolled) ? undefined : <><span className="max-sm:hidden">Current hit points rise by {gain} too</span><span className="sm:hidden">Current HP too</span></>}
         />
       </div>
     </>

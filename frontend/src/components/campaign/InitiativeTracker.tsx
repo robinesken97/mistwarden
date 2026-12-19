@@ -1063,7 +1063,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                 </RowGroup>}
 
                 {/* Time outside a fight: counts the rounds of the table's effects */}
-                <PassTime />
+                <PassTime rules={campaign?.rules} />
               </div>
             )}
 
