@@ -675,7 +675,11 @@
         "castingTime": "casting time 3196",
         "range": "range 3197",
         "duration": "duration 3198",
-        "school": "school 3199"
+        "school": "school 3199",
+        "fromChoice": {
+          "feature": "from choice feature 3211",
+          "option": "from choice option 3212"
+        }
       }
     ]
   },
@@ -784,7 +788,10 @@
       "option": "option 9102",
       "level": 3,
       "detail": "detail 9103",
-      "replaced": "replaced 9104"
+      "replaced": "replaced 9104",
+      "spells": [
+        "spells 9105"
+      ]
     }
   ]
 }
