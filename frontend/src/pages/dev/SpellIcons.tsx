@@ -5,7 +5,7 @@
 // rows) and the play page's roll log (PlayRollLog) take whatever spellSymbol gives;
 // the Library rows are drawn twice, "today" (the school's glyph, spellSymbol with
 // a school only) and "new" (the whole spell). Sample names are SRD 5.1, except
-// the one invented non-SRD spell (Glimmer Lance).
+// the one fixture (Sample spell).
 // ============================================
 
 import { useEffect, useState } from 'react';
@@ -61,7 +61,7 @@ const SAMPLES: Sample[] = [
   { name: 'Revivify', level: 3, school: 'Necromancy', why: 'map', extra: { range: 'Touch' } },
   { name: 'Prayer of Healing', level: 2, school: 'Evocation', why: 'effect', extra: { healing: '2d8+mod', castingTime: '10 minutes' } },
   { name: 'Burning Hands', level: 1, school: 'Evocation', why: 'effect', extra: { damage: '3d6 fire', saveAbility: 'dexterity', range: 'Self (15-foot cone)' } },
-  { name: 'Glimmer Lance', level: 2, school: 'Evocation', why: 'effect', extra: { damage: '3d8 radiant', attackType: 'ranged' } },
+  { name: 'Sample spell', level: 2, school: 'Evocation', why: 'effect', extra: { damage: '3d8 radiant', attackType: 'ranged' } },
   { name: 'Detect Magic', level: 1, school: 'Divination', why: 'school', extra: { range: 'Self' } },
   { name: 'Disguise Self', level: 1, school: 'Illusion', why: 'school', extra: { range: 'Self' } },
   { name: 'Alarm', level: 1, school: 'Abjuration', why: 'icon', extra: { range: '30 feet' } },
@@ -115,14 +115,20 @@ function LibraryList({ today }: { today: boolean }) {
   );
 }
 
+/** `?all&nolines`: the look decision without the lucide line icons (only glyphs, condition pictograms, damage and area symbols): a spell whose mark is a line icon has its school's glyph. */
+function symbolOf(r: { name: string; school: string; damage: string | null; healing: string | null; element: string }, noLines: boolean) {
+  const s = spellSymbol(r);
+  return noLines && s.mark?.startsWith('lucide:') ? spellSymbol(r.school) : s;
+}
+
 /** Every SRD spell at 1x (?all): the contact sheet of the symbol mapping, as the library draws each (name only, as the sheet's unlinked rows have it, plus the library's mechanics). */
-function AllSpells() {
+function AllSpells({ noLines }: { noLines: boolean }) {
   const rows = (facts.rows as [string, number, string, string | null, string | null, string][]).map(([name, level, school, damage, healing, element]) => ({ name, level, school, damage, healing, element }));
   return (
     <ul data-section="all" className="grid w-full max-w-[85rem] grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-6">
       {rows.map((r) => (
         <li key={r.name} className="flex items-center gap-2">
-          <SymbolDisc {...spellSymbol(r)} className="size-10" />
+          <SymbolDisc {...symbolOf(r, noLines)} className="size-10" />
           <span className="min-w-0 text-sm leading-tight">{r.name}</span>
         </li>
       ))}
@@ -136,7 +142,7 @@ export default function SpellIcons() {
   // The log opens as the play page's bar does.
   useEffect(() => { (document.querySelector('[data-play-log] button[aria-expanded=false]') as HTMLElement | null)?.click(); }, []);
   if (new URLSearchParams(window.location.search).has('all')) {
-    return <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6"><AllSpells /></main>;
+    return <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6"><AllSpells noLines={new URLSearchParams(window.location.search).has('nolines')} /></main>;
   }
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">

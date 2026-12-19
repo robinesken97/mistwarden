@@ -10,7 +10,7 @@ import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
 import srdSpells from '../../../../backend/src/services/__tests__/fixtures/open5eSrdSpells.json';
 import facts from './fixtures/srdSpellFacts.json';
-import { SRD_SPELL_MARKS } from '../spellMarks';
+import { SPELL_MARK_FAMILIES, SPELL_SCHOOL_ONLY, SRD_SPELL_MARKS } from '../spellMarks';
 
 const creature = (challengeRating: string | null, creatureType: string | null) =>
   ({ challengeRating, creatureType, statBlock: { creatureType } as NpcStatBlock }) as Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>;
@@ -215,7 +215,7 @@ describe("a spell's own symbol", () => {
     expect(heal.src).not.toBe(school.src);
     expect(heal.damage).toBeUndefined();
     expect(spellSymbol({ name: 'Burning Hands', school: 'Evocation', damage: '3d6 fire' })).toEqual({ ...school, damage: 'fire' });
-    expect(spellSymbol({ name: 'Glimmer Lance', school: 'Evocation', damage: '3d8 radiant' }).damage).toBe('radiant');
+    expect(spellSymbol({ name: 'Sample spell', school: 'Evocation', damage: '3d8 radiant' }).damage).toBe('radiant');
     expect(spellSymbol({ name: 'Frost Thing', school: 'Evocation', damage: '', element: 'cold' }).damage).toBe('cold');
     // Water and none are no damage type; an unknown word neither.
     expect(spellSymbol({ name: 'Tide', school: 'Evocation', element: 'water' })).toEqual(school);
@@ -235,16 +235,16 @@ describe('every SRD spell has a symbol on purpose', () => {
   const rows = (facts.rows as [string, number, string, string | null, string | null, string][])
     .map(([name, level, school, damage, healing, element]) => ({ name, level, school, damage, healing, element }));
   const rule = (name: string) => spellSymbolRule(rows.find((r) => r.name === name)!);
-  /** The SRD spells nothing plainly fits: the plain school glyph (docs: .claude/work-1218/zielwahl/r14f/zuordnung.md). */
+  /** The SRD spells nothing plainly fits, and those whose mark went to a better-fitting spell: the plain school glyph (docs: .claude/work-1218/zielwahl/r14f2/legende-14f2.md). */
   const SCHOOL_GLYPH: Record<string, string[]> = {
-    Abjuration: ['Dispel Evil and Good', 'Forbiddance', 'Globe of Invulnerability', 'Magic Circle', 'Protection from Poison', 'Stoneskin'],
-    Conjuration: ['Conjure Celestial', 'Conjure Elemental', 'Conjure Fey', 'Conjure Minor Elementals', 'Find Steed', 'Floating Disk', 'Guardian of Faith', 'Instant Summons', 'Maze', 'Planar Ally', 'Unseen Servant'],
-    Divination: ['Commune', 'Divination', 'Foresight', 'Telepathic Bond'],
-    Enchantment: ['Antipathy/Sympathy', 'Compulsion'],
-    Evocation: ['Contingency', 'Divine Word', 'Faerie Fire', 'Forcecage', 'Resilient Sphere'],
-    Illusion: ["Arcanist's Magic Aura", 'Creation', 'Hallucinatory Terrain', 'Hypnotic Pattern', 'Mirage Arcane', 'Mislead', 'Phantom Steed', 'Programmed Illusion', 'Project Image', 'Seeming'],
-    Necromancy: ['Astral Projection', 'Eyebite', 'Magic Jar'],
-    Transmutation: ['Alter Self', 'Animate Objects', 'Awaken', 'Glibness', 'Prestidigitation', 'Shillelagh', 'Spider Climb', 'Thaumaturgy'],
+    Abjuration: ['Dispel Evil and Good', 'Forbiddance', 'Globe of Invulnerability', 'Imprisonment', 'Magic Circle', 'Mind Blank', 'Protection from Poison', 'Resistance', 'Stoneskin', 'Symbol', 'Warding Bond'],
+    Conjuration: ['Conjure Animals', 'Conjure Celestial', 'Conjure Elemental', 'Conjure Fey', 'Conjure Minor Elementals', 'Demiplane', 'Entangle', 'Find Steed', 'Floating Disk', 'Guardian of Faith', 'Instant Summons', 'Maze', 'Planar Ally', 'Plane Shift', 'Transport via Plants', 'Unseen Servant'],
+    Divination: ['Commune', 'Commune with Nature', 'Divination', 'Foresight', 'Telepathic Bond', 'Tongues'],
+    Enchantment: ['Antipathy/Sympathy', 'Compulsion', 'Modify Memory'],
+    Evocation: ['Contingency', 'Divine Word', 'Faerie Fire', 'Forcecage', 'Hallow', 'Resilient Sphere'],
+    Illusion: ["Arcanist's Magic Aura", 'Creation', 'Dream', 'Hallucinatory Terrain', 'Hypnotic Pattern', 'Minor Illusion', 'Mirage Arcane', 'Mislead', 'Phantom Steed', 'Programmed Illusion', 'Project Image', 'Seeming'],
+    Necromancy: ['Astral Projection', 'Create Undead', 'Eyebite', 'Magic Jar'],
+    Transmutation: ['Alter Self', 'Animate Objects', 'Awaken', 'Blink', 'Darkvision', 'Giant Insect', 'Glibness', 'Prestidigitation', 'Purify Food and Drink', 'Shillelagh', 'Spider Climb', 'Thaumaturgy'],
   };
 
   it('has facts for exactly the 319 SRD names', () => {
@@ -262,7 +262,7 @@ describe('every SRD spell has a symbol on purpose', () => {
       else expect(Boolean(symbol.mark || symbol.damage) || symbol.src !== spellSymbol(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 29, icon: 188, damage: 50, area: 1, healing: 2, school: 49 });
+    expect(counts).toEqual({ glyph: 29, icon: 167, damage: 50, area: 1, healing: 2, school: 70 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
@@ -273,8 +273,29 @@ describe('every SRD spell has a symbol on purpose', () => {
       if (mark.startsWith('glyph:')) expect(spellMarkOf(name)?.src, name).toBeTruthy();
     }
   });
+  it('shares a mark only inside a declared family', () => {
+    const owners: Record<string, string[]> = {};
+    for (const [name, mark] of Object.entries(SRD_SPELL_MARKS)) (owners[mark] ??= []).push(name);
+    for (const [name, glyph] of Object.entries(SRD_SPELL_GLYPHS)) (owners[`glyph:${glyph}`] ??= []).push(name);
+    const family = (name: string) => Object.keys(SPELL_MARK_FAMILIES).find((f) => SPELL_MARK_FAMILIES[f].includes(name));
+    for (const [mark, names] of Object.entries(owners)) {
+      if (names.length > 1) expect(new Set(names.map(family)).size === 1 && family(names[0]) !== undefined, `${mark}: ${names.join(', ')}`).toBe(true);
+    }
+    // A family lists real SRD spells only, each with a mark of its own, and every member shares the one mark.
+    const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
+    for (const [fam, names] of Object.entries(SPELL_MARK_FAMILIES)) {
+      for (const n of names) expect(srd.has(n), `${fam}: ${n}`).toBe(true);
+      expect(new Set(names.map((n) => SRD_SPELL_MARKS[n] ?? `glyph:${SRD_SPELL_GLYPHS[n]}`)).size, fam).toBe(1);
+    }
+  });
+  it('draws the school glyph for a spell whose damage text is incidental and whose mark is another spell\'s', () => {
+    for (const name of SPELL_SCHOOL_ONLY) {
+      expect(SRD_SPELL_MARKS[name], name).toBeUndefined();
+      expect(rule(rows.find((r) => r.name.toLowerCase() === name)!.name), name).toBe('school');
+    }
+  });
   it('shows what a spell is where its damage text is incidental', () => {
-    for (const name of ['Web', 'Teleport', 'Dimension Door', 'Wish', 'Meld into Stone', 'Contact Other Plane', 'Geas', 'Dream', 'Prismatic Spray', 'Prismatic Wall', 'Storm of Vengeance', 'Symbol']) {
+    for (const name of ['Web', 'Teleport', 'Dimension Door', 'Wish', 'Meld into Stone', 'Contact Other Plane', 'Geas', 'Prismatic Spray', 'Prismatic Wall', 'Storm of Vengeance']) {
       expect(rule(name), name).toBe('icon');
     }
     expect(spellSymbol(rows.find((r) => r.name === 'Web')!).mark).toBe('state:restrained');
