@@ -74,6 +74,15 @@ const SAMPLES: Sample[] = [
   { name: 'Prismatic Spray', level: 7, school: 'Evocation', why: 'icon', extra: { damage: '10d6 fire; 10d6 acid', saveAbility: 'dexterity' } },
   { name: 'Raise Dead', level: 5, school: 'Necromancy', why: 'icon', extra: { range: 'Touch' } },
   { name: 'Conjure Elemental', level: 5, school: 'Conjuration', why: 'school', extra: { concentration: true } },
+  { name: 'Augury', level: 2, school: 'Divination', why: 'shared', extra: { castingTime: '1 minute', range: 'Self' } },
+  { name: 'Resistance', level: 0, school: 'Abjuration', why: 'shared', extra: { range: 'Touch', concentration: true } },
+  { name: 'Polymorph', level: 4, school: 'Transmutation', why: 'shared', extra: { range: '60 feet', saveAbility: 'wisdom' } },
+  { name: 'Conjure Animals', level: 3, school: 'Conjuration', why: 'shared', extra: { range: '60 feet', concentration: true } },
+  { name: 'Sanctuary', level: 1, school: 'Abjuration', why: 'shared', extra: { castingTime: '1 bonus action', range: '30 feet', saveAbility: 'wisdom' } },
+  { name: 'Hallow', level: 5, school: 'Evocation', why: 'shared', extra: { castingTime: '24 hours', range: 'Touch' } },
+  { name: 'Gate', level: 9, school: 'Conjuration', why: 'shared', extra: { range: '60 feet', concentration: true } },
+  { name: 'Plane Shift', level: 7, school: 'Conjuration', why: 'shared', extra: { range: 'Touch', saveAbility: 'charisma' } },
+  { name: 'Dream', level: 5, school: 'Illusion', why: 'shared', extra: { damage: '3d6 psychic', castingTime: '1 minute', range: 'Special' } },
 ];
 
 const SPELLS = SAMPLES.map((s, i) => ({ id: `s${i}`, updatedAt: SAVED, source: 'srd', gameSystem: null, campaignId: null, area: null, element: 'none', components: 'V, S', concentration: false, ritual: false, ...base, ...s.extra, name: s.name, level: s.level, school: s.school })) as unknown as SpellSummary[];
