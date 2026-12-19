@@ -304,7 +304,7 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       }
     } catch (error) {
       logger.error('exploration:reset failed', { err: error });
-      socket.emit('error', { message: 'Failed to reset explored areas' });
+      socket.emit('error', { message: 'Failed to reset explored areas.' });
     }
   });
 }

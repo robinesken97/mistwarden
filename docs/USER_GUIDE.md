@@ -948,8 +948,8 @@ If it is refused, the form says why and keeps what you typed:
 
 | Message | What it means |
 |---|---|
-| "Enter a valid email address" | The new address is not shaped like an address. Nothing was sent |
-| "That is already your email address" | The new address is the one you have now, perhaps in different capitals. Nothing was sent |
+| "Enter a valid email address." | The new address is not shaped like an address. Nothing was sent |
+| "That is already your email address." | The new address is the one you have now, perhaps in different capitals. Nothing was sent |
 | "Current password is incorrect" | The password was wrong. It counts towards the ten wrong passwords in fifteen minutes described under [Logging In](#logging-in) |
 | "Too many wrong passwords, please try again later" | Ten wrong passwords in fifteen minutes, counted together with changing your password and deleting your account. Try again fifteen minutes after the first of the ten |
 | "Email already in use" | Another account on this instance has that address |

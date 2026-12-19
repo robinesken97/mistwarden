@@ -250,6 +250,7 @@
     }
   ],
   "songOfRestHeard": true,
+  "overchannelUsed": 1,
   "deathSaves": {
     "successes": 2,
     "failures": 3

@@ -26,7 +26,7 @@ export default function GmTerrainControls({ painting, onPaintingChange, count, o
   return (
     // The tab line to the first row's title: 16 px of ink, as the tab word over the line (terrain mock 4).
     <BlockRows underTabs>
-      <BlockRow label="Paint difficult terrain" hint="Tap or drag. Marked squares clear">
+      <BlockRow label="Paint difficult terrain" hint="Tap or drag. Marked squares clear.">
         <OnOff label="Paint difficult terrain" checked={painting} onChange={onPaintingChange} />
       </BlockRow>
       {count > 0 && (
@@ -35,7 +35,7 @@ export default function GmTerrainControls({ painting, onPaintingChange, count, o
             variant="soft"
             onClick={clear.press}
             onBlur={clear.reset}
-            title={clear.asking ? 'Press again to confirm: clear every difficult square' : 'Clear all: every difficult square of this map'}
+            title={clear.asking ? 'Press again to confirm: clear every difficult square.' : 'Clear all: every difficult square of this map.'}
           >
             {clear.asking ? 'Confirm?' : 'Clear all'}
           </Button>

@@ -54,6 +54,8 @@ import type {
   InitiativeSetEvent,
   InitiativeRollEvent,
   InitiativeReorderEvent,
+  InitiativeStartEvent,
+  InitiativeEndTurnEvent,
   MapPingEvent,
   MapPingedBroadcast,
   AccessRevoked,
@@ -571,12 +573,12 @@ class SocketClient {
    * warning where the recipient already held one from that feature and giver.
    */
   grantDie(data: { fromCharacterId: string; toCharacterId: string } & ({ featureIndex: number; featureName: string } | { spell: string })): Promise<GrantDieAck> {
-    return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */
   clearDiceHistory(): Promise<DoneAck> {
-    return this.askFor<DoneAck>('dice.clearHistory', undefined, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('dice.clearHistory', undefined, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /**
@@ -600,7 +602,7 @@ class SocketClient {
    * before the request waited for its answer.
    */
   private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
-    return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server').then((answer) => {
+    return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
       if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
       return answer;
     });
@@ -645,7 +647,7 @@ class SocketClient {
     if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected' });
     return new Promise((resolve) => {
       socket.timeout(CHAT_ANSWER_TIMEOUT_MS).emit('chat.message', data, (err: Error | null, answer?: ChatMessageAck) => {
-        resolve(err || !answer ? { ok: false, error: 'No answer from the server' } : answer);
+        resolve(err || !answer ? { ok: false, error: 'No answer from the server.' } : answer);
       });
     });
   }
@@ -846,17 +848,17 @@ class SocketClient {
 
   /** Put an effect on characters or tokens (the Apply effect dialog): answered with the rows in force and those held for the GM; the state follows as `effects.state`. */
   emitEffectApply(request: EffectApplyRequest): Promise<EffectApplyAck> {
-    return this.askFor<EffectApplyAck>('effect.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EffectApplyAck>('effect.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Hand back a creature an effect gave this member control of (or, for the GM, any); the effect stays. */
   emitEffectGiveBack(id: string): Promise<EffectGiveBackAck> {
-    return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Dispel Magic on one spell effect: answered with whether it ended and the check rolled; the new state comes as `effects.state`. */
   emitEffectDispel(data: EffectDispelRequest): Promise<EffectDispelAck> {
-    return this.askFor<EffectDispelAck>('effect.dispel', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EffectDispelAck>('effect.dispel', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
@@ -876,12 +878,12 @@ class SocketClient {
 
   /** Move an effect's mark (Hunter's Mark) to another creature; the new state comes as `effects.state`. */
   emitEffectMark(id: string, target: CreatureRef): Promise<EffectMarkAck> {
-    return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The GM deals typed damage to a token without a sheet: answered with its hit points and what its defenses did. */
   emitTokenDamage(data: TokenDamageRequest): Promise<TokenDamageAck> {
-    return this.askFor<TokenDamageAck>('token.damage', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<TokenDamageAck>('token.damage', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** A hit on a token: the GM is told its defenses; a player only the damage, unless the campaign shows them defenses. */
@@ -966,12 +968,27 @@ class SocketClient {
     this.socket?.emit('initiative.reorder', data);
   }
 
-  emitInitiativeStart() {
-    this.socket?.emit('initiative.start');
+  emitInitiativeStart(data: InitiativeStartEvent = {}) {
+    this.socket?.emit('initiative.start', data);
   }
 
-  emitInitiativeNext() {
-    this.socket?.emit('initiative.next');
+  /** Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. */
+  emitInitiativeNext(turnId?: string) {
+    this.socket?.emit('initiative.next', turnId ? { turnId } : {});
+  }
+
+  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. */
+  emitInitiativeNextRound(turnId?: string) {
+    this.socket?.emit('initiative.nextRound', turnId ? { turnId } : {});
+  }
+
+  /**
+   * End the acting combatant's turn: the GM's, or the player's who controls its token. Resolves with the server's
+   * answer (`advanced` false: the turn had passed already), or a refusal when none comes in time; a refusal also
+   * reaches the `error` listeners, so the table says why.
+   */
+  emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
   }
 
   emitInitiativeEnd() {
@@ -992,22 +1009,22 @@ class SocketClient {
 
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
   takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
-    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */
   equipChange(request: EconomyEquipRequest): Promise<EconomyEquipAck> {
-    return this.askFor<EconomyEquipAck>('economy.equip', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EconomyEquipAck>('economy.equip', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Change a token's economy by hand (a chip tapped back). */
   setEconomy(data: EconomySetRequest): Promise<EconomyAck> {
-    return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
   startContest(data: ContestStartRequest): Promise<ContestAck> {
-    return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** One side's check, rolled on the server and logged as any roll. */
@@ -1017,12 +1034,12 @@ class SocketClient {
 
   /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. */
   resolveReaction(id: string, choice: 'use' | 'skip'): Promise<DoneAck> {
-    return this.askFor<DoneAck>('reaction.resolve', { id, choice }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('reaction.resolve', { id, choice }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The DM says a token's readied trigger happened: its player gets the reaction card. */
   fireReady(tokenId: string): Promise<ReadyFireAck> {
-    return this.askFor<ReadyFireAck>('ready.fire', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<ReadyFireAck>('ready.fire', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Ask again for the open cards and contests after a (re)join: they come as `reaction.offer` and `contest.state`. */
@@ -1048,17 +1065,17 @@ class SocketClient {
 
   /** Teleport a token by a spell; `preview: true` only checks range and line of sight. The map comes again as `map.changed`. */
   teleportToken(data: TeleportRequest): Promise<TeleportAck> {
-    return this.askFor<TeleportAck>('token.teleport', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<TeleportAck>('token.teleport', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Push or pull a token (forced movement); `preview: true` only says where it would stop. The map comes again as `map.changed`. */
   pushToken(data: ForcedMoveRequest): Promise<ForcedMoveAck> {
-    return this.askFor<ForcedMoveAck>('token.push', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<ForcedMoveAck>('token.push', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Move an area its caster moves (Flaming Sphere); the areas come again as `areas:state`. */
   moveArea(data: AreaMoveRequest): Promise<AreaMoveAck> {
-    return this.askFor<AreaMoveAck>('area.move', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<AreaMoveAck>('area.move', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The GM painted the map's difficult squares (PUT /maps/:id `difficultCells`). */
@@ -1094,17 +1111,17 @@ class SocketClient {
 
   /** Erase one drawing, and wait for the answer. */
   removeDrawing(data: DrawingRemoveEvent): Promise<DoneAck> {
-    return this.askFor<DoneAck>('drawing:remove', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('drawing:remove', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Erase every drawing of this member's on a map, and wait for the answer. */
   clearMyDrawings(data: DrawingClearMineEvent): Promise<DoneAck> {
-    return this.askFor<DoneAck>('drawing:clear_mine', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('drawing:clear_mine', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Erase every drawing on a map (the GM's), and wait for the answer. */
   clearDrawings(data: DrawingClearEvent): Promise<DoneAck> {
-    return this.askFor<DoneAck>('drawing:clear', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('drawing:clear', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** One frame of a stroke on its way; nothing is answered. */
@@ -1147,12 +1164,12 @@ class SocketClient {
   }
 
   removeArea(data: AreaRemoveEvent): Promise<DoneAck> {
-    return this.askFor<DoneAck>('area:remove', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('area:remove', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Every area on a map for the GM, a player's own for a player. */
   clearAreas(data: AreaClearEvent): Promise<DoneAck> {
-    return this.askFor<DoneAck>('area:clear', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<DoneAck>('area:clear', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Ask for a map's areas; `areas:state` answers. */
@@ -1188,7 +1205,7 @@ class SocketClient {
 
   /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
   resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
-    return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server');
+    return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

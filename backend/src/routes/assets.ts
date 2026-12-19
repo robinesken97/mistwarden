@@ -412,7 +412,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error listing assets', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to list assets',
+      message: 'Failed to list assets.',
     });
   }
 });
@@ -545,7 +545,7 @@ router.post(
       }
       return res.status(500).json({
         error: 'Internal Server Error',
-        message: 'Failed to process upload request',
+        message: 'Failed to process upload request.',
       });
     }
   },
@@ -653,7 +653,7 @@ router.post(
 
       return res.status(500).json({
         error: 'Internal Server Error',
-        message: 'Failed to save asset',
+        message: 'Failed to save asset.',
       });
     }
   }
@@ -854,7 +854,7 @@ router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Res
     return res.json({ framings });
   } catch (error) {
     logger.error('Error fetching asset framings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch the framings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch the framings.' });
   }
 });
 
@@ -900,7 +900,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error fetching asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch asset',
+      message: 'Failed to fetch asset.',
     });
   }
 });
@@ -1060,7 +1060,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
     logger.error('Error deleting asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to delete asset',
+      message: 'Failed to delete asset.',
     });
   }
 });
@@ -1108,7 +1108,7 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     logger.error('Error downloading asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to download asset',
+      message: 'Failed to download asset.',
     });
   }
 });
@@ -1186,7 +1186,7 @@ router.post('/documents', authenticated, uploadLimiter, async (req: Authenticate
     return res.status(201).json({ asset });
   } catch (error) {
     logger.error('Error creating document', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create document.' });
   }
 });
 
@@ -1269,7 +1269,7 @@ router.put('/documents/:id/content', authenticated, async (req: AuthenticatedReq
     return res.status(200).json({ asset: updated });
   } catch (error) {
     logger.error('Error updating document content', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save document.' });
   }
 });
 
@@ -1333,7 +1333,7 @@ router.put(
       return next();
     } catch (error) {
       logger.error('Error checking a drawn picture to save over', { err: error });
-      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture' });
+      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture.' });
     }
   },
   (req: UploadRequest, res: Response, next: NextFunction) => {
@@ -1413,7 +1413,7 @@ router.put(
       }
     } catch (error) {
       logger.error('Error saving over a drawn picture', { err: error });
-      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture' });
+      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture.' });
     } finally {
       // The upload and its thumbnail were copied into place, or are not wanted.
       for (const leftover of [upload, thumbnail]) {
@@ -1575,7 +1575,7 @@ router.get('/documents/:id', authenticated, async (req: AuthenticatedRequest, re
     logger.error('Error serving document', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve document',
+      message: 'Failed to serve document.',
     });
   }
 });
@@ -1637,7 +1637,7 @@ router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Re
     logger.error('Error serving map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve map',
+      message: 'Failed to serve map.',
     });
   }
 });
@@ -1683,7 +1683,7 @@ router.get('/tokens/:id', authenticated, async (req: AuthenticatedRequest, res: 
     logger.error('Error serving token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve token',
+      message: 'Failed to serve token.',
     });
   }
 });
@@ -1816,7 +1816,7 @@ router.get('/audio/:id', authenticated, async (req: AuthenticatedRequest, res: R
     }
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to stream audio',
+      message: 'Failed to stream audio.',
     });
   }
 });
@@ -1877,7 +1877,7 @@ router.get('/avatars/:userId', authenticated, async (req: AuthenticatedRequest, 
     logger.error('Error serving avatar', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve avatar',
+      message: 'Failed to serve avatar.',
     });
   }
 });
@@ -2036,7 +2036,7 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
     logger.error('Error updating asset scope', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update asset scope',
+      message: 'Failed to update asset scope.',
     });
   }
 });
@@ -2118,7 +2118,7 @@ router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, re
     return res.json({ message: 'Framing updated', asset: { ...updated, canChange: true } });
   } catch (error) {
     logger.error('Error updating asset framing', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the framing' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the framing.' });
   }
 });
 

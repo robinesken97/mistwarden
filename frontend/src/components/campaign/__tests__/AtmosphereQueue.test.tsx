@@ -116,7 +116,7 @@ describe('the queue', () => {
 
   it('says the queue waits for Next while a looping single track plays, and only then', () => {
     role = 'GM';
-    const hint = 'Waits for Next: the track loops';
+    const hint = 'Waits for Next: the track loops.';
     useAtmosphereStore.getState().setNowPlaying(state({ source: 'track', loop: true, fromQueue: false, resume: null }), Date.now());
     const { unmount } = render(<AtmospherePanel isOpen onClose={() => {}} />);
     expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent(hint);

@@ -24,7 +24,8 @@ import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
+import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, type TokenHpChange } from '../validators/tokens';
+import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
@@ -55,7 +56,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { resendSheetHp, sentBoundToken, sheetControlChanged } from '../services/sheetHp';
+import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
@@ -525,7 +526,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     logger.error('Error creating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to create map',
+      message: 'Failed to create map.',
     });
   }
 });
@@ -575,7 +576,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     logger.error('Error fetching maps', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch maps',
+      message: 'Failed to fetch maps.',
     });
   }
 });
@@ -600,7 +601,7 @@ router.put('/folders', campaignGM, async (req: AuthenticatedRequest, res: Respon
     return res.status(200).json({ folders: orderedFolders(scenes.map((m) => m.folder), folders) });
   } catch (error) {
     logger.error('Error ordering scene folders', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to order the folders.' });
   }
 });
 
@@ -646,7 +647,7 @@ router.post(
         res.status(503).json({ error: 'Service Unavailable', message: UVTT_IMPORT_TOO_SLOW_MESSAGE });
       } else if (!(err instanceof QueueCallerLeft)) {
         logger.error('Error importing UVTT file:', err);
-        if (!res.headersSent) res.status(500).json({ error: 'Internal Server Error', message: 'Failed to import UVTT file' });
+        if (!res.headersSent) res.status(500).json({ error: 'Internal Server Error', message: 'Failed to import UVTT file.' });
       }
     } finally {
       if (uploaded) {
@@ -935,7 +936,7 @@ async function importUvttFile(req: AuthenticatedRequest, res: Response, signal: 
         return undefined;
       }
       logger.error('Error importing UVTT file:', error);
-      return answer(500, { error: 'Internal Server Error', message: 'Failed to import UVTT file' });
+      return answer(500, { error: 'Internal Server Error', message: 'Failed to import UVTT file.' });
     }
 }
 
@@ -1039,7 +1040,7 @@ router.get(
         return res.send(uvttBuffer);
       } catch (error) {
         logger.error('Error exporting UVTT file:', error);
-        return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to export UVTT file' });
+        return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to export UVTT file.' });
       }
     });
   }
@@ -1119,14 +1120,17 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
     // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
-    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
+    // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+    const reader = { userId, role: membership.role };
+    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
+    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
     logger.error('Error fetching map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch map',
+      message: 'Failed to fetch map.',
     });
   }
 });
@@ -1625,7 +1629,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error updating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update map',
+      message: 'Failed to update map.',
     });
   }
 });
@@ -1698,7 +1702,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     logger.error('Error deleting map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to delete map',
+      message: 'Failed to delete map.',
     });
   }
 });
@@ -1864,7 +1868,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
     return res.status(201).json({ map: copied.done });
   } catch (error) {
     logger.error('Error duplicating map', { err: error, kind });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate map' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate map.' });
   }
 };
 
@@ -1963,7 +1967,7 @@ router.put('/:id/set-current', campaignGM, async (req: AuthenticatedRequest, res
     logger.error('Error setting current map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to set current map',
+      message: 'Failed to set current map.',
     });
   }
 });
@@ -2238,7 +2242,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     logger.error('Error adding token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to add token',
+      message: 'Failed to add token.',
     });
   }
 });
@@ -2381,7 +2385,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2395,6 +2399,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const shapes = validateTokenShapes(updates);
     if (!shapes.ok) {
       return res.status(400).json({ error: 'Validation Error', message: shapes.message });
+    }
+    // A change to the hit points, worked on the ones stored when the write
+    // lands (F13): two people damaging a creature at once both count. `hp`
+    // is the whole replacement, the GM's "set to"; never both at once.
+    let hpChange: TokenHpChange | undefined;
+    if (updates.hpChange !== undefined) {
+      if (updates.hp !== undefined) {
+        return res.status(400).json({ error: 'Validation Error', message: 'Send hp (the hit points as a whole) or hpChange (a change to them), not both' });
+      }
+      const parsedChange = TokenHpChangeSchema.safeParse(updates.hpChange);
+      if (!parsedChange.success) {
+        return res.status(400).json({ error: 'Validation Error', message: `Invalid token hpChange: ${parsedChange.error.issues[0]?.message ?? 'invalid'}` });
+      }
+      hpChange = parsedChange.data;
     }
 
     // Control can only be handed to a player of this campaign: the GM needs
@@ -2498,9 +2516,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
-      ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
+      ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2554,6 +2572,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
 
       tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // The change goes on the hit points as stored now, under the lock.
+      if (hpChange) {
+        if (current.characterId) return { status: 400, error: 'Validation Error', message: 'A character\'s hit points are its sheet\'s: change them on the sheet' };
+        if (!current.hp) return { status: 400, error: 'Validation Error', message: 'That token keeps no hit points' };
+        tokens[index].hp = applyTokenHpChange(current.hp, hpChange);
+      }
+      const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current : null;
       // DM only applies to conditions the token still carries, and never to one bound to a character.
       const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
@@ -2599,14 +2624,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next) } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
       throw err;
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
@@ -2632,8 +2657,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     }
 
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
-    const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
-    const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
+    // Judged against the hit points as they were under the lock, not as this route first read them.
+    const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
@@ -2650,17 +2675,19 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // them (visible, on their plane), with the fields they may see, and
     // otherwise null, so the reply never holds what the map beside it leaves out.
     const spiritVisible = await getSpiritVisibility(campaignId, userId);
+    const reader = { userId, role: membership.role };
+    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(updatedMap.tokens)))(reader);
     return res.status(200).json({
       message: 'Token updated successfully',
       // Picked from the whole list, so a rider keeps its mount where the mount is sent too.
-      token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId).find((t) => t.id === tokenId) ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign)),
+      token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId, sheetIds).find((t) => t.id === tokenId) ?? null),
+      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update token',
+      message: 'Failed to update token.',
     });
   }
 });
@@ -2692,7 +2719,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     const sourceNow = await prisma.map.findFirst({ where: { id: sourceId, campaignId }, select: { tokens: true } });
     for (const t of sourceNow ? readTokens(sourceNow.tokens) : []) {
       if (!wanted.has(t.id) || !t.characterId || boundBefore.has(t.characterId)) continue;
-      boundBefore.set(t.characterId, await sentBoundToken(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
+      boundBefore.set(t.characterId, await sheetHpReaders(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
     }
 
     const outcome = await withMapsLocked([sourceId, targetMapId], async (tx) => {
@@ -2773,7 +2800,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json({ message: `${moved.length} token(s) moved`, moved });
   } catch (error) {
     logger.error('Error moving tokens', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to move tokens' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to move tokens.' });
   }
 });
 
@@ -2820,7 +2847,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
 
     // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
     const boundTo = tokensArray[tokenIndex]?.characterId;
-    const sentBefore = boundTo ? await sentBoundToken(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
+    const sentBefore = boundTo ? await sheetHpReaders(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
 
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.
@@ -2857,7 +2884,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     logger.error('Error removing token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to remove token',
+      message: 'Failed to remove token.',
     });
   }
 });
@@ -2931,7 +2958,7 @@ router.get('/:id/walls', campaignMember, async (req: AuthenticatedRequest, res: 
     return res.status(200).json({ segments: wallsSentTo(req.campaignMembership!.role, map.wallSegments) });
   } catch (error) {
     logger.error('Error fetching wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch wall segments.' });
   }
 });
 
@@ -2950,7 +2977,7 @@ router.get('/:id/drawings', campaignMember, async (req: AuthenticatedRequest, re
     return res.status(200).json({ drawings: await drawingsFor(id, role) });
   } catch (error) {
     logger.error('Error fetching drawings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch drawings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch drawings.' });
   }
 });
 
@@ -2974,7 +3001,7 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas.' });
   }
 });
 
@@ -3007,7 +3034,7 @@ router.post('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticated
     return res.status(201).json({ id: outcome.id });
   } catch (error) {
     logger.error('Error placing area', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to place the area' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to place the area.' });
   }
 });
 
@@ -3027,7 +3054,7 @@ router.delete('/:id/areas/:areaId', campaignGM, gmActionLimiter, async (req: Aut
     return res.status(200).json({ message: 'Area erased' });
   } catch (error) {
     logger.error('Error erasing area', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to erase the area' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to erase the area.' });
   }
 });
 
@@ -3046,7 +3073,7 @@ router.delete('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticat
     return res.status(200).json({ message: 'Areas cleared' });
   } catch (error) {
     logger.error('Error clearing areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the areas.' });
   }
 });
 
@@ -3068,7 +3095,7 @@ router.post('/:id/exploration/reset', campaignGM, gmActionLimiter, async (req: A
     return res.status(200).json({ message: 'Explored areas reset' });
   } catch (error) {
     logger.error('Error resetting explored areas', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset explored areas' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset explored areas.' });
   }
 });
 
@@ -3107,7 +3134,7 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
     return res.status(200).json({ segments: next });
   } catch (error) {
     logger.error('Error replacing wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segments.' });
   }
 });
 
@@ -3156,7 +3183,7 @@ router.post('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Res
     return res.status(201).json({ segment, total: outcome.done });
   } catch (error) {
     logger.error('Error adding wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segment.' });
   }
 });
 
@@ -3241,7 +3268,7 @@ router.post('/:id/walls/batch', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json(answer);
   } catch (error) {
     logger.error('Error adding wall segments', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segments' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add wall segments.' });
   }
 });
 
@@ -3273,7 +3300,7 @@ router.delete('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, r
     return res.status(200).json({ message: 'Wall segment deleted' });
   } catch (error) {
     logger.error('Error deleting wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete wall segment.' });
   }
 });
 
@@ -3318,7 +3345,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     return res.status(200).json({ segment: after });
   } catch (error) {
     logger.error('Error updating wall segment', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segment' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segment.' });
   }
 });
 
@@ -3339,7 +3366,7 @@ router.get('/:id/lights', campaignMember, async (req: AuthenticatedRequest, res:
     return res.status(200).json({ lights: lightsSentTo(req.campaignMembership!.role, map.lights) });
   } catch (error) {
     logger.error('Error fetching light sources:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch light sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch light sources.' });
   }
 });
 
@@ -3377,7 +3404,7 @@ router.put('/:id/lights', campaignGM, async (req: AuthenticatedRequest, res: Res
     return res.status(200).json({ lights: next });
   } catch (error) {
     logger.error('Error replacing light sources:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light sources.' });
   }
 });
 
@@ -3427,7 +3454,7 @@ router.post('/:id/lights', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.status(201).json({ light: added, total: outcome.done });
   } catch (error) {
     logger.error('Error adding light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to add light source.' });
   }
 });
 
@@ -3487,7 +3514,7 @@ router.patch('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReques
     return res.status(200).json({ light: outcome.done });
   } catch (error) {
     logger.error('Error updating light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update light source.' });
   }
 });
 
@@ -3521,7 +3548,7 @@ router.delete('/:id/lights/:lightId', campaignGM, async (req: AuthenticatedReque
     return res.status(200).json({ message: 'Light source deleted' });
   } catch (error) {
     logger.error('Error deleting light source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete light source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete light source.' });
   }
 });
 
@@ -3545,7 +3572,7 @@ router.get('/:id/fog', campaignGM, async (req: AuthenticatedRequest, res: Respon
       return res.status(409).json({ error: 'Conflict', message: error.message });
     }
     logger.error('Error fetching fog state', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch fog state' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch fog state.' });
   }
 });
 
@@ -3594,7 +3621,7 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
       return res.status(409).json({ error: 'Conflict', message: error.message });
     }
     logger.error('Error applying fog operation', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to apply fog operation' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to apply fog operation.' });
   }
 });
 
@@ -3634,7 +3661,7 @@ router.put('/:id/lighting', campaignGM, async (req: AuthenticatedRequest, res: R
     return res.status(200).json({ lightingEnabled: updated.lightingEnabled });
   } catch (error) {
     logger.error('Error updating lighting setting', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update lighting setting' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update lighting setting.' });
   }
 });
 

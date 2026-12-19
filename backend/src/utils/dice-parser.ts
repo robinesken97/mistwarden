@@ -232,7 +232,7 @@ interface Arithmetic<T> {
  */
 function evaluate<T>(tokens: string[], term: (index: number) => T, maths: Arithmetic<T>): T {
   let position = 0;
-  const incomplete = () => new DiceParserError('Failed to evaluate expression');
+  const incomplete = () => new DiceParserError('Failed to evaluate expression.');
 
   const factor = (): T => {
     const token = tokens[position];

@@ -92,7 +92,7 @@ export default function SessionControls() {
       });
       showToast(`Session ${result.session.sessionNumber} started!`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to start session', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to start session.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -106,7 +106,7 @@ export default function SessionControls() {
       updateCampaignStatus(CampaignStatus.PAUSED);
       showToast('Session paused. Game state saved.', 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to pause session', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to pause session.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -127,7 +127,7 @@ export default function SessionControls() {
       });
       showToast(`Session ${result.session.sessionNumber} resumed!`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to resume session', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to resume session.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -144,7 +144,7 @@ export default function SessionControls() {
       setIsEndModalOpen(false);
       showToast(`Session ${activeSession.sessionNumber} ended.${saveState ? ' State saved.' : ''}`, 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Failed to end session', 'error');
+      showToast(apiErrorMessage(err) || 'Failed to end session.', 'error');
     } finally {
       setIsLoading(false);
     }

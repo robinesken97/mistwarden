@@ -41,7 +41,7 @@ export default function CharacterPrintPage() {
     let cancelled = false;
     characterService.getCharacter(id)
       .then((c) => { if (!cancelled) setCharacter(c); })
-      .catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character'); });
+      .catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character.'); });
     return () => { cancelled = true; };
   }, [id]);
 

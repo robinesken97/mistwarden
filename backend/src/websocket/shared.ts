@@ -25,6 +25,7 @@ import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
+import { tokenSheetIdsSentTo } from '../services/sheetHp';
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -325,7 +326,13 @@ export const SOCKET_CEILINGS = {
   'initiative.reorder': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
+  'initiative.nextRound': initiative,
   'initiative.end': initiative,
+  // A combatant's own End turn (the GM's or its player's): one tap a turn.
+  'initiative.endTurn': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many turn ends at once. Wait a moment, then try again.',
+  },
   // The GM's own rolls; a player's count against their dice rolls.
   'initiative.roll': initiative,
   'dice.clearHistory': gmEvent('requests to clear the dice log'),
@@ -738,11 +745,13 @@ export async function broadcastMapData(
   ]);
   if (campaign?.currentMapId !== map.id) return;
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as Array<{ characterId?: string | null }>) : []);
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow);
+    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
   }
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).

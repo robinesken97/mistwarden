@@ -195,6 +195,51 @@ describe('Cast', () => {
     expect(document.querySelector('[data-cast-picker]')).toBeNull();
   });
 
+  it('casting options: the Metamagic the sheet knows that fits, one at a time, sent with the cast; Quickened makes it a bonus action', async () => {
+    const l = live();
+    const sorcerer = caster({
+      class: 'Sorcerer',
+      choices: ['subtle spell', 'quickened spell', 'careful spell'].map((option) => ({ feature: 'class:sorcerer:metamagic', option })),
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 4, recharge: 'long' } }],
+      spellcasting: { ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots, spells: [{ name: 'Fireball', level: 3, prepared: true, ritual: false, concentration: false, castingTime: '1 action' }] },
+    });
+    render(<FifthEditionCharacterView character={sorcerer} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
+    // Careful Spell needs a save the sheet cannot read here (no library row): not offered.
+    expect(within(picker).queryByRole('button', { name: 'Careful Spell' })).toBeNull();
+    await userEvent.click(within(picker).getByRole('button', { name: 'Subtle Spell' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Quickened Spell' }));
+    expect(within(picker).getByRole('button', { name: 'Subtle Spell' })).toHaveAttribute('aria-pressed', 'false');
+    expect(picker).toHaveTextContent('Font of Magic has 1 left, and this costs 2.');
+    await userEvent.click(within(picker).getByRole('button', { name: 'Quickened Spell' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Subtle Spell' }));
+    expect(picker).toHaveTextContent('Costs 1 sorcery point.');
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fireball', slotLevel: 4, metamagic: ['Subtle Spell'], cost: 'action' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Quickened Spell' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ metamagic: ['Quickened Spell'], cost: 'bonus' }));
+  });
+
+  it('Extended Spell doubles the duration the concentration holds', async () => {
+    const l = live();
+    const sorcerer = caster({
+      class: 'Sorcerer',
+      choices: [{ feature: 'class:sorcerer:metamagic', option: 'extended spell' }],
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+      spellcasting: { ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots, spells: [{ name: 'Detect Magic', level: 1, prepared: true, ritual: false, concentration: true, duration: 'Concentration, up to 10 minutes' }] },
+    });
+    render(<FifthEditionCharacterView character={sorcerer} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Extended Spell' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Extended Spell'], concentration: { spell: 'Detect Magic', duration: 'Concentration, up to 20 minutes' } }));
+  });
+
   it('Cancel closes the block without a cast', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
@@ -207,7 +252,8 @@ describe('Cast', () => {
 
   it('a ritual says so, and offers as ritual or with a slot', async () => {
     const l = live();
-    render(<FifthEditionCharacterView character={caster()} live={l} />);
+    // A wizard: its class casts rituals (castingOptions.ts ritualCastable).
+    render(<FifthEditionCharacterView character={caster({ class: 'Wizard' })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Ritual' }));

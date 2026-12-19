@@ -103,4 +103,108 @@ describe('Daylight and Darkness', () => {
     expect((await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 550, sizeFt: 15 })).ok).toBe(true);
     expect(await areaRow(light.id!)).toBeNull();
   });
+
+  it('Daylight dispelling a Darkness the caster concentrates on ends that concentration and what it held', async () => {
+    const sheet = (concentration: unknown) => prisma.character.update({ where: { id: cleric }, data: { data: toJson({ characterName: 'Ilsa', concentration }) } });
+    await sheet({ spell: 'Darkness', librarySpellId: spells.darkness });
+    const held = await prisma.activeEffect.create({ data: {
+      campaignId, targetCharacterId: cleric, concentrationOf: cleric, effect: toJson({ name: 'Darkness', source: { kind: 'spell', name: 'Darkness' }, modifiers: [] }),
+    } });
+    const dark = await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', sizeFt: 15, concentrationOf: cleric });
+    expect(dark.ok).toBe(true);
+    const toGm = waitForEvent<{ character: { id: string; data: { concentration: unknown } } }>(gm, 'character.updated');
+    const toPlayer = waitForEvent<{ character: { id: string } }>(player, 'character.updated');
+    expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+    expect((await toGm).character).toMatchObject({ id: cleric, data: { concentration: null } });
+    expect((await toPlayer).character.id).toBe(cleric);
+    expect(await areaRow(dark.id!)).toBeNull();
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: cleric } })).data).toMatchObject({ concentration: null });
+    expect(await prisma.activeEffect.findUnique({ where: { id: held.id } })).toBeNull();
+  });
+
+  it('leaves a caster who concentrates on another spell alone', async () => {
+    await prisma.character.update({ where: { id: cleric }, data: { data: toJson({ characterName: 'Ilsa', concentration: { spell: 'Moonbeam', librarySpellId: spells.moonbeam } }) } });
+    const dark = await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', sizeFt: 15, concentrationOf: cleric });
+    // Placing is refused while the sheet does not hold the spell, so the area is set directly.
+    expect(dark.ok).toBe(false);
+    const row = await prisma.mapArea.create({ data: {
+      mapId, authorId: gmId, shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 15, exact: true, element: 'none', spellId: spells.darkness, label: 'Darkness',
+      effect: 'magicalDarkness', concentrationOf: cleric,
+    } });
+    expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+    expect(await areaRow(row.id)).toBeNull();
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: cleric } })).data).toMatchObject({ concentration: { spell: 'Moonbeam' } });
+  });
+});
+
+describe('an area hidden from the players', () => {
+  const hiddenDark = (extra: Record<string, unknown> = {}) => prisma.mapArea.create({ data: {
+    mapId, authorId: gmId, shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 15, exact: true, element: 'none', spellId: spells.darkness,
+    label: 'Lich Shroud', effect: 'magicalDarkness', ...extra,
+  } });
+
+  it.each([['audience GM', { audience: 'GM' as const }], ['hidden from players', { hiddenFromPlayers: true }]])(
+    "is neither dispelled by a player's Daylight nor ends its caster's concentration (%s)",
+    async (_, hidden) => {
+      const npc = await prisma.character.create({ data: {
+        userId: gmId, campaignId, name: 'Vorn', gameSystem: 'FIFTH_EDITION', npc: true,
+        data: toJson({ characterName: 'Vorn', concentration: { spell: 'Darkness', librarySpellId: spells.darkness } }),
+      } });
+      try {
+        const dark = await hiddenDark({ ...hidden, concentrationOf: npc.id });
+        const day = await place(player, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 });
+        expect(day.ok).toBe(true);
+        expect(await areaRow(dark.id)).not.toBeNull();
+        expect((await prisma.character.findUniqueOrThrow({ where: { id: npc.id } })).data).toMatchObject({ concentration: { spell: 'Darkness' } });
+      } finally {
+        await prisma.mapArea.deleteMany({ where: { mapId } });
+        await prisma.character.delete({ where: { id: npc.id } });
+      }
+    },
+  );
+
+  it("neither refuses nor names itself to a player whose area it would dispel; the GM's placement is refused as before", async () => {
+    await prisma.mapArea.create({ data: {
+      mapId, authorId: gmId, audience: 'GM', shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 60, exact: true, element: 'none',
+      spellId: spells.daylight, label: 'Secret Sun', effect: 'light',
+    } });
+    const fromPlayer = await place(player, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 });
+    expect(fromPlayer.ok).toBe(true);
+    expect(JSON.stringify(fromPlayer)).not.toMatch(/Secret Sun/);
+    expect(await place(gm, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 }))
+      .toEqual({ ok: false, error: 'Secret Sun dispels it where their areas overlap' });
+  });
+
+  it('an area that follows a token the player is not sent is neither dispelled by them nor named to them', async () => {
+    const token = { id: `shade-${runId}`, name: 'Shade', imageUrl: '', position: { x: 9, y: 9 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+      conditions: [], metadata: {}, visible: false, controlledBy: null, characterId: null, type: 'npc' };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token]) } });
+    try {
+      const dark = await hiddenDark({ followTokenId: token.id });
+      expect((await place(player, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+      expect(await areaRow(dark.id)).not.toBeNull();
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.mapArea.create({ data: {
+        mapId, authorId: gmId, shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 60, exact: true, element: 'none',
+        spellId: spells.daylight, label: 'Secret Sun', effect: 'light', followTokenId: token.id,
+      } });
+      const fromPlayer = await place(player, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 });
+      expect(fromPlayer.ok).toBe(true);
+      expect(JSON.stringify(fromPlayer)).not.toMatch(/Secret Sun/);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([]) } });
+    }
+  });
+
+  it('a visible area still refuses a player\'s area it dispels, by its label', async () => {
+    expect((await place(gm, { spellId: spells.daylight, label: 'Open Sun', effect: 'light', sizeFt: 60 })).ok).toBe(true);
+    expect(await place(player, { spellId: spells.darkness, label: 'Darkness', effect: 'magicalDarkness', anchorX: 700, sizeFt: 15 }))
+      .toEqual({ ok: false, error: 'Open Sun dispels it where their areas overlap' });
+  });
+
+  it("a GM's Daylight still ends a hidden Darkness", async () => {
+    const dark = await hiddenDark({ audience: 'GM' });
+    expect((await place(gm, { spellId: spells.daylight, label: 'Daylight', effect: 'light', anchorX: 900, sizeFt: 60 })).ok).toBe(true);
+    expect(await areaRow(dark.id)).toBeNull();
+  });
 });

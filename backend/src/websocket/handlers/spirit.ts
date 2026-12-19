@@ -84,7 +84,7 @@ export function registerSpiritHandlers(io: Server, socket: AuthenticatedSocket):
       logger.info('spirit_layer.toggle', { visible, userId: socket.userId, campaignId: socket.campaignId });
     } catch (error) {
       logger.error('spirit_layer.toggle failed', { err: error });
-      socket.emit('error', { message: 'Failed to toggle spirit layer' });
+      socket.emit('error', { message: 'Failed to toggle spirit layer.' });
     }
   });
 
@@ -193,7 +193,7 @@ export function registerSpiritHandlers(io: Server, socket: AuthenticatedSocket):
       logger.debug('spirit_layer.token.toggle', { tokenId, visible, userId: socket.userId, mapId });
     } catch (error) {
       logger.error('spirit_layer.token.toggle failed', { err: error });
-      socket.emit('error', { message: 'Failed to toggle token visibility' });
+      socket.emit('error', { message: 'Failed to toggle token visibility.' });
     }
   });
 }

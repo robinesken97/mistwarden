@@ -458,13 +458,13 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
 
       // Handle specific errors
       if (apiErrorStatus(err) === 403) {
-        setError('You do not have permission to view this campaign');
+        setError('You do not have permission to view this campaign.');
         redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
       } else if (apiErrorStatus(err) === 404) {
         setError('Campaign not found');
         redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
       } else {
-        setError(apiErrorMessage(err) || 'Failed to load campaign');
+        setError(apiErrorMessage(err) || 'Failed to load campaign.');
       }
     } finally {
       if (isNewest()) setLoading(false);

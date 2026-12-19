@@ -174,7 +174,7 @@ it('sends a message to everyone with no recipient', async () => {
 });
 
 it('retries a whisper that was not sent to the same person, whatever the To list says now', async () => {
-  sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'No answer from the server' });
+  sendChatMessage.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
   await openPanel();
   chooseOption(picker(), 'mara');
   send('Did you get this?');

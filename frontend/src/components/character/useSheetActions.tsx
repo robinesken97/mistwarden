@@ -35,7 +35,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -49,12 +49,14 @@ import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
+import { restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
 
 
 export interface SheetActionsOptions {
@@ -172,6 +174,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const concentrationRule = concentrationMode(campaign?.automation ?? character.campaign?.automation);
   const automation = campaign?.automation ?? character.campaign?.automation;
   const rules = campaign?.rules ?? character.campaign?.rules;
+  const table = tableRulesOf(rules);
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
   const tableEffects = useEffectsOfCharacter(character.id);
@@ -232,7 +235,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // only when it has a warning; a refused or lost call leaves the sheet saved and says so.
   const chargeEquipChange = async (fight: { socket: NonNullable<typeof socket>; tokenId: string }, change: ReturnType<typeof equipChangeOf>) => {
     if (!change) return;
-    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server' }));
+    const answer = await fight.socket.equipChange({ tokenId: fight.tokenId, change }).catch((): { ok: false; error: string } => ({ ok: false, error: 'No answer from the server.' }));
     if (!answer.ok) showToast?.(`The change is saved, but the turn was not updated: ${answer.error}`, 'error');
     else if (answer.warning) showToast?.(answer.warning, 'warning');
   };
@@ -341,7 +344,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const turn = castTurnKey(useGameStore.getState().combat, character.id);
     const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
     const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
-    noteCast(character.id, turn, turnCast);
     setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
@@ -350,23 +352,60 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const spends = request.spend && request.slotLevel !== null;
     const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
       : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
+    // Casting options (rules/effects/castingOptions.ts): Metamagic's sorcery points go with the slot; Overchannel counts its uses to the long rest.
+    // Both follow the slot rule as the slot does: spent in auto, when the player said yes in suggest, never in manual (the line still names them).
+    const metamagic = request.metamagic ?? [];
+    const counts = request.spend;
+    const castLevel = request.slotLevel ?? request.spellLevel;
+    // Overchannel's uses before this one, read off the sheet each time the change is applied: the stored sheet, the freshest, counts most.
+    let overchannelBefore = sheetNow.overchannelUsed ?? 0;
+    const options = [...metamagic, ...(request.overchannel ? [OVERCHANNEL] : [])];
     const change = (sheet: FifthEditionCharacterData) => {
       // An innate spell spends its own use, not a slot.
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
-      return concentrates ? startConcentration(spent, concentrates).sheet : spent;
+      const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
+      if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
+      return concentrates ? startConcentration(charged, concentrates).sheet : charged;
     };
+    // Overchannel: the cast's own damage roll at its most.
+    const damage = request.damage && request.overchannel ? {
+      ...request.damage, expression: maximizedDice(request.damage.expression), purpose: `${request.damage.purpose} (${OVERCHANNEL}: most damage)`,
+      ...(request.damage.damageParts && { damageParts: request.damage.damageParts.map((p) => ({ ...p, expression: maximizedDice(p.expression) })) }),
+    } : request.damage;
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
     // Returned, so the Cast button waits for it (a double click casts once).
-    return (spends || concentrates || (innate && request.spend) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
+    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
+        // Counted on the turn once the sheet took the cast (a cast refused for too few points or no slot is no cast).
+        noteCast(character.id, turn, turnCast);
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
-        const total = request.damage ? await rolled(request.damage.expression, request.damage.purpose, request.damage.damageParts) : null;
+        const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
-        const rolls = [request.damage && rollText(request.damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
-        await say(castText(request.name, how, rolls || null), 'The cast was saved but could not be posted to the chat.');
+        const rolls = [damage && rollText(damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
+        await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.');
+        // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
+        // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
+        // save owed for hit points lost, routes/characters.ts withConcentrationSave). The use counts in the same change as that damage, so a
+        // damage that cannot be saved does not count the use either. By hand, only said.
+        const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
+        if (request.overchannel && counts) {
+          const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
+          const untyped = { type: undefined, applied: inForce };
+          const hurt = selfTotal ?? 0;
+          const used = await move((sheet) => {
+            const counted = { ...sheet, overchannelUsed: (sheet.overchannelUsed ?? 0) + 1 };
+            return hurt > 0 ? changeHitPointsWithDeathSaves(counted, 'damage', hurt, automation, false, untyped).sheet : counted;
+          }, 'The Overchannel use could not be saved.');
+          if (used && selfDice) {
+            await say(selfTotal === null ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
+              : lineText('uses', OVERCHANNEL, `takes ${selfTotal} necrotic damage`, rollText(selfDice, selfTotal)));
+          }
+        } else if (selfDice) {
+          await say(lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`));
+        }
         // Blessed Healer: the spell healed another creature (the player said so), so the caster regains its terms too, in a line of its own.
         const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
         const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
@@ -617,7 +656,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <ConfirmDialog
           isOpen
           title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={restChanges(character, rest, automation).length ? 'This changes:' : 'Nothing on the sheet changes.'}
+          message={`${restTakes(table.restVariant, rest)} ${restChanges(character, rest, automation, table).length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
           confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
           variant="info"
           isLoading={resting}
@@ -628,7 +667,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation).sheet);
+                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })
@@ -637,9 +676,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .finally(() => setResting(false));
           }}
         >
-          {restChanges(character, rest, automation).length > 0 && (
+          {restChanges(character, rest, automation, table).length > 0 && (
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restChanges(character, rest, automation).map((line) => (
+              {restChanges(character, rest, automation, table).map((line) => (
                 <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
                   <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
                   <span className="min-w-0">{line}</span>
@@ -667,6 +706,6 @@ function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null): string[] {
-  return takeRest(character.data as FifthEditionCharacterData, kind, undefined, undefined, automation).changes;
+function restChanges(character: Character, kind: RestKind, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules): string[] {
+  return takeRest(character.data as FifthEditionCharacterData, kind, undefined, undefined, automation, undefined, table).changes;
 }

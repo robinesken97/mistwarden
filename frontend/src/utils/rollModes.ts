@@ -70,6 +70,10 @@ export interface RollConditions {
   skill?: string;
   /** For an attack: the target as the map tells it (rules/targetContext.ts); its conditions count as "Target <condition>". */
   target?: AttackTarget;
+  /** Heavily encumbered under the campaign's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution tests and attacks. */
+  heavyLoad?: boolean;
+  /** The attack is a spell attack: it uses the casting ability, so a heavy load does not hinder it (SRD variant: attack rolls that use Strength, Dexterity or Constitution). */
+  spellAttack?: boolean;
 }
 
 export interface RolledInMode {
@@ -132,6 +136,7 @@ export function applyRollMode(
     exhaustionRule: exhaustionRuleOf(conditions.rules),
     within5ft: conditions.within5ft,
     extra: [...fromEffects, ...fromTarget],
+    heavyLoad: conditions.heavyLoad && !conditions.spellAttack,
   }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
   // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A floor is no mode and a reason that waits on a context is not counted: both are in the roll's breakdown (rollNotes), not here.

@@ -8,8 +8,8 @@
  *   creatures are rolled at once, a hidden creature inside the area is added for the GM alone;
  * - refusals that must not tell a player a hidden creature is there.
  *
- * Sentinels: the creatures' Armor Class (87), the GM's DC (39), the hidden creature ("Lurker", "lurker") and the
- * creatures' hit points (9887). No payload a player or spectator socket hears, and no dice history they GET, holds an
+ * Sentinels: the creatures' Armor Class (87), the GM's DC (39), the hidden creature ("Lurker", "lurker"), the
+ * creatures' hit points (9887) and the NPC sheet's form hit points (7713). No payload a player or spectator socket hears, and no dice history they GET, holds an
  * Armor Class or a hidden creature; the DC only reaches the players whose own save it is.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -25,6 +25,7 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { FACE_REFUSAL } from '../../services/combatEvents';
 
 jest.setTimeout(40000);
 
@@ -33,7 +34,8 @@ const runId = randomUUID().slice(0, 8);
 const email = (name: string) => `combat-${name}-${runId}@test.mistwarden.local`;
 const AC_LEAK = /"ac":87\b|AC 87\b/;
 const DC_LEAK = /"dc":39\b|DC 39\b/;
-const HIDDEN_LEAK = /Lurker|"lurker"|9887/;
+// The numbers bounded as sheetHpPrivacy's are: a bare 9887 or 7713 can sit inside a random UUID.
+const HIDDEN_LEAK = /Lurker|"lurker"|[^\w-]9887[^\w-]/;
 
 type Who = 'gm' | 'alice' | 'bob' | 'carl' | 'spec';
 const WHO: Who[] = ['gm', 'alice', 'bob', 'carl', 'spec'];
@@ -125,6 +127,9 @@ beforeEach(async () => {
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   await prisma.character.update({ where: { id: pcId }, data: { data: toJson(sheet('Aldra')) } });
   await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc')) } });
+  await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)), npc: null } });
+  await prisma.character.update({ where: { id: pcId }, data: { npc: null } });
+  await prisma.character.update({ where: { id: bobPcId }, data: { npc: null } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {} } });
   await quiet();
   for (const who of WHO) heard[who] = [];
@@ -163,6 +168,7 @@ describe('a player\'s attack', () => {
       expect(JSON.stringify(heard[who])).not.toMatch(HIDDEN_LEAK);
     }
     expect(JSON.stringify(heard.gm)).toMatch(AC_LEAK);
+    expect(JSON.stringify(heard.gm)).toMatch(HIDDEN_LEAK);
   });
 
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {
@@ -274,7 +280,8 @@ describe('a player\'s attack', () => {
     const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', damage: { expression: '1d1+4' } });
     await until(() => last('alice', eventId!)?.stage === 'resolved', 'Alice\'s resolved copy');
     expect(last('gm', eventId!)?.targets[0].damage?.amount).toBe(5);
-    expect(last('alice', eventId!)?.targets[0].damage).toEqual({ applied: false });
+    // Her character's defenses are the table's (none here), its amount not yet.
+    expect(last('alice', eventId!)?.targets[0].damage).toEqual({ applied: false, defenses: [] });
     expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
     await until(() => last('alice', eventId!)?.stage === 'applied', 'Alice\'s applied copy');
     expect(last('alice', eventId!)?.targets[0].damage).toMatchObject({ applied: true, amount: 5 });
@@ -293,6 +300,26 @@ describe('a player\'s attack', () => {
       const data = (await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { deathSaves: { failures: number } };
       expect(data.deathSaves.failures).toBe(failures);
     }
+  });
+});
+
+describe('what 0 hit points does to a sheet', () => {
+  /** An orc's hit takes `target`'s sheet from 5 hit points to 0: what the GM's event proposes for it. */
+  async function dropped(sheetId: string, target: string, npc: boolean | null): Promise<string | undefined> {
+    await prisma.character.update({ where: { id: sheetId }, data: { npc, data: toJson({ ...sheet('Any'), hp: { maximum: 400, current: 5, temporary: 0 } }) } });
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: target });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    return last('gm', eventId!)?.targets[0].consequences?.[0]?.kind;
+  }
+
+  it('reads the mark: a GM\'s sheet marked a PC goes down (death saves), a player\'s sheet marked an NPC is killed', async () => {
+    expect(await dropped(npcId, 'warden', false)).toBe('down');
+    expect(await dropped(pcId, 'pc', true)).toBe('killed');
+  });
+
+  it('judges a sheet not marked yet by its owner\'s role, as before', async () => {
+    expect(await dropped(npcId, 'warden', null)).toBe('killed');
+    expect(await dropped(pcId, 'pc', null)).toBe('down');
   });
 });
 
@@ -396,6 +423,10 @@ describe('a save with an area', () => {
     await until(() => !byId(last('gm', id)!, 'pc')?.pending, 'Alice\'s save');
     expect(last('gm', id)?.stage).toBe('rolled');
     expect(await ask('alice', 'combat.save', { eventId: id, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: false, error: 'That save is answered already' });
+    // A d20 face rolled at the table is taken only where the campaign rolls its dice there.
+    expect(await ask('bob', 'combat.save', { eventId: id, tokenId: 'bob', choice: 'face', face: 20 })).toEqual({ ok: false, error: FACE_REFUSAL });
+    expect(byId(last('gm', id)!, 'bob')).toMatchObject({ pending: true });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
     expect(await ask('bob', 'combat.save', { eventId: id, tokenId: 'bob', choice: 'face', face: 20 })).toMatchObject({ ok: true });
     await until(() => last('gm', id)?.stage === 'resolved', 'the resolved event');
     expect(byId(last('gm', id)!, 'bob')).toMatchObject({ outcome: 'fail', roll: { face: 20 }, damage: { amount: 20, applied: false } });
@@ -433,6 +464,33 @@ describe('a save with an area', () => {
     for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain(rollId!);
   });
 
+  it('a choice of ability: the player\'s pick, checked against the list; the best bonus where the server rolls', async () => {
+    // Str 10 (+0), Con 14 (+2) on every sheet here; Dexterity is not offered.
+    const choice = { kind: 'save', mapId, actorTokenId: null, ability: 'str', abilities: ['str', 'con'], dc: 39 };
+    const npc = await ask('gm', 'combat.request', { ...choice, targetTokenIds: ['warden'] });
+    await until(() => last('gm', npc.eventId!)?.stage === 'resolved', 'the NPC\'s save');
+    const warden = last('gm', npc.eventId!)!.targets[0];
+    expect(warden.ability).toBe('con');
+    expect(warden.roll!.total - warden.roll!.face!).toBe(2);
+    expect(last('gm', npc.eventId!)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'str', abilities: ['str', 'con'] });
+
+    // A typed d20 face is taken only where the campaign rolls its dice at the table.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
+    const { eventId } = await ask('gm', 'combat.request', { ...choice, targetTokenIds: ['pc', 'bob'] });
+    await until(() => heard.alice.some(([e, p]) => e === 'combat.save.prompt' && (p as { eventId: string }).eventId === eventId), 'Alice\'s prompt');
+    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ ability: 'str', abilities: ['str', 'con'] });
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'face', face: 10, ability: 'dex' })).toEqual({ ok: false, error: 'That save is not made with that ability' });
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'face', face: 10, ability: 'str' })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    const [pc, bob] = last('gm', eventId!)!.targets;
+    expect(pc).toMatchObject({ ability: 'str', roll: { total: 10, face: 10 }, outcome: 'fail' });
+    expect(bob.ability).toBe('con');
+    expect(bob.roll!.total - bob.roll!.face!).toBe(2);
+    // The DC stays with whose save it is; the choice goes to all.
+    expect(last('carl', eventId!)?.against).toEqual({ kind: 'dc', ability: 'str', abilities: ['str', 'con'] });
+  });
+
   it('resolves at once when the GM says so, rolling what still waits', async () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39 });
     await until(() => !!last('gm', eventId!), 'the event');
@@ -440,5 +498,246 @@ describe('a save with an area', () => {
     expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'fail' });
+  });
+});
+
+describe('another player\'s character in a resolved event', () => {
+  const byId = (e: CombatEventSent | undefined, t: string) => e?.targets.find((x) => 'tokenId' in x.creature && x.creature.tokenId === t);
+  /** A GM's fire save on Brannoc (a PC sheet, fire resistance), the Orc (a plain creature, fire resistance) and the Warden (an NPC sheet), resolved and applied. */
+  async function appliedSave(): Promise<string> {
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), race: 'Tiefling', featuresAndTraits: [{ name: 'Hellish Resistance' }] }) } });
+    const { eventId } = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['bob', 'orc', 'warden'], ability: 'dex', dc: 39,
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] },
+    });
+    await until(() => !!last('gm', eventId!), 'the event');
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => PLAYERS.every((who) => last(who, eventId!)?.stage === 'applied'), 'every applied copy');
+    return eventId!;
+  }
+
+  it('shows every member a PC\'s amount and defense marks, and keeps the NPCs\' (switches off) as before', async () => {
+    const id = await appliedSave();
+    expect(byId(last('gm', id), 'bob')?.damage).toMatchObject({ amount: 10, defenses: ['resistance'] });
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(byId(last(who, id), 'bob')?.damage).toEqual({ applied: true, amount: 10, defenses: ['resistance'] });
+      expect(byId(last(who, id), 'orc')?.damage).toEqual({ applied: true });
+      expect(byId(last(who, id), 'warden')?.damage).toEqual({ applied: true });
+    }
+  });
+
+  it('treats a player\'s sheet marked an NPC as an NPC: no amount, no marks for the other members', async () => {
+    await prisma.character.update({ where: { id: bobPcId }, data: { npc: true } });
+    const id = await appliedSave();
+    for (const who of ['alice', 'carl', 'spec'] as const) expect(byId(last(who, id), 'bob')?.damage).toEqual({ applied: true });
+    expect(byId(last('bob', id), 'bob')?.damage).toMatchObject({ amount: 10 });
+  });
+
+  it('leaves out a PC whose token is hidden from the viewer, row and all', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'bob' ? { ...t, visible: false } : t))) } });
+    const id = await appliedSave();
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(last(who, id)).toBeDefined();
+      expect(byId(last(who, id), 'bob')).toBeUndefined();
+    }
+  });
+});
+
+describe('a form, a spell\'s save effect and extra critical dice', () => {
+  const FORM_LEAK = /[^\w-]7713[^\w-]/;
+  // The form's creature: Armor Class 50 against the sheet's 12, Dexterity 30 (+10) and Constitution 20 (+5), resistant to cold.
+  let wolfId: string;
+  beforeAll(async () => {
+    wolfId = (await prisma.creatureTemplate.create({
+      data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 50, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 30, con: 20, int: 3, wis: 12, cha: 6 }, damageResistances: 'cold' } },
+    })).id;
+  });
+  // The NPC sheet in a form (#394's hp.form, services/transform.ts StoredForm), its maximum the sentinel.
+  const inForm = (own: number, form: number, temporary = 0, mind: 'form' | 'own' = 'form') => ({
+    ...sheet(NPC_NAME),
+    hp: { maximum: 400, current: own, temporary, form: { creatureId: wolfId, name: 'Wolf', current: form, maximum: 7713, source: mind === 'own' ? { kind: 'feature', name: 'Wild Shape' } : { kind: 'spell', name: 'Polymorph' }, mind, looks: [] } },
+  });
+  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; temporary?: number; form?: { current: number } } }).hp;
+  const hitWarden = async () => {
+    const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', damage: { expression: '1d1+19' } });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 20 } });
+    return eventId!;
+  };
+  const apply = async (eventId: string) => {
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId)?.stage === 'applied', 'the applied event');
+  };
+
+  it('a transformed target takes the hit on its form first, the rest on its own hit points; 0 is its own, never the form\'s', async () => {
+    // Form 7, own 300: 7 end the form, 13 carry over; nothing proposed.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 7)) } });
+    let id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 287 });
+    expect((await hpOf(npcId)).form).toBeUndefined();
+
+    // Form 30, own 5: the form takes it all, so the own 5 are not reached and nothing dies.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 30)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 5, form: { current: 10 } });
+
+    // 10 temporary, form 7, own 5: the temporary hit points take 10, the form 7, the own 3; nothing proposed.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 7, 10)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toBeUndefined();
+    await apply(id);
+    expect(await hpOf(npcId)).toMatchObject({ current: 2, temporary: 0 });
+    expect((await hpOf(npcId)).form).toBeUndefined();
+
+    // Form 7, own 5: 13 carry over and drop the own hit points to 0.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(5, 7)) } });
+    id = await hitWarden();
+    expect(last('gm', id)?.targets[0].consequences).toEqual([{ kind: 'killed', status: 'proposed' }]);
+
+    await quiet();
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toMatch(FORM_LEAK);
+    // The event itself never carries a form's hit points; the GM reads them off the sheet's own hit point updates.
+    expect(JSON.stringify(heard.gm.filter(([e]) => e === 'combat.event'))).not.toMatch(FORM_LEAK);
+    expect(JSON.stringify(heard.gm)).toMatch(FORM_LEAK);
+  });
+
+  it('a passed save does what the spell\'s row says: no damage by id and by name, half where the row has no value', async () => {
+    const none = await prisma.spellTemplate.create({ data: { name: `Sacred Flame ${runId}`, campaignId, level: 0, saveAbility: 'dexterity', saveEffect: 'none' } });
+    const plain = await prisma.spellTemplate.create({ data: { name: `Fireball ${runId}`, campaignId, level: 3, saveAbility: 'dexterity' } });
+    // DC 1: the orc (Dexterity +1) always passes.
+    const save = async (spell: { id?: string; name: string }) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 1, spell, damage: { expression: '1d1+19' } });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      return last('gm', eventId!)!;
+    };
+    // By id, by name alone, and by name where the id is no longer a row.
+    for (const spell of [{ id: none.id, name: none.name }, { name: none.name.toLowerCase() }, { id: randomUUID(), name: none.name }]) {
+      const event = await save(spell);
+      expect(event.onSuccess).toEqual({ damage: 'none', from: 'spell' });
+      expect(event.targets[0].outcome).toBe('success');
+      expect(event.targets[0].damage).toBeUndefined();
+    }
+    const halved = await save({ id: plain.id, name: plain.name });
+    expect(halved.onSuccess).toEqual({ damage: 'half', from: 'default' });
+    expect(halved.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 10, half: true } });
+  });
+
+  it('reads only spell rows the campaign\'s library lists: never another campaign\'s nor a hidden source\'s; its own beats the SRD\'s', async () => {
+    const other = await prisma.campaign.create({ data: { name: `Other ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } });
+    // A 2024 source: the campaign's policy (2014-only by default) does not list it.
+    const tag = `custom:hid${runId}`;
+    await prisma.librarySource.create({ data: { tag, edition: '2024' } });
+    const elsewhere = await prisma.spellTemplate.create({ data: { name: `Blight ${runId}`, campaignId: other.id, level: 4, saveEffect: 'none' } });
+    const hidden = await prisma.spellTemplate.create({ data: { name: `Shatter ${runId}`, source: tag, level: 2, saveEffect: 'none' } });
+    const srd = await prisma.spellTemplate.create({ data: { name: `Thunderwave ${runId}`, source: 'srd', level: 1, saveEffect: 'half' } });
+    await prisma.spellTemplate.create({ data: { name: `Thunderwave ${runId}`, campaignId, level: 1, saveEffect: 'none' } });
+    try {
+      const onSuccess = async (spell: { id?: string; name: string }) => {
+        const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 1, spell, damage: { expression: '1d1+19' } });
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        return last('gm', eventId!)!.onSuccess;
+      };
+      const unread = { damage: 'half', from: 'default' };
+      expect(await onSuccess({ id: elsewhere.id, name: elsewhere.name })).toEqual(unread);
+      expect(await onSuccess({ name: elsewhere.name })).toEqual(unread);
+      expect(await onSuccess({ id: hidden.id, name: hidden.name })).toEqual(unread);
+      expect(await onSuccess({ name: hidden.name })).toEqual(unread);
+      // By name the campaign's own row wins over the SRD's; the SRD's id still names the SRD's.
+      expect(await onSuccess({ name: srd.name })).toEqual({ damage: 'none', from: 'spell' });
+      expect(await onSuccess({ id: srd.id, name: srd.name })).toEqual({ damage: 'half', from: 'spell' });
+    } finally {
+      await prisma.spellTemplate.deleteMany({ where: { id: { in: [hidden.id, srd.id] } } });
+      await prisma.librarySource.delete({ where: { tag } });
+      await prisma.campaign.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one, one without a range and a spell attack do not', async () => {
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
+    const crit = async (weaponAttack?: { range?: number }, spell?: { name: string }) => {
+      const { eventId } = await ask('alice', 'combat.request', {
+        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
+        damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
+      });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
+      return last('gm', eventId!)!.damage?.total;
+    };
+    expect(await crit({ range: 5 })).toBe(22);
+    expect(await crit({ range: 80 })).toBe(21);
+    expect(await crit()).toBe(21);
+    // A weapon attack that names no range is not read as melee; a spell attack rolls no weapon dice.
+    expect(await crit({})).toBe(21);
+    expect(await crit({ range: 5 }, { name: 'Shocking Grasp' })).toBe(21);
+  });
+
+  it('a transformed target is attacked against its form\'s Armor Class, its own once the form is gone', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const strike = async () => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+29' }, damage: undefined });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' || last('gm', eventId!)?.stage === 'applied', 'the event');
+      return last('gm', eventId!)!.targets[0];
+    };
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(inForm(300, 30)) } });
+    expect(await strike()).toMatchObject({ ac: 50, outcome: 'miss' });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    const own = await strike();
+    expect(own.outcome).toBe('hit');
+    expect(own.ac).toBeLessThan(30);
+    // An effect on the creature itself (the sheet's own Shield of Faith) stays in any form; an item (a Cloak of
+    // Protection, +1; that it counts on the sheet is shown on the saves below) stays out of a Wild Shape.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), activeEffects: [{ name: 'Shield of Faith', acBonus: 2 }] }) } });
+    expect((await strike()).ac).toBe(52);
+    const cloak = { inventory: [{ name: 'Cloak of Protection', equipped: true }] };
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), ...cloak }) } });
+    expect((await strike()).ac).toBe(50);
+  });
+
+  it('a transformed target saves with its form\'s scores; a Wild Shape keeps its own save proficiencies', async () => {
+    const saveBonus = async (ability: string) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability, dc: 39 });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      const { roll } = last('gm', eventId!)!.targets[0];
+      return roll!.total - roll!.face!;
+    };
+    // Polymorph: the form's Dexterity (+10) against the sheet's (+1); the sheet's Constitution proficiency is not kept.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), savingThrows: { constitution: { proficient: true } } }) } });
+    expect(await saveBonus('dex')).toBe(10);
+    expect(await saveBonus('con')).toBe(5);
+    // Wild Shape on a sheet proficient in Constitution saves: the form's +5 and the own proficiency (+3).
+    // A Cloak of Protection (+1 to saves) stays out of it, though it counts on the sheet (Constitution +2, +1).
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...sheet(NPC_NAME), inventory: [{ name: 'Cloak of Protection', equipped: true }] }) } });
+    expect(await saveBonus('con')).toBe(3);
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } }, inventory: [{ name: 'Cloak of Protection', equipped: true }] }) } });
+    expect(await saveBonus('con')).toBe(8);
+    expect(await saveBonus('dex')).toBe(10);
+    // A choice of Dexterity (+10) or Constitution (+8) while paralyzed: Dexterity fails on its own, so the best is Constitution.
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), savingThrows: { constitution: { proficient: true } }, conditions: ['paralyzed'] }) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability: 'dex', abilities: ['dex', 'con'], dc: 39 });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('gm', eventId!)!.targets[0].ability).toBe('con');
+  });
+  it('a transformed target takes damage after its form\'s defenses; a Wild Shape keeps its own features\' (Hellish Resistance), a Polymorph does not', async () => {
+    const taken = async (type: string) => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type }] } });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      return last('gm', eventId!)!.targets[0].damage?.amount;
+    };
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const tiefling = (mind: 'form' | 'own') => ({ ...inForm(300, 30, 0, mind), race: 'Tiefling', featuresAndTraits: [{ name: 'Hellish Resistance' }] });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(tiefling('form')) } });
+    expect(await taken('cold')).toBe(10);
+    expect(await taken('fire')).toBe(20);
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(tiefling('own')) } });
+    expect(await taken('cold')).toBe(10);
+    expect(await taken('fire')).toBe(10);
   });
 });

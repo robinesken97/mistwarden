@@ -242,12 +242,26 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * "Own" is `controlledBy === userId`, the same test `filterTokensByLighting`
  * uses. A caller that passes no `userId` is treated as controlling nothing,
  * so forgetting it can only hide too much.
+ *
+ * - `characterId` only where `sheetIdSent` says the sheet is theirs to know
+ *   of (services/sheetHp.ts sheetIdsSentTo), and to the controller; null to
+ *   anyone else. Left out, no sheet is: forgetting it can only hide too much.
  */
-export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false): Token {
+export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false, sheetIdSent: SheetIdSent = NO_SHEET_IDS): Token {
   // Revealed: an obscured token the GM shows this one player as it is.
   const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
-  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent, revealed);
+  return tokenSentTo(token, userId !== undefined && token.controlledBy === userId, mountSent, revealed, !!token.characterId && sheetIdSent(token.characterId));
 }
+
+/**
+ * Whether one recipient may be sent a sheet's id on a token bound to it
+ * (services/sheetHp.ts sheetIdsSentTo builds it for them). Asked only for a
+ * token they do not control; the controller is always sent it.
+ */
+export type SheetIdSent = (characterId: string) => boolean;
+
+/** No sheet's id: what a caller that names none gets. */
+export const NO_SHEET_IDS: SheetIdSent = () => false;
 
 /**
  * Whose tokens count as their own for what they are sent: a player's. A
@@ -282,7 +296,9 @@ export function filterTokensByRole(
   tokens: unknown,
   userRole: string,
   spiritVisible: boolean,
-  userId?: string
+  userId?: string,
+  /** Whose sheets' ids the tokens may carry (tokenForRecipient); left out, none. Callers that only ask whether a token is sent need not. */
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): Token[] {
   const tokensArray = (Array.isArray(tokens) ? tokens : []) as Token[];
 
@@ -311,7 +327,7 @@ export function filterTokensByRole(
   const viewer = viewerIdFor(userRole, userId);
   // A rider names its mount only to those sent the mount as well.
   const sent = new Set(visibleTokens.map((token) => token.id));
-  return visibleTokens.map((token) => tokenForRecipient(token, viewer, !!token.mountedOn && sent.has(token.mountedOn)));
+  return visibleTokens.map((token) => tokenForRecipient(token, viewer, !!token.mountedOn && sent.has(token.mountedOn), sheetIdSent));
 }
 
 /**
@@ -922,9 +938,11 @@ export function tokensSentTo(
   map: MapTokenSight,
   userRole: string,
   spiritVisible: boolean,
-  userId: string | undefined
+  userId: string | undefined,
+  /** As filterTokensByRole's. */
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): Token[] {
-  const forRole = filterTokensByRole(map.tokens, userRole, spiritVisible, userId);
+  const forRole = filterTokensByRole(map.tokens, userRole, spiritVisible, userId, sheetIdSent);
   if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
   return filterTokensByLighting(
     forRole, viewerIdFor(userRole, userId), map.wallSegments, map, true, map.lights, map.globalIllumination
@@ -963,10 +981,12 @@ export function filterMapData(
    * still sent with its stored flag, so the GM's setting is never written
    * back as the period's. Required, for the reason `userId` is.
    */
-  globalLightNow: boolean
+  globalLightNow: boolean,
+  /** Whose sheets' ids the tokens may carry (services/sheetHp.ts sheetIdsSentTo); left out, none. */
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId),
+    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId, sheetIdSent),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility

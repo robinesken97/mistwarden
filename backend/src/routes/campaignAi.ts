@@ -65,7 +65,7 @@ router.post('/:campaignId/ai/write', campaignGM, aiLimiter, async (req: Authenti
       return res.status(502).json({ error: 'Bad Gateway', message: error.message });
     }
     logger.error('Error writing with AI', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text.' });
   }
 });
 
@@ -140,7 +140,7 @@ async function draft(req: AuthenticatedRequest, res: Response, gate: Gate, kind:
       return res.status(502).json({ error: 'Bad Gateway', message: error.message });
     }
     logger.error('Error writing with AI', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text.' });
   } finally {
     inFlight.delete(key);
   }
@@ -149,7 +149,7 @@ async function draft(req: AuthenticatedRequest, res: Response, gate: Gate, kind:
 const invalid = (res: Response, message: string) => res.status(400).json({ error: 'Validation Error', message });
 const failed = (res: Response, what: string, error: unknown) => {
   logger.error(what, { err: error });
-  return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text' });
+  return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the text.' });
 };
 
 /**
@@ -237,7 +237,7 @@ router.get('/:campaignId/ai/drafts', campaignMember, async (req: AuthenticatedRe
     return res.json({ drafts });
   } catch (error) {
     logger.error('Error listing AI drafts', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the drafts' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the drafts.' });
   }
 });
 

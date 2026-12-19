@@ -361,3 +361,111 @@ describe('changing equipment in combat', () => {
     expect(screen.queryByRole('region', { name: 'Changing equipment in combat' })).toBeNull();
   });
 });
+
+describe('the table rules', () => {
+  const group = (name: string) => screen.getByRole('radiogroup', { name });
+  const pick = (name: string, option: string) => fireEvent.click(within(group(name)).getByRole('radio', { name: option }));
+  const saved = async (expected: object) => {
+    await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', expected));
+    expect(updateCampaign).toHaveBeenCalledTimes(1);
+    updateCampaign.mockClear();
+  };
+
+  it('read the SRD rule for a campaign that never set them, each under its own sub-header with a one-line explanation', async () => {
+    show([SRD], { trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Rest length')).getByRole('radio', { name: 'Normal' })).toBeChecked();
+    expect(screen.getByText('Short rest 1 hour, long rest 8 hours.')).toBeInTheDocument();
+    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'All hit points' })).toBeChecked();
+    expect(screen.getByText('A long rest heals all hit points.')).toBeInTheDocument();
+    expect(within(group('Hit points on level-up')).getByRole('radio', { name: 'Choose' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).toBeChecked();
+    expect(within(group('Encumbrance')).getByRole('radio', { name: 'Simple' })).toBeChecked();
+    for (const name of ['Resting', 'Level-up', 'Carrying']) expect(screen.getByRole('group', { name })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Resting' })).getByRole('radiogroup', { name: 'Rest length' })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Carrying' })).getByRole('radiogroup', { name: 'Encumbrance' })).toBeInTheDocument();
+  });
+
+  it('read what is stored, and say the rest lengths of the chosen variant', async () => {
+    show([SRD], { rules: { restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' }, trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Rest length')).getByRole('radio', { name: 'Gritty' })).toBeChecked();
+    expect(screen.getByText('Short rest 8 hours, long rest 7 days.')).toBeInTheDocument();
+    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
+    expect(within(group('Hit points on level-up')).getByRole('radio', { name: 'Reroll 1s' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).not.toBeChecked();
+    expect(within(group('Encumbrance')).getByRole('radio', { name: 'Variant' })).toBeChecked();
+    cleanup();
+    show([SRD], { rules: { restVariant: 'epic' } });
+    await screen.findByText('SRD 5.1');
+    expect(screen.getByText('Short rest 5 minutes, long rest 1 hour.')).toBeInTheDocument();
+  });
+
+  it('save each as its own key and nothing else', async () => {
+    show([SRD], { trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    pick('Rest length', 'Epic');
+    await saved({ rules: { restVariant: 'epic' } });
+    pick('Healing on a long rest', 'Slow natural healing');
+    await saved({ rules: { longRestHealing: 'slow' } });
+    pick('Hit points on level-up', 'Average');
+    await saved({ rules: { levelUpHp: 'average' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Free feat at level 1' }));
+    await saved({ rules: { freeFeatAtLevel1: true } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Multiclass minimums' }));
+    await saved({ rules: { multiclassMinimums: false } });
+  });
+
+  it('turn encumbrance off, to the simple rule or to the variant with the one switch it always was, and keep today\'s meaning for today\'s value', async () => {
+    show([SRD], { trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    pick('Encumbrance', 'Variant');
+    await saved({ trackEncumbrance: true, rules: { encumbrance: 'variant' } });
+    pick('Encumbrance', 'Off');
+    await saved({ trackEncumbrance: false });
+    cleanup();
+    show([SRD], { trackEncumbrance: false, rules: { encumbrance: 'variant' } });
+    await screen.findByText('SRD 5.1');
+    expect(within(group('Encumbrance')).getByRole('radio', { name: 'Off' })).toBeChecked();
+    pick('Encumbrance', 'Simple');
+    await saved({ trackEncumbrance: true, rules: { encumbrance: 'simple' } });
+  });
+
+  it('leave the free feat to a campaign with feats, and the multiclass minimums to one with multiclassing', async () => {
+    show([SRD], { optionalRules: { feats: false, multiclassing: false } });
+    await screen.findByText('SRD 5.1');
+    expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).toBeDisabled();
+    expect(screen.getByText('Needs Feats on.')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).toBeDisabled();
+    expect(screen.getByText('Needs Multiclassing on.')).toBeInTheDocument();
+    // A switch that cannot apply reads off, whatever is stored.
+    expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).not.toBeChecked();
+    cleanup();
+    show([SRD], { optionalRules: { feats: false }, rules: { freeFeatAtLevel1: true } });
+    await screen.findByText('SRD 5.1');
+    expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).not.toBeChecked();
+  });
+
+  it('are not in what a ruleset pick saves, and do not make Custom', async () => {
+    show([SRD], { rules: { restVariant: 'gritty', levelUpHp: 'roll', encumbrance: 'variant' } });
+    await screen.findByText('SRD 5.1');
+    expect(ruleset('2014 rules')).toBeChecked();
+  });
+
+  it('are not shown for another game system, which keeps the plain encumbrance switch', () => {
+    show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
+    expect(screen.queryByRole('radiogroup', { name: 'Rest length' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Encumbrance' })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Track encumbrance' })).toBeInTheDocument();
+  });
+});
+
+describe('long rest healing stored as none', () => {
+  it('reads as slow natural healing', async () => {
+    show([SRD], { rules: { longRestHealing: 'none' } });
+    await screen.findByText('SRD 5.1');
+    expect(within(screen.getByRole('radiogroup', { name: 'Healing on a long rest' })).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
+  });
+});

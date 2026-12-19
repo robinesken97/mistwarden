@@ -386,7 +386,7 @@ router.post('/logout', (req: Request, res: Response) => {
     if (err) {
       return res.status(500).json({
         error: 'Logout Failed',
-        message: 'Failed to destroy session',
+        message: 'Failed to destroy session.',
       });
     }
     if (userId) void endLiveSockets(userId, 'You signed out.', { onlySessionId: sessionId });
@@ -792,7 +792,7 @@ router.delete('/account', requireAuth, hashingPerAddress, passwordCheckLimiter, 
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error deleting account', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete account' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete account.' });
   }
 });
 
@@ -855,7 +855,7 @@ router.post('/mfa/setup', requireAuth, hashingPerAddress, credentialLimiter, asy
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error in MFA setup', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to setup MFA' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to setup MFA.' });
   }
 });
 
@@ -924,7 +924,7 @@ router.post('/mfa/verify', requireAuth, hashingPerAddress, mfaSetupLimiter, asyn
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error in MFA verify', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to verify MFA token' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to verify MFA token.' });
   }
 });
 
@@ -1073,7 +1073,7 @@ router.post('/mfa/verify-login', hashingPerAddressWhen(sendsBackupCode), mfaLogi
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error in MFA verify-login', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to verify MFA' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to verify MFA.' });
   }
 });
 
@@ -1144,7 +1144,7 @@ router.post('/mfa/disable', requireAuth, hashingPerAddress, credentialLimiter, a
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error disabling MFA', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to disable MFA' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to disable MFA.' });
   }
 });
 
@@ -1193,7 +1193,7 @@ router.post('/mfa/backup-codes', requireAuth, hashingPerAddress, credentialLimit
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error regenerating backup codes', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to regenerate backup codes' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to regenerate backup codes.' });
   }
 });
 
