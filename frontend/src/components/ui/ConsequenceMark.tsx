@@ -1,0 +1,30 @@
+// Added for Mistwarden on 2026-12-19 (Robin's icon picks, replaces the H / R / I / V placeholder of /dev/target-pick).
+// ============================================
+// ConsequenceMark: what a hit's defenses did to its damage, as the picked symbol of the element
+// (ElementIcon: half, resisted, immune, vulnerable) in a 16 px box. Its name is a tooltip and the
+// words for a screen reader. One definition for the dice log and the cards.
+// ============================================
+
+import type { ElementIconName } from './ElementIcon';
+import ElementIcon from './ElementIcon';
+import Tooltip from './Tooltip';
+
+export type MarkKind = 'half' | 'resistance' | 'immunity' | 'vulnerability';
+
+export const CONSEQUENCE_MARKS: Record<MarkKind, { word: string; icon: ElementIconName }> = {
+  half: { word: 'Half damage, the save succeeded', icon: 'half' },
+  resistance: { word: 'Resisted', icon: 'resisted' },
+  immunity: { word: 'Immune', icon: 'immune' },
+  vulnerability: { word: 'Vulnerable', icon: 'vulnerable' },
+};
+
+export default function ConsequenceMark({ kind }: { kind: MarkKind }) {
+  const { word, icon } = CONSEQUENCE_MARKS[kind];
+  return (
+    <Tooltip content={`${word}.`} tap>
+      <span role="img" aria-label={word} data-mark={kind} className="inline-grid size-4 shrink-0 place-items-center text-ink-secondary">
+        <ElementIcon name={icon} size={16} />
+      </span>
+    </Tooltip>
+  );
+}

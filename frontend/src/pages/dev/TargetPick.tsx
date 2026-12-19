@@ -17,7 +17,7 @@
 //   5  Resolved: what each target takes (half, a defense), the condition on a fail, Apply.
 //   6  The log: the Dice tab (version 3) and the sheet's wide protocol, from one stored event.
 // Every step reads one CombatEvent (PR #392's types) of the cast, by its stage.
-// The consequence symbols are placeholders (targetPick/parts.tsx). Names: SRD 5.1 or invented.
+// The consequence symbols are the shared ui/ConsequenceMark (targetPick/parts.tsx). Names: SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react';
@@ -196,7 +196,7 @@ export default function TargetPick() {
           <div className="relative flex w-full max-w-[36rem] flex-col gap-3">
             <Marker n={2} className="-left-3 -top-3" />
             <ResultCard spell={spell} event={event} auto={AUTO} />
-            {s.damage && <MockNote>H, R and I are placeholder symbols for half damage, resisted and immune. A tap or a hover names them. The designed symbols follow.</MockNote>}
+            {s.damage && <MockNote>The marks beside an amount are Robin's picked symbols for half damage, resisted, immune and vulnerable. A tap or a hover names them.</MockNote>}
           </div>
         </div>
       )}

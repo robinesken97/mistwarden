@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
-import ActionIcon from '@/components/ui/ActionIcon';
+import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
@@ -286,7 +286,7 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Prompt cards" note="One question, one row, two equal buttons; the countdown is the caller's">
           <BlockStack>
-            <PromptCard title="Reaction" icon={<ActionIcon name="ready" size={20} />} countdown={{ left: 8, total: 10 }}
+            <PromptCard title="Reaction" icon={<ElementIcon name="reaction" size={20} />} countdown={{ left: 8, total: 10 }}
               lead={<><Who>Bandit Captain</Who> hits you with <What>Scimitar</What>.</>} note="17 to hit against your AC 15"
               row={<StaticLibraryRow symbol={disc('faith', 'abjuration')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
               primary={{ label: 'Use', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }} />
