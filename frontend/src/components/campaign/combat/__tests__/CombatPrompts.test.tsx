@@ -1,0 +1,206 @@
+// Added for Mistwarden on 2026-12-19.
+/**
+ * The combat event cards at the table: a player answers a save (the app rolls, a d20 typed in, a choice of ability, let it fail), what the card
+ * says with and without the DC, a refusal leaves it open, a reload's re-send does not bring an answered one back; the GM sees who waits, rolls for
+ * one, resolves, applies once, puts a card away, and is told what was not set.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
+import type { CampaignAutomation } from '@/types/librarySources';
+import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
+import { CombatSavePrompts, GmCombatCards } from '../CombatPrompts';
+
+const ok = { ok: true as const };
+const socket = {
+  answerSave: vi.fn(async (_: CombatSaveAnswer): Promise<{ ok: true } | { ok: false; error: string }> => ok),
+  resolveCombatEvent: vi.fn(async (_: string) => ok),
+  applyCombatEvent: vi.fn(async (_: string) => ok),
+};
+const store = () => useCombatEvents.getState();
+const creature = (id: string, name: string) => ({ tokenId: id, mapId: 'm1', name });
+const PROMPT: CombatSavePrompt = { eventId: 'e1', tokenId: 'orc', mapId: 'm1', name: 'Grak', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' };
+const event = (over: Partial<CombatEventSent> = {}): CombatEventSent => ({
+  id: 'e1', kind: 'save', stage: 'rolled', groupId: null, actor: creature('maren', 'Maren'), spell: { id: null, name: 'Fireball', slotLevel: 3 },
+  against: { kind: 'dc', dc: 15, ability: 'dex' }, onSuccess: { damage: 'half' }, damage: { rollId: null, total: 28, parts: [{ amount: 28, type: 'fire' }] },
+  targets: [
+    { creature: creature('orc', 'Grak'), pending: true },
+    { creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', damage: { amount: 28, applied: false } },
+  ],
+  round: 1, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z', ...over,
+} as CombatEventSent);
+const resolved = (over: Partial<CombatEventSent> = {}) => event({
+  stage: 'resolved',
+  targets: [
+    { creature: creature('orc', 'Grak'), roll: { rollId: null, total: 17, face: 15 }, outcome: 'success', damage: { amount: 14, applied: false } },
+    { creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', damage: { amount: 28, applied: false } },
+  ] as CombatTargetSent[],
+  ...over,
+});
+const held = (stage: 'resolved' | 'applied', status: 'proposed' | 'applied') => event({
+  stage, spell: { id: null, name: 'Hold Person', slotLevel: 2 }, damage: undefined, against: { kind: 'dc', dc: 13, ability: 'wis' },
+  targets: [{ creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', consequences: [{ kind: 'condition', condition: 'paralyzed', status }] }] as unknown as CombatTargetSent[],
+});
+
+const show = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost />{ui}</ToastProvider></QueryClientProvider>);
+const player = (automation: CampaignAutomation = {}, onRefused?: (e: string) => void) => show(<CombatSavePrompts socket={socket} automation={automation} onRefused={onRefused} />);
+const gm = (automation: CampaignAutomation = {}) => show(<GmCombatCards socket={socket} automation={automation} />);
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  sessionStorage.clear();
+  store().reset();
+  useGameStore.setState({
+    effects: [],
+    tokens: { orc: { id: 'orc', name: 'Grak', type: 'npc', statBlock: { abilities: { str: 16, dex: 14 }, savingThrows: { dex: 4 } } } as unknown as Token },
+  });
+});
+
+describe('the player\'s save prompt', () => {
+  it('says who, what, the DC and the own bonus, without its event too, and closes once the server took the roll', async () => {
+    store().promptArrived(PROMPT);
+    player();
+    const card = screen.getByRole('region', { name: 'Saving throw' });
+    expect(card).toHaveTextContent(/Maren casts Fireball at you/);
+    expect(card).toHaveTextContent(/DC\s*15/);
+    expect(card).toHaveTextContent(/DEX \+4/);
+    expect(card).not.toHaveTextContent(/success/);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    act(() => store().eventArrived(event()));
+    expect(card).toHaveTextContent('A fail takes the full damage, a success half.');
+    await userEvent.click(button('Roll save'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll' });
+    expect(screen.queryByRole('region')).toBeNull();
+    // A reload's re-send after the answer: the event says the save is in, so a late prompt stays closed.
+    act(() => { store().reset(); store().eventArrived(resolved()); store().promptArrived(PROMPT); });
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('names no DC when the campaign keeps it from players', () => {
+    store().promptArrived({ ...PROMPT, dc: null });
+    player();
+    const card = screen.getByRole('region', { name: 'Saving throw' });
+    expect(card).not.toHaveTextContent('DC');
+    expect(card).toHaveTextContent('DEX');
+  });
+
+  it('takes the d20 of real dice where the table rolls them, 1 to 20 only', async () => {
+    store().promptArrived(PROMPT);
+    player({ dice: 'table' });
+    const field = screen.getByRole('textbox', { name: 'd20 rolled by hand' });
+    await userEvent.type(field, '21');
+    expect(button('Roll save')).toBeDisabled();
+    expect(screen.getByText('A d20 shows 1 to 20.')).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, '17{Enter}');
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'face', face: 17 });
+  });
+
+  it('a choice of ability starts on the best bonus and sends the picked one', async () => {
+    store().promptArrived({ ...PROMPT, ability: 'str', abilities: ['str', 'dex'] });
+    player();
+    expect(screen.getByRole('radio', { name: 'DEX +4' })).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', { name: 'STR +3' }));
+    await userEvent.click(button('Roll save'));
+    expect(socket.answerSave).toHaveBeenCalledWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll', ability: 'str' });
+  });
+
+  it('one press sends once, a refusal leaves the card and is said where no one else says it', async () => {
+    let answer: (a: { ok: false; error: string }) => void = () => {};
+    socket.answerSave.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    store().promptArrived(PROMPT);
+    const refused = vi.fn();
+    player({}, refused);
+    await userEvent.dblClick(button('Let it fail'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'fail' });
+    await act(async () => answer({ ok: false, error: 'The session is paused' }));
+    expect(refused).toHaveBeenCalledExactlyOnceWith('The session is paused');
+    expect(button('Roll save')).toBeEnabled();
+  });
+
+  it('shows one at a time, the next after the first is answered', async () => {
+    store().promptArrived(PROMPT);
+    store().promptArrived({ ...PROMPT, tokenId: 'imp', name: 'Imp' });
+    player();
+    expect(screen.getAllByRole('region')).toHaveLength(1);
+    await userEvent.click(button('Roll save'));
+    expect(screen.getByRole('region')).toHaveTextContent('Imp');
+  });
+});
+
+describe('the GM\'s cards', () => {
+  it('who still waits: rolls for one, resolves for all, and shows no damage yet', async () => {
+    store().eventArrived(event());
+    gm();
+    const card = screen.getByRole('region', { name: 'Fireball, saves' });
+    expect(card).toHaveTextContent('1 of 2 saves are in. Waiting for Grak.');
+    expect(card).not.toHaveTextContent('28');
+    await userEvent.click(button('Roll the save for Grak'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll' });
+    await userEvent.click(button('Resolve now'));
+    expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+  });
+
+  it('the result opens though the waiting card was put away, Apply is sent once, and an applied event has no card', async () => {
+    store().eventArrived(event());
+    gm();
+    await userEvent.click(button('Later'));
+    expect(button('Fireball waits for saves')).toBeInTheDocument();
+    act(() => store().eventArrived(resolved()));
+    expect(screen.getByRole('region', { name: 'Fireball, result' })).toHaveTextContent(/28 fire damage rolled, half on a passed save/);
+    let done: (a: typeof ok) => void = () => {};
+    socket.applyCombatEvent.mockImplementationOnce(() => new Promise((r) => { done = r; }));
+    await userEvent.dblClick(button('Apply 42 damage'));
+    expect(socket.applyCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+    await act(async () => done(ok));
+    act(() => store().eventArrived(resolved({ stage: 'applied' })));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('Later puts a result away as one button that brings it back', async () => {
+    store().eventArrived(resolved());
+    gm();
+    await userEvent.click(button('Later'));
+    expect(screen.queryByRole('region')).toBeNull();
+    await userEvent.click(button('Fireball waits for your Apply'));
+    expect(screen.getByRole('region', { name: 'Fireball, result' })).toBeInTheDocument();
+  });
+
+  it('names the effect Apply puts on, and says that a player\'s result waits under auto', () => {
+    store().eventArrived(held('resolved', 'proposed'));
+    gm({ effects: 'auto' });
+    expect(button('Apply Paralyzed to 1')).toBeInTheDocument();
+    expect(screen.getByRole('region')).toHaveTextContent('A player\'s result waits for you');
+    expect(within(screen.getByRole('region')).queryByText('not set')).toBeNull();
+  });
+
+  it('says what was not set after Apply, until Done, after a reload too', async () => {
+    store().eventArrived(held('applied', 'proposed'));
+    const { unmount } = gm();
+    const card = screen.getByRole('region', { name: 'Hold Person, not all set' });
+    expect(card).toHaveTextContent('Paralyzed was not set on Imp.');
+    expect(within(card).getByText('not set')).toBeInTheDocument();
+    await userEvent.click(button('Done'));
+    expect(screen.queryByRole('region')).toBeNull();
+    unmount();
+    gm();
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => store().eventArrived({ ...held('applied', 'applied'), id: 'e2' }));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('leaves a target the server could not decide to the GM', () => {
+    const r = resolved();
+    store().eventArrived({ ...r, targets: [{ creature: creature('orc', 'Grak'), outcome: null }, r.targets[1]] });
+    gm();
+    expect(button('Apply 28 damage')).toBeInTheDocument();
+    expect(screen.getByRole('region')).toHaveTextContent('Grak is yours to decide: Apply changes nothing there.');
+  });
+});

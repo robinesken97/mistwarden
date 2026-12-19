@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the table answers and applies a combat event)
+- A save the server asks of a player's creature comes up as a card, on the table page and on the character's play page: who casts what, the DC where the campaign shows it, the own bonus, "Roll save" and "Let it fail". Where the campaign rolls its dice at the table the d20 can be typed in. A save with a choice of ability starts on the best bonus. Several creatures are asked one after the other.
+- The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said ("Paralyzed was not set on Cult Fanatic.").
+- The rows of the GM's cards are the combat log's own. After a reload or a lost connection the open cards are back, answered ones are not. Nothing in the app sends a combat event yet.
+- The Rules tab says that the result of a player's attack or spell always waits for the DM's Apply, also with "Effects on others" on Auto.
+- A card taller than the open panel, or than a screen under 640 px high, scrolls. A card's two buttons stand one over the other on a phone where the main one's words are long.
+- Dev pages: `/dev/target-pick` steps 3 to 5 show the table's own cards (`?card=` for their states), `/dev/act?choice=a` and `b` a draft of a reaction card with several reactions.
+
 ### Changed (the shared picker: the closing button, refusals, class lists)
 - A picker with a target number (a feature's choice, Pact of the Tome's cantrips) has its closing button off until the choice is complete, then lilac. Complete: no pick is open, or nothing is left that can be chosen. Off, the count line is the button's description, and the X always works. The word stays Done: every Choose saves at once. The level-up's spell step and the "Add" and "Use" pickers have no number and stay as they were.
 - The footer's buttons of a narrow dialog (size sm or md) fill the row at every screen size, one full width, two in halves; a wide dialog keeps them at the right (`DIALOG_ACTIONS`, `data-narrow` on the panel).

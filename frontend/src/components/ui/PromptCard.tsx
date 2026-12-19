@@ -30,6 +30,8 @@ export interface PromptAction {
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
+  /** The main action without the accent: nothing is asked of the reader yet (Resolve now, while the saves come in). */
+  soft?: boolean;
 }
 
 export interface PromptCardProps {
@@ -93,8 +95,9 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
       {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
       {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-ink/12' : '-my-2.5')}>{row}</ul>}
-      <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
-        <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
+      {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
+      <div className={cn('grid gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+        <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}

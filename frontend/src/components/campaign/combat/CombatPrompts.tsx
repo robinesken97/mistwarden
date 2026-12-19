@@ -1,0 +1,122 @@
+// Added for Mistwarden on 2026-12-19.
+// ============================================
+// The combat event cards at the table, in the table notices' place (TableNotice), read from stores/combatEventsStore:
+// - CombatSavePrompts: the saves asked of this member's creatures (combat.save.prompt), on the table page and on a character's play page.
+// - GmCombatCards: the events that wait for the GM, one at a time: a result to apply, an applied one whose effect was not set, the saves
+//   still to come. Later puts a card away; with every card put away one button says what waits and brings them back.
+// The server decides who may answer and what is already answered; its refusal is said by the socket's `error` listeners (TableRefusals), never
+// here (the play page has no such listener and passes onRefused). After a reload or a rejoin the server sends what is open again, so an answered prompt does not come back.
+// ============================================
+
+import { useState } from 'react';
+import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
+import Button from '@/components/ui/Button';
+import { useSheetOf } from '@/hooks/useSheetOf';
+import { allEvents, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import type { DoneAck, Token } from '@/types';
+import type { CampaignAutomation } from '@/types/librarySources';
+import { optionalSessionStorage } from '@/utils/optionalStorage';
+import { collectModifiers, npcStatValue } from '@/utils/rules/effects';
+import { ABILITY_LABELS, fifthEditionSaveBreakdown } from '@/utils/rules/fifthEdition';
+import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { AbilityKey } from '@/utils/rules/effects/model';
+
+/** What the cards send (services/socket.ts). */
+export interface CombatSocket {
+  answerSave: (answer: CombatSaveAnswer) => Promise<DoneAck>;
+  resolveCombatEvent: (eventId: string) => Promise<DoneAck>;
+  applyCombatEvent: (eventId: string) => Promise<DoneAck>;
+}
+interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
+
+/** A creature's save bonus as the server adds it (effectClock.ts saveRoller): its sheet or stat block with the effects on it; null where this member cannot tell (no sheet to read, a form). */
+function useSaveBonus(token: Token | undefined, characterId: string | null, tokenId: string): (ability: AbilityKey) => number | null {
+  const sheet = useSheetOf(characterId);
+  const effects = useEffectsOfToken({ id: tokenId, characterId });
+  const applied = effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
+  return (ability) => {
+    if (characterId) {
+      if (!sheet || (sheet.hp as { form?: unknown } | undefined)?.form) return null;
+      return fifthEditionSaveBreakdown(sheet, ABILITY_LABELS[ability].toLowerCase(), collectModifiers({ sheet, applied })).total;
+    }
+    return token?.statBlock ? npcStatValue(token.statBlock, `save.${ability}`, collectModifiers({ applied }))?.value ?? null : null;
+  };
+}
+
+function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSavePrompt; socket: CombatSocket; atTable: boolean; /** Where nothing listens to the socket's `error` (the play page). */ onRefused?: (error: string) => void }) {
+  const event = useCombatEvents((s) => s.events[prompt.eventId]) as CombatEventSent | undefined;
+  const token = useGameStore((s) => s.tokens[prompt.tokenId]) as Token | undefined;
+  const creature = event?.targets.find((t) => targetTokenId(t) === prompt.tokenId)?.creature;
+  // The play page has no map: the event names the sheet.
+  const characterId = token?.characterId ?? (creature && 'characterId' in creature ? creature.characterId : null) ?? null;
+  const bonusOf = useSaveBonus(token, characterId, prompt.tokenId);
+  const [busy, setBusy] = useState(false);
+  const answer = async (a: CombatSaveAnswer) => {
+    setBusy(true);
+    const done = await socket.answerSave(a);
+    setBusy(false);
+    if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+    else onRefused?.(done.error);
+  };
+  return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={bonusOf} atTable={atTable} busy={busy} onAnswer={(a) => void answer(a)} />;
+}
+
+/** The open save prompts of a player. Not for a GM, who is sent every one: theirs are the rows of SavesCard. */
+export function CombatSavePrompts({ socket, automation, onRefused }: Props & { onRefused?: (error: string) => void }) {
+  // One at a time: with several creatures in one Fireball the next comes up once this one is answered.
+  const prompt = Object.values(useCombatEvents((s) => s.prompts))[0];
+  if (!prompt) return null;
+  return (
+    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
+  );
+}
+
+/** The events whose "not set" card this tab closed: an applied event comes again after a reload while its round runs. */
+const CLOSED_KEY = 'mistwarden.combat.notSetClosed';
+const readClosed = (): string[] => { try { const list: unknown = JSON.parse(optionalSessionStorage.getItem(CLOSED_KEY) ?? '[]'); return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []; } catch { return []; } };
+
+export function GmCombatCards({ socket, automation }: Props) {
+  const events = useCombatEvents((s) => s.events);
+  const [later, setLater] = useState<ReadonlySet<string>>(() => new Set());
+  const [closed, setClosed] = useState<readonly string[]>(readClosed);
+  const [busy, setBusy] = useState(false);
+  const slice = { events, prompts: {}, offers: {} };
+  const results = eventsAwaitingApply(slice);
+  const refused = allEvents(slice).filter((e) => e.stage === 'applied' && !closed.includes(e.id) && notSet(e).size > 0);
+  // shortcut: an attack whose reaction cards a server restart dropped has no card here (it would flash before each reaction card); the GM's Next skips it.
+  const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
+  const cards = [...results, ...refused, ...saving];
+  if (cards.length === 0) return null;
+
+  const act = async (work: Promise<DoneAck>) => {
+    setBusy(true);
+    await work;
+    setBusy(false);
+  };
+  // By stage: a result opens though its waiting card was put away.
+  const keyOf = (e: CombatEventSent) => `${e.id}:${e.stage}`;
+  const event = cards.find((e) => !later.has(keyOf(e)));
+  if (!event) {
+    const toApply = results.length;
+    const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : 'saves'}` : `${cards.length} results and saves wait`;
+    return <TableNotice data-combat-waiting><Button variant="soft" className="w-full" onClick={() => setLater(new Set())}>{words}</Button></TableNotice>;
+  }
+  const putAway = () => setLater(new Set(later).add(keyOf(event)));
+  const close = () => {
+    const ids = [...closed, event.id].slice(-50);
+    setClosed(ids);
+    optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
+  };
+  return (
+    <TableNotice key={keyOf(event)} data-combat-card>
+      {event.stage === 'resolved' || event.stage === 'applied'
+        ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={close} onLater={putAway} />
+        : (
+          <SavesCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))}
+            onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))} />
+        )}
+    </TableNotice>
+  );
+}
