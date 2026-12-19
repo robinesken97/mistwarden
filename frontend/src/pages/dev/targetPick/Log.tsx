@@ -69,7 +69,7 @@ const DICE_SUMS = typeof window !== 'undefined' && new URLSearchParams(window.lo
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure ONE box gap for every symbol (6 px, the plain dice's SYMBOL_GAP), so the
 // symbols of a column share one middle whatever their type (brief 13b; SYMBOL_GAP's 4 px beside a damage symbol moved it 2 px off the dice).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
-// digits, as the dice symbol's 6 px: Robin 18.12., 06b "the same gap on both sides"), which keeps the phone's narrow column at 3.75 rem.
+// digits, as the dice symbol's 6 px: Robin 18.12., 06b "the same gap on both sides"), which keeps the phone's narrow column at 3.875 rem.
 const SLOT_FIGURE = '1.375rem';
 const SLOT_AMOUNT = '1.25rem';
 const SLOT_WORD = '1.5rem';
@@ -458,9 +458,9 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   const words = [...new Set(sent.targets.flatMap((t) => (t.consequences ?? []).flatMap((c) => (c.kind === 'condition' ? [c.condition] : []))))];
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
   // column also as wide as a struck sum with two marks (28 + H + R, 61 px); a three-digit list widens both. Two digits need 60.9 and 76.4 px:
-  // 3.75 and 4.75 rem keep the phone's lines whole (as before) and move the figure by the rest (0.45 / 0.2 px, OnLine's clamp).
+  // 3.875 and 4.75 rem keep the phone's lines whole (as before); the result column's 0.4 px short moves its figures 0.2 px (OnLine's clamp).
   const columns: Record<string, string> = form === 'narrow'
-    ? { '--dmg-col': amountDigits > 2 ? '4.5rem' : '3.75rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
+    ? { '--dmg-col': amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
     : { '--total-col': digits > 2 ? '8rem' : '7rem' };
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
