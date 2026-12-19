@@ -14,7 +14,7 @@
 // ============================================
 
 import { useId, useState } from 'react';
-import { WandSparkles, Plus, X } from 'lucide-react';
+import { WandSparkles, Plus, X, CircleUserRound } from 'lucide-react';
 import { CampaignRole, TokenType, type Token } from '@/types';
 import type { EffectApplyRequest, CreatureRef } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -240,6 +240,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
   return (
     <Modal
+      icon={WandSparkles}
       open
       onClose={onClose}
       title="Apply effect"
@@ -377,6 +378,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
       {picking === 'targets' && (
         <PickerDialog
           title="Add targets"
+          icon={CircleUserRound}
           what="creatures"
           search={search}
           onSearch={setSearch}

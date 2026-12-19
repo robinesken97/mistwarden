@@ -578,7 +578,7 @@ describe('the brush', () => {
     expect(canvas?.width).toBe(1000);
     pictures[1].fail();
     expect(canvas?.width).toBe(0);
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
   });
 
   it('lets go of the map\'s decoded picture while it holds its copy, and draws only the copy', async () => {
@@ -2202,7 +2202,7 @@ describe('a new picture for the map on screen', () => {
     sendMap({ ...(h.state.currentMap as CampaignMap), imageUrl: `/api/assets/maps/gone-${mapCount}` });
     await act(async () => { await Promise.resolve(); });
     pictures[pictures.length - 1].fail();
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
     await paintOn();
     const calls = callsOn(pictureCanvas());
     expect(calls).toContainEqual({ method: 'fillRect', args: [0, 0, 1000, 1000] });
@@ -2214,12 +2214,12 @@ describe('a new picture for the map on screen', () => {
     await screen.findByRole('button', { name: 'Mapmaker' });
     await savedOnTheTablet();
     pictures[pictures.length - 1].fail();
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
     expect(paintButton()).toBeNull();
     act(() => { usePaintStore.getState().openWhenShown('map-a'); });
     await act(async () => { await Promise.resolve(); });
     expect(pictureCanvas()).toBeUndefined();
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
     expect(h.uploadAsset).not.toHaveBeenCalled();
   });
 });

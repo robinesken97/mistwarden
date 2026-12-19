@@ -108,6 +108,15 @@ import {
   EX_LIFTED,
   SHEET_LINE,
   TILE_LABEL,
+  VITAL_HP_BAR,
+  VITAL_HP_FILL,
+  VITAL_LABEL,
+  VITAL_LINE,
+  VITAL_NOTE,
+  VITAL_TILE,
+  VITAL_UNIT,
+  VITAL_VALUE,
+  VITAL_VALUE_ROW,
   sheetAccentVariables,
 } from './sheetStyle';
 
@@ -120,23 +129,8 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
-// --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
-const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
 /** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (8 / 4 / 12 = 24). A tile with a fact line keeps 16. */
 const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
-// 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
-// container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
-const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
-/** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
-const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
-// The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
-// Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
-const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
-const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
-/** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
-const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
-/** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
-const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 /** A flag on a tile (typed by hand, armor data missing): a 16 px box in the bottom corner, 4 px from both edges, so a three-figure value in a 107 px tile keeps 8 px from its symbol. Its words are in the tile's tooltip and accessible name. */
 function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
@@ -553,8 +547,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           </>
         ),
         foot: (
-          <div className="mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10" role="presentation">
-            <div className="h-1.25 @min-[45rem]:h-1 rounded-full bg-success" style={{ width: `${share}%` }} />
+          <div className={VITAL_HP_BAR} role="presentation">
+            <div className={VITAL_HP_FILL} style={{ width: `${share}%` }} />
           </div>
         ),
       });

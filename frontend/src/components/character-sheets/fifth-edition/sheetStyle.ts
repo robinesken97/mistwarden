@@ -153,3 +153,29 @@ export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-cente
 
 /** The small button in a tile's note line (End, Recover): 26 px with a mouse, 44 px on a touch screen. */
 export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-full border border-(--sheet-accent)/60 bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent)/25 pointer-coarse:h-11 pointer-coarse:min-w-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+
+/**
+ * The six vital tiles (FifthEditionCharacterView; also the party overview's tiles). Inside a container of 45 rem or more
+ * (the sheet) look B's wider air applies; in a narrower box (an overview card) the phone values: 16 px padding, 12 px of ink
+ * from the label to the figures.
+ */
+// --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
+export const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
+// 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
+// container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
+export const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
+/** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
+export const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
+// The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
+// Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
+export const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
+export const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
+/** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
+export const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
+/** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
+export const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
+
+/** The Hit Points tile's bar under the figures, and its fill (the share of the maximum left). */
+export const VITAL_HP_BAR = 'mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10';
+export const VITAL_HP_FILL = 'h-1.25 @min-[45rem]:h-1 rounded-full bg-success';
+

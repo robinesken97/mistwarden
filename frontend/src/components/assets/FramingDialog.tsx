@@ -18,6 +18,7 @@ import { useAssetFraming, rememberFraming } from '@/hooks/useAssetFraming';
 import { DEFAULT_FRAMING, tidyFraming, type Framing } from '@/utils/framing';
 import { ASSET_LIMITS } from '@/constants/assetLimits';
 import { apiErrorMessage } from '@/utils/errors';
+import { Crop } from 'lucide-react';
 
 /** The preview circle's side, in CSS pixels. */
 const PREVIEW = 192;
@@ -96,6 +97,7 @@ export default function FramingDialog({ open, onClose, assetId, src, name }: Fra
   const percent = Math.round(draft.zoom * 100);
   return (
     <Modal
+      icon={Crop}
       open={open}
       onClose={close}
       title="Adjust framing"

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { PlayRollLog } from '../PlayRollLog';
 import { lineText } from '@/utils/logLine';
+import { castText } from '@/utils/sheetMechanics';
 import { CampaignRole, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { PlayLogEntry } from '../usePlayRolls';
@@ -59,6 +60,25 @@ it('draws a cast as a card with its total at the right and its expression on its
   expect(card.querySelector('.row-trail')).toHaveTextContent('27');
   expect(card).toHaveTextContent('8d6');
   expect(card).not.toHaveTextContent('8d6 = 27');
+  // The cast head of the dice log (round 13d): the level after the short hairline, glued to the spell's name, no brackets.
+  expect(card.querySelector('.row-line')).toHaveTextContent('casts Fireball 3rd level');
+  expect(card.querySelector('.row-line')).not.toHaveTextContent('(');
+  expect(card.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 3rd level');
+});
+
+it('reads the sheet\'s own cast line (castText): the level alone becomes the head\'s level, any other filler stays as written', async () => {
+  const log = await open([
+    line('c0', castText('Fireball', { level: 4 }, '9d6 = 31')),
+    line('c1', castText('Light', null, '1d4 = 3')),
+    line('c2', castText('Detect Magic', 'ritual')),
+    line('c3', castText('Hellish Rebuke', { source: 'Infernal Legacy', level: 2 })),
+  ]);
+  const [fireball, light, ritual, rebuke] = log.getAllByRole('listitem');
+  expect(fireball.querySelector('.row-line')).toHaveTextContent('casts Fireball 4th level');
+  expect(fireball.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 4th level');
+  expect(light.querySelector('.row-line')).toHaveTextContent('casts Light');
+  expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual, 10 minutes longer)');
+  expect(rebuke.querySelector('.row-line')).toHaveTextContent('casts Hellish Rebuke (2nd level, Infernal Legacy)');
 });
 
 it('gives a line without a roll no total', async () => {
@@ -81,7 +101,8 @@ it('gives a line without a roll one text line and no expression line', async () 
 it('keeps a thing whose name holds an equals sign whole, and takes the total after the dot', async () => {
   const log = await open([line('e1', lineText('casts', 'Rod = Power', '2nd level', '1d6 = 4'))]);
   const card = log.getAllByRole('listitem')[0];
-  expect(card.querySelector('b')).toHaveTextContent('Rod = Power');
+  // The cast head sets a name's words in bold apart from its last word (glued to the level): the whole name reads in one line.
+  expect(card.querySelector('.row-line')).toHaveTextContent('casts Rod = Power 2nd level');
   expect(card.querySelector('.row-trail')).toHaveTextContent('4');
   expect(card).toHaveTextContent('1d6');
 });
@@ -100,7 +121,7 @@ it('shows a three-figure total on a long line, and sizes the total column for it
   expect(cards[0].querySelector('.row-trail')).toHaveTextContent('140');
   expect(cards[0]).toHaveTextContent('40d6');
   expect(cards[1].querySelector('.row-trail')).toHaveTextContent('3');
-  expect(cards[0].parentElement?.getAttribute('style')).toContain('--roll-total: 3ch');
+  expect(cards[0].parentElement?.getAttribute('style')).toMatch(/--roll-widest: "[^"]*\b140\b/);
 });
 
 it('names who rolled, muted and short, when it is not the sheet\'s own player, and only then', async () => {

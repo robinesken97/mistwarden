@@ -60,3 +60,11 @@ it('can be the summary that opens and closes a group, a finger’s height on tou
   expect(summary).toContainElement(screen.getByRole('heading', { name: 'Act One' }));
   expect(classesOf(summary)).toEqual(expect.arrayContaining(['touch-target', 'cursor-pointer']));
 });
+
+it('closes the tall header with a line under it, unless a tab strip under it carries the line', () => {
+  const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg {...props} />;
+  const { container, rerender } = render(<PanelHeader title="Dice" icon={Icon as never} subtitle="Roll log" />);
+  expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['border-b', 'border-ink/10']));
+  rerender(<PanelHeader title="Scenes" icon={Icon as never} subtitle="Maps" rule={false} />);
+  expect(classesOf(container.firstElementChild!)).not.toContain('border-b');
+});

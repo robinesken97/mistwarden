@@ -81,7 +81,7 @@ import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTo
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
-import { cachedTokenImage, SELECT_RING_GAP } from './map/layers/drawTokens';
+import { cachedTokenImage, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
 import { exploredCellsFromCoverage, diffNew } from './map/exploration';
 import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
@@ -246,7 +246,7 @@ function getSpiritAccentColor(style: string | null | undefined): string {
 }
 
 /** What the ruler says to a player with no token of theirs on the map. */
-const RULER_NEEDS_TOKEN = 'Place your character token on the map to use the ruler';
+const RULER_NEEDS_TOKEN = 'Place your character token on the map to use the ruler.';
 /** Snapping as two segments, the grid first. */
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 
@@ -414,7 +414,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   mapImageRef.current = mapImage;
   const imageLoaded = mapImage !== null;
   const imageError = failedPicture !== null && failedPicture.mapId === currentMap?.id && failedPicture.url === shownUrl
-    ? 'Failed to load map image'
+    ? 'Failed to load map image.'
     : null;
   const imageState = mapImageState(currentMap, imageLoaded, imageError);
   // The picture drawn, with the address it was loaded from: while a new
@@ -1674,7 +1674,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   /** What a refused turn says; a ref, so the turns made once keep the newest. */
   const turnRefusedRef = useRef<(err: unknown) => void>(() => undefined);
-  turnRefusedRef.current = (err) => showToast(apiErrorMessage(err) || 'Could not turn the token', 'error');
+  turnRefusedRef.current = (err) => showToast(apiErrorMessage(err) || 'Could not turn the token.', 'error');
   /**
    * A token's turns, sent one at a time (map/tokenTurns.ts), told each facing
    * the server sends by the map.changed listener below.
@@ -2775,6 +2775,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             hoverExact: aoeAltHeldRef.current || !aoeSnap,
             feetPerSquare: currentMap.feetPerSquare ?? 5,
             coneRule,
+            avoid: aoeAvoidRef.current,
           }, viewport);
         }
 
@@ -3028,6 +3029,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => markDirty('overlay'), [areaCovers, areaShow, markDirty]);
   // The tokens drawn, each dotted for the areas it stands in (drawAreas.ts).
   const areaDotTokensRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
+  // The tokens the area preview's size plate steps aside for: only those this viewer is drawn, so it never hints at a hidden one.
+  const aoeAvoidRef = useRef<Token[]>([]);
+  aoeAvoidRef.current = drawnTokens;
   areaDotTokensRef.current = currentMap && mapAreas.areas.length > 0
     ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2 }))
     : [];
@@ -4276,7 +4280,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const hp = saved.token?.hp ?? { ...target.hp, temp: temporary };
       useGameStore.getState().patchToken(target.tokenId, { hp }, currentMap.id);
     } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not give the token temporary hit points', 'error');
+      showToast(apiErrorMessage(err) || 'Could not give the token temporary hit points.', 'error');
     }
   };
 
@@ -4671,7 +4675,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       await api.updateToken(campaign.id, mapId, token.id, update);
     } catch (err) {
       useGameStore.getState().patchToken(token.id, { size: token.size, position: token.position }, mapId);
-      showToast(apiErrorMessage(err) || 'Could not resize the token', 'error');
+      showToast(apiErrorMessage(err) || 'Could not resize the token.', 'error');
     }
   };
 
@@ -4727,7 +4731,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       } catch (err) {
         // A copy is a new token, so an older one whose fields predate
         // validation is refused: say which, so the GM can fix it in Edit Token.
-        showToast(apiErrorMessage(err) || 'Failed to duplicate the token', 'error');
+        showToast(apiErrorMessage(err) || 'Failed to duplicate the token.', 'error');
       }
     },
     saveAsTemplate: async (token) => {
@@ -4748,7 +4752,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         });
         showToast(`Saved ${tokenDisplayName(token)} as a template`, 'success');
       } catch (err) {
-        showToast(apiErrorMessage(err) || 'Could not save the token as a template', 'error');
+        showToast(apiErrorMessage(err) || 'Could not save the token as a template.', 'error');
       }
     },
     setVisible: async (token, visible) => {
@@ -4756,7 +4760,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       try {
         await setTokenFlag(campaign.id, currentMap.id, token, 'visible', visible);
       } catch (err) {
-        showToast(apiErrorMessage(err) || (visible ? 'Could not show the token to players' : 'Could not hide the token from players'), 'error');
+        showToast(apiErrorMessage(err) || (visible ? 'Could not show the token to players.' : 'Could not hide the token from players.'), 'error');
       }
     },
     setObscured: async (token, obscured) => {
@@ -4764,7 +4768,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       try {
         await setTokenFlag(campaign.id, currentMap.id, token, 'obscured', obscured);
       } catch (err) {
-        showToast(apiErrorMessage(err) || (obscured ? "Could not obscure the token's identity" : "Could not reveal the token's identity"), 'error');
+        showToast(apiErrorMessage(err) || (obscured ? "Could not obscure the token's identity." : "Could not reveal the token's identity."), 'error');
       }
     },
     setNameHidden: async (token, hidden) => {
@@ -4772,7 +4776,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       try {
         await setTokenFlag(campaign.id, currentMap.id, token, 'nameHidden', hidden);
       } catch (err) {
-        showToast(apiErrorMessage(err) || (hidden ? "Could not hide the token's name" : "Could not show the token's name"), 'error');
+        showToast(apiErrorMessage(err) || (hidden ? "Could not hide the token's name." : "Could not show the token's name."), 'error');
       }
     },
     setLayer: async (token, layer) => {
@@ -4783,8 +4787,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         useGameStore.getState().patchToken(token.id, { layer }, currentMap.id);
       } catch (err) {
         showToast(apiErrorMessage(err) || (layer === TokenLayer.SPIRIT
-          ? 'Could not send the token to the spirit realm'
-          : 'Could not return the token to the material plane'), 'error');
+          ? 'Could not send the token to the spirit realm.'
+          : 'Could not return the token to the material plane.'), 'error');
       } finally {
         setIsMovingTokenLayer(false);
       }
@@ -4798,7 +4802,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         await api.moveTokens(campaign.id, currentMap.id, [token.id], mapId);
         useGameStore.getState().removeToken(token.id, currentMap.id);
       } catch (err) {
-        showToast(apiErrorMessage(err) || 'Failed to move the token to that map', 'error');
+        showToast(apiErrorMessage(err) || 'Failed to move the token to that map.', 'error');
       } finally {
         setIsMoveToMapLoading(false);
       }
@@ -4811,7 +4815,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const mountToken = useGameStore.getState().tokens[mountId];
         useGameStore.getState().patchToken(token.id, { mountedOn: mountId, ...(mountToken && { position: mountToken.position }) }, currentMap.id);
       } catch (err) {
-        showToast(apiErrorMessage(err) || 'Could not mount the token', 'error');
+        showToast(apiErrorMessage(err) || 'Could not mount the token.', 'error');
       }
     },
     dismount: async (token) => {
@@ -4820,7 +4824,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         await api.updateToken(campaign.id, currentMap.id, token.id, { mountedOn: null });
         useGameStore.getState().patchToken(token.id, { mountedOn: null }, currentMap.id);
       } catch (err) {
-        showToast(apiErrorMessage(err) || 'Could not dismount the token', 'error');
+        showToast(apiErrorMessage(err) || 'Could not dismount the token.', 'error');
       }
     },
     remove: (token) => setRemovingTokens((asked) => [...asked.filter((t) => t.id !== token.id), token]),
@@ -5404,7 +5408,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // Say why: a map stored larger than the size limits is
             // refused fog, and the box would otherwise just untick.
             updateMap(mapId, (latest) => ({ ...latest, fogEnabled: before }));
-            showToast(apiErrorMessage(err) || 'Could not change fog of war for this map', 'error');
+            showToast(apiErrorMessage(err) || 'Could not change fog of war for this map.', 'error');
           }
         }}
         onFogModeChange={(mode) => {
@@ -5496,7 +5500,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             await mapService.updateMap(campaign.id, mapId, { globalIllumination: on });
           } catch (err) {
             updateMap(mapId, (latest) => ({ ...latest, globalIllumination: before }));
-            showToast(apiErrorMessage(err) || 'Could not change Global light', 'error');
+            showToast(apiErrorMessage(err) || 'Could not change Global light.', 'error');
           }
         }}
         placementDefaults={lightPlacementDefaults}
@@ -5516,7 +5520,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       await mapService.updateMap(campaign.id, mapId, patch);
     } catch (err) {
       updateMap(mapId, (latest) => ({ ...latest, ...before }));
-      showToast(apiErrorMessage(err) || 'Could not change the grid for this scene', 'error');
+      showToast(apiErrorMessage(err) || 'Could not change the grid for this scene.', 'error');
     }
   };
   const setSceneGrid = (patch: SceneGridPatch) => {
@@ -5776,9 +5780,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     >
       <MenuHeading>Look through</MenuHeading>
       {isPreparing && <p className="px-4 pb-1 text-xs text-ink-muted">Off while you prepare a scene the table is not on.</p>}
-      <MenuChoice label="Nobody (DM view)" help="Your own view, as the switches below set it" checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
-      {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together')}
-      {([['players', 'Players', 'Each as their own screen shows it'], ['tokens', 'Tokens', 'Through one token\'s eyes']] as const).map(([group, heading, help]) => {
+      <MenuChoice label="Nobody (DM view)" help="Your own view, as the switches below set it." checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
+      {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together.')}
+      {([['players', 'Players', 'Each as their own screen shows it.'], ['tokens', 'Tokens', 'Through one token\'s eyes.']] as const).map(([group, heading, help]) => {
         const entries = previewChoices.filter((o) => o.group === group && o.value !== partyValue);
         if (entries.length === 0) return null;
         return (
@@ -5788,14 +5792,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           </div>
         );
       })}
-      {lookChoice(followValue, 'Follow my selection', 'Look through whichever token you select')}
+      {lookChoice(followValue, 'Follow my selection', 'Look through whichever token you select.')}
       <MenuSeparator />
       {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
       <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
         <GroupHeading>Display</GroupHeading>
         {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
         {fogEnabled && (<>
-          <Binary label="Fog tint" hint="Fog as players see it, as a tint" value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
+          <Binary label="Fog tint" hint="Fog as players see it, as a tint." value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
         </>)}
         {lightingOn && (<>
           <Binary label="Lighting preview" hint="The map as its lights fall (V)" value={shownLighting} onChange={setGmLightingPreview} disabled={lookingThrough} />
@@ -6044,7 +6048,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         />}
       {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
       {mapmakerSlot && paintOffered && createPortal(
-        <MenuRow icon={Paintbrush} label="Mapmaker" pressed={paint.on} title="Mapmaker: draw on the map's picture, on your screen until it is saved" onSelect={togglePaint} />,
+        <MenuRow icon={Paintbrush} label="Mapmaker" pressed={paint.on} title="Mapmaker: draw on the map's picture, on your screen until it is saved." onSelect={togglePaint} />,
         mapmakerSlot,
       )}
 
@@ -6075,8 +6079,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             label={many ? `${shown.length} tokens actions` : `${tokenDisplayName(selectedToken)} actions`}
             caption={many ? `${shown.length} tokens` : undefined}
             actions={actions}
-            // Clear of the selection ring round it (a fixed gap on screen) and its line.
-            anchor={{ x, top: top - SELECT_RING_GAP - 4, bottom: bottom + SELECT_RING_GAP + 4 }}
+            // Clear of the rings round it (a fixed gap on screen) and its line.
+            anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
             bounds={{ width: canvasSize.width - railPx - BAND_GAP, height: canvasSize.height }}
           />
         );
@@ -6253,7 +6257,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 {areaCovers.map((t) => <li key={t.id}>{tokenDisplayName(t)}</li>)}
               </ul>
             ) : (
-              <p className="text-xs text-stone-gray">No tokens you can see</p>
+              <p className="text-xs text-stone-gray">No tokens you can see.</p>
             )}
             {mapAreas.mayErase(selectedArea) && (
               <button
@@ -6386,7 +6390,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className={`absolute inset-0 flex items-center justify-center ${shownImageState === 'kept' ? 'pointer-events-none' : 'bg-parchment/80'}`}>
           <div className="glass-panel p-4 text-center">
             <p className="text-sm text-danger-ink mb-2">{imageError}</p>
-            <p className="text-xs text-stone-gray">Check map image URL</p>
+            <p className="text-xs text-stone-gray">Check map image URL.</p>
           </div>
         </div>
       )}
@@ -6561,7 +6565,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               await api.deleteToken(campaign.id, currentMap.id, token.id);
               useGameStore.getState().removeToken(token.id, currentMap.id);
             } catch (err) {
-              showToast(apiErrorMessage(err) || 'Failed to remove the token', 'error');
+              showToast(apiErrorMessage(err) || 'Failed to remove the token.', 'error');
             }
           }
         }}

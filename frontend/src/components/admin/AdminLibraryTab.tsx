@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Ellipsis } from 'lucide-react';
+import { ChevronDown, Ellipsis, Pencil } from 'lucide-react';
 import api from '@/services/api';
 import { adminService } from '@/services/admin.service';
 import { useToast } from '@/contexts/ToastContext';
@@ -376,6 +376,7 @@ function EditBookDialog({ source, onClose, onSaved, onDelete }: { source: Librar
 
   return (
     <Modal
+      icon={Pencil}
       open
       onClose={onClose}
       title={`Edit ${sourceName(source)}`}

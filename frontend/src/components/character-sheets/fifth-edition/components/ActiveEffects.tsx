@@ -195,7 +195,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
                 {dispelling?.view.id === view.id && (
                   // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with; under its row, in the text column.
                   <li>
-                    <Block data-dispel-picker className="mt-1 mb-2.5 ml-13 pointer-coarse:ml-11.5 text-sm">
+                    <Block data-dispel-picker className="mt-1 mb-2.5 ml-13 text-sm">
                       <BlockHeader as="div" icon={WandSparkles}>Dispel Magic on {dispelling.view.effect.name}</BlockHeader>
                       <ChoiceSegments label="Spell slot for Dispel Magic" hideLabel value={dispelling.level} onChange={(level) => setDispelling({ ...dispelling, level })}
                         options={dispelLevels.map(({ level }) => [String(level), levelName(level).replace(' level', '')] as const)} />

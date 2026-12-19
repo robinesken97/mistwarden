@@ -1,0 +1,27 @@
+// Added for Mistwarden on 2026-12-18.
+// ============================================
+// AbilityWord: an ability as an inline part of a line (rules §5, "inline
+// part"): its symbol, then its short name ("DEX"), 14 px bold capitals, the
+// full name in the title. The words stay INLINE, so the short name stands on
+// the line's own baseline (next to "8 +3" or "DC 15"), and the symbol is
+// centred on the capitals by vertical-align, never by a flex box: a flex box
+// is centred on the line's x-height and pulls the word down (Robin 18.12.,
+// "DEX sitzt zu tief").
+// ============================================
+
+import type { Ability } from '@/utils/levelUp';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { cn } from '@/utils/cn';
+import AbilityIcon from './AbilityIcon';
+
+/** Lifts a 14 px symbol's middle onto the middle of the capitals (Safari 17 has no `cap` unit: 0.35 em is the capitals' middle there). */
+export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+
+export default function AbilityWord({ ability, className }: { ability: Ability; className?: string }) {
+  return (
+    <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn('text-sm whitespace-nowrap text-ink-secondary', className)}>
+      <AbilityIcon ability={ability} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />
+      <span data-ability-text="" className="font-bold uppercase tracking-[.05em]">{abilityCode(ability)}</span>
+    </span>
+  );
+}

@@ -11,8 +11,9 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalLine, TOTAL } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, LOG_AIR, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
+import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -61,9 +62,11 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 }
 
 /** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
-const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
+const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
 const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+/** The filler of a cast at a level, " (3rd level)": the level alone. */
+const CAST_LEVEL = /^\s*\((\d+(?:st|nd|rd|th) level)\)$/;
 /** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
 const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
 
@@ -101,6 +104,8 @@ function LineCard({ entry }: { entry: LineEntry }) {
   const total = rolled?.total ?? null;
   const expression = rolled?.expression ?? lastWhat;
   const face = expression ? dieForExpression(expression) : null;
+  // A cast at a level ("casts Fireball (3rd level)") as the dice log's cast head: "casts [wand] Fireball | 3rd level" (round 13d).
+  const spellLevel = verb === 'casts' ? filler.match(CAST_LEVEL)?.[1] ?? null : null;
   return (
     <li className={CARD}>
       <motion.div
@@ -124,7 +129,9 @@ function LineCard({ entry }: { entry: LineEntry }) {
             </span>
           </div>
           <div className="row-line [overflow-wrap:anywhere]">
-            {p && verb && what ? (
+            {p && verb && what && spellLevel ? (
+              <SpellAndLevel name={what} level={spellLevel} />
+            ) : p && verb && what ? (
               <>
                 {verb}{' '}
                 {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}
@@ -132,11 +139,11 @@ function LineCard({ entry }: { entry: LineEntry }) {
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
           </div>
-          {expression && <div className="row-line text-sm lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
+          {expression && <div className="row-line text-base lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={RIGHT_COLUMN}><TotalLine><span className={TOTAL}><span className="sr-only">= </span>{total}</span></TotalLine></span>
+            <span className={RIGHT_COLUMN}><TotalOnLine><span className="sr-only">= </span>{total}</TotalOnLine></span>
           </span>
         )}
       </motion.div>
@@ -200,8 +207,8 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the longest total sets it.
-              <ul className="flex flex-col gap-2" style={columnsOf(entries)}>
+              // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
+              <ul className={cn('flex flex-col gap-2', LOG_AIR)} style={columnsOf(entries)}>
                 {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
                   <li key={entry.key} className={CARD}>
                     <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} />

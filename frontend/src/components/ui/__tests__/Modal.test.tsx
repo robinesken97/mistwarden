@@ -189,3 +189,37 @@ describe('Modal title icon', () => {
     expect(handle()).toBeNull();
   });
 });
+
+describe('Modal title measure', () => {
+  it("measures a resize in the next frame, not in the observer's callback, once per frame, and cancels the frame on close", () => {
+    let observed: (() => void) | undefined;
+    const frames = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { observed = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++next, callback); return next; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+    try {
+      const { unmount } = render(<Modal open onClose={vi.fn()} title="Invite Player"><p>Body</p></Modal>);
+      const heading = screen.getByRole('heading', { name: 'Invite Player' });
+      const measured = vi.spyOn(heading, 'getBoundingClientRect');
+      const before = next;
+      observed!();
+      observed!();
+      expect(measured).not.toHaveBeenCalled();
+      expect(next - before).toBe(1); // two resizes, one frame
+      frames.get(next)!(0);
+      expect(measured).toHaveBeenCalledTimes(1);
+      observed!();
+      const pending = next;
+      expect(frames.has(pending)).toBe(true);
+      unmount();
+      expect(frames.has(pending)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
