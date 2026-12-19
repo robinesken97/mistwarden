@@ -184,6 +184,23 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
   });
 
+  it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {
+    const cast = (): CombatEvent => {
+      const event = save();
+      event.options = ['Careful Spell', 'Heightened Spell'];
+      Object.assign(event.targets[0], { passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', futureField: 'leak', ac: 37 });
+      return event;
+    };
+    const sent = projectCombatEvent(cast(), player())!;
+    expect(sent.options).toEqual(['Careful Spell', 'Heightened Spell']);
+    expect(sent.targets[0]).toMatchObject({ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', pending: true });
+    expect(JSON.stringify(sent)).not.toMatch(/futureField|leak/);
+    // A target the viewer is not sent shows none of it, whatever its fields.
+    const masked = projectCombatEvent(cast(), player({ seen: seen(['bob', 'mage']) }))!;
+    expect(JSON.stringify(masked.targets)).not.toMatch(/passedBy|disadvantage|futureField/);
+    expect(projectCombatEvent(cast(), { ...player(), isGm: true })!.targets[0]).toMatchObject({ futureField: 'leak' });
+  });
+
   it('sends a secret event to the actor\'s player alone', () => {
     const event = { ...attack(), secret: true };
     expect(projectCombatEvent(event, player())).toBeNull();
