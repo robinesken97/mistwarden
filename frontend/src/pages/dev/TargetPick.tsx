@@ -124,7 +124,7 @@ export default function TargetPick() {
   const note = noteFor();
 
   const map = (
-    <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', STEP === 5 && 'max-[819px]:hidden')}>
+    <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', STEP === 5 && 'max-[819px]:hidden', STEP === 3 && 'max-[819px]:h-[18rem] max-[819px]:flex-none')}>
       {!(STEP === 5 || (STEP === 3 && !AFTER)) && <Marker n={2} className="left-1 top-1" />}
       <TargetMap spell={spell} label={`Scene map, ${s.name}`}
         casterSelected={STEP === 1} numbered={spell === 'hold' && STEP === 2}
@@ -169,7 +169,8 @@ export default function TargetPick() {
   })();
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row">
+    // A phone has no room for map, save prompt and rail in one screen: in step 3 the page scrolls, so the prompt stands whole above the rail (r14a2, B5).
+    <main className={cn('relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row', STEP === 3 && 'max-[819px]:h-auto max-[819px]:min-h-dvh')}>
       <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}

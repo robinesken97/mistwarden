@@ -201,7 +201,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       title="Saving throw"
       icon={ShieldCheck}
       countdown={{ left, total: 60 }}
-      lead={<LeadWithDc dc={dc} ability={ability}><Who>{s.caster}</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={ability}><Who>{s.caster}</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What>{" at\u00a0you"}</LeadWithDc>}
       note={s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}
       row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: STATUS_SLOT, node: <span className="flex justify-center"><YourSaveWord /></span> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}

@@ -7,7 +7,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
-import DieBox from '@/components/ui/DieBox';
+import DieBox, { DieRow } from '@/components/ui/DieBox';
 import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
 import OnLine from '@/components/ui/OnLine';
 import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
@@ -100,7 +100,7 @@ export function SumOnLine({ type, amount, centre = false, className }: { type?: 
   // The first line gives its symbol's overhang back above it ((16 px - the 16 px capitals) / 2), so the column's box starts at the symbol's top
   // and the row's air is measured to it (rules §6: 16 px from the hairline to the first ink, r14a2, Meteor Swarm).
   return (
-    <span data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base first:mt-[calc((1rem-1cap)/2)]">
+    <span data-dice-type={type ?? undefined} data-dice-sum="" className="flex h-[1cap] w-full items-center text-base first:mt-[calc((1rem-1cap)/2)]">
       {type && <span className="sr-only">{damageTypeName(type)}</span>}
       <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}>
         <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
@@ -369,10 +369,10 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               ))
               : <span className={cn(SMALL_WORD, kindInk)}>{kindWord}</span>}
             {' '}
-            {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
+            {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). "2nd level" never breaks, so "level" never stands alone (r14a2). */}
             {label && (
               <span>
-                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
+                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at.replace(/ level$/, '\u00a0level')}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
                 {mode && (
                   <>
                     {' '}
@@ -385,7 +385,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* The dice, as the numbers they rolled, and the formula after them (16/20 muted like the title, rules §6), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
-            {foldDice(<div className="flex flex-wrap items-center gap-u4 empty:hidden">
+            {foldDice(<DieRow className="empty:hidden">
               {detail.flatMap((group, g) => {
                 if (group.type !== 'dice') return [];
                 const kept = keptMarks(group);
@@ -411,7 +411,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                   );
                 });
               })}
-            </div>)}
+            </DieRow>)}
             {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}

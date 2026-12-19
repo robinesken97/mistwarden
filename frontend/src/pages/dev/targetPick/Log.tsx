@@ -18,7 +18,7 @@
 // dice and formula on one line, a line per damage type (06, 06-gross); before Apply the GM sees the amounts muted (06f, 06g).
 // ============================================
 
-import { type CSSProperties, type ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
 import { Dices, WandSparkles } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
@@ -27,7 +27,7 @@ import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
 import { dieForExpression } from '@/utils/rollFormula';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { AFTER_SUMS, KIND_INK, LOG_AIR, ON_TEXT_LINES, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
-import DieBox from '@/components/ui/DieBox';
+import DieBox, { DieRow } from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -114,7 +114,8 @@ export function DamageOnLine({ target, rolled, type, bold }: { target: CombatTar
   return (
     <span className="flex w-full flex-col items-center gap-2 whitespace-nowrap" data-consequence="damage">
       <AmountOnLine type={type} applied={bold ?? !!hit.applied} rolled={isStruck(target, rolled) ? rolled : undefined}>{hit.amount}</AmountOnLine>
-      {marks.length > 0 && <Marks marks={marks} />}
+      {/* A row without marks keeps their line empty, so the amount stands on the same line in every row (r14a2, B4). */}
+      {marks.length > 0 ? <Marks marks={marks} /> : <span aria-hidden="true" className="h-4" />}
     </span>
   );
 }
@@ -192,8 +193,9 @@ function DiceLines({ spell }: { spell: SpellKey }) {
       {lines.map((line) => (
         // A giant spell's types: the type's symbol (18 px, a damage symbol in a second line) stands BEFORE its group and beside its first row of boxes, the boxes wrap beside it, never under it.
         <div key={line.type} className="flex items-start gap-u8">
-          {lines.length > 1 && <span className="flex h-5 shrink-0 items-center"><DamageTypeIcon type={line.type} size={18} /></span>}
-          <span className="flex min-w-0 flex-wrap items-center gap-u4 gap-y-(--row-l2)">{line.dice.map((d, i) => <DieBox key={i} className="border border-ink/20">{d}</DieBox>)}</span>
+          {/* ?grid=shared: the sum beside the group carries its symbol (useSumsBesideGroups), so the boxes stand on the text column's line. */}
+          {lines.length > 1 && !GRID_SHARED && <span className="flex h-5 shrink-0 items-center"><DamageTypeIcon type={line.type} size={18} /></span>}
+          <DieRow className="min-w-0">{line.dice.map((d, i) => <DieBox key={i} className="border border-ink/20">{d}</DieBox>)}</DieRow>
         </div>
       ))}
     </div>
@@ -215,7 +217,37 @@ function NoDamage({ spell }: { spell: SpellKey }) {
   return <span className="inline-flex items-center gap-u8 text-base leading-5 text-ink-muted"><StateIcon name="paralyzed" size={16} className="text-warning-ink" /><span className={CAP}>Paralyzed on a fail</span></span>;
 }
 
+/**
+ * ?grid=shared, open (r14a2, W3): each typed sum beside the first row of its own dice group, the total one sum step under the last. Measured,
+ * because the groups wrap with the width; folded, the sums keep their text lines (ON_TEXT_LINES).
+ */
+function useSumsBesideGroups(ref: RefObject<HTMLLIElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    const li = ref.current;
+    if (!on || !li) return;
+    const place = () => {
+      const sums = [...li.querySelectorAll<HTMLElement>('[data-dice-sum]')];
+      sums.forEach((sum) => { sum.style.marginTop = ''; });
+      const groups = [...li.querySelectorAll<HTMLElement>('[data-cast-dice] > div')];
+      if (groups.length !== sums.length) return;
+      sums.forEach((sum, i) => {
+        const box = sum.getBoundingClientRect();
+        const want = groups[i].getBoundingClientRect().top + 10 - box.height / 2; // the first row's box is 20 px: its middle
+        sum.style.marginTop = `${parseFloat(getComputedStyle(sum).marginTop) + want - box.top}px`;
+      });
+    };
+    place();
+    // Opening the fold adds the groups (a mutation; the wide row's size does not always change with it), a new width re-wraps them.
+    const resized = new ResizeObserver(place);
+    const opened = new MutationObserver(place);
+    resized.observe(li);
+    opened.observe(li, { childList: true, subtree: true });
+    return () => { resized.disconnect(); opened.disconnect(); };
+  }, [ref, on]);
+}
+
 export function CastEntry({ spell, event, sent, form }: CastProps) {
+  const ref = useRef<HTMLLIElement>(null);
   const s = SPELLS[spell];
   // The DC as the viewer is sent it (services/combatEventView.ts): their own save or cast, or every player with the table's switch.
   const dc = sent.against?.kind === 'dc' ? sent.against.dc : undefined;
@@ -243,6 +275,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   const count = types.reduce((n, line) => n + line.dice.length, 0);
   const folded = count > FOLD_AT;
   const sums = folded && types.length > 1 ? (event.damage?.parts ?? []) : [];
+  useSumsBesideGroups(ref, GRID_SHARED && sums.length > 0);
   const faces = new Set(types.map((line) => dieForExpression(line.expression)));
   const dice = folded ? (
     <div className="flex w-full flex-wrap items-center gap-y-(--row-l2)">
@@ -260,12 +293,12 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   ) : <TotalOnLine type={totalType} centre className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
-      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
+      <li ref={ref} data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it).
             A giant spell folds here too (r14a2: the same DiceFold as the Dice tab), its sums per type over the total in the last column. */}
-        <div className={cn(SEP, 'col-span-3 flex items-center')}>{dice}</div>
+        <div className={cn(SEP, 'col-span-3 flex items-center', GRID_SHARED && sums.length > 0 && 'items-start')}>{dice}</div>
         {total !== undefined ? (
           <div className={cn(LAST, GRID_SHARED && sums.length > 0 && 'justify-start')}>
             {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} />)}
@@ -276,7 +309,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
     );
   }
   return (
-    <li data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)}>
+    <li ref={ref} data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)}>
       {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
       {/* The boxes under the head's lines, inside the text block: the ring and the total centre on all of it, however many lines the head wraps to (03, 06i). */}
       <div className="row-text">{lines}<div className={NEXT_LINE}>{dice}</div></div>
