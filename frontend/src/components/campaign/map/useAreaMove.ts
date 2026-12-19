@@ -129,7 +129,8 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
 
   /** What the card says under Move. */
   const words = problem ?? (armed ? (dest ? preview ?? 'Checking where it stops.' : 'Tap or drag on the map to where it goes.') : null);
-  return { reach, armed, dest, busy, words, go, stop, tool, ready: !armed || (!!dest && !problem && !!preview) };
+  // `refused`: the server said no (a surprised or off-turn caster, a stopped area), as against the map merely waiting for a pick.
+  return { reach, armed, dest, busy, words, go, stop, tool, refused: problem !== null, ready: !armed || (!!dest && !problem && !!preview) };
 }
 
 export type AreaMove = ReturnType<typeof useAreaMove>;
