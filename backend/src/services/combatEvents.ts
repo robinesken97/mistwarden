@@ -1100,7 +1100,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const barred = (await reactionsBarred(campaignId, [token])).get(token.id);
   if (barred) return refuse(barred);
   // The reaction first (in memory, at once, so two cards cannot both spend it), then the slot; a slot refused gives it back.
-  // A card from before the reactor's own turn paid with the reaction of before it (reactions.ts cardLate): nothing is marked.
+  // A card from before the reactor's own turn spends the reaction it had then (reactions.ts cardLate): nothing is marked now.
   const late = offerLate(card.id);
   const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
