@@ -68,7 +68,7 @@ const BEAR: Shape = {
   source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', rounds: 1120,
   view: {
     abilities: form({ str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 }, 'own'),
-    ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true, proficiencyBonus: 2,
+    ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true,
     attacks: [attack('Bite', 6, '1d8 + 4', 'piercing'), attack('Claws', 6, '2d6 + 4', 'slashing')],
   },
 };
@@ -77,7 +77,7 @@ const SNAKE: Shape = {
   source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', rounds: 580,
   view: {
     abilities: form({ str: 19, dex: 14, con: 12, int: 1, wis: 10, cha: 3 }, 'form'),
-    ac: 12, speeds: { walk: 30, fly: null, swim: 30, climb: null, burrow: null }, keepsProficiencies: false, proficiencyBonus: 2,
+    ac: 12, speeds: { walk: 30, fly: null, swim: 30, climb: null, burrow: null }, keepsProficiencies: false,
     attacks: [attack('Bite', 6, '2d6 + 4', 'piercing', 10), attack('Constrict', 6, '2d8 + 4', 'bludgeoning')],
   },
 };

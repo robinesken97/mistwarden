@@ -20,8 +20,6 @@ export interface SheetForm {
   attacks: FifthEditionAttack[];
   /** The character's own save and skill proficiencies count beside the form's (Wild Shape), or not (the spells). */
   keepsProficiencies: boolean;
-  /** The form creature's proficiency bonus (by its challenge rating). Polymorph replaces all game statistics, the bonus too; Wild Shape keeps the character's own (SRD 5.1). */
-  proficiencyBonus?: number;
   /** The time left, as the effect's row says it ("112 min"); absent for a form with no clock. */
   timeLeft?: string;
   /** Ends the form. Absent where the viewer may not (a reader). */
@@ -42,7 +40,5 @@ export function withForm(data: FifthEditionCharacterData, form: SheetForm): Fift
     savingThrows: data.savingThrows && Object.fromEntries(Object.entries(data.savingThrows).map(([k, v]) => [k, { ...v, proficient: false }])),
     skills: data.skills && Object.fromEntries(Object.entries(data.skills).map(([k, v]) => [k, { ...v, proficient: false, expertise: false }])),
   };
-  // Polymorph: the creature's proficiency bonus stands for the character's in every roll the sheet works out.
-  const bonus = !form.keepsProficiencies && form.proficiencyBonus !== undefined ? { proficiencyBonus: form.proficiencyBonus } : {};
-  return { ...data, stats, attacks: form.attacks, ...dropped, ...bonus } as FifthEditionCharacterData;
+  return { ...data, stats, attacks: form.attacks, ...dropped } as FifthEditionCharacterData;
 }

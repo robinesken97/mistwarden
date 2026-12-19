@@ -712,8 +712,6 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
  */
 export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], library?: ReadonlyArray<LibraryWeapon | null | undefined>, options: DeriveOptions = {}): DerivedAttack[] {
   const data = rec(sheet);
-  // Polymorph replaces all game statistics (SRD 5.1): none of the character's own attacks, no Unarmed Strike; the form's actions are the stored rows.
-  if (rec(rec(data.hp).form).mind === 'form') return [];
   const stored = list(data.attacks).map(rec) as StoredAttackRow[];
   const riders = ridersOf(mods, sheet, options.target);
   const out: DerivedAttack[] = [];
