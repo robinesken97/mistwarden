@@ -531,16 +531,16 @@ function CombatantRow({
         <span className={nameClasses}>{name}</span>
       )}
       pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
-      // Whole parts (Down, the hit points): one that does not fit beside the other wraps to the next line, never into the symbols.
+      // Whole parts (the hit points, then the state word Down): one that does not fit beside the other wraps to the next line, never into the symbols.
       line={(down || entry.hp) && (
         <span className="library-row-parts">
-          {down && <span className="font-semibold text-danger-ink">Down</span>}
           {entry.hp && <span>{isGM && token ? (
             <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
               className="touch-hit min-h-0! whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
               {`HP ${entry.hp.current}/${entry.hp.max}`}
             </button>
           ) : `HP ${entry.hp.current}/${entry.hp.max}`}</span>}
+          {down && <span className="font-semibold text-danger-ink">Down</span>}
         </span>
       )}
       trailing={(

@@ -299,7 +299,7 @@ describe('the tracker from the keyboard', () => {
 // A row's second line is whole parts (Down, the hit points), so one that does not fit beside the other wraps whole to the next
 // line (index.css .library-row-parts) instead of running into the symbols.
 describe("a combatant's second line", () => {
-  it('is a part each for Down and the hit points, the hit points alone for a fighter still up', () => {
+  it('is a part each for the hit points and Down (the state word after the hit points), the hit points alone for a fighter still up', () => {
     useGameStore.getState().setTokens([token('h', 'Hero'), token('g', 'Goblin')]);
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'g',
@@ -311,7 +311,7 @@ describe("a combatant's second line", () => {
     render(<InitiativeTracker />);
 
     const parts = (name: string) => [...screen.getByText(name).closest('.row')!.querySelectorAll('.row-line > .library-row-parts > *')].map((p) => p.textContent);
-    expect(parts('Hero')).toEqual(['Down', 'HP 0/22']);
+    expect(parts('Hero')).toEqual(['HP 0/22', 'Down']);
     expect(parts('Goblin')).toEqual(['HP 7/7']);
   });
 });
