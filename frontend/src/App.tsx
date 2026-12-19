@@ -65,6 +65,7 @@ const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pr
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
+const LogNeu           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/logNeu/LogNeu')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/GmDialogs')) : null;
@@ -248,6 +249,7 @@ function App() {
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
+          {LogNeu && <Route path="/dev/log-neu" element={<LogNeu />} />}
           {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
           {AssetsDev && <Route path="/dev/assets" element={<AssetsDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}

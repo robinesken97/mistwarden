@@ -1,0 +1,19 @@
+// Added for Mistwarden on 2026-12-19.
+// ============================================
+// Press: an entry of a new log form that opens to its dice by a tap anywhere on it. The button lies under the entry's words (a control
+// cannot hold the entry's own tooltips), its fill reaches 8 px past them and stays 4 px off the hairlines, as a row's fill does (ui/Row `fill`).
+// ============================================
+
+import { useState, type ReactNode } from 'react';
+import { cn } from '@/utils/cn';
+
+/** `always`: the dice stand open all the time (?dice=open), so there is nothing to press. */
+export default function Press({ label, always, openFirst = false, className, children, ...rest }: { label: string; always: boolean; openFirst?: boolean; className?: string; children: (open: boolean) => ReactNode } & { [data: `data-${string}`]: string | undefined }) {
+  const [open, setOpen] = useState(openFirst);
+  return (
+    <div {...rest} className={cn('relative', className)}>
+      {!always && <button type="button" aria-expanded={open} aria-label={`${label}, ${open ? 'hide' : 'show'} the dice`} onClick={() => setOpen((o) => !o)} className="absolute -inset-x-2 inset-y-1 rounded-lg transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand" />}
+      <div className="pointer-events-none relative [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto">{children(always || open)}</div>
+    </div>
+  );
+}

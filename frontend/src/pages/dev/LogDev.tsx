@@ -32,7 +32,7 @@
 // Names: invented.
 // ============================================
 
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router';
 import { MessageType, type DiceRolledEvent, type Message, type MessageHistoryPage } from '@/types';
 import api from '@/services/api';
@@ -151,15 +151,26 @@ const PLAY_TYPES: PlayLogEntry[] = [
 const EVENTS_FOR = has('events') ? SAMPLE_VIEWERS.find((v) => v === QUERY.get('events')) ?? 'gm' : null;
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
-function Play() {
-  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('types') ? PLAY_TYPES : PLAY), []);
-  useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
-  // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
+/** The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar (`children`), then the sheet's place. */
+export function PlayFrame({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-page pb-4 sm:px-4 sm:pt-4" style={has('half') ? ({ '--play-log-max': '50dvh' } as CSSProperties) : undefined}>
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
         <span className="text-sm text-ink-secondary">Back</span>
       </div>
+      {children}
+      <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
+        <p className="text-sm text-ink-muted">The character sheet stands here (placeholder for this page, not a component).</p>
+      </div>
+    </main>
+  );
+}
+
+function Play() {
+  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('types') ? PLAY_TYPES : PLAY), []);
+  useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
+  return (
+    <PlayFrame>
       <PlayRollLog
         entries={entries}
         events={EVENTS_FOR ? sampleEvents(EVENTS_FOR) : undefined}
@@ -171,10 +182,7 @@ function Play() {
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
         onClear={has('clear') ? () => {} : undefined}
       />
-      <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
-        <p className="text-sm text-ink-muted">The character sheet stands here (placeholder for this page, not a component).</p>
-      </div>
-    </main>
+    </PlayFrame>
   );
 }
 

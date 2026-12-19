@@ -138,7 +138,7 @@ const MACROS: DiceMacro[] = [
   ['The Sword of Unreasonably Long Names', '1d20+4'],
 ].map(([name, expression], i) => ({ id: `m${i}`, userId: ME.id, campaignId: 'c', name, expression, characterName: null, purpose: null, createdAt: '', updatedAt: '' }));
 
-interface State {
+export interface RailState {
   role: 'GM' | 'PLAYER' | 'SPECTATOR'; rolls: DiceRolledEvent[]; macros: DiceMacro[]; paused?: boolean;
   /** What the server answers a roll made here. */
   refuse?: string;
@@ -151,7 +151,7 @@ interface State {
 const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS[i % ROLLS.length], id: `many-${i}`, timestamp: new Date(Date.now() - (60 - i) * 60_000).toISOString() }));
 
 /** The states ?s= can name. */
-const STATES: Record<string, State> = {
+const STATES: Record<string, RailState> = {
   busy: { role: 'PLAYER', rolls: [...ROLLS, MY_SECRET], macros: MACROS },
   five: { role: 'PLAYER', rolls: FIVE_ROLLS, macros: [] },
   empty: { role: 'PLAYER', rolls: [], macros: [] },
@@ -168,13 +168,13 @@ const STATES: Record<string, State> = {
   types: { role: 'PLAYER', rolls: TYPES, macros: [] },
   dice: { role: 'PLAYER', rolls: DICE, macros: [] },
   // Combat events between ordinary rolls, as the GM is sent them; events-caster, events-target and events-onlooker: as that player is.
-  ...Object.fromEntries(SAMPLE_VIEWERS.map((viewer): [string, State] => [viewer === 'gm' ? 'events' : `events-${viewer}`, { role: viewer === 'gm' ? 'GM' : 'PLAYER', rolls: sampleRolls(viewer), macros: [], events: sampleEvents(viewer) }])),
+  ...Object.fromEntries(SAMPLE_VIEWERS.map((viewer): [string, RailState] => [viewer === 'gm' ? 'events' : `events-${viewer}`, { role: viewer === 'gm' ? 'GM' : 'PLAYER', rolls: sampleRolls(viewer), macros: [], events: sampleEvents(viewer) }])),
 };
 
 const noop = () => undefined;
 
 /** A socket that plays the sample rolls to the panel and answers its own rolls from the same parser the server uses. */
-function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: string) {
+function fakeSocket(rolls: DiceRolledEvent[], role: RailState['role'], refuse?: string) {
   let onRolled: ((roll: DiceRolledEvent) => void) | null = null;
   let onSecret: ((roll: DiceRolledEvent) => void) | null = null;
   let onCleared: (() => void) | null = null;
@@ -231,10 +231,11 @@ function AdvCompare() {
   );
 }
 
-export default function RailDice() {
+/** `given`: another dev page's state in the same rail (/dev/log-neu), instead of one of STATES. */
+export default function RailDice({ given }: { given?: RailState } = {}) {
   const params = new URLSearchParams(window.location.search);
   const name = params.get('s') ?? 'busy';
-  const state = STATES[name] ?? STATES.busy;
+  const state = given ?? STATES[name] ?? STATES.busy;
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
 
   const [slot, setSlot] = useState<HTMLElement | null>(null);

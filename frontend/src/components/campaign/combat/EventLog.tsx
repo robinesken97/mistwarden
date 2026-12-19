@@ -124,24 +124,24 @@ export function DamageOnLine({ damage, type, bold, middle = false }: { damage: R
 }
 
 /** The narrow rows' grid: ring | text | damage | result, 6 px between the columns after the text's own 6 px (the ring keeps its 12), so a 350 px list still holds the name and "SAVE [symbol] DEX" on one line. */
-const COLUMN_GRID: CSSProperties = { gridTemplateColumns: 'var(--row-ring) minmax(0,1fr) auto auto', columnGap: '.375rem' };
+export const COLUMN_GRID: CSSProperties = { gridTemplateColumns: 'var(--row-ring) minmax(0,1fr) auto auto', columnGap: '.375rem' };
 
 /**
  * The ring of an entry. A thin line joins the rings of one roll (dice log rule, 16.12.): the head's ring reaches down to its group,
  * clipped by its own entry; the targets' rows hang off the same line (GroupSpine).
  */
-const Ring = ({ children, down = false }: { children: ReactNode; down?: boolean }) => (
+export const Ring = ({ children, down = false }: { children: ReactNode; down?: boolean }) => (
   <span aria-hidden="true" className={cn('row-ring relative', down && 'after:absolute after:left-1/2 after:top-full after:h-80 after:w-px after:-translate-x-1/2 after:bg-ink/20')}>
     <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">{children}</span>
   </span>
 );
-const ENTRY = 'group/entry overflow-clip';
+export const ENTRY = 'group/entry overflow-clip';
 /** The narrow list's result column (--roll-result): as wide as its longest outcome word and its widest total. The list sets it for every entry, ordinary rolls' totals included (DiceResult ON_RESULT_COLUMN). */
 export const resultWidth = (columns: CombatColumns) => (columns.digits > 2 ? '6rem' : '4.75rem');
 /** How far a target's row is indented under its head in the wide form (Z1): to the head's text column, as opened row details (rules 2), from the row tokens. The narrow list keeps its rows on the head's line. */
 const INDENT = 'pl-[calc(var(--row-ring)+var(--row-lead-gap))]';
 /** The head's line through its group: down the whole entry (to the ring's middle in the last one), an arm to the row's ring. */
-const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
+export const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
   <>
     <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-0 h-full w-px bg-ink/20 group-last/entry:h-1/2" />
     {!flush && <span aria-hidden="true" className="absolute left-[calc(var(--row-ring)/2)] top-1/2 h-px w-[calc(var(--row-ring)/2+var(--row-lead-gap))] bg-ink/20" />}
@@ -168,7 +168,7 @@ const NO_TOTAL = <div aria-hidden="true" className={cn(LAST, 'invisible')}><Tota
 const EMPTY = <div aria-hidden="true" />;
 
 /** A creature by the name the viewer is sent; the GM's own name of one kept from the table in its place, marked as the dice log marks it (DiceResult). */
-const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
+export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
 
 /** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw". */
 function Deed({ head, mode }: { head: CombatEventHead; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
@@ -186,7 +186,7 @@ export function EventLine({ head }: { head: CombatEventHead }) {
  * The head's rolled dice: a line per damage type, its boxes (06 / 06-gross). The formula and the type's symbol are a part of the head's
  * line (damageTerms, Robin 18.12., 06b), so the boxes carry the type's symbol only where several types need telling apart (a giant spell).
  */
-function DiceLines({ dice, lineGrid }: { dice: DamageDice; lineGrid: boolean }) {
+export function DiceLines({ dice, lineGrid }: { dice: DamageDice; lineGrid: boolean }) {
   // Groups of two types stand 8 px further apart than the rows inside one group (rules 2: a group gap is at least the row gap + 8), so a symbol only ever heads the rows under it.
   return (
     <div className="flex flex-col gap-y-[calc(var(--row-l2)+.5rem)]" data-cast-dice="">
@@ -239,7 +239,7 @@ function useSumsBesideGroups(ref: RefObject<HTMLDivElement | null>, on: boolean)
 }
 
 /** The second line of a row as parts with the short hairlines between them (the library rows' own line 2). */
-const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
+export const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 
 /**
  * What the rolls are made against, once, in the head: "[target] DC 15 [symbol] DEX", without the DC where the viewer is not sent it (a save with a
@@ -351,7 +351,7 @@ export function WaitingWord() {
 }
 
 /** The outcome, or why there is none: the target has not rolled, or the server left it to the DM. */
-function Outcome({ row }: { row: CombatTargetRow }) {
+export function Outcome({ row }: { row: CombatTargetRow }) {
   if (row.state === 'waiting') return <WaitingWord />;
   if (row.state === 'gmCall') return <span data-outcome="gmCall" className={cn('text-base leading-5 font-bold whitespace-nowrap text-ink-muted', CAP)}>DM&apos;s call</span>;
   return <OutcomeWord outcome={row.outcome} critical={row.critical} />;
@@ -360,7 +360,7 @@ function Outcome({ row }: { row: CombatTargetRow }) {
 type D20 = { rollId: string | null; total: number; face: number | null };
 
 /** A roll against a number as the log draws it: its mode (advantage, disadvantage) and its line, "[boxes] [d20] 1d20 + 3". The box's frame on the text column's left line, the formula a fixed gap after it (Robin 19.12.: "linksbündig"). */
-function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'attack' | 'save') {
+export function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'attack' | 'save') {
   const roll = d20?.rollId ? rolls.find((r) => r.id === d20.rollId) : undefined;
   const dice = d20 && (roll || d20.face !== null) ? (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">

@@ -1,0 +1,175 @@
+// Added for Mistwarden on 2026-12-19.
+// ============================================
+// The one fight every form of /dev/log-neu draws, for two viewers: the DM, and Tamsin's player, who looks on. Each viewer's copy is written
+// out by hand after backend/src/services/combatEventView.ts (projectCombatEvent), never worked out here (as ../eventSample.ts does it):
+// no Armor Class, no DC, no roll and no amount of a creature that is not a player character, no secret roll, no creature off their sight (the imp).
+// Four things here the server does not send today, each named where it stands: an attack's weapon (DEEDS), a heal with its target (the
+// 'heal' event), the round and turn of a roll that is no event's (PLACES), and the token's looks (LOOKS; on the map they are in the game store).
+// Names: SRD 5.1 or invented.
+// ============================================
+
+import type { DiceRolledEvent } from '@/types';
+import { rollDice } from '@/utils/dice-parser';
+import type { CombatCreature, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
+import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
+import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
+import type { TokenIcon } from '@/utils/tokenIcons';
+
+export type Viewer = 'gm' | 'player';
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const creature = (tokenId: string, name: string, more: Partial<CombatCreature> = {}): CombatCreature => ({ tokenId, mapId: 'm1', name, ...more });
+
+/** A stored roll, by the real parser with these faces shown in turn. */
+function roll(id: string, minutes: number, who: string, expression: string, faces: Array<[value: number, sides: number]>, more: Partial<DiceRolledEvent>, parts?: DamageRollPart[]): DiceRolledEvent {
+  let at = 0;
+  const breakdown = withDamageParts(rollDice(expression, () => { const [value, sides] = faces[at++]; return (value - 0.5) / sides; }), parts);
+  return { id, userId: 'u-dm', userName: 'Arlo', characterName: who, expression, result: breakdown.total, breakdown, purpose: null, timestamp: minutesAgo(minutes), secret: false, ...more };
+}
+const d20 = (...values: number[]) => values.map((v): [number, number] => [v, 20]);
+const d6 = (...values: number[]) => values.map((v): [number, number] => [v, 6]);
+
+const ILSE = creature('ilse', 'Ilse', { characterId: 'c-ilse' });
+const ODO = creature('odo', 'Odo', { characterId: 'c-odo' });
+const BRANN = creature('brann', 'Brann', { characterId: 'c-brann' });
+const TAMSIN = creature('tamsin', 'Tamsin', { characterId: 'c-tamsin' });
+// Its name is kept from the table: the placeholder to everyone, `realName` to the DM alone (eventSample.ts).
+const SKARN = creature('skarn', UNKNOWN_CREATURE);
+const SKARN_GM = { ...SKARN, realName: 'Skarn' };
+const SCOUT = creature('scout', 'Scout');
+const FANATIC = creature('fanatic', 'Cult Fanatic');
+const BANDIT = creature('bandit', 'Bandit');
+const IMP = creature('imp', 'Imp');
+
+const of = (event: string, kind: string, label: string, more: Partial<DiceRolledEvent> = {}): Partial<DiceRolledEvent> => ({ combatEventId: event, kind, label, purpose: label, ...more });
+const npc = { secret: true };
+
+const ROLLS = {
+  perception: roll('r-perception', 31, 'Odo', '1d20+3', d20(14), { userId: 'u-odo', userName: 'Tomas', kind: 'check', label: 'Perception', purpose: 'Perception Check' }),
+  bow: roll('r-bow', 30, 'Brann', '1d20+6', d20(14), { userId: 'u-brann', userName: 'Wilhelma', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }),
+  bowDamage: roll('r-bow-damage', 30, 'Brann', '1d8+4', [[4, 8]], { userId: 'u-brann', userName: 'Wilhelma', kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }, [{ expression: '1d8+4', type: 'piercing' }]),
+  holdScout: roll('r-hold-scout', 6, 'Scout', '1d20+0', d20(8), of('ev-hold', 'save', 'Wisdom', npc)),
+  holdFanatic: roll('r-hold-fanatic', 6, 'Cult Fanatic', '1d20+1', d20(16), of('ev-hold', 'save', 'Wisdom', npc)),
+  hit: roll('r-hit', 5, 'Brann', '2d20kh1+5', d20(17, 9), of('ev-hit', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
+  hitDamage: roll('r-hit-damage', 5, 'Brann', '1d8+3+2d6', [[5, 8], ...d6(4, 5)], of('ev-hit', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }), [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'radiant' }]),
+  miss: roll('r-miss', 5, 'Brann', '1d20+5', d20(6), of('ev-miss', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
+  crit: roll('r-crit', 4, UNKNOWN_CREATURE, '1d20+4', d20(20), of('ev-crit', 'attack', 'Attack', { realName: 'Skarn' })),
+  critDamage: roll('r-crit-damage', 4, UNKNOWN_CREATURE, '2d6+2', d6(5, 3), of('ev-crit', 'damage', 'Attack', { realName: 'Skarn' }), [{ expression: '2d6+2', type: 'slashing' }]),
+  stealth: roll('r-stealth', 4, UNKNOWN_CREATURE, '1d20+6', d20(13), { realName: 'Skarn', secret: true, kind: 'check', label: 'Stealth', purpose: 'Stealth Check' }),
+  cure: roll('r-cure', 2, 'Tamsin', '1d8+4', [[5, 8]], of('ev-cure', 'heal', 'Cure Wounds (1st level, WIS +4)', { userId: 'u-tamsin', userName: 'Mara', purpose: 'Cure Wounds Healing (1st level, WIS +4)' })),
+  fire: roll('r-fire', 0.1, 'Ilse', '8d6', d6(6, 3, 4, 2, 5, 1, 3, 4), of('ev-fire', 'damage', 'Fireball', { userId: 'u-ilse', userName: 'Pia' }), [{ expression: '8d6', type: 'fire' }]),
+  fireBandit: roll('r-fire-bandit', 0.1, 'Bandit', '1d20+1', d20(9), of('ev-fire', 'save', 'Dexterity', npc)),
+  fireFanatic: roll('r-fire-fanatic', 0.1, 'Cult Fanatic', '1d20+2', d20(14), of('ev-fire', 'save', 'Dexterity', npc)),
+  fireImp: roll('r-fire-imp', 0.1, 'Imp', '1d20+3', d20(5), of('ev-fire', 'save', 'Dexterity', npc)),
+  fireBrann: roll('r-fire-brann', 0.1, 'Brann', '1d20+1', d20(16), of('ev-fire', 'save', 'Dexterity', { userId: 'u-brann', userName: 'Wilhelma' })),
+};
+type RollKey = keyof typeof ROLLS;
+const d = (key: RollKey) => ({ rollId: ROLLS[key].id as string, total: ROLLS[key].result, face: ROLLS[key].breakdown.rolls[0].kept?.[0] ?? ROLLS[key].breakdown.rolls[0].results?.[0] ?? null });
+const at = (key: RollKey) => ({ groupId: null, secret: false, createdAt: ROLLS[key].timestamp });
+
+const HOLD: CombatEventSent = {
+  ...at('holdScout'), id: 'ev-hold', kind: 'cast', stage: 'applied', actor: ILSE, against: { kind: 'dc', dc: 15, ability: 'wis' }, round: 2, turn: ILSE, spell: { id: 'hold', name: 'Hold Person', slotLevel: 2 },
+  targets: [
+    { creature: SCOUT, roll: d('holdScout'), outcome: 'fail', consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'applied' }] },
+    { creature: FANATIC, roll: d('holdFanatic'), outcome: 'success' },
+  ],
+};
+/** Brann hits the goblin boss: advantage, and 2d6 of a second damage type on top. */
+const HIT: CombatEventSent = {
+  ...at('hit'), id: 'ev-hit', kind: 'attack', stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('hit'),
+  damage: { rollId: 'r-hit-damage', parts: [{ amount: 8, type: 'slashing' }, { amount: 9, type: 'radiant' }], total: 17 },
+  targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 17, applied: true, defenses: [] } }],
+};
+const MISS: CombatEventSent = { ...at('miss'), id: 'ev-miss', kind: 'attack', stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('miss'), targets: [{ creature: SKARN_GM, ac: 15, outcome: 'miss' }] };
+/** The goblin boss's natural 20 drops Odo to 0 hit points. */
+const CRIT: CombatEventSent = {
+  ...at('crit'), id: 'ev-crit', kind: 'attack', stage: 'applied', actor: SKARN_GM, against: { kind: 'ac' }, round: 2, turn: SKARN_GM, roll: d('crit'),
+  damage: { rollId: 'r-crit-damage', parts: [{ amount: 10, type: 'slashing' }], total: 10 },
+  targets: [{ creature: ODO, ac: 14, outcome: 'hit', critical: true, damage: { amount: 10, applied: true, defenses: [] }, consequences: [{ kind: 'down', status: 'applied' }] }],
+};
+/** NOT sent by the server today (no request makes a heal event): a heal with its target. Today's log shows its roll alone. */
+const CURE: CombatEventSent = {
+  ...at('cure'), id: 'ev-cure', kind: 'heal', stage: 'applied', actor: TAMSIN, against: null, round: 3, turn: TAMSIN, spell: { id: 'cure', name: 'Cure Wounds', slotLevel: 1 },
+  targets: [{ creature: ODO, heal: { amount: 9, applied: true } }],
+};
+/** The newest entry, still open: Odo has not rolled, so nothing is applied yet (stage 'rolled') and the server holds the amounts back from players. */
+const FIRE: CombatEventSent = {
+  ...at('fire'), id: 'ev-fire', kind: 'cast', stage: 'rolled', actor: ILSE, against: { kind: 'dc', dc: 15, ability: 'dex' }, round: 3, turn: ILSE, spell: { id: 'fireball', name: 'Fireball', slotLevel: 3 },
+  damage: { rollId: 'r-fire', parts: [{ amount: 28, type: 'fire' }], total: 28 },
+  targets: [
+    { creature: BANDIT, roll: d('fireBandit'), outcome: 'fail', damage: { amount: 28, applied: false, defenses: [] } },
+    { creature: FANATIC, roll: d('fireFanatic'), outcome: 'success', damage: { amount: 14, applied: false, half: true, defenses: [] } },
+    { creature: IMP, roll: d('fireImp'), outcome: 'fail', damage: { amount: 0, applied: false, defenses: ['immunity'] } },
+    { creature: BRANN, roll: d('fireBrann'), outcome: 'success', damage: { amount: 7, applied: false, half: true, defenses: ['resistance'] } },
+    { creature: ODO, pending: true },
+    { creature: SKARN_GM, outcome: null },
+  ],
+};
+/** ?applied: the same Fireball once Odo has rolled and the DM has decided. */
+const FIRE_APPLIED: CombatEventSent = {
+  ...FIRE, stage: 'applied',
+  targets: FIRE.targets.map((t): CombatTargetSent => (t.pending ? { creature: t.creature, outcome: 'fail', damage: { amount: 28, applied: true, defenses: [] }, consequences: [{ kind: 'down', status: 'applied' }] }
+    : t.outcome === null ? { creature: t.creature, outcome: 'success', damage: { amount: 14, applied: true, half: true, defenses: [] } }
+      : { ...t, damage: t.damage && { ...t.damage, applied: true } })),
+};
+
+// What Tamsin's player is sent. A creature that is no player character: its outcome, half and "applied" only.
+const noDc = (event: CombatEventSent, targets: CombatTargetSent[]): CombatEventSent => ({ ...event, against: event.against?.kind === 'dc' ? { kind: 'dc', ability: event.against.ability } : event.against, targets });
+const firePlayer = (event: CombatEventSent): CombatEventSent => {
+  const applied = event.stage === 'applied';
+  return noDc(event, event.targets.filter((t) => t.creature !== IMP).map((t): CombatTargetSent => {
+    if (t.creature === BRANN || t.creature === ODO) return applied ? t : { ...t, damage: t.damage && { applied: false, half: true, defenses: ['resistance'] } };
+    return { creature: t.creature === SKARN_GM ? SKARN : t.creature, outcome: t.outcome, ...(t.damage && { damage: { applied, ...(t.damage.half && { half: true as const }) } }) };
+  }));
+};
+const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
+  const fire = applied ? FIRE_APPLIED : FIRE;
+  if (viewer === 'gm') return [HOLD, HIT, MISS, CRIT, CURE, fire];
+  return [
+    noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
+    { ...HIT, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
+    { ...MISS, targets: [{ creature: SKARN, outcome: 'miss' }] },
+    { ...CRIT, actor: SKARN, turn: SKARN, targets: CRIT.targets.map(({ ac: _ac, ...t }) => t) },
+    CURE,
+    firePlayer(fire),
+  ];
+};
+
+/** ?cut=: a part of the fight alone, for the reading test (every form shows the same entries). */
+const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'] };
+
+export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string | null; applied?: boolean } = {}): { events: Record<string, CombatEventSent>; rolls: DiceRolledEvent[] } {
+  const only = cut ? CUTS[cut] : undefined;
+  const events = EVENTS(viewer, applied).filter((e) => !only || only.includes(e.id));
+  const rolls = Object.values(ROLLS)
+    .filter((r) => viewer === 'gm' || r.secret !== true)
+    .filter((r) => !only || (r.combatEventId !== undefined && only.includes(r.combatEventId)))
+    // `realName` is in the DM's copy of a roll alone.
+    .map(({ realName, ...rest }): DiceRolledEvent => (viewer === 'gm' && realName ? { ...rest, realName } : rest));
+  return { events: Object.fromEntries(events.map((e) => [e.id, e])), rolls };
+}
+
+/** NOT sent today (the server names every weapon attack "Attack", services/combatEvents.ts resolveAttack): the weapon. */
+export const DEEDS: Record<string, string> = { 'ev-hit': 'Longsword', 'ev-miss': 'Longsword', 'ev-crit': 'Scimitar' };
+
+/** NOT sent today (DiceRoll has no round or turn): whose turn a roll of its own fell in, and who rolled it, by token. */
+export const PLACES: Record<string, { tokenId: string; round: number | null; turnOf: 'skarn' | null }> = {
+  'r-perception': { tokenId: 'odo', round: null, turnOf: null },
+  'r-bow': { tokenId: 'brann', round: null, turnOf: null },
+  'r-bow-damage': { tokenId: 'brann', round: null, turnOf: null },
+  'r-stealth': { tokenId: 'skarn', round: 2, turnOf: 'skarn' },
+};
+export const turnCreature = (viewer: Viewer) => (viewer === 'gm' ? SKARN_GM : SKARN);
+
+/** How each token looks on the map (the game store has it by token id; a masked creature has none and shows a question mark). */
+export const LOOKS: Record<string, { type: 'player' | 'npc'; disposition: 'friendly' | 'hostile'; icon: TokenIcon }> = {
+  ilse: { type: 'player', disposition: 'friendly', icon: 'wizard' },
+  odo: { type: 'player', disposition: 'friendly', icon: 'ranger' },
+  brann: { type: 'player', disposition: 'friendly', icon: 'fighter' },
+  tamsin: { type: 'player', disposition: 'friendly', icon: 'cleric' },
+  skarn: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  scout: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  fanatic: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  bandit: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  imp: { type: 'npc', disposition: 'hostile', icon: 'fiend' },
+};
