@@ -41,6 +41,7 @@ import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
+import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -63,6 +64,8 @@ export function registerEventHandlers(io: Server): void {
   registerAreaZoneHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
+  // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
+  registerDeathSaveHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
 

@@ -88,3 +88,11 @@ it('takes whether players may draw', async () => {
   saved({ ...settings, playersMayDraw: true });
   expect(latest!.campaign?.playersMayDraw).toBe(true);
 });
+
+it('takes whether players see AC and DC', async () => {
+  await open();
+  for (const playersSeeTargetNumbers of [true, false]) {
+    saved({ ...settings, playersSeeTargetNumbers });
+    expect(latest!.campaign?.playersSeeTargetNumbers).toBe(playersSeeTargetNumbers);
+  }
+});
