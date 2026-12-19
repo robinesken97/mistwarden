@@ -84,6 +84,21 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
       choices: [{ feature: 'class:ranger:favored enemy', option: 'beasts', level: 6 }],
     }),
   },
+  {
+    id: 'dragonborn', caption: 'Dragonborn Fighter 1: Draconic Ancestry not chosen (ten dragons, each its colour with its damage symbol)',
+    data: base({
+      race: 'Dragonborn', class: 'Fighter', level: 1, classes: [{ name: 'Fighter', level: 1 }],
+      featuresAndTraits: [{ name: 'Draconic Ancestry', description: '', origin: { kind: 'species', owner: 'Dragonborn' } }],
+    }),
+  },
+  {
+    id: 'dragonred', caption: 'Dragonborn Fighter 1: Draconic Ancestry Red chosen (the row carries the dragon)',
+    data: base({
+      race: 'Dragonborn', class: 'Fighter', level: 1, classes: [{ name: 'Fighter', level: 1 }],
+      featuresAndTraits: [{ name: 'Draconic Ancestry (Red)', description: '', origin: { kind: 'species', owner: 'Dragonborn' } }],
+      choices: [{ feature: 'species:dragonborn:draconic ancestry', option: 'red' }],
+    }),
+  },
 ];
 
 /** SRD 5.1 cantrips and two 1st-level spells, as the library lists them (the SRD's casting time, range, components and duration): what the Tome's picker shows (its filter keeps the cantrips). */
