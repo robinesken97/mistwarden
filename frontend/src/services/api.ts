@@ -11,7 +11,7 @@ import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
@@ -88,6 +88,12 @@ import type {
 } from '@/types';
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
+
+/** The body of POST /api/characters/:id/choices (backend validators/characterChoices.ts). */
+export type ChoiceChange =
+  | { action: 'pick'; feature: string; option: string; detail?: string }
+  | { action: 'unpick'; feature: string; option: string }
+  | { action: 'swap'; feature: string; out: string; option: string; detail?: string };
 
 // ============================================
 // API Client Configuration
@@ -1162,6 +1168,18 @@ class ApiClient {
 
   async assignCharacterToCampaign(id: string, campaignId: string | null): Promise<{ message: string; character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/assign`, { campaignId });
+    return response.data;
+  }
+
+  /** Mistwarden: a 5E character's choices (Fighting Style, Invocations, Metamagic ...): each with its picks, its open slots and its options; the owner's and the GM's to read. */
+  async getCharacterChoices(id: string): Promise<{ choices: ChoiceView[] }> {
+    const response = await this.client.get<{ choices: ChoiceView[] }>(`/api/characters/${id}/choices`);
+    return response.data;
+  }
+
+  /** Mistwarden: one pick, one pick taken back or one swap; the server checks the count, the group and the prerequisites and writes the sheet. Answers the character and the choice as it now stands (`learn`: spells a pick lets the character learn). */
+  async changeCharacterChoice(id: string, change: ChoiceChange): Promise<{ character: Character; choice: ChoiceView; learn?: LearnSpells }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView; learn?: LearnSpells }>(`/api/characters/${id}/choices`, change);
     return response.data;
   }
 
