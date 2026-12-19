@@ -2,46 +2,64 @@
 /**
  * Which spells of the effects table (utils/rules/effects/srdSpells.ts) a combat event puts on a target that fails its save
  * or is hit (services/combatEvents.ts). The rule is a heuristic, the table having no field for "the target's, not the
- * caster's": this test lists every table spell that asks a save or an attack (SRD 5.1) and where each one goes, so a spell
- * that drops out, or a new one in the table, is seen here and not by a table that finds nothing on its target.
+ * caster's": this test sorts EVERY spell of the table into one of three lists (puts the effect on; left to the GM, with the
+ * reason; asks no save or attack of a target), so a spell that drops out, or a new one in the table, fails here and is not
+ * found by a table that gets nothing on its target.
  */
 
 import { GM_JUDGES, harmsItsTarget } from '../combatEvents';
 import { SRD_SPELL_EFFECT_NAMES, spellEffectFor, srdSpellEffect, srdSpellVariants } from '../../utils/rules/effects/srdSpells';
 
-/** The spells of the table that ask a saving throw or a spell attack of a target (SRD 5.1), by the spell's own name. */
-const WITH_SAVE_OR_ATTACK = [
-  'bane', 'bestow curse', 'blindness/deafness', 'charm person', 'confusion', 'delayed blast fireball', 'dominate beast', 'dominate monster',
-  'dominate person', 'enlarge/reduce', 'enthrall', 'entangle', 'faerie fire', 'fear', 'flesh to stone', 'heat metal', 'hideous laughter',
-  'hold monster', 'hold person', 'hypnotic pattern', 'irresistible dance', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep',
-  'slow', 'spiritual weapon', 'sunburst', 'web', 'weird',
+/** Spells whose effect on a target a failed save or a hit puts on, by the spell's own name (SRD 5.1): the rule takes them. */
+const PUT_ON = [
+  'bane', 'charm person', 'confusion', 'enthrall', 'entangle', 'faerie fire', 'fear', 'flesh to stone', 'hideous laughter', 'hold monster',
+  'hold person', 'hypnotic pattern', 'irresistible dance', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep', 'slow', 'sunburst', 'web', 'weird',
+];
+/** Spells that ask a save or an attack and are left to the GM, each with its reason. */
+const LEFT_TO_THE_GM: Record<string, string> = {
+  'delayed blast fireball': 'the table\'s effect is the caster\'s bead',
+  'spiritual weapon': 'the table\'s effect is the caster\'s weapon',
+  'heat metal': 'only who keeps the object is touched',
+  'dominate beast': 'the row must hand over control, and the request names nobody',
+  'dominate person': 'the row must hand over control, and the request names nobody',
+  'dominate monster': 'the row must hand over control, and the request names nobody',
+  'blindness/deafness': 'a spell of variants: the request names none',
+  'bestow curse': 'a spell of variants: the request names none',
+  'enlarge/reduce': 'a spell of variants: the request names none (an unwilling creature saves against it)',
+  levitate: 'an unwilling creature saves (Constitution), but the table gives the spell no tone and no condition',
+};
+/** Every other spell of the table: no save and no attack against a target (a willing creature, the caster, a place), so nothing for a failed save to put on. */
+const NO_SAVE_OR_ATTACK = [
+  'protection from energy', 'enhance ability', 'fire shield', 'false life', 'mind blank', 'protection from poison', 'stoneskin', 'heroism', 'blink',
+  'regenerate', 'time stop', 'aid', 'bless', 'darkvision', 'haste', 'barkskin', 'longstrider', 'mage armor', 'hunter\'s mark', 'divine favor', 'branding smite',
+  'shield of faith', 'shield', 'invisibility', 'greater invisibility', 'blur', 'sanctuary', 'spider climb', 'true seeing', 'fly', 'foresight', 'beacon of hope',
+  'warding bond', 'mislead', 'gaseous form', 'pass without trace', 'heroes\' feast', 'holy aura', 'water breathing', 'water walk',
 ];
 
-const tableName = (name: string) => SRD_SPELL_EFFECT_NAMES.some((n) => n === name || n.startsWith(`${name} (`));
+const BASE_NAMES = [...new Set(SRD_SPELL_EFFECT_NAMES.map((n) => n.replace(/ \(.*\)$/, '')))];
+/** What a combat event puts on for a spell, by the rule: the effect the table gives, if it harms its target and the GM does not judge it. */
+const putsOn = (name: string) => !GM_JUDGES.has(name) && !!spellEffectFor(name) && harmsItsTarget(srdSpellEffect(name)!);
 
 describe('what a combat event puts on a target, by spell', () => {
-  it('names only spells the table holds', () => {
-    expect(WITH_SAVE_OR_ATTACK.filter((n) => !tableName(n))).toEqual([]);
+  it('sorts every spell of the table into one of three lists, so a new one, or one the rule drops, is seen here', () => {
+    const all = [...PUT_ON, ...Object.keys(LEFT_TO_THE_GM), ...NO_SAVE_OR_ATTACK];
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual([...BASE_NAMES].sort());
   });
 
-  it('puts the effect on for every spell below, Faerie Fire and Bane included', () => {
-    const puts = WITH_SAVE_OR_ATTACK.filter((n) => !GM_JUDGES.has(n) && !!spellEffectFor(n) && harmsItsTarget(srdSpellEffect(n)!));
-    expect(puts).toEqual([
-      'bane', 'charm person', 'confusion', 'enthrall', 'entangle', 'faerie fire', 'fear', 'flesh to stone', 'hideous laughter', 'hold monster',
-      'hold person', 'hypnotic pattern', 'irresistible dance', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep', 'slow', 'sunburst', 'web', 'weird',
-    ]);
+  it('puts the effect on for each spell of the first list, Faerie Fire and Bane included', () => {
+    expect(PUT_ON.filter((n) => !putsOn(n))).toEqual([]);
   });
 
-  it('leaves a spell whose effect is the caster\'s own: the bead of Delayed Blast Fireball, the weapon of Spiritual Weapon', () => {
-    const own = WITH_SAVE_OR_ATTACK.filter((n) => !GM_JUDGES.has(n) && !!spellEffectFor(n) && !harmsItsTarget(srdSpellEffect(n)!));
-    expect(own).toEqual(['delayed blast fireball', 'spiritual weapon']);
-  });
-
-  it('leaves to the GM what only they can judge (who keeps the object, who controls the creature), and a spell of several effects, whose request names none', () => {
-    expect(WITH_SAVE_OR_ATTACK.filter((n) => GM_JUDGES.has(n))).toEqual(['dominate beast', 'dominate monster', 'dominate person', 'heat metal']);
-    const several = WITH_SAVE_OR_ATTACK.filter((n) => !spellEffectFor(n));
-    expect(several).toEqual(['bestow curse', 'blindness/deafness', 'enlarge/reduce']);
+  it('puts nothing on for a spell left to the GM, whatever the reason', () => {
+    expect(Object.keys(LEFT_TO_THE_GM).filter((n) => putsOn(n))).toEqual([]);
+    const several = Object.entries(LEFT_TO_THE_GM).filter(([, why]) => why.startsWith('a spell of variants')).map(([n]) => n);
+    expect(several.filter((n) => !!spellEffectFor(n))).toEqual([]);
     for (const name of several) expect(srdSpellVariants(name).length).toBeGreaterThan(1);
+  });
+
+  it('puts nothing on for a spell that asks no save or attack of a target, as the rule reads the table', () => {
+    expect(NO_SAVE_OR_ATTACK.filter((n) => putsOn(n))).toEqual([]);
   });
 
   it('takes Charm Person by its condition (the table gives it no tone) and Invisibility, which has one, by neither', () => {

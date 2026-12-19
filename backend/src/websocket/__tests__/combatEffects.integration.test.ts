@@ -215,8 +215,19 @@ describe('what a spell leaves on who fails its save or is hit', () => {
     // A spell with variants gives no one effect: the Apply effect dialog's.
     const variant = await save('gm', { spell: { name: 'Blindness/Deafness', slotLevel: 2 }, ability: 'con' });
     expect(gmTarget(variant.eventId!).consequences).toBeUndefined();
-    // An attack spell whose library row also asks a save leaves the effect to the save.
     expect(await rows()).toHaveLength(0);
+  });
+
+  it('leaves an attack spell whose library row also asks a save to the save: the hit proposes nothing', async () => {
+    await automation({ effects: 'suggest' });
+    const row = await prisma.spellTemplate.create({ data: { name: 'Ray of Frost', campaignId, level: 0, saveAbility: 'constitution' } });
+    try {
+      const ray = await hit({ spell: { name: 'Ray of Frost' } });
+      expect(gmTarget(ray.eventId!).outcome).toBe('hit');
+      expect(gmTarget(ray.eventId!).consequences).toBeUndefined();
+    } finally {
+      await prisma.spellTemplate.delete({ where: { id: row.id } });
+    }
   });
 
   it('puts no condition on a creature the same event kills', async () => {
@@ -448,6 +459,10 @@ describe('what a player is told of an effect on a creature they are not sent', (
     const r = await save('gm', { actorTokenId: 'orc', targetTokenIds: ['bob'] });
     expect(await ask('bob', 'combat.save', { eventId: r.eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
     expect(await rows()).toHaveLength(1);
+    // Another player is told no DC when the row goes on, nor on a reload.
+    for (const who of everyone) sockets[who].emit('effects.request_state');
+    await quiet();
+    expect(heardBy('alice')).not.toMatch(/"dc":\s*35|\bDC\s*35\b/i);
     for (const who of WHO) heard[who] = [];
     expect(await ask('gm', 'initiative.next', {})).toMatchObject({ ok: true });
     await quiet();
