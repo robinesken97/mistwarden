@@ -393,7 +393,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   return (
     <>
       <SlideOver open={isOpen} onClose={onClose} side="left" backdropClassName="bg-black/40" className="max-w-md bg-paper-white shadow-2xl flex flex-col">
-        <SlideOverHeader title="Documents" count={loading ? undefined : entries.length} countLabel={`${entries.length} item${entries.length === 1 ? '' : 's'}`} />
+        <SlideOverHeader icon={BookOpen} title="Documents" count={loading ? undefined : entries.length} countLabel={`${entries.length} item${entries.length === 1 ? '' : 's'}`} />
         {openNote ? (
           <div className="min-h-0 flex-1 p-u12">
             <PersonalNotes only={{ noteId: openNote.id, edit: openNote.edit, onClose: () => { setOpenNote(null); void load(); } }} />

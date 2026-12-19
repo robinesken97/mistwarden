@@ -473,7 +473,6 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = (
     <PanelHeader
-      className="border-b border-ink/10"
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
@@ -510,7 +509,7 @@ export default function DesktopTable({
       role="button"
       tabIndex={0}
       aria-label="Panel height"
-      title="Drag to resize; tap to switch heights"
+      title="Drag to resize, tap to switch heights."
       onPointerDown={onGripDown}
       onPointerMove={onGripMove}
       onPointerUp={onGripUp}
@@ -755,7 +754,7 @@ export default function DesktopTable({
         {docked && tabs}
       </div>
 
-      <Modal open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
+      <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
     </>
