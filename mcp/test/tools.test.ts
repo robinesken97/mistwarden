@@ -645,3 +645,12 @@ describe('token vision on or off', () => {
     expect(coGm.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`)).toEqual([]);
   });
 });
+
+describe('next_turn and an open reaction card', () => {
+  it('passes the turn as asked, and sends skipCards only when the GM passes anyway', async () => {
+    const h = harness({ coGm: true }, { [`POST /api/campaigns/${C}/initiative/next`]: () => ({ state: { round: 1 } }) });
+    await h.call('next_turn', h.parsed('next_turn', { campaignId: C }));
+    await h.call('next_turn', h.parsed('next_turn', { campaignId: C, skipCards: true }));
+    expect(h.sent(`POST /api/campaigns/${C}/initiative/next`).map((c) => c.body)).toEqual([undefined, { skipCards: true }]);
+  });
+});

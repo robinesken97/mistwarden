@@ -17,6 +17,8 @@ export type InitiativeStart = z.infer<typeof InitiativeStartSchema>;
 /** `initiative.next` and `initiative.nextRound`: with `turnId`, only while that turn is the one now. */
 export const InitiativePassSchema = z.object({
   turnId: id.optional(),
+  /** The GM passes anyway: the turn's open reaction cards close as Skip (services/combatEvents.ts turnPassRefusal). */
+  skipCards: z.boolean().optional(),
 }).strict();
 export type InitiativePass = z.infer<typeof InitiativePassSchema>;
 
@@ -24,5 +26,7 @@ export type InitiativePass = z.infer<typeof InitiativePassSchema>;
 export const InitiativeEndTurnSchema = z.object({
   tokenId: id,
   turnId: id,
+  /** As InitiativePassSchema's: the GM's only, a player's is refused while a card is open anyway. */
+  skipCards: z.boolean().optional(),
 }).strict();
 export type InitiativeEndTurn = z.infer<typeof InitiativeEndTurnSchema>;
