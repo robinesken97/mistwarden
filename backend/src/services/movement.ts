@@ -6,7 +6,9 @@
  * clears them (startTurn).
  *
  * Only while the campaign's `automation.movement` is on (utils/movementCost.ts
- * movementRule); off, nothing is counted and nothing is refused.
+ * movementRule); off, nothing is counted and nothing is refused, but for a
+ * surprised combatant on its first turn (SRD 5.1, Surprise; the campaign's
+ * `rules.surprise` 2014-skip-turn), whose every move is refused.
  *
  * - Only in an active fight, and only the combatant whose turn it is: a token
  *   moved on another's turn (the DM placing it, a shove) costs nothing.
@@ -49,7 +51,7 @@ import { economyOf, getState, type CombatState } from '../websocket/initiativeSt
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
-import { changeEconomy } from './turnEconomy';
+import { changeEconomy, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 
 /** Feet counted for a move that is about to be written; releaseMove gives them back. */
@@ -78,7 +80,12 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       areas: { where: { kind: 'area', audience: 'ALL' } },
     },
   });
-  if (!map || movementRule(map.campaign.automation) === 'manual') return free;
+  if (!map) return free;
+  // A surprised creature moves not at all on its first turn (SRD 5.1, Surprise), whether or not the feet are counted.
+  const rules = map.campaign.rules && typeof map.campaign.rules === 'object' && !Array.isArray(map.campaign.rules) ? map.campaign.rules as Record<string, unknown> : {};
+  const surprised = surpriseRefusal(getState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'act');
+  if (surprised && getState(campaignId).currentTokenId === token.id) return { refused: surprised };
+  if (movementRule(map.campaign.automation) === 'manual') return free;
   const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;
   const frame = frameOf(map, map.campaign.gameSystem);

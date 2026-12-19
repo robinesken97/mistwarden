@@ -1359,7 +1359,9 @@ A screen reader calls a row's dice button **Roll initiative for** and the combat
 
 To change a value from the keyboard, Tab to the number, press **Enter**, type the new value and press **Enter** again (**Escape** leaves it as it was).
 
-Click **Next Turn** to advance to the next combatant in the order.
+Click **Next Turn** to advance to the next combatant in the order. After the last combatant the next round starts at the top. **Next Round** passes the turns left in this round and starts the next round at the top; it asks first, saying how many turns it passes. Those turns count for effects as if you had clicked **Next Turn** through them (durations tick and end-of-turn saves are said); only their turn prompts are left out. Your players can end their own turn too (**End turn** in their tracker); it does exactly what **Next Turn** does.
+
+**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start Combat** first asks who is surprised: switch on **Surprised** for each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
 
 The active combatant is highlighted in two places, for everyone at the table:
 
@@ -1411,7 +1413,7 @@ Click the remove button next to any combatant to pull them from the tracker (whe
 
 ### Ending Combat
 
-Click **End combat** (the circled ✕ beside **Next Turn**) and confirm with **End Combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
+Click **End combat** (the circled ✕ beside the round number) and confirm with **End Combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
 
 ---
 
@@ -1524,6 +1526,10 @@ Wall types are selected from the **Draw type** buttons in the Walls panel:
 **Colour, snapping and clearing.** The **Colour** swatches, the pipette and the hex box set the colour walls are drawn in on your screen. **Snap: Grid | Endpoints | Off** pulls new points onto the grid, onto the nearest existing wall end, or nowhere. **Clear all** deletes every wall on the map, after a second click on **Confirm clear all?**.
 
 **Locking and unlocking a door.** Right-click a door on the map, with no wall, fog or light tool in use, for its menu: **Open Door** or **Close Door**, and for you **Lock Door** or **Unlock Door**. **Change type** in the Walls panel's **Select** mode does the same for every wall selected. Players get the same menu for the doors they are offered, without the lock. A locked door reaches their browser as an ordinary closed door, so it looks like any other until they try to open it and are told it is locked.
+
+**A lock's DC, Arcane Lock and Knock.** Select one door with the Walls panel's **Select** mode for two more rows: **Lock DC**, the DC to pick the lock or force the door, and **Arcane Lock**, which locks the door if it is shut, adds 10 to that DC (the row names the result) and keeps the door shut to everyone but the spell's caster and the creatures they named. Shut by a player, a door under Arcane Lock locks itself again; your own changes stand as you make them. Players never see a lock's DC or the spell. A player cannot walk a token through a locked door either: the move is refused and the token goes back. You can. Knock is yours to cast for now: a player who casts it asks you. Cast on a locked door, it unlocks it; on one under Arcane Lock it suppresses the spell for 10 minutes, counted as initiative rounds pass and as time passes, after which a shut door locks again. Naming the creatures an Arcane Lock lets through, and casting Knock, have no button yet: a script or a tool sends them (`lockPasses` on the door, the `door.knock` event, both in the WebSocket guide). An archive keeps a glyph on its door; a door left out of it turns the glyph into one you set off.
+
+**Glyph of Warding.** Open trigger cards are kept by the server, so a restart does not lose one: reopen the map and they come back. The server also knows a glyph set off by the door it wards being opened or by you (for a glyph on a chest or a book), explosive runes that deal their dice to every creature within their burst, a spell glyph whose card names the spell it holds for you to cast at the creature (a spell of 3rd level or lower, or up to the level of a higher slot the glyph is cast with), and a glyph a player places as its caster, hidden from every player, its caster included, until it goes off. Those have no buttons in the trigger panel yet: a script or a tool sets them (`triggerOn`, `burstFt`, `storedSpellName` and the `trigger.fire` event, in the WebSocket guide).
 
 Walls and lights can sit past the edge of the map, up to 500 grid squares beyond it, which is far more room than any drawing or imported map needs. One placed further out than that is refused with a message. Walls already further out, from before version 1.5.1, are kept and still save with the rest; only moving one of them somewhere still that far out is refused.
 

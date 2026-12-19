@@ -41,7 +41,7 @@ import { canHoldTokens } from './permissions';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { runHook, type TurnChange } from './effectClock';
-import { resendSheetHp, sentBoundToken, sheetControlChanged } from './sheetHp';
+import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
 
 /** The control part of a row, as stored. `held` once the tokens were handed over. */
 export interface EffectControl {
@@ -91,7 +91,7 @@ async function setControllers(
   // Who is sent a token of each bound sheet now, before the change, so a controller who loses it is told to drop its hit points.
   const sentBefore = new Map<string, Set<string>>();
   for (const t of maps.flatMap((m) => readTokens(m.tokens)).filter((x) => isTargetToken(row, x) && x.characterId)) {
-    if (!sentBefore.has(t.characterId!)) sentBefore.set(t.characterId!, await Promise.resolve().then(() => sentBoundToken(getSocketInstance(), row.campaignId, t.characterId!)).catch(() => new Set<string>()));
+    if (!sentBefore.has(t.characterId!)) sentBefore.set(t.characterId!, await Promise.resolve().then(() => sheetHpReaders(getSocketInstance(), row.campaignId, t.characterId!)).catch(() => new Set<string>()));
   }
   return withMapsLocked(mapIds, async (tx) => {
     const fresh = await tx.map.findMany({ where: { id: { in: mapIds } }, select: { id: true, tokens: true } });

@@ -24,6 +24,9 @@
  *   may read them. Hidden consequences never.
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller.
+ * - A creature's `characterId` only where its token may name that sheet to the viewer (`namesSheet`: services/sheetHp.ts
+ *   sheetIdsSentTo, as the map sends the token); left out otherwise, as for a creature with no sheet (Mistwarden,
+ *   2026-12-18).
  */
 
 import type { Seen } from './effects';
@@ -54,29 +57,42 @@ export interface CombatViewer {
   readByAll: (tokenId: string) => boolean;
   seeTargetNumbers: boolean;
   seeDefenses: boolean;
+  /** Whether a token may name this sheet to them (services/sheetHp.ts sheetIdsSentTo): a creature's `characterId` goes only where it does. */
+  namesSheet: (characterId: string) => boolean;
+}
+
+/** Every sheet the event's creatures are bound to: what viewersFor asks namesSheet about. */
+export function eventSheetIds(event: CombatEvent): string[] {
+  const reactions = [...(event.reactions ?? []), ...event.targets.flatMap((t) => t.reactions ?? [])];
+  const creatures = [event.actor, event.turn, ...event.targets.map((t) => t.creature), ...reactions.map((r) => r.by)];
+  return [...new Set(creatures.flatMap((c) => (c?.characterId ? [c.characterId] : [])))];
 }
 
 const sees = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true;
 const masked = (): CombatMaskedCreature => ({ masked: true, name: UNKNOWN_CREATURE });
 
-function stripReal(creature: CombatCreature): CombatCreature {
-  const { realName: _realName, ...rest } = creature;
-  return rest;
+function stripReal(viewer: CombatViewer, creature: CombatCreature): CombatCreature {
+  const { realName: _realName, characterId, ...rest } = creature;
+  return characterId && viewer.namesSheet(characterId) ? { ...rest, characterId } : rest;
 }
 
 const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCreature | CombatMaskedCreature =>
-  sees(viewer, creature.tokenId) ? stripReal(creature) : masked();
+  sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : masked();
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
   const { ac, ...rest } = reaction;
   return { ...rest, by: creatureFor(viewer, reaction.by), ...(viewer.seeTargetNumbers && ac !== undefined && { ac }) };
 }
 
+/** What followed, as a player is sent it: only what the server put on (`applied`), never what still waits for the GM. */
 function consequencesFor(hp: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
   return list
-    .filter((c) => !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
+    .filter((c) => c.status === 'applied' && !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
     .map(({ effectId: _effectId, ...c }) => c as CombatConsequence);
 }
+
+/** The target fields a player may be sent as they are (the others are shaped above or withheld): a new field of CombatTarget reaches no player until it is listed here. */
+const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', 'critical', 'pending', 'passedBy', 'disadvantage']);
 
 function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean): CombatTargetSent | null {
   const id = target.creature.tokenId;
@@ -93,7 +109,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
-  const sent: CombatTargetSent = { ...rest, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }), ...(ability && viewer.readsSave(id) && { ability }) };
+  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
+  const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (damage) {
     sent.damage = {
@@ -119,14 +136,17 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { breakdown, reactions, byPlayer: _byPlayer, ...rest } = event;
+  // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
+  const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   return {
     ...rest,
+    ...(maskStage && { stage: 'rolled' as const }),
     against,
     targets,
-    actor: event.actor && (viewer.controlsActor ? stripReal(event.actor) : creatureFor(viewer, event.actor)),
+    actor: event.actor && (viewer.controlsActor ? stripReal(viewer, event.actor) : creatureFor(viewer, event.actor)),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

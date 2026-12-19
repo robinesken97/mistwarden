@@ -49,6 +49,8 @@ import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
@@ -625,6 +627,12 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const peekTokenId = usePeekTokenId();
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  // Start combat (5E 2014 surprise): the dialog's surprised combatants, null while it is closed.
+  const [surprisePick, setSurprisePick] = useState<Set<string> | null>(null);
+  // The turn this page has asked to end: the button waits for the next turn, so a second tap sends nothing. A refusal,
+  // or no answer in time, gives the button back.
+  const [endingTurnId, setEndingTurnId] = useState<string | null>(null);
+  const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -812,15 +820,45 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     socket.emitInitiativeRoll({ tokenId, mapId: onMap, characterName: token ? tokenPublicName(token) : undefined });
   }, [socket, mapOf, tokens]);
 
+  // The campaign's surprise rule: the 2014 one (its default) skips a surprised creature's first turn, so the GM marks
+  // who is surprised as the fight starts; the 2024 one skips nothing, and the fight starts at once.
+  const surpriseSkipsTurn = campaign?.rules?.surprise !== '2024-disadvantage-initiative';
+
   const handleStart = useCallback(() => {
     if (!socket) return;
+    if (surpriseSkipsTurn) {
+      setSurprisePick(new Set(combatState.combatants.filter((c) => c.surprised).map((c) => c.tokenId)));
+      return;
+    }
     socket.emitInitiativeStart();
-  }, [socket]);
+  }, [socket, surpriseSkipsTurn, combatState.combatants]);
+
+  const handleStartConfirmed = useCallback(() => {
+    if (!socket || !surprisePick) return;
+    socket.emitInitiativeStart({ surprised: [...surprisePick] });
+    setSurprisePick(null);
+  }, [socket, surprisePick]);
 
   const handleNext = useCallback(() => {
     if (!socket) return;
-    socket.emitInitiativeNext();
-  }, [socket]);
+    socket.emitInitiativeNext(combatState.turnId);
+  }, [socket, combatState.turnId]);
+
+  // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
+  const currentIndex = combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId);
+  const turnsLeft = currentIndex === -1 ? 0 : combatState.combatants.length - currentIndex - 1;
+
+  const handleNextRound = useCallback(() => {
+    if (!socket) return;
+    if (turnsLeft > 0) { setShowNextRoundConfirm(true); return; }
+    socket.emitInitiativeNextRound(combatState.turnId);
+  }, [socket, combatState.turnId, turnsLeft]);
+
+  const handleNextRoundConfirmed = useCallback(() => {
+    setShowNextRoundConfirm(false);
+    if (!socket) return;
+    socket.emitInitiativeNextRound(combatState.turnId);
+  }, [socket, combatState.turnId]);
 
   const handleEnd = useCallback(() => {
     if (!socket) return;
@@ -905,6 +943,17 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
 
   const combatantIds = new Set(combatState.combatants.map((c) => c.tokenId));
   const currentCombatant = combatState.combatants.find((c) => c.tokenId === combatState.currentTokenId);
+  // A player's own turn: the token whose turn it is is theirs (the server checks the same, canControlToken).
+  const currentToken = currentCombatant ? tokenOf(currentCombatant.tokenId) : undefined;
+  const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
+  const handleEndTurn = () => {
+    if (!socket || !currentCombatant || !combatState.turnId) return;
+    const turnId = combatState.turnId;
+    setEndingTurnId(turnId);
+    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId }).then((answer) => {
+      if (!answer.ok) setEndingTurnId((ending) => (ending === turnId ? null : ending));
+    });
+  };
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -941,6 +990,16 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         {(combatState.active || hasCombatants) && (
           <div className="flex items-center gap-2 pb-3">
             {statusBadges}
+            {isGM && combatState.active && (
+              <Button
+                variant="soft"
+                iconOnly
+                icon={XCircle}
+                className="ml-auto text-danger-ink"
+                onClick={handleEnd}
+                aria-label="End combat"
+              />
+            )}
           </div>
         )}
 
@@ -954,6 +1013,19 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                   {tokenDisplayName(currentCombatant)}'s turn
                 </span>
               </div>
+            )}
+
+            {/* The player's own End turn: the same pass as the GM's Next */}
+            {ownTurn && (
+              <Button
+                variant="soft-accent"
+                icon={SkipForward}
+                className="w-full"
+                disabled={endingTurnId === combatState.turnId}
+                onClick={handleEndTurn}
+              >
+                End turn
+              </Button>
             )}
 
             {/* Combatant list */}
@@ -1028,36 +1100,22 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                   </button>
                 )}
 
-                {/* Start / Next / End */}
+                {/* Start, or Next and Next round sharing the width: 44 px buttons. End combat is beside the round, above. */}
                 {hasCombatants && (
-                  <div className="flex gap-2">
-                    {!combatState.active ? (
-                      <button
-                        onClick={handleStart}
-                        className="touch-target flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-moss-green text-brand-text rounded-lg hover:bg-brand-hover transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        Start Combat
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handleNext}
-                          className="touch-target flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-accent text-accent-text rounded-lg hover:bg-accent-hover transition-colors"
-                        >
-                          <SkipForward className="w-3.5 h-3.5" />
-                          Next Turn
-                        </button>
-                        <button
-                          onClick={handleEnd}
-                          className="touch-target flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"
-                          title="End combat"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  !combatState.active ? (
+                    <Button variant="soft-accent" icon={Play} className="w-full" onClick={handleStart}>
+                      Start Combat
+                    </Button>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>
+                        Next Turn
+                      </Button>
+                      <Button variant="soft" className="min-w-0" onClick={handleNextRound}>
+                        Next Round
+                      </Button>
+                    </div>
+                  )
                 )}
 
                 </RowGroup>}
@@ -1161,6 +1219,53 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
           />
         );
       })()}
+
+      {/* Start combat: who is surprised (SRD 5.1, Surprise; the campaign's 2014 surprise rule) */}
+      <Modal
+        open={surprisePick !== null}
+        onClose={() => setSurprisePick(null)}
+        title="Start Combat"
+        size="sm"
+        footer={(
+          <>
+            <Button variant="soft" onClick={() => setSurprisePick(null)}>Cancel</Button>
+            <Button variant="soft-accent" icon={Play} onClick={handleStartConfirmed}>Start Combat</Button>
+          </>
+        )}
+      >
+        <Hint>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</Hint>
+        <RowGroup as="div">
+          {combatState.combatants.map((c) => (
+            <Row
+              key={c.tokenId}
+              title={tokenDisplayName(c)}
+              trailing={(
+                <OnOff
+                  label={`${tokenDisplayName(c)} surprised`}
+                  checked={surprisePick?.has(c.tokenId) ?? false}
+                  onChange={(on) => setSurprisePick((pick) => {
+                    const next = new Set(pick);
+                    if (on) next.add(c.tokenId);
+                    else next.delete(c.tokenId);
+                    return next;
+                  })}
+                />
+              )}
+            />
+          ))}
+        </RowGroup>
+      </Modal>
+
+      {/* Next round: the turns left, passed as Next passes them */}
+      <ConfirmDialog
+        isOpen={showNextRoundConfirm}
+        title="Next Round"
+        message={`Pass the ${turnsLeft} ${turnsLeft === 1 ? 'turn' : 'turns'} left and start round ${combatState.round + 1}?`}
+        confirmLabel="Next Round"
+        variant="warning"
+        onConfirm={handleNextRoundConfirmed}
+        onCancel={() => setShowNextRoundConfirm(false)}
+      />
 
       {/* End combat confirmation */}
       <ConfirmDialog

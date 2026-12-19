@@ -11,6 +11,7 @@ import {
   previewControlsFor,
   previewRevealsFor,
   previewTokens,
+  previewSheetNamed,
   previewPlane,
   resolvePreviewSelection,
   followStepTokens,
@@ -404,5 +405,35 @@ describe('what Follow my selection steps through', () => {
     const list = ids(followStepTokens(everyone, [near], 'material'));
     expect(list).not.toContain('hidden');
     expect(list).not.toContain('unseen-goblin');
+  });
+});
+
+describe('the sheet a previewed token names (previewSheetNamed)', () => {
+  const sheets = {
+    characters: [{ id: 'pc', userId: 'p1' }, { id: 'npc', userId: 'gm' }, { id: 'bar', userId: 'gm' }, { id: 'played', userId: 'gm' }],
+    memberships: [{ userId: 'gm', role: 'GM' }, { userId: 'p1', role: 'PLAYER' }, { userId: 'p2', role: 'PLAYER' }] as Array<Pick<CampaignMembership, 'userId' | 'role'>>,
+    viewerUserId: 'p2',
+  };
+  const shown = [
+    token({ id: 'a', name: 'a', characterId: 'npc' }),
+    token({ id: 'b', name: 'b', characterId: 'bar', showHpBar: true }),
+    token({ id: 'c', name: 'c', characterId: 'pc' }),
+    token({ id: 'd', name: 'd', characterId: 'played', controlledBy: 'p2' }),
+  ];
+  const controls = (t: Token) => t.controlledBy === 'p2';
+
+  it('names a PC, a bar-on NPC and one the viewer plays; not another NPC sheet', () => {
+    const named = previewSheetNamed(sheets, shown, controls);
+    expect(['pc', 'bar', 'played'].every(named)).toBe(true);
+    expect(named('npc')).toBe(false);
+    expect(named('gone')).toBe(false);
+  });
+  it('previewTokens sends the NPC token with null and the PC token with its id', () => {
+    const sent = previewTokens(shown, controls, controls, null, { gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as never, 'material', () => false, sheets);
+    expect(sent.find((t) => t.id === 'a')?.characterId).toBeNull();
+    expect(sent.find((t) => t.id === 'c')?.characterId).toBe('pc');
+  });
+  it('names none without the campaign\'s sheets', () => {
+    expect(previewSheetNamed(null, shown, controls)('pc')).toBe(false);
   });
 });
