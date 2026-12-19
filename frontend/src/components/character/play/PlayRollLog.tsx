@@ -141,7 +141,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
           </div>
-          {expression && <div className="row-line text-sm lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
+          {expression && <div className="row-line text-base lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
         </div>
         {total !== null && (
           <span className="row-trail">

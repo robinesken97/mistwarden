@@ -28,15 +28,11 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label 1 px (--row-lift) up, and the lowercase time .25 px over the name's middle.
+// The lowercase time beside a name, placed by eye (Robin 15.12., variant C): .25 px over the name's middle.
 /** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
 export const TIME_LINE = '[vertical-align:.069em]';
-// The small word is centred on the label's capitals (its 12 px capitals hang .119 em under the label's 16 px ones) and stands --row-lift under that
-// centre: the label is 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
-const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
-// One word of the kind or damage column of an entry's label line.
-const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
+// One word of the kind or damage column of an entry's label line: 14 px capitals on the label's baseline (rules §6, Robin 16.12. "D", 18.12. R4).
+const SMALL_WORD = 'text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
 /** The list of a dice log (rules §6, the dice panel and the sheet's roll log alike): 16 px of ink from the hairline to an entry's first words, between all its lines and from its last words to the next hairline. */
@@ -162,7 +158,7 @@ interface DiceResultProps {
  */
 export type ModeLook = 'label' | 'icon';
 
-/** The arrow on the cap band of the 12 px small word (the damage type's in the label line). */
+/** The arrow on the cap band of the 14 px small word (the damage type's in the label line). */
 const MODE_ICON = 'inline-block size-3.5 [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
 function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: ModeLook }) {
   const adv = mode === 'advantage';
@@ -171,13 +167,13 @@ function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: Mo
   const ink = adv ? 'text-success-ink' : 'text-danger-ink';
   if (look === 'icon') {
     return (
-      <span data-dice-mode={mode} className={cn(SMALL_WORD, SMALL_DROP, ink)}>
+      <span data-dice-mode={mode} className={cn(SMALL_WORD, ink)}>
         <Tooltip content={`${word}.`} tap><Arrow aria-label={word} role="img" strokeWidth={2} className={MODE_ICON} /></Tooltip>
       </span>
     );
   }
   return (
-    <span data-dice-mode={mode} className={cn(SMALL_WORD, SMALL_DROP, ink)}>
+    <span data-dice-mode={mode} className={cn(SMALL_WORD, ink)}>
       <Arrow aria-hidden="true" strokeWidth={2} className={cn('mr-1', MODE_ICON)} />
       <span aria-hidden="true">{adv ? 'Adv' : 'Dis'}</span><span className="sr-only">{word}</span>
     </span>
@@ -339,9 +335,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             )}
           </div>
           {/* Line 2: the kind word or the damage types, the label and the mode, in parts. A part that does not fit goes whole under the
-              one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The small words stand on the
-              middle of the label's capitals, 1 px (--row-lift) under it (the label and the pill stand that much over them); the label's
-              capitals are --row-l2 under the name. */}
+              one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The 14 px words stand on the
+              label's baseline (rules §6); the label's capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
             className={cn(LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
@@ -352,13 +347,13 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 // The space between two types (4 px of the line's own font) and 4 px of margin make the 8 px of the rules.
                 <Fragment key={type}>
                   {i > 0 && ' '}
-                <span className={cn(SMALL_WORD, SMALL_DROP, i > 0 && 'ml-1', kindInk)}>
+                <span className={cn(SMALL_WORD, i > 0 && 'ml-1', kindInk)}>
                   <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
                 </Fragment>
               ))
-              : <span className={cn(SMALL_WORD, SMALL_DROP, kindInk)}>{kindWord}</span>}
+              : <span className={cn(SMALL_WORD, kindInk)}>{kindWord}</span>}
             {' '}
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
             {label && (
@@ -373,7 +368,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             )}
           </div>
-          {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
+          {/* The dice, as the numbers they rolled, and the formula after them (16/20 muted like the title, rules §6), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
             {foldDice(<div className="flex flex-wrap items-center gap-u4 empty:hidden">
@@ -403,7 +398,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 });
               })}
             </div>)}
-            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
+            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
