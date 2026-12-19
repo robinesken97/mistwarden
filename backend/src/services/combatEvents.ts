@@ -92,7 +92,7 @@ import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
@@ -171,10 +171,13 @@ interface Casting {
  */
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
-async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown): Promise<Casting | string | null> {
-  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then.
+async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown, laterRay = false): Promise<Casting | string | null> {
+  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then. Wild Shape (the mind
+  // kept, `own`) does not stop what a spell cast before it still does (SRD 5.1, Wild Shape): a later ray of that cast
+  // (`laterRay`, its group checked by requestCombat) goes on. Polymorph says no such thing: refused.
   // shortcut: the druid's Beast Spells (18th level) is not modelled; allow it here when it is.
-  if (request.spell && sheet !== null && formOf(sheet)) return 'A creature in a form cannot cast spells';
+  const form = request.spell && sheet !== null ? formOf(sheet) : null;
+  if (form && !(laterRay && form.mind === 'own')) return 'A creature in a form cannot cast spells';
   const c = request.casting;
   if (!c) return null;
   if (!request.spell) return 'Casting options go with a spell';
@@ -546,6 +549,10 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   const campaignId = member.campaignId;
   const mapId = table.map.id;
   const mode = attackDamageMode(table.map.campaign.automation);
+  // SRD 5.1, Surprise: no action on its first turn, refused as economy.use and contest.start refuse it (services/turnEconomy.ts).
+  const fight = getCombatState(campaignId);
+  const surprised = actor && fight.active ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === actor.id), (await campaignSettings(campaignId)).rules, 'act') : null;
+  if (surprised) return refuse(surprised);
 
   let groupId: string | null = null;
   if (request.kind === 'attack' && request.groupId) {
@@ -595,7 +602,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   };
 
   const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
-  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null);
+  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, request.kind === 'attack' && !!request.groupId);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
     event.options = cast.names;
@@ -883,10 +890,41 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
       triggerTokenId: known ? event.actor!.tokenId : null, triggerName: attacker,
       text: `${event.spell ? `${attacker}'s ${event.spell.name}` : `${attacker}'s attack`} hits you.`, mode,
       options: options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) })),
-    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)));
+    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), getCombatState(campaignId).turnId);
     if (offer) offered += 1;
   }
   return offered > 0;
+}
+
+/** A player's End turn while an attack of that turn waits for a reaction: no more than the stage their copy of the event says (not resolved yet), whoever's card it is. */
+export const TURN_ATTACK_OPEN = 'An attack of this turn is not resolved yet';
+/** The GM's Next, Next Round or End turn while a reaction card of the turn is open: passing with `skipCards` closes it as Skip. */
+export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
+
+/**
+ * Why the turn now may not pass yet: a reaction card of an event of this turn is open (its reaction would land in the next
+ * turn, or the next round: Shield set on the wizard's own turn lasts a round too long). A player is refused only for an
+ * event they are sent, in words their copy already says (services/combatEventView.ts may mask `awaitingReaction` as
+ * `rolled`): never the card nor its creature. An event they are not sent does not hold their turn. A GM is refused
+ * unless `skipCards`, which closes those cards as Skip (skipEventCardsOf: every open event card of each such creature).
+ * The closing is not awaited: each event goes on in its own turn, so under `effects: auto` its damage lands just after
+ * the pass. Null: the turn may pass. Area trigger cards (services/areaTriggers.ts) are no reaction cards and hold nothing.
+ */
+export async function turnPassRefusal(member: CombatMember, skipCards: boolean): Promise<string | null> {
+  const state = getCombatState(member.campaignId);
+  if (!state.active || !state.turnId) return null;
+  const cards = cardsOfTurn(member.campaignId, state.turnId);
+  if (cards.length === 0) return null;
+  if (member.role === 'GM') {
+    if (!skipCards) return TURN_CARDS_OPEN;
+    for (const reactor of new Set(cards.map((c) => c.reactorTokenId))) skipEventCardsOf(member.campaignId, reactor);
+    return null;
+  }
+  for (const eventId of new Set(cards.flatMap((c) => (c.eventId ? [c.eventId] : [])))) {
+    const event = await readEvent(member.campaignId, eventId);
+    if (event && projectCombatEvent(event, (await viewersFor(member.campaignId, event, [member]))(member))) return TURN_ATTACK_OPEN;
+  }
+  return null;
 }
 
 /** One card closed (used, skipped, timed out): the reaction acted where it was used; the event goes on once no card is open. */

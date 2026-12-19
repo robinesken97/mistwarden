@@ -82,6 +82,11 @@ import type {
   TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
 
+/** The server's refusal of the GM's turn pass while a reaction card of the turn is open (services/combatEvents.ts TURN_CARDS_OPEN): the tracker asks to skip it. */
+export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
+/** What Next and Next round answer. */
+export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; error: string };
+
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null } | { ok: false; error: string };
 
@@ -976,14 +981,25 @@ class SocketClient {
     this.socket?.emit('initiative.start', data);
   }
 
-  /** Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. */
-  emitInitiativeNext(turnId?: string) {
-    this.socket?.emit('initiative.next', turnId ? { turnId } : {});
+  /**
+   * Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. Refused with
+   * TURN_CARDS_OPEN while a reaction card of the turn is open (said to no `error` listener: the GM is asked instead);
+   * `skipCards` closes those cards as Skip and passes.
+   */
+  emitInitiativeNext(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.next', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
   }
 
-  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. */
-  emitInitiativeNextRound(turnId?: string) {
-    this.socket?.emit('initiative.nextRound', turnId ? { turnId } : {});
+  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. Refused as Next is. */
+  emitInitiativeNextRound(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.nextRound', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
+  }
+
+  private askTurnPass(event: string, data: Record<string, unknown>): Promise<TurnPassAnswer> {
+    return this.askFor<{ ok: true; advanced?: boolean }>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
+      if (!answer.ok && 'error' in answer && answer.error !== TURN_CARDS_OPEN) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error });
+      return answer;
+    });
   }
 
   /**
