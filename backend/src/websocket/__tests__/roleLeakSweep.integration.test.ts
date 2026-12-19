@@ -1045,7 +1045,8 @@ describe('a roll for a creature some member is not sent', () => {
     const log = await visibleLog(campaignId, ids[who], who === 'gm', from, new Date());
     const kept = who === 'gm' ? [] : ['Orc', NPC_NAME, 'Warden', 'Brannoc'].filter((name) => !STEPS.some((s) => EXPECTED[s][who] === name));
     expect(kept.filter((name) => log.includes(`${name} rolled`) || log.includes(`(${name}`))).toEqual([]);
-    if (who === 'gm') for (const name of ['Orc', NPC_NAME, 'Brannoc']) expect(log).toContain(`${name} rolled`);
+    // The summary names an NPC sheet's roll by its token, as stored, to the GM too.
+    if (who === 'gm') for (const name of ['Orc', 'Warden', 'Brannoc']) expect(log).toContain(`${name} rolled`);
   });
 
   it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
