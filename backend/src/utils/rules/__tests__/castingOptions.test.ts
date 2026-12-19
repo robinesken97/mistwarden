@@ -112,6 +112,10 @@ describe('Sculpt Spells and Overchannel', () => {
     expect(maximizedDice('8d6+3')).toBe('48+3');
     expect(maximizedDice('d10+2d4')).toBe('10+8');
     expect(rollDice(maximizedDice('8d6+3')).total).toBe(51);
+    expect(maximizedDice('4d6kh3')).toBe('18');
+    expect(maximizedDice('4d6dl1+2')).toBe('18+2');
+    expect(maximizedDice('2d20kl1')).toBe('20');
+    expect(rollDice(maximizedDice('4d6kh3+1d8')).total).toBe(26);
   });
 
   it('a maximized roll with its damage type passes the dice check and keeps its type (the sheet\'s Overchannel roll)', () => {

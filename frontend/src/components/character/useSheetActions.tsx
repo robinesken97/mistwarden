@@ -342,7 +342,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const turn = castTurnKey(useGameStore.getState().combat, character.id);
     const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
     const warning = spellTurnWarning(castsThisTurn(character.id, turn), turnCast, (rules as { oneSlotPerTurn?: unknown } | undefined)?.oneSlotPerTurn === true);
-    noteCast(character.id, turn, turnCast);
     setSheetProblem(warning);
     // Concentration starts with the cast (one change with the slot), unless the rule leaves it or the player kept the held spell.
     const startedAt = new Date().toISOString();
@@ -364,8 +363,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true) : sheet;
       const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
-      const counted = request.overchannel && counts ? { ...charged, overchannelUsed: (charged.overchannelUsed ?? 0) + 1 } : charged;
-      return concentrates ? startConcentration(counted, concentrates).sheet : counted;
+      return concentrates ? startConcentration(charged, concentrates).sheet : charged;
     };
     // Overchannel: the cast's own damage roll at its most.
     const damage = request.damage && request.overchannel ? {
@@ -377,6 +375,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) ? move(change, innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return;
+        // Counted on the turn once the sheet took the cast (a cast refused for too few points or no slot is no cast).
+        noteCast(character.id, turn, turnCast);
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
@@ -385,15 +385,24 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const rolls = [damage && rollText(damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.');
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
-        // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says). By hand, only said.
+        // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
+        // save owed for hit points lost, routes/characters.ts withConcentrationSave). The use counts in the same change as that damage, so a
+        // damage that cannot be saved does not count the use either. By hand, only said.
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
-        if (selfDice) {
-          const selfTotal = counts ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
+        if (request.overchannel && counts) {
+          const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
           const untyped = { type: undefined, applied: inForce };
-          if (selfTotal === null) await say(lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`));
-          else if (selfTotal > 0 && await move((sheet) => changeHitPointsWithDeathSaves(sheet, 'damage', selfTotal, automation, false, untyped).sheet, 'The Overchannel damage could not be saved.')) {
-            await say(lineText('uses', OVERCHANNEL, `takes ${selfTotal} necrotic damage`, rollText(selfDice, selfTotal)));
+          const hurt = selfTotal ?? 0;
+          const used = await move((sheet) => {
+            const counted = { ...sheet, overchannelUsed: (sheet.overchannelUsed ?? 0) + 1 };
+            return hurt > 0 ? changeHitPointsWithDeathSaves(counted, 'damage', hurt, automation, false, untyped).sheet : counted;
+          }, 'The Overchannel use could not be saved.');
+          if (used && selfDice) {
+            await say(selfTotal === null ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
+              : lineText('uses', OVERCHANNEL, `takes ${selfTotal} necrotic damage`, rollText(selfDice, selfTotal)));
           }
+        } else if (selfDice) {
+          await say(lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`));
         }
         // Blessed Healer: the spell healed another creature (the player said so), so the caster regains its terms too, in a line of its own.
         const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];

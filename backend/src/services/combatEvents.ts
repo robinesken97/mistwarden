@@ -147,12 +147,16 @@ interface Casting {
  * feature on a damaging wizard spell of 1st to 5th level; Twinned with no area and at most two named. Ids that name no
  * target of the event are left alone. Null where the request has none.
  */
+const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
+
 async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown): Promise<Casting | string | null> {
   const c = request.casting;
   if (!c) return null;
   if (!request.spell) return 'Casting options go with a spell';
   if (sheet === null) return 'Casting options need the caster\'s 5E sheet';
   const row = await spellRowOf(campaignId, request.spell);
+  // Closed where the library has no row: what Twinned and Overchannel check (an area, the classes) is the row's.
+  if (!row && (c.metamagic?.includes('Twinned Spell') || c.overchannel)) return `${c.overchannel ? OVERCHANNEL : 'Twinned Spell'} needs the spell in the library`;
   // The level it is cast at: the slot's, never below the spell's own (a 6th-level spell is no 3rd-level one for Overchannel).
   const level = Math.max(request.spell.slotLevel ?? 0, row?.level ?? 0);
   const save = request.kind === 'save';
@@ -165,12 +169,12 @@ async function castingOf(campaignId: string, request: CombatRequest, sheet: unkn
   if (metamagic.includes('Twinned Spell') && save && request.targetTokenIds.length > 2) return 'Twinned Spell names at most two creatures';
   if ((c.careful?.length ?? 0) > 0 && !metamagic.includes('Careful Spell')) return 'Name the creatures of Careful Spell with Careful Spell';
   if (c.heightened && !metamagic.includes('Heightened Spell')) return 'Name the creature of Heightened Spell with Heightened Spell';
-  if ((c.careful?.length ?? 0) > charismaCount(sheet)) return `Careful Spell protects at most ${charismaCount(sheet)} creatures`;
+  if ((c.careful?.length ?? 0) > charismaCount(sheet)) return `Careful Spell protects at most ${creatures(charismaCount(sheet))}`;
   if (c.sculpt?.length) {
     if (!save) return `${SCULPT_SPELLS} is for a spell that asks for a save`;
     const sculpt = sculptProblem(sheet, row?.school);
     if (sculpt) return sculpt;
-    if (c.sculpt.length > sculptCount(level)) return `${SCULPT_SPELLS} protects at most ${sculptCount(level)} creatures`;
+    if (c.sculpt.length > sculptCount(level)) return `${SCULPT_SPELLS} protects at most ${creatures(sculptCount(level))}`;
   }
   if (c.overchannel) {
     const over = overchannelProblem(sheet, { level, damage: !!request.damage, classes: row?.classes });

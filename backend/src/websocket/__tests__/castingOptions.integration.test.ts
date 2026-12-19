@@ -143,10 +143,14 @@ describe('Metamagic on a save', () => {
     expect(await ask({ targetTokenIds: ['a'], spell, casting: { metamagic: ['Subtle Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/not one of the sheet/) });
     expect(await ask({ targetTokenIds: ['a'], spell, casting: { metamagic: ['Careful Spell', 'Heightened Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/One Metamagic option/) });
     await prisma.character.update({ where: { id: casterId }, data: { data: toJson({ ...caster, stats: { ...caster.stats, charisma: { score: 10 } } }) } });
-    expect(await ask({ targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Careful Spell'], careful: ['a', 'b'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/at most 1/) });
+    expect(await ask({ targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Careful Spell'], careful: ['a', 'b'] } })).toMatchObject({ ok: false, error: 'Careful Spell protects at most 1 creature' });
     await prisma.character.update({ where: { id: casterId }, data: { data: toJson(caster) } });
     expect(await ask({ targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
     expect(await ask({ targetTokenIds: ['a'], casting: { metamagic: ['Careful Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/with a spell/) });
+    // A spell the library has no row of: Twinned and Overchannel cannot be checked, so they are refused.
+    const unknown = { name: `Nowhere ${runId}`, slotLevel: 2 };
+    expect(await ask({ targetTokenIds: ['a'], spell: unknown, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/Twinned Spell needs the spell in the library/) });
+    expect(await ask({ targetTokenIds: ['a'], damage: fire, spell: unknown, casting: { overchannel: true } })).toMatchObject({ ok: false, error: expect.stringMatching(/Overchannel needs the spell in the library/) });
   });
 });
 

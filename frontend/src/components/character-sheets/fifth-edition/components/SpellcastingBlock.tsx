@@ -224,7 +224,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
   // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
-  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic: picked, overchannel: overchannel && overchannels })); onClose(); };
+  const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic: picked, overchannel: overchanneled })); onClose(); };
   const afterSlot = (level: number | null, spend: boolean) => (asksToEnd ? setStep({ kind: 'concentration', level, spend }) : send(level, spend));
   const choose = (level: number) => (mode === 'ask' ? setStep({ kind: 'slot', level }) : afterSlot(level, mode === 'spend'));
   commit.current = step.kind === 'level' && chosen ? () => (chosen === 'ritual' ? afterSlot(null, false) : choose(Number(chosen))) : null;
@@ -246,7 +246,9 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
   // One option per cast; Empowered Spell may join another.
   const toggle = (o: Metamagic) => setMetamagic((on) => (on.includes(o) ? on.filter((x) => x !== o) : o === 'Empowered Spell' ? [...on, o] : [...on.filter((x) => x === 'Empowered Spell'), o]));
-  const selfDice = overchannel ? overchannelSelfDamage(castLevel, sheet?.overchannelUsed ?? 0) : null;
+  // Overchannel as it goes with the cast: picked and still offered at the level chosen.
+  const overchanneled = overchannel && overchannels;
+  const selfDice = overchanneled ? overchannelSelfDamage(castLevel, sheet?.overchannelUsed ?? 0) : null;
   const left = mode === 'leave' ? null : `Left: ${levels.map(({ level: l, left: n }) => `${n === 0 ? 'none' : n} at ${levelWord(l, false)}`).join(', ')}.`;
   const step1 = readHigherLevel(linked?.higherLevel);
   const per = step1?.kind === 'slot' ? `${step1.dice} per ${step1.every === 2 ? 'two levels' : 'level'}` : null;
@@ -276,7 +278,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
               <Hint>{[
                 fitting.length > 0 && 'One Metamagic option per spell, Empowered Spell may join it.',
                 cost > 0 && (spent && 'problem' in spent ? `${spent.problem}.` : `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
-                overchannel && (selfDice ? `Most damage. You take ${selfDice} necrotic damage.` : 'Most damage. The first use after a long rest does not hurt you.'),
+                overchanneled && (selfDice ? `Most damage. You take ${selfDice} necrotic damage.` : 'Most damage. The first use after a long rest does not hurt you.'),
               ].filter(Boolean).join(' ')}</Hint>
             </Block>
           )}
