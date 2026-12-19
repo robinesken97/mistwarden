@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the dialog's X is a ghost icon button)
+- The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
+- The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.
+- A title that wraps to two lines no longer gives the head an off-scale margin: the head keeps its 24 px and pulls back what hangs below the title's last baseline, so the picture is the same.
+- Dev page `/dev/modal-x` (dev builds only) shows a dialog without a tile, a long title, a centred title with pills and the confirm dialog.
+
 ### Fixed (an instant spell's area no longer hits again)
 - The area of an instantaneous spell (Fireball, Thunderwave, Cone of Cold) was placed with the spell's dice and save and no clock, so it stayed on the map for good and dealt them again to every creature that walked in or started its turn inside. Placed from the spell (sheet, item, picker), it is now a plain template: Effect Nothing, no dice, no save. Areas of lasting spells (Moonbeam, Spirit Guardians) and ones the DM sets to Damage by hand are unchanged; areas already on a map keep their dice until erased.
 

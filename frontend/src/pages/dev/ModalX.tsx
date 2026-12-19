@@ -8,11 +8,14 @@
 //   c=long     a tile and a title of two lines
 //   c=aside    a tile, the title centred between pills, a line below
 //   c=confirm  the shared ConfirmDialog
+//   c=chooser  the New character chooser (its own dialog, the same X)
 //   ?open      starts open (else the "Open dialog" button opens it)
 // ============================================
 
 import { useState } from 'react';
 import { Bell } from 'lucide-react';
+import api from '@/services/api';
+import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
@@ -21,13 +24,20 @@ import StatusPill from '@/components/ui/StatusPill';
 const q = new URLSearchParams(window.location.search);
 const KIND = q.get('c') ?? 'plain';
 
+// The chooser asks which books a campaign has: answered empty, nothing is sent.
+const stub = api as unknown as Record<string, unknown>;
+stub.listCampaignCharacterOptions = async () => ({ species: [], backgrounds: [], feats: [] });
+stub.listCampaignClasses = async () => ({ classes: [] });
+
 export default function ModalX() {
   const [open, setOpen] = useState(q.has('open'));
   const close = () => setOpen(false);
   return (
-    <main className="min-h-dvh bg-canvas p-u24 text-ink">
+    <main className="min-h-page bg-canvas p-u24 text-ink">
       <Button variant="soft" onClick={() => setOpen(true)}>Open dialog</Button>
-      {KIND === 'confirm' ? (
+      {KIND === 'chooser' ? (
+        open && <NewCharacterChooser campaigns={[]} onClose={close} onChoose={close} />
+      ) : KIND === 'confirm' ? (
         <ConfirmDialog isOpen={open} title="Delete this scene" message="The scene and its tokens are removed. This cannot be undone." confirmLabel="Delete" onConfirm={close} onCancel={close} />
       ) : (
         <Modal
