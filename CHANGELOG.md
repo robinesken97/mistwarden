@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A death save owed from a turn Next Round passed over stayed owed after the creature was healed, so a later drop could roll it at once. It lapses as the creature is healed, stable or dead.
 - Importing an archive with one table rule, or a value of one, that this version does not know dropped every table rule without a word. It drops that one alone.
 - `campaign.settings.updated` carries `playersSeeTargetNumbers`, and is sent when a save changes only that, so every open page follows the switch.
+
 ### Added (builders of combat requests from the sheet, a stat block and a spell)
 - `frontend/src/utils/combatRequests.ts` builds the server's `combat.request` for a weapon attack (a sheet's attack row, with the options and riders switched on, the roll mode, cover and an automatic critical hit), for a stat block action (an attack, or a save with its DC and half on a success) and for a spell (one save for all its targets, one attack per ray). Each takes its bonus, dice and damage types from the functions the sheet's own roll path calls, sends `secret` only as `true`, and gives a reason instead of a request where the request cannot say what the cast does (a spell of several effects, darts that hit by themselves, several damage entries). Nothing calls them yet. The built requests are kept as JSON and checked against the server's schema.
 
