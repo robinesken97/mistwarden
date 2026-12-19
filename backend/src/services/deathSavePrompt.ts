@@ -19,7 +19,7 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils/rules/hitPoints';
-import { getState as getCombatState } from '../websocket/initiativeState';
+import { getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 
@@ -71,13 +71,17 @@ async function promptForTurn(campaignId: string): Promise<{ prompt: DeathSavePro
  * Send the death save prompt for the turn just begun, if it calls for one.
  * After a turn change has been made and sent; a failure here is logged and
  * the change stands. A prompt overtaken by a later turn change is dropped.
+ * `passed`: the turn ends at once (the GM's Next Round passes it over), so
+ * the save is owed after it (initiativeState.ts oweDeathSave) and the prompt
+ * still goes out.
  */
-export async function promptDeathSave(io: Server, campaignId: string): Promise<void> {
+export async function promptDeathSave(io: Server, campaignId: string, passed = false): Promise<void> {
   await bestEffort('deathSave.prompt', async () => {
     const found = await promptForTurn(campaignId);
     if (!found) return;
     const now = getCombatState(campaignId);
     if (now.currentTokenId !== found.prompt.tokenId || now.round !== found.prompt.round) return;
+    if (passed) oweDeathSave(campaignId, found.prompt.characterId);
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
       if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', found.prompt);
