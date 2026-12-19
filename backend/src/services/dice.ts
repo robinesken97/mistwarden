@@ -64,6 +64,7 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
+import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
@@ -73,6 +74,16 @@ export interface DiceRoller {
   campaignId: string;
   userId: string;
   role: string | undefined;
+}
+
+/**
+ * Who makes the server's own secret rolls (a hidden trigger's save, a recharge): the member who holds the GM seat now,
+ * never `Campaign.ownerId`, which stays put when the seat is handed over and may be a player by then. With two GM rows
+ * (an older version's) the one seated first, as campaignGmId reads it; with none, null and the roll is left to the GM by hand.
+ */
+export async function gmRoller(campaignId: string): Promise<DiceRoller | null> {
+  const userId = await campaignGmId(prisma, campaignId);
+  return userId ? { campaignId, userId, role: 'GM' } : null;
 }
 
 /** A roll as `dice.rolled` sends it. */

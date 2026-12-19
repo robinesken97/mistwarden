@@ -1328,6 +1328,7 @@ select:not([multiple], [size]) {
   font-variant-numeric: lining-nums;
 }
 .library-row > .library-row-parts { grid-row: 3; }
+.library-field > .library-row-parts { grid-row: 3; }
 /* Inside a .row's second line, which brings the 12 px itself; or a line of parts of its own (.parts-line: the party overview's conditions), spaced by what holds it. */
 :is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
