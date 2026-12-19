@@ -10,7 +10,7 @@
 // the preview, as when the push was made elsewhere before the dialog opened);
 // the tapped area's card (map/AreaCard.tsx, ?area) in its states: Move idle,
 // armed, a point picked, refused (a surprised caster, another turn), no Move, no Delete,
-// a line, a plain template, a long title, and on a small map. The real components,
+// a line, a plain template, a long title, and on a small map (idle, and armed docked). The real components,
 // fed by hand; the sockets are not asked. ?notice puts the first push card
 // in the table's notice stack as the table shows it. Sample names are SRD 5.1
 // or invented.
@@ -24,6 +24,7 @@ import AreaCard, { AreaCardFloat, type AreaCardProps } from '@/components/campai
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest, PushResult } from '@/types/movement';
 import { useGameStore } from '@/stores/gameStore';
+import { cn } from '@/utils/cn';
 import { MockNote } from './targetPick/parts';
 
 const token = (id: string, name: string, type = TokenType.NPC, extra: Partial<Token> = {}): Token => ({
@@ -59,7 +60,7 @@ const move = (over: Partial<AreaCardProps['move']>): AreaCardProps['move'] => ({
 
 const SPHERE: AreaCardProps['area'] = { label: 'Flaming Sphere', shape: 'sphere', sizeFt: 5, widthFt: null, element: 'fire', damage: '2d6', damageType: 'fire', audience: 'ALL' };
 const MOONBEAM: AreaCardProps['area'] = { label: 'Moonbeam', shape: 'sphere', sizeFt: 5, widthFt: null, element: 'radiant', damage: '2d10', damageType: 'radiant', audience: 'ALL' };
-const WALL_OF_FIRE: AreaCardProps['area'] = { label: 'Wall of Fire', shape: 'line', sizeFt: 60, widthFt: 1, element: 'fire', damage: '5d8', damageType: 'fire', audience: 'ALL' };
+const WALL_OF_FIRE: AreaCardProps['area'] = { label: 'Wall of Fire', shape: 'line', sizeFt: 60, widthFt: 5, element: 'fire', damage: '5d8', damageType: 'fire', audience: 'ALL' };
 const PLAIN: AreaCardProps['area'] = { label: null, shape: 'sphere', sizeFt: 20, widthFt: null, element: 'water', damage: null, damageType: null, audience: 'GM' };
 const LONG: AreaCardProps['area'] = { ...PLAIN, label: 'Circle of the Warden of the Pale Hollow, drawn by hand', element: 'none' };
 const NAMES = ['Ilse', 'Goblin', 'Bandit Captain', 'Wolf', 'Skeleton', 'Giant Spider', 'Brann the Sleepless of Hollowmere'];
@@ -76,16 +77,22 @@ function AreaState({ title, note, ...card }: { title: string; note: string } & P
   );
 }
 
-/** The card as the map puts it: under its area, moved into a small canvas by its own height. */
-function OnTheMap() {
+/** The card as the map puts it: under its area, moved into a small canvas by its own height; armed, shrunk, and docked across a canvas under 480 px. */
+function OnTheMap({ armed = false }: { armed?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => { if (box.current) setSize({ width: box.current.clientWidth, height: box.current.clientHeight }); }, []);
+  const at = armed ? { x: size.width / 2 - 20, y: size.height * 0.3 } : { x: size.width - 40, y: size.height - 60 };
   return (
     <div className="flex w-full flex-col gap-2">
-      <MockNote><b>On the map, near the foot.</b> The card stays inside the canvas whatever its height: the area's box ends at the foot, so it moves up (and scrolls if the canvas is shorter than the card).</MockNote>
-      <div ref={box} className="relative h-[34rem] w-full overflow-hidden rounded-xl bg-canvas ring-1 ring-ink/12">
-        {size.width > 0 && <AreaCardFloat area={MOONBEAM} covers={covered(3)} move={move({ reach: { feet: 60, cost: 'action' } })} at={{ x: size.width - 40, y: size.height - 60 }} bounds={size} onClose={() => undefined} onDelete={() => undefined} />}
+      <MockNote>
+        {armed
+          ? <><b>On the map, Move armed.</b> The card keeps to its head, Move and its line, and on a canvas under 480 px docks across the edge farther from the area (the area is in the upper part, so the foot).</>
+          : <><b>On the map, near the foot.</b> The card stays inside the canvas whatever its height: the area&apos;s box ends at the foot, so it moves up (and scrolls if the canvas is shorter than the card).</>}
+      </MockNote>
+      <div ref={box} className={cn('relative w-full overflow-hidden rounded-xl bg-canvas ring-1 ring-ink/12', armed ? 'h-[40rem]' : 'h-[34rem]')}>
+        {armed && size.width > 0 && <div aria-hidden="true" className="absolute size-10 rounded-full border-2 border-danger-ink bg-danger-ink/20" style={{ left: at.x - 20, top: at.y - 40 }} />}
+        {size.width > 0 && <AreaCardFloat area={MOONBEAM} covers={covered(3)} move={armed ? move({ reach: { feet: 60, cost: 'action' }, armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' }) : move({ reach: { feet: 60, cost: 'action' } })} at={at} bounds={size} onClose={() => undefined} onDelete={() => undefined} />}
       </div>
     </div>
   );
@@ -96,15 +103,16 @@ function AreaStates() {
     <main className="min-h-page bg-canvas p-4 text-ink">
       <div className="mx-auto grid max-w-5xl justify-items-start gap-6 md:grid-cols-2">
         <AreaState title="Flaming Sphere, three covered, Move idle" note="Dice with the damage symbol and type, the ruler on the size, Move in its soft look." covers={covered(3)} />
-        <AreaState title="Flaming Sphere, Move armed, nothing picked" note="Armed: the accent, not dimmed, the press waits for a pick." covers={covered(2)} move={move({ armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' })} />
-        <AreaState title="Flaming Sphere, a point picked" note="The server's preview under the armed button, ready to send." move={move({ armed: true, words: 'It moves 15 ft of 30, then a creature stops it and rams it.' })} />
-        <AreaState title="Flaming Sphere, its caster is surprised" note="Blocked (#456): the soft button off, the server's reason as an alert line in the danger ink." move={move({ armed: true, refused: true, words: SURPRISED })} />
+        <AreaState title="Flaming Sphere, Move armed, nothing picked" note="Armed: the card shrinks to its head, Move in the accent (not dimmed, the press waits for a pick) and its line." covers={covered(2)} move={move({ armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' })} />
+        <AreaState title="Flaming Sphere, a point picked" note="The server's preview under the armed button, ready to send. The card stays as small." move={move({ armed: true, words: 'It moves 15 ft of 30, then a creature stops it and rams it.' })} />
+        <AreaState title="Flaming Sphere, its caster is surprised" note="Blocked (#456), still armed: the soft button off, the server's reason as an alert line in the danger ink, the card as small." move={move({ armed: true, refused: true, words: SURPRISED })} />
         <AreaState title="Flaming Sphere, not its caster's turn" note="Blocked: the same look as the surprised caster." move={move({ armed: true, refused: true, words: "Moving it is a bonus action on its caster's turn." })} />
         <AreaState title="Moonbeam, Move idle, no Delete" note="A player who may not erase the area: no Delete button." area={MOONBEAM} move={move({ reach: { feet: 60, cost: 'action' } })} onDelete={undefined} />
         <AreaState title="Wall of Fire, a line, seven covered" note="A line shows length and width. Many covered tokens scroll inside their list. No Move: this area does not move." area={WALL_OF_FIRE} covers={covered(7)} move={move({ reach: null })} />
         <AreaState title="Plain template, DM only" note="No dice: the look's name with its symbol; DM only with its symbol. The title from look and shape." area={PLAIN} move={move({ reach: null })} />
         <AreaState title="Long title" note="A long name wraps, never cut off." area={LONG} covers={covered(1)} move={move({ reach: null })} />
         <OnTheMap />
+        <OnTheMap armed />
       </div>
     </main>
   );

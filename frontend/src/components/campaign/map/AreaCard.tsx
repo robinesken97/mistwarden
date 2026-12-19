@@ -9,6 +9,11 @@
 // its count over one row per token, Move (AreaMoveControls), and Delete as
 // the last, a soft button, for who may erase the area.
 //
+// While Move is armed the card shrinks to its head, Move and the line under it
+// (parts, Covers and Delete come back when Move is done or put away), and on a
+// narrow canvas AreaCardFloat docks it to the edge farther from the area, so the
+// squares around the area stay free to tap.
+//
 // AreaCardFloat puts it under the area on the map, inside the canvas, from its
 // measured size (the card grows with what it covers).
 // ============================================
@@ -74,20 +79,24 @@ export interface AreaCardProps {
   onDelete?: () => void;
   className?: string;
   style?: CSSProperties;
+  'data-docked'?: string;
   ref?: React.Ref<HTMLElement>;
 }
 
 /** More tokens than this and the list scrolls in a box of its own, fading where there is more. */
 const LIST_ROWS = 3;
 
-export default function AreaCard({ area, covers, move, onClose, onDelete, className, style, ref }: AreaCardProps) {
+export default function AreaCard({ area, covers, move, onClose, onDelete, className, style, ref, 'data-docked': docked }: AreaCardProps) {
   const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const rows = covers.map((t) => <Row key={t.id} title={tokenDisplayName(t)} />);
+  // Armed: the map waits for a pick, so the card keeps to what the pick needs.
+  const picking = move.armed && !!move.reach;
   return (
     <section
       ref={ref}
       role="dialog"
       aria-label="Spell area"
+      data-docked={docked}
       style={style}
       className={cn('flex w-[21rem] max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
@@ -99,31 +108,34 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
         </button>
       </div>
       {/* The line of parts, 24 px of ink under the head as the prompt card's lead (ui/PromptCard). Covers is a group after it: a hairline, 16 / line / 16 (rules §2, group break). */}
-      <div className="mt-2">
+      {!picking && <div className="mt-2">
         <p className="parts-line text-sm"><span className="library-row-parts">{areaFactParts(area)}</span></p>
         <RowGroup as="div" className="row-group-ruled" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
           {covers.length === 0
-            // 12 px of ink under the sub-header, as a group's note (it brings 16).
-            ? <Hint className="-mt-1">No tokens you can see.</Hint>
+            ? <Hint className="group-empty">No tokens you can see.</Hint>
             : covers.length <= LIST_ROWS
               ? <div className="row-list" data-area-covers="">{rows}</div>
               // A scroller of its own: the sub-header gives back the first row's 12 px of air (index.css --sub-has), the box ends on its cut row, 16 px from the next block.
               : <div ref={listRef} data-area-covers="" className={cn('flex max-h-40 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>{rows}</div>}
         </RowGroup>
-      </div>
+      </div>}
       <AreaMoveControls move={move} />
-      {onDelete && <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={onDelete}>Delete area</Button>}
+      {onDelete && !picking && <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={onDelete}>Delete area</Button>}
     </section>
   );
 }
 
 const MARGIN = 8;
+/** A canvas narrower than this is a phone's: the armed card docks to an edge. */
+export const DOCK_BELOW = 480;
 
 /**
  * The card on the map: its top-left under `at` (the area's box, in canvas pixels), moved to stay inside `bounds` by its own measured
  * size, and no wider or taller than the canvas less its margin (it scrolls). It is measured again when it grows, so more tokens under it move it up.
+ * While Move is armed on a canvas narrower than DOCK_BELOW it docks across the canvas, to the edge (top or bottom) farther from the area, chosen
+ * once when it arms and kept until it is done, so it never jumps under a finger. `bottomInset`: what covers the canvas's foot (the table's chrome).
  */
-export function AreaCardFloat({ at, bounds, ...card }: AreaCardProps & { at: { x: number; y: number }; bounds: { width: number; height: number } }) {
+export function AreaCardFloat({ at, bounds, bottomInset = 0, ...card }: AreaCardProps & { at: { x: number; y: number }; bounds: { width: number; height: number }; bottomInset?: number }) {
   const ref = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -135,6 +147,15 @@ export function AreaCardFloat({ at, bounds, ...card }: AreaCardProps & { at: { x
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  const [edge, setEdge] = useState<'top' | 'bottom' | null>(null);
+  const dock = card.move.armed && !!card.move.reach && bounds.width < DOCK_BELOW;
+  if (dock && edge === null) setEdge(at.y > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom');
+  else if (!dock && edge !== null) setEdge(null);
+  const maxHeight = Math.max(0, bounds.height - bottomInset - 2 * MARGIN);
+  if (dock && edge) {
+    const side = edge === 'top' ? { top: MARGIN } : { bottom: bottomInset + MARGIN };
+    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight, ...side }} />;
+  }
   const left = Math.min(Math.max(MARGIN, at.x), Math.max(MARGIN, bounds.width - size.width - MARGIN));
   const top = Math.min(Math.max(MARGIN, at.y + MARGIN), Math.max(MARGIN, bounds.height - size.height - MARGIN));
   return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" style={{ left, top, maxWidth: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: Math.max(0, bounds.height - 2 * MARGIN) }} />;

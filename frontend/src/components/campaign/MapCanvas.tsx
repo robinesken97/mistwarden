@@ -6235,6 +6235,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             move={areaMove}
             at={{ x: Math.max(origin.x, box.minX) * mapControls.zoom + mapControls.panOffset.x, y: box.maxY * mapControls.zoom + mapControls.panOffset.y }}
             bounds={canvasSize}
+            bottomInset={mapCover}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
           />
