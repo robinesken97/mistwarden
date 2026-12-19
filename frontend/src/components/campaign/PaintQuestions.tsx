@@ -10,7 +10,7 @@
  * must be made, so Esc does nothing there).
  */
 
-import { Download } from 'lucide-react';
+import { Download, Paintbrush } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
 import { leavingQuestion, type PaintLeaveAnswer, type PaintLeaving } from './map/paint/usePaintGuards';
@@ -118,6 +118,7 @@ export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
       onClose={() => undefined}
       closeDisabled
       title="Your painting was not saved"
+      icon={Paintbrush}
       size="sm"
       layer="overlay"
       footer={

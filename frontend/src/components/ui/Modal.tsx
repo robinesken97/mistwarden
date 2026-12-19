@@ -95,12 +95,18 @@ export const DIALOG_ACTIONS = cn(
 );
 
 /**
- * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink and hover fill. The 44 px box is the
- * hit area and keeps the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing
- * scrolls sideways), and the icon sits 12 px from the box's right edge, so the glyph's ink (the icon's 3.9 px of margin counted) ends on the
- * right head line, where the footer's buttons end. The ring is for the keyboard only (focus-visible) and drawn inside the box, so the card's edge never cuts it.
+ * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
+ * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
+ * the glyph's ink (the icon's 3.9 px of margin counted) ends on the right head line, where the footer's buttons end. The hover fill and the
+ * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
+ * the svg is a 26 px square (4 px of padding round the 18 px icon, the 8 px right padding pulls the glyph back to where it was), so both stand
+ * centred on the glyph and 9 px from the card's edge on a phone, whatever the box's own position.
  */
-export const CLOSE_BUTTON = 'relative left-4 grid size-11 shrink-0 items-center justify-items-end pr-3 rounded-[0.625rem] text-ink-secondary transition-colors duration-200 hover:bg-fill hover:text-ink active:bg-fill-on disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+export const CLOSE_BUTTON = cn(
+  'relative left-4 grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+  '[&>svg]:box-content [&>svg]:p-1 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
+  'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
+);
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',

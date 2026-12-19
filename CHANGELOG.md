@@ -15,6 +15,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A combat event's roll that was stored as secret carries `secret: true` for the GM alone (the GM's own roll list hides it, so the log can tell); no player is ever sent the field.
 - "Clear history" holds across a reload: an applied event of the round made before it is not sent again.
 
+### Changed (dialog heads, round 2)
+- The dialog X's hover fill and keyboard ring are now a 26 px square centred on the glyph, not the 44 px box: on a phone the box ran to the card's edge, the fill and ring now stand 9 px from it (17 px from tablet up). The 44 px hit area and the glyph's place do not change.
+- "Start Combat" and "Your painting was not saved" have a title tile (swords, paintbrush).
+- The token details card (floating and docked) uses the same ghost X instead of its own bordered or filled one.
+- Dev page `/dev/modal-x?c=paint` shows the painting dialog.
+
 ### Fixed (small leaks: zone dice per member, an area's DC, the AI summary)
 - One spectator, or one player whose character is not on the map, made every zone roll on a lit map the GM's alone for the whole table (#456). A zone's damage roll on a creature only some players are sent now goes to each player who is sent it, live and in the dice history and in their AI summary, and to nobody else. The ids of who it went to are stored with the roll and never sent. A creature a player is sent only as a shape reads "Unknown creature", with no roller named (no `userId` or `userName`). The roll is no "secret" to the members it goes to, the roller included. A push's chat line has no way per member and stays the GM's unless every player is sent the creature.
 - A Grapple or Shove contest roll (`contest.roll`) went to the whole table with the creature's name, whoever was sent that creature. It goes the same way as a zone's dice.
