@@ -152,7 +152,7 @@ function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: 
 }
 
 /** An option as a choice lists it: whether it can be picked now, and why not. */
-export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required' }
+export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq }
 
 /** A choice as the sheet lists it. `open`: picks still to make (the sheet's "Choose" marker); `over`: picks past the count. */
 export interface ChoiceView {
@@ -219,7 +219,7 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     options: r.choice.options.filter((o) => !mine.some((p) => p.option === optionId(o.name))).map((o) => {
       const unmet = unmetPrereqs(sheet, o, r.classLevel, picks);
       if (taken.has(optionId(o.name))) unmet.push('taken already');
-      return { option: optionId(o.name), name: o.name, available: unmet.length === 0 && !full, unmet, ...(o.detail && { detail: o.detail }) };
+      return { option: optionId(o.name), name: o.name, available: unmet.length === 0 && !full, unmet, ...(o.detail && { detail: o.detail }), ...(o.prereq && { prereq: o.prereq }) };
     }),
     ...(r.choice.swap && { swap: r.choice.swap }),
   };
