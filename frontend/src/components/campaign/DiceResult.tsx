@@ -177,7 +177,7 @@ export type ModeLook = 'label' | 'icon';
 
 /** The arrow on the cap band of the 14 px small word (the damage type's in the label line). */
 const MODE_ICON = 'inline-block size-3.5 [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
-function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: ModeLook }) {
+export function ModeMark({ mode, look }: { mode: 'advantage' | 'disadvantage'; look: ModeLook }) {
   const adv = mode === 'advantage';
   const Arrow = adv ? ArrowBigUp : ArrowBigDown;
   const word = adv ? 'Advantage' : 'Disadvantage';
