@@ -31,7 +31,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { withMagicalDarkness } from './areaZones';
-import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
 import {
@@ -59,7 +59,7 @@ import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
-import { sheetHpRule } from './sheetHp';
+import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -100,11 +100,13 @@ async function recipientsSentToken(
  * which the map's own copy asks too): on a lit map, one in their sight, and
  * on any other map, every one the role filter keeps. The order still lists
  * a combatant out of their sight, so its name and picture stay; its
- * character goes, so the order tells them no more than the map does.
+ * character goes, so the order tells them no more than the map does. Where
+ * the map does send it, an NPC sheet is named only as the map names it
+ * (`sheetIdSent`, services/sheetHp.ts sheetIdsSentTo).
  */
-function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string): CombatantSource[] {
+function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string, sheetIdSent: SheetIdSent): CombatantSource[] {
   if (!map) return [];
-  const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId);
+  const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId, sheetIdSent);
   const sent = new Set(tokensSentTo(map, role, spiritVisible, userId).map((t) => t.id));
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
 }
@@ -172,6 +174,8 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const actingId = savedNow ? state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId : null;
   const acting = actingId ? await prisma.character.findFirst({ where: { id: actingId, campaignId }, select: { id: true, userId: true } }) : null;
   const mayHearSave = acting ? await sheetHpRule(campaignId, [acting], recipients) : null;
+  // A combatant's sheet named to a player as the map names it (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens) : []);
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
@@ -179,7 +183,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
       continue;
     }
     if (!r.userId) continue;
-    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
+    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
     r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets));
   }
 }

@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (a token bound to an NPC sheet no longer names the sheet to players)
+- A player is sent a token's `characterId` only where that sheet is theirs to know of: one they read whole (a player character, their own, one whose token they control) or one whose hit points they are sent (a bound token's bar is on, which names it in `character.hp.updated` anyway). Anyone else gets `characterId: null` on the map, in a live token update, in `initiative.state`, and no `characterId` on a `combat.event` creature. The GM is sent every id as before.
+- `effects.state` follows: an effect on, from, or marking such a sheet reaches that player with the bound token they are sent (`targetTokenId`, `sourceTokenId`, `markTargetId`) in place of the sheet's id, so badges, links, marks and attack modifiers still find the creature. `character.updated` with `tokensChanged` reaches them without the sheet's id, `character.hp.updated { hp: null }` goes only to who had the hit points before, and the `effect.mark` answer names such a creature by the token picked.
+- A changed NPC mark, a sheet that comes, goes or is deleted, and a change of roles or of the GM seat send the map, `initiative.state` and `effects.state` again, so the id appears or goes at once.
+
 ### Added (turn controls: End turn, Next round, surprise at the start)
 - A player ends their own turn: **End turn** under the tracker's turn banner, on their own token's turn (`initiative.endTurn`, `tokenId` and `turnId`); refused or unanswered, the button comes back. The GM's Start, Next Turn and Next Round are the app's 44 px buttons, Next Turn and Next Round sharing the row; End combat moved beside the round number. It passes the turn exactly as the GM's Next does, the same turn hooks with it. The GM may end any turn; nobody else.
 - `initiative.state` carries `turnId`, new each time the turn passes. End turn and the GM's Next name it, so a request sent twice, or after the turn has passed, ends nothing (`{ ok: true, advanced: false }`).

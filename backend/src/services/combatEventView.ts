@@ -24,6 +24,9 @@
  *   may read them. Hidden consequences never.
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller.
+ * - A creature's `characterId` only where its token may name that sheet to the viewer (`namesSheet`: services/sheetHp.ts
+ *   sheetIdsSentTo, as the map sends the token); left out otherwise, as for a creature with no sheet (Mistwarden,
+ *   2026-12-18).
  */
 
 import type { Seen } from './effects';
@@ -54,18 +57,27 @@ export interface CombatViewer {
   readByAll: (tokenId: string) => boolean;
   seeTargetNumbers: boolean;
   seeDefenses: boolean;
+  /** Whether a token may name this sheet to them (services/sheetHp.ts sheetIdsSentTo): a creature's `characterId` goes only where it does. */
+  namesSheet: (characterId: string) => boolean;
+}
+
+/** Every sheet the event's creatures are bound to: what viewersFor asks namesSheet about. */
+export function eventSheetIds(event: CombatEvent): string[] {
+  const reactions = [...(event.reactions ?? []), ...event.targets.flatMap((t) => t.reactions ?? [])];
+  const creatures = [event.actor, event.turn, ...event.targets.map((t) => t.creature), ...reactions.map((r) => r.by)];
+  return [...new Set(creatures.flatMap((c) => (c?.characterId ? [c.characterId] : [])))];
 }
 
 const sees = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true;
 const masked = (): CombatMaskedCreature => ({ masked: true, name: UNKNOWN_CREATURE });
 
-function stripReal(creature: CombatCreature): CombatCreature {
-  const { realName: _realName, ...rest } = creature;
-  return rest;
+function stripReal(viewer: CombatViewer, creature: CombatCreature): CombatCreature {
+  const { realName: _realName, characterId, ...rest } = creature;
+  return characterId && viewer.namesSheet(characterId) ? { ...rest, characterId } : rest;
 }
 
 const creatureFor = (viewer: CombatViewer, creature: CombatCreature): CombatCreature | CombatMaskedCreature =>
-  sees(viewer, creature.tokenId) ? stripReal(creature) : masked();
+  sees(viewer, creature.tokenId) ? stripReal(viewer, creature) : masked();
 
 function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReaction | Omit<CombatReaction, 'by'> & { by: CombatCreature | CombatMaskedCreature } {
   const { ac, ...rest } = reaction;
@@ -134,7 +146,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(maskStage && { stage: 'rolled' as const }),
     against,
     targets,
-    actor: event.actor && (viewer.controlsActor ? stripReal(event.actor) : creatureFor(viewer, event.actor)),
+    actor: event.actor && (viewer.controlsActor ? stripReal(viewer, event.actor) : creatureFor(viewer, event.actor)),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

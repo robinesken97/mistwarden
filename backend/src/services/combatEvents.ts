@@ -87,7 +87,7 @@ import type { AbilityKey } from '../utils/rules/effects/model';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
-import { sheetReadRule } from './sheetHp';
+import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
@@ -96,7 +96,7 @@ import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionTime
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { projectCombatEvent, type CombatViewer } from './combatEventView';
+import { eventSheetIds, projectCombatEvent, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -355,10 +355,11 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
   const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
+  const namesSheetOf = await sheetIdsSentTo(campaignId, members, eventSheetIds(event));
   const flags = table?.map.campaign;
   const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
   return (m) => {
-    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true };
+    if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true };
     const mine = m.userId ? seen.get(m.userId) ?? null : null;
     const reader = { userId: m.userId, role: m.role };
     const sheetOfTarget = (tokenId: string) => {
@@ -385,6 +386,7 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
       },
       seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
       seeDefenses: flags?.playersSeeDefenses === true,
+      namesSheet: namesSheetOf(reader),
     };
   };
 }

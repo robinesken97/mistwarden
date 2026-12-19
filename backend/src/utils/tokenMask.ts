@@ -237,12 +237,21 @@ export const PLAYER_TOKEN_FIELDS = [
  * an effect hands them: Dominate Person), so they are sent its stat block's
  * actions, bonus actions and reactions as `statActions`, with its name and
  * hit points; never the stat block itself (Robin 13.12., p06 Q1 a).
+ *
+ * Mistwarden, 2026-12-18: the sheet a token is bound to (`characterId`) is
+ * named only where `sheetNamed` says the recipient may know it (on the
+ * server services/sheetHp.ts sheetIdsSentTo: they read the sheet whole, or
+ * are sent its hit points, which name it anyway), and always to the
+ * controller; to anyone else it goes as null, so a token bound to an NPC
+ * sheet does not hand its id to the table. Left out, it is false: a caller
+ * that forgets it can only hide too much.
  */
-export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false): T {
+export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false, sheetNamed = false): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
+  if (!own && !sheetNamed && sent.characterId) sent.characterId = null;
   if (!(own || token.showHpBar === true)) {
     delete sent.hp;
     const hp = token.hp as { current?: unknown } | null | undefined;
