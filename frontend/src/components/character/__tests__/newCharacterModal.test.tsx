@@ -269,7 +269,8 @@ describe('the groups under sub-headers', () => {
 
   it('has no head over a single field: the name, campaign and system fields share Basics', () => {
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} campaign={{ id: 'c1', name: 'Lantern', gameSystem: GameSystem.FIFTH_EDITION } as never} />);
-    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(expect.not.arrayContaining(['System', 'Campaign and system']));
+    expect(screen.queryByRole('heading', { name: 'System' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Campaign and system' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Basics' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Game System/)).toBeInTheDocument();
   });
