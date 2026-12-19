@@ -66,10 +66,10 @@ describe('the picker of a choice', () => {
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
     // Full: every other option is off, with the count as the reason.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
-    expect(within(row('Mire the Mind')).getByText('No picks left.')).toBeInTheDocument();
+    expect(within(row('Mire the Mind')).queryByText('No picks left.')).toBeNull();
   });
 
-  it('a full count gives its reason on the rows that are off for it only; an option taken by another choice stays off with its own reason', () => {
+  it('a full count turns the other rows off without a text on each row; the count line says it once and describes their buttons', () => {
     const choice: ChoiceView = {
       feature: 'f', name: 'Fighting Style', classLevel: 10, count: 1, open: 0, over: 0, picked: [{ option: 'dueling', name: 'Dueling' }],
       options: [
@@ -78,10 +78,14 @@ describe('the picker of a choice', () => {
       ],
     };
     render(<ChoicePicker choice={choice} change={async () => choice} onClose={() => {}} />);
-    expect(within(row('Defense')).getByText('No picks left.')).toBeInTheDocument();
+    expect(screen.queryByText('No picks left.')).toBeNull();
+    const defense = screen.getByRole('button', { name: 'Choose Defense' });
+    expect(defense).toBeDisabled();
+    expect(defense).toHaveAccessibleDescription('1 of 1 chosen. Remove one to choose another.');
+    // An option taken by another choice stays off and names its own reason, in red.
     expect(within(row('Archery')).getByText('Taken already')).toBeInTheDocument();
-    expect(within(row('Archery')).queryByText('No picks left.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Choose Archery' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Archery' })).not.toHaveAccessibleDescription();
   });
 
   it('takes a pick back, and shows the server\'s refusal where another pick needs it', async () => {

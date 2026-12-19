@@ -62,6 +62,13 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
     data: base({ class: 'Fighter', level: 1, classes: [{ name: 'Fighter', level: 1 }] }),
   },
   {
+    id: 'champion', caption: 'Champion 10: Fighting Style Archery chosen; the second style (Additional Fighting Style) offers the rest, Archery as taken already',
+    data: base({
+      class: 'Fighter', level: 10, classes: [{ name: 'Fighter', level: 10, subclass: 'Champion' }],
+      choices: [{ feature: 'class:fighter:fighting style', option: 'archery', level: 10 }],
+    }),
+  },
+  {
     id: 'sorcerer', caption: 'Sorcerer 3: Metamagic 2 of 2 chosen (nothing left to choose)',
     data: base({
       class: 'Sorcerer', level: 3, classes: [{ name: 'Sorcerer', level: 3 }],

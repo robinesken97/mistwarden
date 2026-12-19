@@ -90,7 +90,8 @@ describe("Pact of the Tome's cantrips", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mage Hand' }));
     await screen.findByText('3 of 3 chosen. Remove one to choose another.');
     expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toBeDisabled();
-    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).getByText('No picks left.')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).queryByText('No picks left.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toHaveAccessibleDescription('3 of 3 chosen. Remove one to choose another.');
     fireEvent.click(screen.getByRole('button', { name: 'Take back Guidance' }));
     await screen.findByText('2 of 3 chosen');
     expect(spy).toHaveBeenLastCalledWith({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });

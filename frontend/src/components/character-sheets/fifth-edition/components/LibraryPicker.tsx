@@ -53,8 +53,10 @@ interface Row {
   details?: React.ReactNode;
   /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */
   chosen?: boolean;
-  /** The row's action cannot be pressed (its prerequisite is unmet, the count is full); the reason stands in its second line. */
+  /** The row's action cannot be pressed (its prerequisite is unmet, or the count is full: the picker's count line says so once for the list). */
   disabled?: boolean;
+  /** The id of the text that says why a disabled row is off, for its button's accessible description. */
+  describedBy?: string;
 }
 
 /**
@@ -157,8 +159,7 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
 export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
   maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
-  /** `reason`: why the row is off (a full count), one more part after the spell's facts. */
-  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled'> & { reason?: React.ReactNode };
+  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy'>;
 }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
@@ -186,9 +187,8 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       query={query}
       total={spells.length}
       rows={shown.map((s) => {
-        const { reason, ...state } = rowState?.(s) ?? {};
         const facts: React.ReactNode[] = [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
-        return { id: s.id, name: s.name, parts: reason ? [...facts, reason] : facts, group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...state };
+        return { id: s.id, name: s.name, parts: facts, group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) };
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
@@ -305,7 +305,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
                         ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
+                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
                     </div>
                     {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
                   </li>

@@ -14,7 +14,7 @@
  * as the shared spell picker over the library, the chosen ones checked, with the count the server gives (`learn`).
  */
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
@@ -40,9 +40,6 @@ export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
   return parts;
 }
 
-/** The reason of an option that is off only because every pick is made (the unmet ones say their own): muted, it is no fault of the option. */
-const FULL_REASON = 'No picks left.';
-
 /** "2 of 3 chosen", and when no pick is left to make but there is more to choose from, how to make room. */
 const countLine = (picked: number, count: number, more: boolean): string => {
   const line = `${picked} of ${count} chosen`;
@@ -52,8 +49,8 @@ export const choiceSummary = (choice: ChoiceView): string => countLine(choice.pi
 export const learnSummary = (learn: ChoiceLearnView): string => countLine(learn.spells.length, learn.count, learn.open === 0);
 
 /** The count line, with a button at its right (Replace one, Cancel): the button keeps its own width, the line wraps beside it. */
-function CountLine({ text, button }: { text: string; button?: React.ReactNode }) {
-  const line = <p className="text-sm leading-5 text-ink-muted lining-nums">{text}</p>;
+function CountLine({ text, button, id }: { text: string; button?: React.ReactNode; id?: string }) {
+  const line = <p id={id} className="text-sm leading-5 text-ink-muted lining-nums">{text}</p>;
   return button ? <div className="flex items-center justify-between gap-3">{line}<div className="shrink-0">{button}</div></div> : line;
 }
 
@@ -69,6 +66,7 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   replacing?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const countId = useId();
   const [problem, setProblem] = useState<string>();
   // An option that needs a text with it (Favored Enemy's humanoids) waits here for the text.
   const [asking, setAsking] = useState<ChoiceOptionView | null>(null);
@@ -98,14 +96,14 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }) }));
   // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
   const full = !replace && choice.open === 0 && choice.picked.length > 0;
-  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: full && o.unmet.length === 0 ? [...optionParts(o), FULL_REASON] : optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available) }));
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
   const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
     : replace ? offered
       : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.filter((r) => r.name.toLowerCase().includes(search.trim().toLowerCase()));
   const cancel = <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace(null); setAsking(null); setDetail(''); setProblem(undefined); }}>Cancel</Button>;
   const line = !replace
-    ? <CountLine text={choiceSummary(choice)} button={choice.swapOpen && <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace({}); setAsking(null); setProblem(undefined); }}>Replace one</Button>} />
+    ? <CountLine id={countId} text={choiceSummary(choice)} button={choice.swapOpen && <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace({}); setAsking(null); setProblem(undefined); }}>Replace one</Button>} />
     : <CountLine text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
   return (
     <PickerDialog
@@ -168,6 +166,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const countId = useId();
   const [problem, setProblem] = useState<string>();
   const pick = choice.picked.find((p) => p.option === option);
   const learn = pick?.learn;
@@ -196,12 +195,12 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       rowState={(spell) => {
         const is = chosen.has(spell.name.toLowerCase());
         const off = !is && learn.open === 0;
-        return { chosen: is, disabled: busy || off, ...(off && { reason: FULL_REASON }) };
+        return { chosen: is, disabled: busy || off, ...(off && { describedBy: countId }) };
       }}
       toggles={{
         onUnpick: (spell) => void run({ action: 'forget', feature: choice.feature, option: pick.name, spell: spell.name }),
         problem,
-        summary: <CountLine text={learnSummary(learn)} />,
+        summary: <CountLine id={countId} text={learnSummary(learn)} />,
       }}
     />
   );
