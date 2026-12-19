@@ -7,7 +7,7 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn } from '@/constants/areaLimits';
+import type { AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import type { DamageType } from '@/utils/rules/effects/model';
 
@@ -61,6 +61,17 @@ export interface MapArea {
   onceOnly: boolean;
   /** A trigger's: no player is sent it until it fires. */
   hiddenFromPlayers: boolean;
+  /** A trigger's: what sets it off, `enter`, `door` (triggerDoorId opened) or `manual` (areaLimits.ts TRIGGER_ON). */
+  triggerOn: string;
+  triggerDoorId: string | null;
+  /** A trigger's burst: every creature within this many feet of its anchor is dealt its dice (Glyph of Warding: 20). */
+  burstFt: number | null;
+  /** The spell a trigger holds, cast when it fires in place of its dice (Glyph of Warding's spell glyph). */
+  storedSpellId: string | null;
+  storedSpellName: string | null;
+  storedSpellLevel: number | null;
+  /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
+  glyphSlotLevel: number | null;
   createdAt: string;
 }
 
@@ -108,6 +119,16 @@ export interface NewArea {
   onceOnly?: boolean;
   /** A trigger's; default false. Players are sent it once it fires (and it stays). */
   hiddenFromPlayers?: boolean;
+  /** A trigger's; default `enter`. `door` needs `triggerDoorId`. */
+  triggerOn?: TriggerOn;
+  triggerDoorId?: string | null;
+  /** A trigger's burst in feet (Glyph of Warding's explosive runes: 20); default none. */
+  burstFt?: number | null;
+  /** The spell a trigger holds (Glyph of Warding's spell glyph); default none. */
+  storedSpellId?: string | null;
+  storedSpellName?: string | null;
+  storedSpellLevel?: number | null;
+  glyphSlotLevel?: number | null;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
@@ -178,7 +199,8 @@ export interface TriggerFiredEvent {
   id: string;
   areaId: string;
   mapId: string;
-  tokenId: string;
+  /** Null when it went off with nobody to deal to (a warded door opened with no creature on the map); `tokenName` is then empty. */
+  tokenId: string | null;
   characterId?: string;
   tokenName: string;
   name: string;
@@ -189,6 +211,12 @@ export interface TriggerFiredEvent {
   hidden: boolean;
   onceOnly: boolean;
   mode: 'auto' | 'suggest' | 'manual';
+  /** What set it off: a creature moving in, its door opened, the DM (`trigger.fire`). */
+  triggerOn: TriggerOn;
+  /** Its burst: this creature was caught in it, whoever set it off. */
+  burstFt?: number;
+  /** The spell it holds (Glyph of Warding's spell glyph): Resolve deals nothing, the DM casts it at this creature. */
+  storedSpell?: { id: string | null; name: string; level: number | null };
 }
 
 /** `trigger.resolve`: the DM's answer to a card. */

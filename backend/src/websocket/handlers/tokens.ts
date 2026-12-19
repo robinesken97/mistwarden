@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
+import { DOOR_LOCKED, lockedDoorCrossed, storedWalls } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, type SheetIdSent,
@@ -24,7 +25,7 @@ import { releaseMove, reserveMove, type ReservedMove } from '../../services/move
 import { resendInitiativeState } from '../../services/initiative';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
-import { cellOnMap } from '../../utils/tokenCentre';
+import { cellOnMap, tokenCentre } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
@@ -704,6 +705,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
         const tokens = readTokens(fresh.tokens);
+        // Where each stood before the drop, for a walk through a locked door below.
+        const stood = new Map(tokens.map((t) => [t.id, { x: t.position.x, y: t.position.y }]));
         let next = tokens;
         const moved: Token[] = [];
         for (const { tokenId: id, x, y } of drops) {
@@ -719,6 +722,14 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const step = moveCoupled(next, id, { x, y }, fresh);
           next = step.tokens;
           moved.push(...step.moved);
+        }
+        // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+        if (socket.role !== 'GM') {
+          const walls = storedWalls(fresh.wallSegments);
+          for (const t of moved) {
+            const was = stood.get(t.id);
+            if (was && lockedDoorCrossed(walls, tokenCentre({ ...t, position: was }, fresh), tokenCentre(t, fresh))) return { refused: DOOR_LOCKED, putBack: true };
+          }
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {

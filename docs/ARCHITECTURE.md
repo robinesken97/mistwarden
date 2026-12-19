@@ -581,6 +581,15 @@ erDiagram
         bool explorationEnabled
     }
 
+    TriggerCard {
+        string id PK
+        string campaignId FK
+        string mapId FK
+        json card
+        json area
+        json token
+    }
+
     DeathSaveProposal {
         string id PK
         string campaignId FK
@@ -951,6 +960,8 @@ erDiagram
     Map ||--o{ MapDrawing : "is drawn on in"
     User ||--o{ MapDrawing : "draws"
     Map ||--o{ MapArea : "holds spell areas"
+    Campaign ||--o{ TriggerCard : "keeps open trigger cards"
+    Map ||--o{ TriggerCard : "keeps open trigger cards"
     User ||--o{ MapArea : "places"
     Campaign ||--o{ Message : "has"
     User ||--o{ Message : "writes"
