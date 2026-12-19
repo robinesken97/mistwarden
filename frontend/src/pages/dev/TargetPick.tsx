@@ -27,7 +27,7 @@ import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, typ
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
-import { AutoLog, LogList } from './targetPick/Log';
+import { LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
@@ -110,7 +110,7 @@ export default function TargetPick() {
   const event = useMemo(() => buildEvent(spell, stage, open), [spell, stage, open]);
   const marks: Record<string, Mark> = useMemo(() => {
     if (STEP < 3) return {};
-    return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.outcome === null ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
+    return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.pending ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
   }, [event]);
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : s.count !== null && list.length >= s.count ? list : [...list, id]));
   const pickList = candidates(spell, origin);
@@ -145,7 +145,7 @@ export default function TargetPick() {
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} form="auto" viewer={VIEWER} flags={FLAGS} /></div>
           <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>

@@ -14,6 +14,29 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The card keeps to the room beside the map's tool rail, so its X and buttons are no longer under the rail on a phone.
 - The empty Covers note sits 12 px under its sub-header through the shared group spacing (`.group-empty`), not a nudge. Move while it waits for a pick or the preview is `aria-disabled` (a second press does nothing), as before.
 
+### Changed (the shared picker: the closing button, refusals, class lists)
+- A picker with a target number (a feature's choice, Pact of the Tome's cantrips) has its closing button off until the choice is complete, then lilac. Complete: no pick is open, or nothing is left that can be chosen. Off, the count line is the button's description, and the X always works. The word stays Done: every Choose saves at once. The level-up's spell step and the "Add" and "Use" pickers have no number and stay as they were.
+- The footer's buttons of a narrow dialog (size sm or md) fill the row at every screen size, one full width, two in halves; a wide dialog keeps them at the right (`DIALOG_ACTIONS`, `data-narrow` on the panel).
+- A refusal of a pick ("Hush Bell is on the sheet already.") is an alert in the danger colour, never the green of what was done; every status line ends with a period. The effect dialog's target picker no longer says "Added" for a target that was in the list already or past the limit.
+- A spell row under a class list leaves out the level where the level filter says it, or the list has one level. An opened row stays open when a search or filter moves its group; a spell that stands under two classes names the class in its buttons. The chosen row of a single pick has its check centred in the button column and 16 px under its head. The first group stands 20 px under the list's hairline, as the filter row's words stand over it.
+- Dev pages: `/dev/modal-x?c=wide` (a wide dialog with two buttons), the level-up sample refuses a spell chosen already.
+
+### Added (the combat log reads the server's combat events)
+- The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
+- A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.
+- In a list without events the layout is unchanged.
+
+### Added (a spell's effect lands on who fails its save)
+- A combat event's spell puts its effect and conditions on each target that fails the save (or is hit by a spell attack): once, through the existing apply path as the GM, in force at once, on the caster's concentration and clock. The GM's own event under `auto` does it as it resolves, a player's event and `suggest` wait for the GM's apply. Not for a creature immune to the condition, one the same event kills, or a hit a reaction turned into a miss. What belongs to the caster (a bead, a weapon), the GM-judged spells (Heat Metal, Dominate) and spells of variants stay with the Apply effect dialog.
+- Levitate puts a row of its name on an unwilling creature that fails its Constitution save.
+- The row's repeat saves use the event's own DC, also for a stat-block caster. A player is told no DC and nothing of a creature they are not sent.
+- A spell cast again while it is held keeps the rows of the new cast (the sheet is saved after the request), and an older event of the same spell applied after the recast puts nothing on: one concentration, never two.
+- A target whose damage did not go on takes no effect with it, and one refused target (30 effects) no longer refuses the others.
+- A reaction card still open when the reactor's own turn has begun counts for that attack only: slot spent, the hit turned, no reaction marked and no effect row (SRD 5.1: the reaction comes back then). A reaction the GM marks used by hand closes the open card of that creature.
+- A combat event's target with nothing to tell a player carries no `consequences` field (it was an empty list, which said a drop to 0 waited for the GM).
+- A combat event's roll that was stored as secret carries `secret: true` for the GM alone (the GM's own roll list hides it, so the log can tell); no player is ever sent the field.
+- "Clear history" holds across a reload: an applied event of the round made before it is not sent again.
+
 ### Changed (dialog heads, round 2)
 - The dialog X's hover fill and keyboard ring are now a 26 px square centred on the glyph, not the 44 px box: on a phone the box ran to the card's edge, the fill and ring now stand 9 px from it (17 px from tablet up). The 44 px hit area and the glyph's place do not change.
 - "Start Combat" and "Your painting was not saved" have a title tile (swords, paintbrush).
