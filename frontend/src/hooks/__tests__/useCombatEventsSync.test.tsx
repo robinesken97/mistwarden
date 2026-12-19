@@ -1,14 +1,16 @@
 /**
  * useCombatEventsSync with a stand-in server (Mistwarden, 2026-12-19): a full save round through the store as the
  * screens will drive it (request, prompt, save, event resolved, apply), the refetch after a rejoin (asked by
- * TableTurnPrompts, done here by hand), and a fight's end.
+ * TableTurnPrompts, done here by hand), a fight's end, a campaign switch, and a reaction card resolved while
+ * TableTurnPrompts is not mounted (the page's loading screen).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { eventsAwaitingApply, eventsOfRound, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
+import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { ReactionOffer } from '@/types/economy';
 
 const handlers = new Map<string, (data: never) => void>();
 const push = (event: string, data: unknown) => act(() => handlers.get(event)?.(data as never));
@@ -17,6 +19,7 @@ const push = (event: string, data: unknown) => act(() => handlers.get(event)?.(d
 const server = {
   event: null as CombatEventSent | null,
   prompt: null as CombatSavePrompt | null,
+  offer: null as ReactionOffer | null,
   requests: 0,
   send() {
     if (server.event) push('combat.event', server.event);
@@ -26,12 +29,15 @@ const server = {
 const client = {
   onCombatEvent: vi.fn((cb: (e: CombatEventSent) => void) => handlers.set('combat.event', cb)),
   onCombatSavePrompt: vi.fn((cb: (p: CombatSavePrompt) => void) => handlers.set('combat.save.prompt', cb)),
+  onReactionOffer: vi.fn((cb: (o: ReactionOffer) => void) => handlers.set('reaction.offer', cb)),
+  onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
-    // As handlers/economy.ts: the open events, then the open prompts.
-    server.send();
+    // As handlers/economy.ts: the open cards, then the open prompts, then the open events.
+    if (server.offer) push('reaction.offer', server.offer);
     if (server.prompt) push('combat.save.prompt', server.prompt);
+    server.send();
   }),
   requestCombat: vi.fn(async (request: CombatRequest) => {
     const r = request as Extract<CombatRequest, { kind: 'save' }>;
@@ -69,6 +75,7 @@ beforeEach(() => {
   handlers.clear();
   server.event = null;
   server.prompt = null;
+  server.offer = null;
   server.requests = 0;
   joinedEpoch = 1;
   store().reset();
@@ -77,7 +84,7 @@ beforeEach(() => {
 
 describe('a save round', () => {
   it('goes request, prompt, save, resolved, apply through the store', async () => {
-    renderHook(() => useCombatEventsSync());
+    renderHook(() => useCombatEventsSync('c1'));
     // The hook does not ask itself: TableTurnPrompts does, once, where the reaction card listeners are.
     expect(server.requests).toBe(0);
 
@@ -104,7 +111,7 @@ describe('a save round', () => {
 
 describe('a rejoin', () => {
   it('empties the store and asks once; the server sends the open event and prompt again', async () => {
-    const { rerender } = renderHook(() => useCombatEventsSync());
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
     await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
     // Something stale from before the drop, which the server no longer holds open.
     act(() => store().promptArrived({ ...server.prompt!, eventId: 'gone' }));
@@ -120,7 +127,7 @@ describe('a rejoin', () => {
   });
 
   it('drops a fight\'s applied events when it ends, and keeps what still waits', async () => {
-    renderHook(() => useCombatEventsSync());
+    renderHook(() => useCombatEventsSync('c1'));
     act(() => useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, active: true, round: 3 }));
     await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
     act(() => store().eventArrived({ ...server.event!, id: 'done', stage: 'applied' }));
@@ -128,10 +135,56 @@ describe('a rejoin', () => {
     expect(eventsOfRound(store(), 3).map((e) => e.id)).toEqual(['e1']);
   });
 
-  it('takes its listeners off through the client on unmount', () => {
-    const { unmount } = renderHook(() => useCombatEventsSync());
+  it('takes its listeners off through the client on unmount, and leaves nothing in the store', async () => {
+    const { unmount } = renderHook(() => useCombatEventsSync('c1'));
+    await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
+    expect(allEvents(store())).toHaveLength(1);
     unmount();
-    expect(client.off).toHaveBeenCalledWith('combat.event', expect.any(Function));
-    expect(client.off).toHaveBeenCalledWith('combat.save.prompt', expect.any(Function));
+    for (const event of ['combat.event', 'combat.save.prompt', 'reaction.offer', 'reaction.resolved']) expect(client.off).toHaveBeenCalledWith(event, expect.any(Function));
+    expect(allEvents(store())).toEqual([]);
+    expect(pendingSaves(store())).toEqual([]);
+  });
+});
+
+const card: ReactionOffer = {
+  id: 'card-1', kind: 'event', eventId: 'e1', reactorTokenId: 'pc', mapId: 'map-1', reactorName: 'Aldra', triggerTokenId: 'orc', triggerName: 'Orc',
+  text: "Orc's attack hits you.", mode: 'suggest', expiresAt: null,
+};
+
+describe('a campaign switch', () => {
+  it('empties the store before the next campaign\'s join: nothing of the last one shows over it', async () => {
+    const { rerender } = renderHook(({ id }) => useCombatEventsSync(id), { initialProps: { id: 'c1' } });
+    await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
+    push('reaction.offer', card);
+    expect(openReactionCards(store())).toHaveLength(1);
+
+    // The campaign changes, the join not yet: emptied by the id alone.
+    rerender({ id: 'c2' });
+    expect(allEvents(store())).toEqual([]);
+    expect(pendingSaves(store())).toEqual([]);
+    expect(openReactionCards(store())).toEqual([]);
+
+    // The provider drops the join (epoch 0) while the next campaign loads: emptied by the epoch alone.
+    push('reaction.offer', card);
+    expect(openReactionCards(store())).toHaveLength(1);
+    joinedEpoch = 0;
+    rerender({ id: 'c2' });
+    expect(openReactionCards(store())).toEqual([]);
+  });
+});
+
+describe('a reaction card', () => {
+  it('resolved while TableTurnPrompts is not mounted (the page loads) does not come back when it asks again', () => {
+    // Only the hook is mounted, as on the page's loading screen: it hears the card and its end.
+    renderHook(() => useCombatEventsSync('c1'));
+    server.offer = card;
+    push('reaction.offer', card);
+    expect(openReactionCards(store()).map((o) => o.id)).toEqual(['card-1']);
+    server.offer = null;
+    push('reaction.resolved', { id: 'card-1', choice: 'skip', by: 'timeout' });
+    expect(openReactionCards(store())).toEqual([]);
+    // TableTurnPrompts mounts again and asks: the server holds no card, none comes back.
+    client.emitReactionsRequestState();
+    expect(openReactionCards(store())).toEqual([]);
   });
 });

@@ -213,6 +213,33 @@ describe('a player\'s attack', () => {
     }
   });
 
+  it('is not sent again to a player who was never sent it: a secret one, one on a creature they do not see', async () => {
+    // The open event carl is sent stands for the re-send itself: a request the limiter dropped would pass the rest.
+    const { eventId: shown } = await ask('alice', 'combat.request', { ...attack, mapId });
+    const { eventId: secret } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc', secret: true });
+    const { eventId: unseen } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'lurker' });
+    await until(() => [shown, secret, unseen].every((id) => last('gm', id!)?.stage === 'resolved') && last('carl', shown!)?.stage === 'resolved', 'the resolved events');
+    const before = eventsOf('carl', shown!).length;
+    sockets.carl.emit('reactions.request_state');
+    await until(() => eventsOf('carl', shown!).length > before, 'the open event again');
+    await quiet();
+    expect(eventsOf('carl', secret!)).toEqual([]);
+    expect(eventsOf('carl', unseen!)).toEqual([]);
+    expect(JSON.stringify(heard.carl)).not.toMatch(HIDDEN_LEAK);
+    expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
+  });
+
+  it('is judged as the member stands at the re-send: the Armor Class once playersSeeTargetNumbers is on, though it was off when made', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    expect(last('carl', eventId!)?.targets[0].ac).toBeUndefined();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    const before = eventsOf('carl', eventId!).length;
+    sockets.carl.emit('reactions.request_state');
+    await until(() => eventsOf('carl', eventId!).length > before, 'the event again');
+    expect(last('carl', eventId!)?.targets[0].ac).toBe(87);
+  });
+
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
     const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });

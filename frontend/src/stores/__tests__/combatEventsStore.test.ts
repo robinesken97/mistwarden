@@ -32,6 +32,16 @@ describe('an event', () => {
     expect(allEvents(state())).toEqual([event('e1', { stage: 'resolved', targets: [target('pc', { outcome: 'fail' })] })]);
   });
 
+  it('never goes back a stage: an older copy (a reload\'s re-send read before the live change) is dropped', () => {
+    const applied = event('e1', { stage: 'applied', targets: [target('pc', { outcome: 'fail', damage: { applied: true, amount: 21 } })] });
+    state().eventArrived(applied);
+    state().eventArrived(event('e1', { stage: 'resolved', targets: [target('pc', { outcome: 'fail', damage: { applied: false } })] }));
+    expect(allEvents(state())).toEqual([applied]);
+    // Its prompt stays closed too.
+    state().promptArrived(prompt('e1'));
+    expect(pendingSaves(state())).toEqual([]);
+  });
+
   it('keeps a masked target as sent: no token id, outcome only', () => {
     const masked: CombatTargetSent = { creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' };
     state().eventArrived(event('e1', { kind: 'attack', against: { kind: 'ac' }, targets: [masked], stage: 'resolved' }));
