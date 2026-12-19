@@ -134,6 +134,39 @@ describe('the Apply effect dialog', () => {
     expect(sent.effect.modifiers[0]).toMatchObject({ kind: 'rider', rider: { dice: { count: 4, sides: 6 } } });
   });
 
+  it('offers the options of a spell of several effects as segments, and applies the one picked (Blindness/Deafness)', async () => {
+    io.emitEffectApply.mockResolvedValue({ ok: true, applied: ['x'], pending: [] });
+    const BLINDNESS = { id: 'bd', name: 'Blindness/Deafness', level: 2, school: 'Necromancy', duration: '1 minute', concentration: false, saveAbility: 'constitution' } as unknown as SpellSummary;
+    render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={BLINDNESS} initialTargetIds={['captain']} />);
+    const options = screen.getByRole('radiogroup', { name: 'Option' });
+    expect(within(options).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Blinded', 'Deafened']);
+    expect(within(options).getByRole('radio', { name: 'Blinded' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Blinded by Ilse')).toBeInTheDocument();
+    await userEvent.click(within(options).getByRole('radio', { name: 'Deafened' }));
+    expect(screen.getByText('Deafened by Ilse')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Apply Blindness\/Deafness \(deafened\)/ }));
+    const sent = io.emitEffectApply.mock.calls[0][0];
+    expect(sent.effect).toMatchObject({ name: 'Blindness/Deafness (deafened)', modifiers: [{ kind: 'condition', condition: 'deafened' }] });
+    expect(sent.effect.hooks).toEqual([expect.objectContaining({ at: 'turnEnd', action: { save: { ability: 'con', dc: 'sourceSpellDC' }, onSuccess: 'end' } })]);
+  });
+
+  it('offers six options as a select, and keeps the pick through a higher slot (Bestow Curse)', async () => {
+    io.emitEffectApply.mockResolvedValue({ ok: true, applied: ['x'], pending: [] });
+    const CURSE = { id: 'bc', name: 'Bestow Curse', level: 3, school: 'Necromancy', duration: 'Concentration, up to 1 minute', concentration: true, saveAbility: 'wisdom' } as unknown as SpellSummary;
+    render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={CURSE} initialTargetIds={['captain']} />);
+    expect(screen.queryByRole('radiogroup', { name: 'Option' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Option' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']);
+    await userEvent.click(screen.getByRole('option', { name: 'Wisdom' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Level 5' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Apply Bestow Curse \(Wisdom\)/ }));
+    const sent = io.emitEffectApply.mock.calls[0][0];
+    expect(sent.effect).toMatchObject({ name: 'Bestow Curse (Wisdom)', spellLevel: 5, duration: { rounds: 4800 } });
+    expect(sent.effect.modifiers).toEqual([{ kind: 'roll', on: { kind: 'check', ability: 'wis' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis' }]);
+  });
+
   it('offers no slot for a cantrip or a 9th-level spell', () => {
     render(<ApplyEffectDialog source={ilse} onClose={vi.fn()} initialSpell={{ ...DOMINATE, level: 9 } as SpellSummary} />);
     expect(screen.queryByRole('combobox', { name: 'Slot level' })).toBeNull();
