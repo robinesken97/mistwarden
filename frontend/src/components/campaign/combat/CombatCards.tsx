@@ -82,7 +82,9 @@ export interface SavePromptCardProps {
 
 export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = false, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
-  const [typed, setTyped] = useState('');
+  const [entered, setTyped] = useState('');
+  // The GM may switch the dice back to the app while the card is open: what was typed no longer counts.
+  const typed = atTable ? entered : '';
   const [picked, setPicked] = useState<AbilityKey | null>(null);
   // A choice of ability starts on the best bonus; while one is unknown none is named and the server takes the best.
   const known = abilities?.map((a) => [a, bonusOf(a)] as const) ?? [];
@@ -174,7 +176,7 @@ export function SavesCard({ event, busy = false, onLater, onRoll, onResolve }: G
       note={`${event.targets.length - waiting.length} of ${event.targets.length} saves are in. Waiting for ${listed(waiting)}.`}
       row={(
         <TargetList>
-          <EventTargets className="my-0!" event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (
+          <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (
             <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} ghost size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
           )} />
         </TargetList>
@@ -190,11 +192,14 @@ export function SavesCard({ event, busy = false, onLater, onRoll, onResolve }: G
   );
 }
 
-/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. */
+/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
 function TargetList({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLLIElement>(undefined, 'y');
-  return <li ref={ref} className={cn('-mt-1 list-none max-h-[min(26rem,45dvh)] overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
+  return <li ref={ref} className={cn('-mx-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain px-2 max-sm:max-h-[38dvh]', scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
+
+/** The list's own outer air stays (a negative margin would scroll it by itself); 12 px under the last row, as under the hairline after it. */
+const ROWS = 'my-0! [&>:last-child]:pb-3!';
 
 const effectName = (c: CombatConsequence): string | null => (c.kind === 'condition' ? c.condition : c.kind === 'effect' ? c.name : null);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -237,7 +242,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   // An effect that is no condition has no row of its own: it is said here.
   const named = [...effectsOn(event, (c) => c.kind === 'effect' && c.status === 'proposed')];
   const put = event.targets.filter((t) => t.consequences?.some((c) => c.status === 'proposed' && effectName(c))).length;
-  const verb = total > 0 ? `Apply ${total} damage` : effects.length === 1 ? `Apply ${effects[0][0]} to ${put}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const verb = total > 0 ? `Apply ${total} damage` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
   const ac = event.targets[0]?.ac;
   const note = applied ? (
     <>{[...notSet(event)].map(([name, who]) => `${name} was not set on ${listed(who)}.`).join(' ')}</>
@@ -256,7 +261,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
       note={note}
-      row={<TargetList><EventTargets className="my-0!" event={event} /></TargetList>}
+      row={<TargetList><EventTargets className={ROWS} event={event} /></TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
       secondary={applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}
@@ -264,7 +269,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       className={cn(PLACE, 'max-w-[36rem]')}
     >
       {applied ? <Hint>The creature takes no more effects, or the caster no longer concentrates on the spell. Apply effect sets it by hand.</Hint>
-        : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
+        : verb === 'Done' ? null : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
           : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
             : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
     </PromptCard>

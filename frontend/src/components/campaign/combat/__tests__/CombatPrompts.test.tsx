@@ -176,7 +176,7 @@ describe('the GM\'s cards', () => {
   it('names the effect Apply puts on, and says that a player\'s result waits under auto', () => {
     store().eventArrived(held('resolved', 'proposed'));
     gm({ effects: 'auto' });
-    expect(button('Apply Paralyzed to 1')).toBeInTheDocument();
+    expect(button('Apply Paralyzed')).toBeInTheDocument();
     expect(screen.getByRole('region')).toHaveTextContent('A player\'s result waits for you');
     expect(within(screen.getByRole('region')).queryByText('not set')).toBeNull();
   });
