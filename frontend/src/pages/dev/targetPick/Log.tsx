@@ -235,6 +235,8 @@ const VALUE = cn(SEP, 'flex items-center justify-center');
 const VALUE_LINES = cn(SEP, 'flex flex-col items-stretch justify-center gap-(--row-l2)');
 /** The last column ends on the card's content line, its figures flush there (TotalOnLine, Robin 19.12., A4: "rechtsbündig"). */
 const LAST = cn(VALUE_LINES, 'text-2xl');
+/** An entry with no total keeps the column as wide as the others' (its track is auto): an unseen total of the list's width, no hairline. */
+const NO_TOTAL = <div aria-hidden="true" className={cn(LAST, 'invisible')}><TotalOnLine>{''}</TotalOnLine></div>;
 
 interface CastProps { spell: SpellKey; event: CombatEvent; sent: CombatEventSent; form: LogForm }
 
@@ -324,7 +326,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it). */}
         <div className={cn(SEP, 'col-span-3 flex items-center')}>{types.length ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
-        {total !== undefined ? <div className={LAST}><TotalOnLine type={totalType}>{total}</TotalOnLine></div> : <div aria-hidden="true" />}
+        {total !== undefined ? <div className={LAST}><TotalOnLine type={totalType}>{total}</TotalOnLine></div> : NO_TOTAL}
       </li>
     );
   }
@@ -397,7 +399,7 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
           : <div className={VALUE_LINES}><DamageOnLine target={target} rolled={rolled} type={type} look={dmg} />{target.consequences?.map((c) => <ConsequenceItem key={c.kind} c={c} words={words} />)}</div>)
           : settled ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : <div aria-hidden="true" />}
         <div className={VALUE}><OutcomeWord outcome={target.outcome as 'success' | 'fail'} /></div>
-        {roll ? <div className={LAST}><TotalOnLine>{roll.total}</TotalOnLine></div> : <div aria-hidden="true" />}
+        {roll ? <div className={LAST}><TotalOnLine>{roll.total}</TotalOnLine></div> : NO_TOTAL}
       </li>
     );
   }
