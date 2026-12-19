@@ -27,7 +27,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
 import { metaNodes } from '@/components/campaign/LibraryRow';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { ItemSummary } from '@/types/items';
@@ -48,7 +48,7 @@ interface Row {
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
-  symbol?: { src: string; ring: string };
+  symbol?: SpellSymbolSpec;
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
 }
@@ -158,7 +158,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
     />

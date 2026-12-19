@@ -260,7 +260,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             aria-describedby={ids.hint}
             placeholder="Choose a spell"
             name={spell?.name}
-            symbol={spell && <SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}
+            symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
             parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
             onClick={() => setPicking('spell')}
           />

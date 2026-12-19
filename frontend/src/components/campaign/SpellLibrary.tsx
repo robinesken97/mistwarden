@@ -264,7 +264,7 @@ function SpellLibraryContent() {
                   line={spellLine(s)}
                   expanded={openId === s.id}
                   onToggle={() => setOpenId(openId === s.id ? null : s.id)}
-                  symbol={<SymbolDisc {...spellSymbol(s.school)} className="size-10" />}
+                  symbol={<SymbolDisc {...spellSymbol(s)} className="size-10" />}
                 >
                   {openId === s.id && campaignId && (
                     <SpellDetails campaignId={campaignId} spell={s}>
