@@ -11,7 +11,6 @@ import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects';
-import { damageByType } from '@/utils/rules/effects/damageParts';
 import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, damageTermTypes, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
@@ -42,23 +41,21 @@ const LINE_GAP = 'mt-(--row-l2)';
 export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 
 /**
- * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
- * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
- * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total: 24 px (the scale's step above the 16 px symbol and its
- * 4 or 6 px gap to the number; Robin 18.12., 06b). 24 px type, so ch is the total's.
+ * The right column of an entry, the same width for every entry of a list so every figure stands on one line, the column's middle (rules §2,
+ * round 13d): the list's one figure box (--roll-total, the longest total) with the symbol's slot (SLOT_FIGURE) on BOTH sides, so OnLine
+ * centres the figure on the column and hangs the symbol left of it. A typed sum sits in the total's box (SumOnLine), so it needs no width
+ * of its own. 24 px extrabold like the total, so ch is the total's. The mirrored slot costs the text 22 px: in the phone's sheet log (its list,
+ * @container/roll-log, under 30 rem) the column is the slot and the box alone, the figure at the row's end as before, so the head lines stay
+ * whole (round 13b kept the phone sheet's cast total there for the same reason).
  */
-export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.375rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.5rem)] text-2xl';
+export const RIGHT_COLUMN = 'flex min-w-[calc(var(--roll-total,2ch)+2.75rem)] @max-[30rem]/roll-log:min-w-[calc(var(--roll-total,2ch)+1.375rem)] flex-col items-stretch gap-y-(--row-l2) text-2xl font-extrabold';
+/** Each figure line of RIGHT_COLUMN (TotalOnLine, SumOnLine): in the phone's sheet log no mirrored slot (the grid's max-content would keep it). */
+export const RIGHT_LINE = '@max-[30rem]/roll-log:grid-cols-[auto_auto_0]';
 
-/**
- * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
- * text), as wide as the widest group of symbol and sum of a roll with several types (in the total's own ch: a 16 px sum is 2/3 of
- * it), and with the slot for the symbol of a roll with one type.
- */
+/** The style a list of rolls sets: one figure box as wide as the longest total (`extra`: totals of other cards in the list, as text), two digits at least. */
 export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly string[] = []): CSSProperties {
   const digits = Math.max(2, ...rolls.map((r) => String(r.result).length), ...extra.map((t) => t.length));
-  const typed = rolls.map((r) => (damageByType(r) ?? []).filter((sum) => sum.type));
-  const group = Math.max(0, ...typed.filter((sums) => sums.length > 1).map((sums) => (2 / 3) * Math.max(...sums.map((sum) => String(sum.amount).length))));
-  return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': 1 } as CSSProperties;
+  return { '--roll-total': `${digits}ch` } as CSSProperties;
 }
 
 /**
@@ -67,23 +64,6 @@ export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly s
  * symbol's 1 px, so 4 px beside the damage symbol and 6 px beside the dice are both about 7.3 px between the drawn symbol and the digits.
  */
 export const SYMBOL_GAP = { typed: { gap: 'gap-1', mr: 'mr-1' }, plain: { gap: 'gap-1.5', mr: 'mr-1.5' } } as const;
-
-/**
- * The symbol of a number of the right column, in the 24 px slot left of it, SYMBOL_GAP before the number: the damage type's, else the plain dice
- * (a roll without a solid, as the ring's). Decorative. `flow`: in the line instead of the slot, so symbol and number are one group.
- */
-export function SlotSymbol({ type, flow = false }: { type?: DamageType | null; flow?: boolean }) {
-  return (
-    <span aria-hidden="true" className={cn('flex items-center', !flow && 'absolute inset-y-0 right-full', (type ? SYMBOL_GAP.typed : SYMBOL_GAP.plain).mr)}>
-      {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
-    </span>
-  );
-}
-
-/** A number of the right column with its symbol in the slot, centred in the number column. `flow`: the group of symbol and number centred as one (the result column's, under the word). */
-export function TotalLine({ type, children, flow = false }: { type?: DamageType | null; children: ReactNode; flow?: boolean }) {
-  return <span className={flow ? 'flex items-center justify-center' : 'relative flex justify-center'}><SlotSymbol type={type} flow={flow} />{children}</span>;
-}
 
 /**
  * The slot of a figure's symbol in a value column (OnLine): the 16 px symbol and ONE box gap for every symbol (6 px, the plain dice's
@@ -281,12 +261,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     // The die the roll is made of, in the leading ring: its first group of dice (a flat amount, or a d100, has no solid, so the plain dice).
     const firstDice = detail.find((r) => r.type === 'dice' && r.sides !== undefined);
     const face = firstDice?.sides !== undefined ? dieForExpression(`1d${firstDice.sides}`) : null;
-    const total = (
-      <span className={TOTAL}>
-        <span className="sr-only">= </span>
-        {result}
-      </span>
-    );
+    const total = <><span className="sr-only">= </span>{result}</>;
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -416,23 +391,17 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           <span className={RIGHT_COLUMN}>
             {sums.length > 1 ? (
               <>
-                {sums.map(({ type, amount }, i) => (
-                  // Every symbol stands in the slot at the column's left (one x in every line and entry), every number is centred in the
-                  // number column like the total. The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it.
-                  <span key={i} data-dice-type={type ?? undefined} className="relative flex h-[1cap] items-center justify-center text-base">
-                    {type && <span className="sr-only">{damageTypeName(type)}</span>}
-                    <SlotSymbol type={type} />
-                    <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
-                  </span>
-                ))}
-                <TotalLine>{total}</TotalLine>
+                {/* Every symbol in the slot left of the figure box (one x in every line and entry), every sum on the total's line, in its box.
+                    The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it. */}
+                {sums.map(({ type, amount }, i) => <SumOnLine key={i} type={type} amount={amount} total={result} className={RIGHT_LINE} />)}
+                <TotalOnLine className={RIGHT_LINE}>{total}</TotalOnLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">
                 <span className="sr-only">{damageTypeName(sums[0].type)}</span>
-                <TotalLine type={sums[0].type}>{total}</TotalLine>
+                <TotalOnLine type={sums[0].type} className={RIGHT_LINE}>{total}</TotalOnLine>
               </span>
-            ) : <TotalLine>{total}</TotalLine>}
+            ) : <TotalOnLine className={RIGHT_LINE}>{total}</TotalOnLine>}
           </span>
         </span>
       </motion.div>
