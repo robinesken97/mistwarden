@@ -122,7 +122,7 @@ describe('casting by automation mode', () => {
   });
   it('words the log line', () => {
     expect(castText('Fireball', { level: 3 })).toBe('casts Fireball (3rd level)');
-    expect(castText('Detect Magic', 'ritual')).toBe('casts Detect Magic (ritual)');
+    expect(castText('Detect Magic', 'ritual')).toBe('casts Detect Magic (ritual, 10 minutes longer)');
     expect(castText('Light', null)).toBe('casts Light');
   });
 });
