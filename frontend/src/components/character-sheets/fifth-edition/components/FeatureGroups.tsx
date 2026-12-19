@@ -48,8 +48,8 @@ const RING: Record<OriginKind, string> = {
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
-/** The Choose button's slot, as Active Effects' Dispel and Accept (72). */
-const CHOOSE_SLOT = 72;
+/** The Choose button's slot: "Choose" and "Change" at 16 px semibold are 58 px, and the checker wants 8 px of air at each side (72 gave 7). */
+const CHOOSE_SLOT = 80;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
