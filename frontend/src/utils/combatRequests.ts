@@ -1,0 +1,449 @@
+// Added for Mistwarden on 2026-12-19.
+/**
+ * Builders of the server's combat requests (`combat.request`, utils/rules/effects/combatEvent.ts CombatRequest): a weapon
+ * attack from the sheet's attack row, a creature's stat block action, and a spell at its targets. Pure; nothing calls them yet.
+ *
+ * No second rule: the numbers come from the functions the sheet's own roll path calls (attacks.ts attackOptions,
+ * optionRider and attackDamage via sheetAttacks.ts attackDamageRoll; rollModes.ts applyRollMode; targetContext.ts
+ * coverOnAttack; spellDice.ts spellDamage and spellMods.ts withSpellDamageMods). The request is built from the same inputs
+ * the sheet rolls with, so it carries the same bonus, dice and types (utils/__tests__/combatRequests.test.ts renders the
+ * sheet's attack list and compares).
+ *
+ * What the server adds itself is never put in: a critical hit's doubled dice, Brutal Critical's extra dice, Overchannel's
+ * most damage, the cover's AC, the target's saves. `secret` is sent only as `true`, as the table's own roll path does
+ * (MapCanvas rollAtTable while the GM prepares a map the table is not on; InitiativeTracker rollFor and the sheet viewer's
+ * `secretRolls` for a combatant on a map the table is not on; the concentration save passes the same through
+ * `rollContext`): a `false` would make a hidden token's roll public, the server reads a missing flag from the token
+ * (`request.secret ?? actor.visible === false`). The caller decides it from those sources; the builders only forward it.
+ *
+ * A builder gives `{ ok: false, reason }` where no request would say what the sheet's own path does (the caller keeps the
+ * sheet's roll path then), and `notCarried` for what a built request leaves out, to be said to the player.
+ */
+
+import type { CombatArea, CombatAttackRequest, CombatCasting, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
+import { attackDamageRoll } from '@/utils/sheetAttacks';
+import {
+  optionRider, itemHit, readDamageType, withSpellDamageMods,
+  type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
+} from '@/utils/rules/effects';
+import { spellDamage } from '@/utils/spellDice';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
+import { coverOnAttack } from '@/utils/rules/targetContext';
+import type { CoverLevel } from '@/utils/rules/optionalRules';
+import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { diceExpressionProblem } from '@/utils/diceExpression';
+import { extractAttackBonus } from '@/utils/npcRolls';
+import { srdSpellVariants } from '@/utils/rules/effects/srdSpells';
+import type { SpellSummary } from '@/types/spells';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+export type Built<R> = { ok: true; request: R; notCarried: string[] } | { ok: false; reason: string };
+export type BuiltMany = { ok: true; requests: CombatRequest[]; notCarried: string[] } | { ok: false; reason: string };
+
+/** Who asks, on which map; the actor and the targets are tokens. */
+export interface RequestContext {
+  mapId: string;
+  actorTokenId: string;
+  /** What the table's own roll path would send as `secret` (see the head of this file). Required, so no caller forgets it. Only `true` is sent: false leaves the key out and the server reads a hidden token as secret. */
+  secret: boolean;
+  /** The asker is the GM: only then the request may carry a DC or what a passed save does (the server refuses it from a player). */
+  gm?: boolean;
+}
+
+/**
+ * What the attacker's client worked out of the target (SheetRollPopup): the mode the roll menu ended on (the rules' mode
+ * in Auto, the player's pick otherwise), cover and an automatic critical hit. An attack the rules fail (a condition) or
+ * the map rules out (out of range) is the caller's refusal: no request is built for it.
+ */
+export interface AttackSituation {
+  mode?: RollMode;
+  cover?: CoverLevel;
+  ignoresCover?: boolean;
+  /** A melee hit that is a critical hit by the target's condition (attackAutomation.ts tableAutoCrit). */
+  autoCrit?: boolean;
+  /** A melee hit that drops the target to 0 hit points knocks it out. */
+  knockOut?: boolean;
+}
+
+const secretOf = (ctx: RequestContext) => (ctx.secret ? { secret: true as const } : {});
+const bonus = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+const refused = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
+const COVER_REFUSAL = 'Total cover: it cannot be targeted';
+
+/** The d20 as the roll menu rolls it in the mode it ended on. */
+const d20 = (toHit: number, s: AttackSituation): { expression: string } => ({ expression: applyRollMode(`1d20${bonus(toHit)}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression });
+
+/** The request's cover: half or three-quarters only (the server adds its AC); total cover is no attack. */
+function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { reason: string } {
+  if (!s.cover) return {};
+  const on = coverOnAttack(s.cover, s.ignoresCover === true);
+  if (on.blocks) return { reason: COVER_REFUSAL };
+  return on.acBonus > 0 ? { cover: s.cover as 'half' | 'threeQuarters' } : {};
+}
+
+const situationFields = (s: AttackSituation) => ({ ...(s.autoCrit && { autoCrit: true as const }), ...(s.knockOut && { knockOut: true as const }) });
+
+// ---------------------------------------------------------------------------
+// 1. A weapon attack
+// ---------------------------------------------------------------------------
+
+/** A sheet's attack row, stored or worked out (sheetAttacks.ts AttackRow, attacks.ts DerivedAttack). */
+export interface WeaponAttackInput {
+  name: string;
+  attackBonus: number;
+  damageRoll?: string;
+  damageType?: string;
+  range?: number | null;
+  properties?: string[];
+  /** A worked-out attack's ability, for a critical hit's extra dice (the server reads it with the range). */
+  ability?: AbilityKey;
+  /** The inventory row's hands: 2 for a versatile weapon held in both. Only this (or the "two-handed" property) makes the grip two-handed. */
+  hands?: 1 | 2;
+  additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
+  riders?: AttackRider[];
+  /** Dice an effect adds to the roll (Bless): the sheet shows them, a request cannot carry them. */
+  toHitDice?: Array<{ label: string; dice: string }>;
+}
+
+export interface WeaponAttackOptions {
+  /** The library item the row links to: its rarity, material and bonus make the hit magical, silvered or adamantine (attacks.ts itemHit). */
+  item?: Partial<HitItem>;
+  /** The options switched on (attacks.ts attackOptions): their to-hit and flat damage join the roll. */
+  options?: readonly AttackOptionOffer[];
+  /** The player's rider switches by name; absent, a rider's own default. */
+  on?: Readonly<Record<string, boolean>>;
+  situation?: AttackSituation;
+}
+
+/** The first damage line a roll can use, as AttacksList picks the one the Attack and damage rule rolls after a hit. */
+function firstLine(attack: WeaponAttackInput): { roll: string; label: string | undefined; type: string | undefined } | undefined {
+  if (attack.damageRoll && diceExpressionProblem(attack.damageRoll) === null) return { roll: attack.damageRoll, label: undefined, type: attack.damageType };
+  return (attack.additionalDamage ?? []).flatMap((e) => (e.damageRoll?.trim() ? [{ roll: e.damageRoll.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType }] : []))
+    .find((e) => diceExpressionProblem(e.roll) === null);
+}
+
+/**
+ * Where SRD 5.1 lets Great Weapon Fighting reroll: a melee weapon held in two hands. Melee is the row's own reach and
+ * properties (a longbow is "two-handed" and ranged); a versatile weapon counts only where the row says both hands.
+ * The server rerolls every die of a request marked `weapon`, riders' too, and cannot tell the grips apart.
+ */
+function twoHandedMelee(a: WeaponAttackInput): boolean {
+  const props = (a.properties ?? []).map((p) => p.toLowerCase());
+  if (typeof a.range !== 'number' || a.range > 10 || props.some((p) => p.startsWith('ammunition') || p.startsWith('range'))) return false;
+  return props.some((p) => p.startsWith('two-handed')) || (a.hands === 2 && props.some((p) => p.startsWith('versatile')));
+}
+const isMelee = (a: WeaponAttackInput) => typeof a.range === 'number' && a.range <= 10 && !(a.properties ?? []).some((p) => /^(?:ammunition|range)/i.test(p));
+
+/** Part counts and lengths the server's schema takes (validators/combatEvent.ts damageParts, expression). */
+const PARTS_MAX = 8;
+const EXPRESSION_MAX = 200;
+
+/** `spent`: the one-hit riders in the damage; their effects end once the attack hits (the caller's, as attackDamage says). */
+export type WeaponBuilt = { ok: true; request: CombatAttackRequest; notCarried: string[]; spent: AttackRider[] } | { ok: false; reason: string };
+
+export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, attack: WeaponAttackInput, o: WeaponAttackOptions = {}): WeaponBuilt {
+  const situation = o.situation ?? {};
+  const onOptions = o.options ?? [];
+  const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
+  const roll = d20(toHit, situation);
+  const cover = coverOf(situation);
+  if ('reason' in cover) return refused(cover.reason);
+
+  const riders = (attack.riders ?? []).filter((r) => r.effectId);
+  const optionRiders = onOptions.filter((offer) => offer.damage > 0).map(optionRider);
+  const line = firstLine(attack);
+  let damage: CombatAttackRequest['damage'];
+  let spent: AttackRider[] = [];
+  let mixedDice = false;
+  if (line) {
+    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders] };
+    const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label });
+    if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
+    // `weapon` rerolls (Great Weapon Fighting) every die of the roll: not with a rider's dice beside the weapon's.
+    mixedDice = rolled.damageParts.slice(1).some((p) => /d\d/i.test(p.expression)) || (rolled.damageParts[0].expression.match(/\d*d\d+/gi) ?? []).length > 1;
+    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(!mixedDice && twoHandedMelee(attack) && { weapon: true }) };
+    spent = rolled.spent;
+  }
+
+  const hit = itemHit({ ...o.item, name: attack.name, properties: attack.properties });
+  const traits = Object.fromEntries(Object.entries(hit.traits).filter(([, on]) => on));
+  const properties = (attack.properties ?? []).filter((p) => p.length > 0 && p.length <= 40).slice(0, 20);
+  const notCarried = [
+    ...(mixedDice && isMelee(attack) ? ['Great Weapon Fighting, Brutal Critical and Savage Attacks are not applied: the roll has more dice than the weapon\'s own, which the server cannot tell apart'] : []),
+    ...(attack.toHitDice ?? []).map((d) => `${d.label} ${d.dice} is not added to the roll`),
+    ...(attack.riders ?? []).filter((r) => !r.effectId && o.on?.[r.name] === true).map((r) => `${r.name} is added from the roll menu, which spends its use`),
+  ];
+  const request: CombatAttackRequest = {
+    kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll: { expression: roll.expression },
+    ...(damage && { damage }),
+    ...(Object.keys(traits).length > 0 && { traits }),
+    ...cover, ...situationFields(situation),
+    ...(damage && typeof attack.range === 'number' && { weaponAttack: { range: attack.range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }) } }),
+    ...secretOf(ctx),
+  };
+  return { ok: true, request, notCarried, spent };
+}
+
+// ---------------------------------------------------------------------------
+// 2. A creature's stat block action
+// ---------------------------------------------------------------------------
+
+const ABILITY_WORDS = ABILITY_KEYS.map((k) => ABILITY_LABELS[k]).join('|');
+const SAVE_DC = new RegExp(String.raw`\bDC\s*(\d+)\s+(${ABILITY_WORDS})\s+saving\s+throw`, 'gi');
+const DICE = String.raw`\d+d\d+(?:\s*[+-]\s*\d+)?`;
+/** One damage part: "7 (1d8 + 3) slashing damage" (groups 1, 2) or "1 piercing damage" (groups 3, 4). */
+const DAMAGE = new RegExp(String.raw`\d+\s*\(\s*(${DICE})\s*\)\s+([a-z]+)\s+damage|\b(\d+)\s+([a-z]+)\s+damage`, 'iy');
+const ANY_DICE = new RegExp(DICE, 'i');
+const CONDITION = /\b(?:be|become|becomes|is|are)\s+(blinded|charmed|deafened|frightened|grappled|incapacitated|paralyzed|petrified|poisoned|prone|restrained|stunned|unconscious)\b/i;
+/** The versatile form: ", or 8 (1d10 + 3) slashing damage if used with two hands" (the only "or" of a hit the reader takes). */
+const TWO_HANDS = /,?\s+or\s+(?:\d+\s*\([^)]*\)|\d+)\s+[a-z]+\s+damage\s+if\s+used\s+with\s+two\s+hands(?:\s+to\s+make\s+a\s+melee\s+attack)?/i;
+const PLUS = /^,?\s+plus\s+/i;
+/** Any other way a text says "half": of the damage, as much, halved. ("half its speed" is no damage.) */
+const HALF_WORDS = /\bhalf\s+(?:as\s+much|the|of\s+the)\b|\bhalf\b[^.]*\bdamage\b|\bhalved\b/i;
+const WORKS_AGAINST_TURNS = /\b(?:at the (?:start|end) of|whenever|each time|every|until|while)\b/i;
+
+interface DamageRead { expression: string; type: string; raw: string; at: number }
+
+/** The damage parts that start `text` at `from`, joined by "plus" and nothing else; `end` is where the last one stops. */
+function readDamageChain(text: string, from = 0): { parts: DamageRead[]; end: number } | null {
+  const parts: DamageRead[] = [];
+  let pos = from;
+  let end = from;
+  for (;;) {
+    const re = new RegExp(DAMAGE.source, 'iy');
+    re.lastIndex = pos;
+    const m = re.exec(text);
+    if (!m) break;
+    parts.push({ expression: (m[1] ?? m[3]).replace(/\s+/g, ''), type: m[2] ?? m[4], raw: m[0], at: m.index });
+    end = re.lastIndex;
+    const plus = PLUS.exec(text.slice(end));
+    if (!plus) break;
+    pos = end + plus[0].length;
+  }
+  return parts.length > 0 ? { parts, end } : null;
+}
+
+/** Every damage part in the text, wherever it stands. */
+const damageIn = (text: string): number => [...text.matchAll(new RegExp(DAMAGE.source, 'ig'))].length;
+
+/** The text with the damage parts that were read taken out: dice that remain are ones the reader did not account for. */
+const withoutParts = (text: string, parts: readonly DamageRead[]): string => parts.reduce((rest, p) => rest.replace(p.raw, ''), text);
+
+const toParts = (read: readonly DamageRead[]): DamageRollPart[] | { reason: string } => {
+  const parts = read.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
+  if (parts.some((p) => p.type === null)) return { reason: 'The damage type is not one the server takes' };
+  if (parts.length > PARTS_MAX) return { reason: 'The damage has more parts than a request takes' };
+  if (parts.some((p) => diceExpressionProblem(p.expression) !== null)) return { reason: 'The damage is not dice the server rolls' };
+  return parts;
+};
+
+/** The sentence of `text` around `index` (a sentence ends in a full stop and a capital or the end of the text). */
+function sentenceAround(text: string, index: number): { start: number; end: number } {
+  let start = 0;
+  for (const m of text.slice(0, index).matchAll(/[.!?]\s+(?=[A-Z*"])/g)) start = m.index + m[0].length;
+  const stop = /[.!?](?:\s+(?=[A-Z*"])|\s*$)/.exec(text.slice(index));
+  return { start, end: stop ? index + stop.index + 1 : text.length };
+}
+
+const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY_LABELS[k].toLowerCase() === word.toLowerCase())!;
+
+/**
+ * The reader is never wrong silently: a text it is not certain of is refused with a reason (the caller keeps the sheet's
+ * own path), and what a built request leaves out is in `notCarried`. It reads the plain SRD 5.1 forms only:
+ * - an attack: "+N to hit", one "Hit:" whose first sentence is `damage (plus damage)*`, with the versatile "or ... if used
+ *   with two hands" alternative named in `notCarried`; riders after it (a save, a condition, more dice) are named too;
+ * - a save: one "DC n Ability saving throw", and its damage in that sentence as "taking damage on a failed save, or half as
+ *   much damage on a successful one" (half) or "or take damage" (none); a save with no damage at all.
+ * Refused: several saves or attacks in one text, damage anywhere else, "or" damage types or alternatives, a second damage
+ * part that is not plainly "plus", per-turn damage, any other word for half.
+ * A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control.
+ */
+export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
+  const text = action.description ?? '';
+  const atk = extractAttackBonus(text);
+  const saves = [...text.matchAll(SAVE_DC)];
+  if (atk !== null) {
+    if (targetTokenIds.length !== 1) return refused('An attack is made on one target');
+    if ((text.match(/\bto\s+hit\b/gi) ?? []).length > 1 || (text.match(/\bHit:/gi) ?? []).length > 1) return refused('The text holds several attacks');
+    const roll = d20(atk, situation);
+    const cover = coverOf(situation);
+    if ('reason' in cover) return refused(cover.reason);
+    const hit = /\bHit:\s*/i.exec(text);
+    const hitText = hit ? text.slice(hit.index + hit[0].length) : '';
+    // The first sentence, without a "the target must make a DC 11 ... saving throw, taking ..." (a save of its own).
+    const sentence = hitText.split(/\.\s/)[0].split(/,?\s+(?:and\s+)?(?:the\s+)?(?:target|creature)\s+must\b/i)[0];
+    const twoHands = TWO_HANDS.exec(sentence);
+    const plain = twoHands ? sentence.replace(TWO_HANDS, '') : sentence;
+    const chain = readDamageChain(plain);
+    if (!chain && /\bdamage\b|\bdice\b|\d+d\d+/i.test(sentence)) return refused('The hit\'s damage is not in a form the reader takes');
+    if (chain && /\bdamage\b|\bplus\b|\d+\s*\(/i.test(plain.slice(chain.end))) return refused('The hit\'s damage has alternatives or parts the reader does not take');
+    const read = chain?.parts ?? [];
+    const typed = toParts(read);
+    if ('reason' in typed) return refused(typed.reason);
+    const rider = hitText.slice(sentence.length);
+    const rest = withoutParts(text.replace(TWO_HANDS, ''), read);
+    const riderSave = [...rider.matchAll(SAVE_DC)][0];
+    const notCarried = [
+      ...(twoHands ? ['The alternative damage (two hands) is not carried'] : []),
+      ...(riderSave ? [`A saving throw after the hit (${riderSave[0]}) is not carried`] : []),
+      ...(CONDITION.test(rider) ? [`What follows the hit (${CONDITION.exec(rider)![1]}) is not carried`] : []),
+      ...(ANY_DICE.test(rest) ? ['Further dice in the text (damage after the hit, healing) are not carried'] : []),
+      ...(typed.length === 0 && /\bdamage\b/i.test(text) ? ['The damage the text names is not carried'] : []),
+    ];
+    return {
+      ok: true, notCarried,
+      request: {
+        kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll: { expression: roll.expression },
+        ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
+        ...cover, ...situationFields(situation), ...secretOf(ctx),
+      },
+    };
+  }
+  if (saves.length === 0) return refused(/saving\s+throw/i.test(text) ? 'The saving throw is not in the form "DC n Ability saving throw"' : 'The action names neither an attack bonus nor a save');
+  if (saves.length > 1) return refused('The text holds several saving throws');
+  // The targets roll the save; a creature that rolls its own ("with a successful DC 10 Dexterity saving throw, it catches") is no request for them.
+  if (!/\b(?:must\s+(?:succeed\s+on|make(?:\s+on)?)|fails?|can\s+make)\s+a\s+DC/i.test(text)) return refused('The save is not one the targets roll');
+  // The server refuses a DC and what a passed save does from a player, and a creature has no sheet DC to fall back on.
+  if (!ctx.gm) return refused('Only the DM sets a DC');
+  if (targetTokenIds.length === 0) return refused('A save needs a target');
+  const save = saves[0];
+  const { start, end } = sentenceAround(text, save.index);
+  const clause = text.slice(start, end);
+  const asked = damageIn(text);
+  let read: DamageRead[] = [];
+  let onSuccess: 'half' | 'none' | undefined;
+  if (asked > 0) {
+    const half = /\bsaving\s+throw(?:\s+against\s+this\s+magic)?,\s+taking\s+/i.exec(clause);
+    const takes = half ? null : /\bsaving\s+throw\s+or\s+take\s+/i.exec(clause);
+    const lead = half ?? takes;
+    const chain = lead ? readDamageChain(clause, lead.index + lead[0].length) : null;
+    const tail = chain ? clause.slice(chain.end) : '';
+    const plain = half
+      ? /^\s+on\s+a\s+failed\s+save,\s+or\s+half\s+as\s+much\s+damage\s+on\s+a\s+successful\s+one\.?\s*$/i.test(tail)
+      : /^(?:\s+and\s+[^,]*)?\.?\s*$/i.test(tail) && !/\bdamage\b|\bor\b|\bhalf\b|\d+\s*\(/i.test(tail);
+    if (!lead || !chain || !plain || WORKS_AGAINST_TURNS.test(clause.slice(0, lead.index))) return refused('The save\'s damage is not in a plain form');
+    read = chain.parts;
+    if (damageIn(clause) !== read.length || asked !== read.length) return refused('Damage outside the save\'s own sentence is not carried');
+    if (HALF_WORDS.test(text.replace(tail, ''))) return refused('Half is said in words the reader does not take');
+    onSuccess = half ? 'half' : 'none';
+  }
+  if (ANY_DICE.test(withoutParts(text, read))) return refused('Dice outside the save\'s damage are not carried');
+  const typed = toParts(read);
+  if ('reason' in typed) return refused(typed.reason);
+  const condition = CONDITION.exec(text.slice(save.index));
+  return {
+    ok: true,
+    notCarried: [
+      ...(condition ? [`What a failed save does besides damage (${condition[1]}) is not carried`] : []),
+      ...(typed.length === 0 && /\bdamage\b/i.test(text) ? ['The damage the text names is not carried'] : []),
+    ],
+    request: {
+      kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targetTokenIds], ability: abilityOf(save[2]), dc: Number(save[1]),
+      ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed }, onSuccess }),
+      ...secretOf(ctx),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. An opportunity attack
+// ---------------------------------------------------------------------------
+
+// None: CombatAttackRequest has no field that marks the actor's reaction (and the strict schema refuses one), so the
+// attack is weaponAttackRequest of a melee attack and the reaction is not spent by the server. Decisions in the PR.
+
+// ---------------------------------------------------------------------------
+// 4. A spell
+// ---------------------------------------------------------------------------
+
+export interface SpellCastInput {
+  /** The spell as the sheet lists it. */
+  spell: { name: string; level: number; school?: string | null };
+  /** Its library row: the mechanics are read from it (types/spells.ts); without one nothing is known of it. */
+  linked: SpellSummary | null;
+  /** The slot it is cast at; null for a cantrip or a ritual. */
+  slotLevel: number | null;
+  /** The caster's total level, for a cantrip's steps. */
+  characterLevel: number;
+  /** The sheet and its modifiers: Empowered Evocation and the like join the damage (spellMods.ts). */
+  sheet?: FifthEditionCharacterData;
+  mods: readonly SourcedModifier[];
+  /** The spell attack bonus the sheet rolls with (fifthEditionSpellAttackBonus, or innateAttack). */
+  attackBonus: number;
+  /** One target per attack for a spell attack (a ray each), all the creatures for a save. */
+  targets: readonly string[];
+  /** Per target (token id): cover, mode and an automatic critical hit, as for a weapon. */
+  situations?: Readonly<Record<string, AttackSituation>>;
+  casting?: CombatCasting;
+  /** A save's area: the server adds every creature whose centre is in it, those the caster is not sent included; `targets` may then be empty. */
+  area?: CombatArea;
+  /** A spell a feature gives: a player's DC is their sheet's, which may not be its own. */
+  innate?: boolean;
+  /** The GM's DC; ignored for a player (the server reads the sheet's). */
+  dc?: number;
+}
+
+/** SRD 5.1 spells whose damage entries add up in one cast (the server takes up to 8 typed parts and halves each on a passed save). */
+const ADDITIVE_SPELLS: ReadonlySet<string> = new Set(['flame strike', 'ice storm', 'meteor swarm']);
+
+const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_KEYS.map((k) => [ABILITY_LABELS[k].toLowerCase(), k]));
+
+/**
+ * A spell at its targets: one save request for all of them, or one attack request per attack (each ray of a spell of
+ * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
+ * request cannot say gives a reason and the sheet's own cast stays.
+ */
+export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
+  const { linked } = i;
+  if (!linked) return refused('The spell has no library row to read its mechanics from');
+  if (srdSpellVariants(i.spell.name).length > 0) return refused(`${i.spell.name} comes in several effects and the request carries no choice`);
+  if (linked.projectiles && !linked.attackType) return refused('Darts that hit by themselves are not a request yet');
+  if (linked.missEffect) return refused('What a missed spell attack still deals is not carried');
+  if (linked.delayedDamage) return refused('Damage at the end of the next turn is not carried');
+  if (linked.hpPool) return refused('A pool of hit points is not a request yet');
+  if (!!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
+  if (i.targets.length === 0 && !(i.area && linked.saveAbility)) return refused('Pick a target first');
+
+  const level = i.slotLevel ?? i.spell.level;
+  const parts = withSpellDamageMods(
+    spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
+    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name },
+  );
+  // Several entries may be alternatives (Chromatic Orb) or one hit (Flame Strike): only the SRD spells known to add up are read.
+  if (parts.length > 1 && !ADDITIVE_SPELLS.has(i.spell.name.trim().toLowerCase())) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  const typed = parts.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
+  const damage = typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
+  const notCarried = [
+    ...(parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level ? ['The dice a higher slot adds are not in the library row and not added'] : []),
+    ...(i.spell.name.trim().toLowerCase() === 'eldritch blast' && !linked.projectiles && i.characterLevel >= 5 ? ['Eldritch Blast: the row has no beam count, one beam is requested (two from level 5, three from 11, four from 17)'] : []),
+  ];
+  if (damage && (diceExpressionProblem(damage.expression) !== null || damage.expression.length > EXPRESSION_MAX)) return refused('The damage is not dice the server rolls');
+  // A cantrip casts at no slot (the schema takes 1 to 9); a ritual too.
+  const spell = { ...(linked.id && { id: linked.id }), name: i.spell.name, ...(i.slotLevel !== null && i.slotLevel >= 1 && { slotLevel: i.slotLevel }) };
+  const casting = i.casting ? { casting: i.casting } : {};
+
+  if (linked.saveAbility) {
+    if (i.innate && !ctx.gm) return refused('A player\'s DC is the sheet\'s, which is not this spell\'s');
+    const request: CombatSaveRequest = {
+      kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...i.targets], ability: ABILITY_BY_WORD[linked.saveAbility],
+      ...(i.area && { area: i.area }), ...(damage && { damage }), ...(ctx.gm && i.dc !== undefined && { dc: i.dc }), spell, ...casting, ...secretOf(ctx),
+    };
+    return { ok: true, requests: [request], notCarried };
+  }
+
+  // Attacks: the first creates the cast, the later ones are sent with its group.
+  const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * Math.max(0, level - i.spell.level) : 1;
+  if (i.targets.length !== rays) return refused(`Name a target for each of the ${rays} attack${rays === 1 ? '' : 's'}`);
+  const requests: CombatRequest[] = [];
+  for (const targetTokenId of i.targets) {
+    const situation = i.situations?.[targetTokenId] ?? {};
+    const roll = d20(i.attackBonus, situation);
+    const cover = coverOf(situation);
+    if ('reason' in cover) return refused(cover.reason);
+    requests.push({
+      kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll: { expression: roll.expression },
+      ...(damage && { damage }), ...cover, ...situationFields(situation), spell, ...casting, ...secretOf(ctx),
+    });
+  }
+  return { ok: true, requests, notCarried };
+}
