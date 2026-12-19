@@ -64,6 +64,7 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
+import type { RollAudience } from '../utils/logVisibility';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
@@ -161,6 +162,8 @@ export async function rollForMember(
   rollerSocket?: { emit(event: string, data: unknown): unknown },
   random?: () => number,
   combat?: CombatRoll,
+  /** A secret roll that also goes to these members, by sight (utils/logVisibility.ts RollAudience): a zone's dice on a creature only some players are sent. */
+  audience?: RollAudience,
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -278,7 +281,8 @@ export async function rollForMember(
       userId: roller.userId,
       expression,
       result: rollResult.total,
-      breakdown: toJson(sheet ? { ...breakdown, sheet: { characterId: sheet.id, name: characterName } } : breakdown), // Store full RollResult
+      // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
+      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience) }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
@@ -390,6 +394,9 @@ export async function rollForMember(
           originalRoller: roller.userId,
           isAuditView: true, // Flag so DM UI can style differently
         });
+      } else if (authedSocket.userId && audience?.sentTo.includes(authedSocket.userId)) {
+        // A member sent the creature: the roll is a public one to them, and a shape names none.
+        s.emit('dice.rolled', { ...copyFor(readerOf(s)), secret: false, ...(audience.shapeOnly.includes(authedSocket.userId) && { characterName: UNKNOWN_CREATURE }) });
       }
     }
   } else if (combat) {

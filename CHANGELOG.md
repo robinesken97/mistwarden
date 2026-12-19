@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small leaks: zone dice per member, an area's DC, the AI summary)
+- One spectator, or one player whose character is not on the map, made every zone roll on a lit map the GM's alone for the whole table (#456). A zone's damage roll on a creature only some players are sent now goes to each player who is sent it, live and in the dice history and in their AI summary, and to nobody else. The ids of who it went to are stored with the roll and never sent. A creature a player is sent only as a shape reads "Unknown creature". A push's chat line has no way per member and stays the GM's unless every player is sent the creature.
+- A Grapple or Shove contest roll (`contest.roll`) went to the whole table with the creature's name, whoever was sent that creature. It goes the same way as a zone's dice.
+- An area's save DC reached every player on `area:added`, `areas:state` (on join and after a change) and in `GET .../areas` while "Players see AC and DC" is off. It goes to the GM, to the player whose own area it is, and to everyone once the switch is on; else it is null.
+- A player's AI session summary could hold a combat roll the dice history keeps from them (another creature's save). It follows the dice history's filters; the GM's own summary holds the GM-only chat lines.
+- Importing an archive with one optional rule (cover, flanking, feats, multiclassing) this version does not know, or a bad value of one, dropped every optional rule. It drops that one alone.
+
 ### Fixed (zones, pushes and the turn clock together)
 - A zone's, aura's or trigger's dice (entering, a turn's start or end, travelling inside, a ram, a trigger resolved) went to the whole table with the creature's name, also where a player is not sent that creature (a wall, darkness). They are the table's only where every player is sent the creature; else a secret roll, the GM's and the controlling player's, live and in the dice history. A player character's save against that zone follows the same rule.
 - A push's chat line went to every player of a visible token, also one who is not sent it, and named the spell and the caster of a secret combat event. It goes to the players only where every one of them is sent the pushed creature, before the push and after it, else to the GM alone (live and in the chat history); a pusher some player is not sent is "a point" in it, and a secret event's spell and caster are left out.
