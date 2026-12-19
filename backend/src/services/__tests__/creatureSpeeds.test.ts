@@ -31,6 +31,40 @@ describe('speedsOf', () => {
   });
 });
 
+// The encumbrance variant (Campaign.rules.encumbrance, utils/rules/tableRules.ts): 5 times Strength slows by 10 feet, 10 times by 20.
+describe('speedsOf under the encumbrance variant', () => {
+  const none = creature('90 ft.');
+  const VARIANT = { encumbrance: 'variant' };
+  const loaded = (weight: number, more: Record<string, unknown> = {}) => sheet({
+    baseSpeed: 30, speedMode: 'computed', stats: { strength: { score: 16 } }, inventory: [{ name: 'Pack', weight, quantity: 1 }], ...more,
+  });
+
+  it('takes 10 feet off a character carrying over 5 times its Strength, and 20 over 10 times', () => {
+    expect(speedsOf(none, loaded(80), [], VARIANT).walk).toBe(30);
+    expect(speedsOf(none, loaded(81), [], VARIANT).walk).toBe(20);
+    expect(speedsOf(none, loaded(160), [], VARIANT).walk).toBe(20);
+    expect(speedsOf(none, loaded(161), [], VARIANT).walk).toBe(10);
+  });
+
+  it('takes it off every speed, a typed walking speed too, and counts the table\'s effects first', () => {
+    const wings = effect('Wings', [{ kind: 'set', target: 'speed.fly', value: 60 }]);
+    expect(speedsOf(none, loaded(81), [wings], VARIANT)).toMatchObject({ walk: 20, fly: 50 });
+    expect(speedsOf(none, loaded(81, { speedMode: 'manual', speed: 25, baseSpeed: undefined }), [], VARIANT).walk).toBe(15);
+    expect(speedsOf(none, loaded(81), [HASTE], VARIANT).walk).toBe(50);
+  });
+
+  it('leaves a speed as it is under the SRD rule, with no variant stored, with weight not tracked, or with no Strength score', () => {
+    expect(speedsOf(none, loaded(400), [], {}).walk).toBe(30);
+    expect(speedsOf(none, loaded(400), [], { encumbrance: 'simple' }).walk).toBe(30);
+    expect(speedsOf(none, loaded(400), [], VARIANT, false).walk).toBe(30);
+    expect(speedsOf(none, loaded(400, { stats: {} }), [], VARIANT).walk).toBe(30);
+  });
+
+  it('never takes a speed below 0', () => {
+    expect(speedsOf(none, loaded(500, { baseSpeed: 10 }), [], VARIANT).walk).toBe(0);
+  });
+});
+
 describe('turnSpeed', () => {
   const speeds = { walk: 10, fly: 60, burrow: 20, climb: null, swim: 40 };
   it('is the best of walking, flying and burrowing, or the speed it climbs or swims at', () => {
