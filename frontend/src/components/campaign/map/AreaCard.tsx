@@ -25,6 +25,7 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import TitleTile from '@/components/ui/TitleTile';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { Hint } from '@/components/ui/Block';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { areaStyle } from './layers/drawAreas';
 import { areaSizeLabel } from './layers/drawOverlays';
@@ -76,7 +77,12 @@ export interface AreaCardProps {
   ref?: React.Ref<HTMLElement>;
 }
 
+/** More tokens than this and the list scrolls in a box of its own, fading where there is more. */
+const LIST_ROWS = 3;
+
 export default function AreaCard({ area, covers, move, onClose, onDelete, className, style, ref }: AreaCardProps) {
+  const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+  const rows = covers.map((t) => <Row key={t.id} title={tokenDisplayName(t)} />);
   return (
     <section
       ref={ref}
@@ -96,10 +102,13 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
       <div className="mt-2">
         <p className="parts-line text-sm"><span className="library-row-parts">{areaFactParts(area)}</span></p>
         <RowGroup as="div" className="row-group-ruled" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
-          {covers.length > 0
-            ? <div className="row-list max-h-40 overflow-y-auto overscroll-contain" data-area-covers="">{covers.map((t) => <Row key={t.id} title={tokenDisplayName(t)} />)}</div>
+          {covers.length === 0
             // 12 px of ink under the sub-header, as a group's note (it brings 16).
-            : <Hint className="-mt-1">No tokens you can see.</Hint>}
+            ? <Hint className="-mt-1">No tokens you can see.</Hint>
+            : covers.length <= LIST_ROWS
+              ? <div className="row-list" data-area-covers="">{rows}</div>
+              // A scroller of its own: the sub-header gives back the first row's 12 px of air (index.css --sub-has), the box ends on its cut row, 16 px from the next block.
+              : <div ref={listRef} data-area-covers="" className={cn('flex max-h-40 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>{rows}</div>}
         </RowGroup>
       </div>
       <AreaMoveControls move={move} />
