@@ -92,8 +92,10 @@ export function TotalOnLine({ type, centre = false, className, children }: { typ
  * its figure stands on the total's line and its symbol in the total's slot. The line is as tall as the sum's capitals.
  */
 export function SumOnLine({ type, amount, centre = false, className }: { type?: DamageType | null; amount: number; centre?: boolean; className?: string }) {
+  // The first line gives its symbol's overhang back above it ((16 px - the 16 px capitals) / 2), so the column's box starts at the symbol's top
+  // and the row's air is measured to it (rules §6: 16 px from the hairline to the first ink, r14a2, Meteor Swarm).
   return (
-    <span data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base">
+    <span data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base first:mt-[calc((1rem-1cap)/2)]">
       {type && <span className="sr-only">{damageTypeName(type)}</span>}
       <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}>
         <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
@@ -101,6 +103,13 @@ export function SumOnLine({ type, amount, centre = false, className }: { type?: 
     </span>
   );
 }
+
+/**
+ * The total under typed sums (rules §6: stacked symbols one even step apart, the total's included): its line pulled up by half the
+ * difference of the two cap heights (the total's 24 px capitals against the sums' 16 px ones: 1cap / 6 at 24 px), so its symbol is one
+ * sum step under the last sum's. The ink between the last sum and the total is that much under --row-l2.
+ */
+export const AFTER_SUMS = 'text-2xl -mt-[calc(1cap/6)]';
 
 /**
  * The outcome column of a roll against a number (Robin 18.12., 03/03b/06b/06g): one fixed width for every entry of a list
@@ -426,7 +435,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 {/* Every symbol in the slot left of the figure box (one x in every line and entry), every sum on the total's line, in its box.
                     The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it. */}
                 {sums.map(({ type, amount }, i) => <SumOnLine key={i} type={type} amount={amount} />)}
-                <TotalOnLine>{total}</TotalOnLine>
+                <TotalOnLine className={AFTER_SUMS}>{total}</TotalOnLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">
