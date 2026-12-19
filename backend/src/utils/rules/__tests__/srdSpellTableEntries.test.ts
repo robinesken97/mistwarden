@@ -78,7 +78,31 @@ describe('TGT: a condition on a failed save', () => {
     expect(labels(sheetRollReasons(data, { kind: 'check', ability: 'wis', skill: 'perception' }, m))).toEqual(['Bestow Curse:dis']);
     expect(sheetRollReasons(data, { kind: 'save', ability: 'dex' }, m)).toEqual([]);
     expect(spellEffectFor('Bestow Curse (Wisdom)', [], 3)?.duration).toEqual({ rounds: 10 });
+    expect(spellEffectFor('Bestow Curse (Wisdom)', [], 4)?.duration).toEqual({ rounds: 100 });
     expect(spellEffectFor('Bestow Curse (Wisdom)', [], 5)?.duration).toEqual({ rounds: 4800 });
+    expect(spellEffectFor('Bestow Curse (Wisdom)', [], 6)?.duration).toEqual({ rounds: 4800 });
+    expect(spellEffectFor('Bestow Curse (Wisdom)', [], 7)?.duration).toEqual({ rounds: 14400 });
+    expect(spellEffectFor('Bestow Curse (Wisdom)', [], 9)?.duration).toEqual({ rounds: 14400 });
+  });
+
+  it('Heat Metal: disadvantage on attack rolls and checks until the start of the caster\'s next turn, no hook', () => {
+    const data = sheet();
+    const m = mods(data, 'Heat Metal');
+    expect(labels(sheetRollReasons(data, { kind: 'attack' }, m))).toEqual(['Heat Metal:dis']);
+    expect(labels(sheetRollReasons(data, { kind: 'check', ability: 'str', skill: 'athletics' }, m))).toEqual(['Heat Metal:dis']);
+    expect(sheetRollReasons(data, { kind: 'save', ability: 'con' }, m)).toEqual([]);
+    expect(spell('Heat Metal')).toMatchObject({ duration: { rounds: 1 } });
+    expect(spell('Heat Metal').concentration).toBeUndefined();
+    expect(spell('Heat Metal').hooks).toBeUndefined();
+  });
+
+  it('Phantasmal Killer and Weird: the damage is said as the turn starts, the save that ends it comes at the turn end, nothing after it', () => {
+    for (const name of ['Phantasmal Killer', 'Weird']) {
+      const hooks = spell(name).hooks!;
+      expect(hooks.map((h) => h.at)).toEqual(['turnStart', 'turnEnd']);
+      expect(hooks[0].action).toEqual({ prompt: expect.stringContaining('4d10 psychic') });
+      expect(hooks[1].action).toEqual({ save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' });
+    }
   });
 
   it('Irresistible Dance: disadvantage on Dexterity saves and attack rolls, advantage against it, no movement', () => {
@@ -124,10 +148,13 @@ describe('BUFF: numbers on the creature', () => {
 });
 
 describe('MOVE: speeds', () => {
-  it('Ray of Frost: 10 feet off the walking speed until the start of the caster\'s next turn', () => {
+  it('Ray of Frost: 10 feet off every speed the creature has until the start of the caster\'s next turn, none it lacks', () => {
     const data = sheet();
     expect(fifthEditionSpeed(data, undefined, mods(data)).value).toBe(30);
     expect(fifthEditionSpeed(data, undefined, mods(data, 'Ray of Frost')).value).toBe(20);
+    expect(fifthEditionOtherSpeeds(data, undefined, mods(data, 'Ray of Frost'))).toEqual([]);
+    expect(fifthEditionOtherSpeeds(data, undefined, mods(data, 'Fly', 'Ray of Frost'))).toEqual([{ kind: 'fly', feet: 50, sources: ['Fly', 'Ray of Frost'] }]);
+    expect(fifthEditionOtherSpeeds(data, undefined, mods(data, 'Gaseous Form', 'Ray of Frost'))).toEqual([{ kind: 'fly', feet: 0, sources: ['Gaseous Form', 'Ray of Frost'] }]);
     expect(spell('Ray of Frost')).toMatchObject({ duration: { rounds: 1 } });
   });
 

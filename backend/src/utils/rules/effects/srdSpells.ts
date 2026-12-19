@@ -19,7 +19,7 @@
  * come before this table (spellEffectFor): that is where a book's spells go.
  */
 
-import { DAMAGE_TYPES, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
+import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
 import { castSpellEffect } from './upcast';
 
@@ -362,8 +362,9 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
     hooks: [saveEnds('wis')],
   },
-  // Attack rolls against an outlined creature have advantage (if the attacker sees it), and it gains nothing from being invisible.
+  // Attack rolls against an outlined creature have advantage if the attacker can see it, and it gains nothing from being invisible.
   // Up to 1 minute, concentration. The dim light it sheds is the area preset's (spellAreaPresets.ts tokenLight).
+  // shortcut: advantage on every attack against it; no roll context says whether the attacker sees the target, so a blinded attacker's is the GM's to take off.
   'faerie fire': {
     name: 'Faerie Fire', source: { kind: 'spell', name: 'Faerie Fire' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }],
@@ -390,12 +391,13 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Hypnotic Pattern', source: { kind: 'spell', name: 'Hypnotic Pattern' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'charmed' }, { kind: 'condition', condition: 'incapacitated' }, { kind: 'speedScale', factor: 0 }],
   },
-  // Put on the creature that keeps holding or wearing the glowing object: disadvantage on attack rolls and ability checks while it does.
-  // Up to 1 minute, concentration. The 2d8 fire on the cast is the spell row's; again as a bonus action on each later turn: said to the caster.
+  // Put on a holder that took the damage, failed its Constitution save and kept the object: disadvantage on attack rolls and ability
+  // checks "until the start of your next turn", one round on the caster's clock. The 2d8 fire (1d8 more a slot level above 2nd) is the
+  // spell row's; the caster's bonus action deals it again on each later turn of the spell (up to 1 minute, concentration), and the GM
+  // puts this on again after each such failed save. No turn hook: it would end before the caster's turn starts.
   'heat metal': {
-    name: 'Heat Metal', source: { kind: 'spell', name: 'Heat Metal' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    name: 'Heat Metal', source: { kind: 'spell', name: 'Heat Metal' }, duration: { rounds: 1 }, tone: 'harmful',
     modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'check' }, mode: 'dis' }],
-    hooks: [said('turnStart', 'source', 'Heat Metal: a bonus action deals the damage again (2d8 fire, 1d8 more per slot level above 2nd); the holder saves (Constitution) or drops the object')],
   },
   // Disadvantage on Wisdom (Perception) checks to notice anyone other than the caster. 1 minute, no concentration.
   // shortcut: every Perception check, as no roll says whom it looks for; it ends early once the target can't hear the caster (the GM's).
@@ -434,15 +436,17 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
   // Frightened; at the end of each of its turns a Wisdom save: a success ends it, a failure deals 4d10 psychic (said, not dealt).
   // Phantasmal Killer: up to 1 minute, concentration, 1d10 more per slot level above 4th. Weird: the same, to each creature it picks.
+  // The damage is said as the turn starts, while the effect still holds: a prompt after the save would be said after a success too
+  // (services/effectClock.ts runs each hook on its own), and a damage hook would deal it on a success.
   'phantasmal killer': {
     name: 'Phantasmal Killer', source: { kind: 'spell', name: 'Phantasmal Killer' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'frightened' }],
-    hooks: [saveEnds('wis'), said('turnEnd', 'target', 'Phantasmal Killer: on a failed Wisdom save, take 4d10 psychic damage (1d10 more per slot level above 4th)')],
+    hooks: [said('turnStart', 'target', 'Phantasmal Killer: if your Wisdom save at the end of this turn fails, take 4d10 psychic damage (1d10 more per slot level above 4th)'), saveEnds('wis')],
   },
   weird: {
     name: 'Weird', source: { kind: 'spell', name: 'Weird' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'frightened' }],
-    hooks: [saveEnds('wis'), said('turnEnd', 'target', 'Weird: on a failed Wisdom save, take 4d10 psychic damage')],
+    hooks: [said('turnStart', 'target', 'Weird: if your Wisdom save at the end of this turn fails, take 4d10 psychic damage'), saveEnds('wis')],
   },
   // Dances in place: no movement, disadvantage on Dexterity saves and attack rolls, attacks against it with advantage. Its action
   // buys a Wisdom save that ends it. Up to 1 minute, concentration. A creature that can't be charmed is immune (the GM's).
@@ -519,10 +523,12 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv' }, { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
   },
   // --- Movement ---
-  // On a hit, "its speed is reduced by 10 feet until the start of your next turn": one round on the caster's clock. The damage is the spell row's.
+  // On a hit, "its speed is reduced by 10 feet until the start of your next turn": every speed it has, one round on the caster's clock.
+  // The damage is the spell row's. A bonus counts only on a speed the creature has, and never below 0 (fifthEdition.ts fifthEditionOtherSpeeds).
+  // shortcut: a speed equal to the walking speed (`asWalk`, Spider Climb) loses the 10 feet twice, once through the walking speed; the GM's to set right.
   'ray of frost': {
     name: 'Ray of Frost', source: { kind: 'spell', name: 'Ray of Frost' }, duration: { rounds: 1 }, tone: 'harmful',
-    modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }],
+    modifiers: SPEED_KINDS.map((kind) => ({ kind: 'bonus' as const, target: `speed.${kind}` as const, amount: -10 })),
   },
   // Rises up to 20 feet and hangs there; moves only by pushing or pulling against something fixed, as if climbing. Up to 10 minutes,
   // concentration. A marker: the height is the token's, the caster's 20-foot change each turn is said to the caster; the fall when it ends is the table's.
