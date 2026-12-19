@@ -622,11 +622,12 @@ class SocketClient {
    * answer, or with a refusal saying `noAnswer` when none comes in time, or
    * at once with no connection.
    */
-  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string }> {
+  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true }> {
     const socket = this.socket;
-    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server' });
+    // `local`: this refusal is not the server's (no connection, no answer), so a caller may offer a retry.
+    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true });
     return new Promise((resolve) => {
-      const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer } : answer);
+      const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer, local: true } : answer);
       if (data === undefined) socket.timeout(timeoutMs).emit(event, answered);
       else socket.timeout(timeoutMs).emit(event, data, answered);
     });
