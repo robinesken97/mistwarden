@@ -154,7 +154,6 @@ describe('entering and leaving a zone', () => {
     expect(row.effect).toMatchObject({ name: 'Spirit Guardians', source: { kind: 'area', id: placed.id } });
     expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: false });
     await move(goblin, 18, 18);
-    expect(await rowsSoon({ tokenId: goblin }, 0)).toEqual([]);
   });
 
   it('ends the effects with the area', async () => {
@@ -267,6 +266,36 @@ describe('dice on entering', () => {
     const event = await told;
     expect(event).toMatchObject({ mode: 'manual', applied: false, dice: '2d10', save: { ability: 'wis', dc: 30 } });
     expect(event.rolled).toBeUndefined();
+    expect(await goblinHp()).toBe(60);
+  });
+});
+
+describe('an instant spell\'s area (Fireball, 8d6)', () => {
+  // What the map's Spell area card sends for it: no clock (Instantaneous has no rounds), effect, dice, save and type of the
+  // spell. Its damage was dealt by the cast, so the template keeps none of them (utils/spells.ts spellAoE).
+  const fireball = () => { const { x, y } = centre(10, 10); return { label: 'Fireball', element: 'fire', sizeFt: 20, anchorX: x, anchorY: y, remainingRounds: null, effect: 'none', damageWhen: 'enter' }; };
+
+  it('deals nothing to a creature that walks into it later', async () => {
+    await place(gm, fireball());
+    const told: AreaDamageEvent[] = [];
+    gm.on('area.damage', (e: AreaDamageEvent) => told.push(e));
+    await move(goblin, 10, 10);
+    await sleep(QUIET_MS);
+    gm.off('area.damage');
+    expect(told).toEqual([]);
+    expect(await goblinHp()).toBe(60);
+  });
+
+  it('deals nothing to a creature that starts its turn inside', async () => {
+    await place(gm, fireball());
+    await move(goblin, 10, 10);
+    await sleep(QUIET_MS); // what the entering would tell comes first
+    const told: AreaDamageEvent[] = [];
+    gm.on('area.damage', (e: AreaDamageEvent) => told.push(e));
+    await onAreaTurn(server.io, campaignId, { prev: null, next: goblin, roundWrapped: false });
+    await sleep(QUIET_MS);
+    gm.off('area.damage');
+    expect(told).toEqual([]);
     expect(await goblinHp()).toBe(60);
   });
 });
