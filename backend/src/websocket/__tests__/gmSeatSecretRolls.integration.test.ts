@@ -5,8 +5,9 @@
  * - The server's "GM alone" rolls (a plain creature's save, a hidden zone's damage, a recharge) are made as the member
  *   who holds the GM seat, not as `Campaign.ownerId`: after a hand-over the owner is a player and gets none of them,
  *   live or in the dice history; the GM does.
- * - The caster of a zone or glyph (its author, a player) is told whether a creature saved, by the outcome word alone
- *   (`effect.hook`): only of a creature they are sent, nothing of a hidden creature, row or trigger, no number.
+ * - The caster of a zone (its author, a player) is told whether a creature saved, by the outcome word alone
+ *   (`effect.hook`): only of a creature they are sent whose save is secret, nothing of a hidden creature or row, no number.
+ *   A player's glyph is always hidden (mapAreas playersGlyph), so its caster is told nothing.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -37,7 +38,7 @@ const ids = {} as Record<Who, string>;
 const sockets = {} as Record<Who, ClientSocket>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 const heard: Record<Who, Array<[string, unknown]>> = { gm: [], owner: [], alice: [] };
-let campaignId: string, mapId: string;
+let campaignId: string, mapId: string, pcId: string;
 
 const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 const centre = (x: number, y: number) => tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
@@ -47,9 +48,17 @@ const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = 
   statBlock: { savingThrows: { dex: 23 }, abilities: { dex: 12 } }, ...extra,
 });
 // `ghost` is hidden from the players; the save bonus +23 is the sentinel.
-const tokens = () => [tok('orc', 2, 2), tok('ghost', 2, 4, { visible: false }), tok('imp', 2, 6), tok('bat', 2, 8), tok('elk', 2, 10), tok('fox', 2, 12)];
+const tokens = () => [tok('orc', 2, 2), tok('ghost', 2, 4, { visible: false }), tok('imp', 2, 6), tok('bat', 2, 8), tok('elk', 2, 10), tok('fox', 2, 12), tok('veil', 2, 14, { name: 'Veilwalker', nameHidden: true }), tok('pc', 2, 16, { controlledBy: ids.owner, characterId: pcId, type: 'player', hp: null, statBlock: undefined })];
 
-type Roll = { id: string; userId: string; kind: string | null; purpose: string | null; label: string | null; secret: boolean };
+type Roll = { id: string; userId: string; result: number; kind: string | null; purpose: string | null; label: string | null; secret: boolean };
+const sheet = {
+  characterName: 'Aldra', class: 'Wizard', level: 3, race: 'Human', proficiencyBonus: 2, armorClass: 12,
+  stats: {
+    strength: { score: 10, modifier: 0 }, dexterity: { score: 12, modifier: 1 }, constitution: { score: 14, modifier: 2 },
+    intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 8, modifier: -1 },
+  },
+  hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
+};
 const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; id?: string; error?: string }>;
 /** The rolls `who` was sent whose purpose names `name`, by event. */
 const rollsTo = (who: Who, name: string, event = 'dice.rolled') =>
@@ -109,6 +118,7 @@ async function triggerSave(tokenId: string, y: number, name: string, shown: bool
 beforeAll(async () => {
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Seat ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Seat ${runId}`, ownerId: ids.owner, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION', automation: { effects: 'suggest', attackDamage: 'suggest' } } })).id;
+  pcId = (await prisma.character.create({ data: { userId: ids.owner, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet) } })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { userId: ids.gm, campaignId, role: 'GM', characterIds: [] },
@@ -139,6 +149,7 @@ afterAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
 });
@@ -176,28 +187,40 @@ describe('after a GM-seat hand-over (the owner is a player)', () => {
   });
 });
 
-describe('the caster of a zone or glyph learns the outcome word', () => {
-  const word = /^[A-Za-z ]+: [a-z]+ (Success|Fail)$/;
-
-  it.each([
-    ['a zone', 'zone'],
-    ['a shown glyph', 'shown'],
-  ] as const)('%s: the player who placed it is told Success or Fail of a visible creature, nothing else', async (_what, kind) => {
-    const name = named(kind === 'zone' ? 'Wall' : 'Glyph');
-    if (kind === 'zone') await zoneSave('orc', 6, name, {}, 'alice');
-    else await triggerSave('orc', 8, name, true, 'alice');
-    await until(() => toldAbout('alice', name).length > 0, 'the outcome word');
+describe('the caster of a zone learns the outcome word', () => {
+  it('the player who placed it is told Success or Fail of a visible creature, the text and nothing else', async () => {
+    const name = named('Wall');
+    await zoneSave('orc', 6, name, {}, 'alice');
+    await until(() => toldAbout('alice', name).length > 0 && rollsTo('gm', name).some((r) => r.kind === 'save'), 'the outcome word');
     await barrier();
     const told = toldAbout('alice', name);
     expect(told).toHaveLength(1);
-    expect(Object.keys(told[0]).sort()).toEqual(['effect', 'text', 'tokenId']);
-    expect(String(told[0].text)).toMatch(word);
-    // No total, bonus, DC, roll: no digit at all in the payload, and no roll event for the caster.
-    expect(JSON.stringify(told[0])).not.toMatch(/\d/);
+    // The GM's roll: the bonus +23 and the DC 27 are the sentinels, and the total is what the word must not carry.
+    const total = rollsTo('gm', name).find((r) => r.kind === 'save')!.result;
+    expect(told[0]).toEqual({ effect: name, text: `${name}: orc ${total >= 27 ? 'Success' : 'Fail'}`, tokenId: 'orc' });
+    expect(JSON.stringify(told[0])).not.toMatch(new RegExp(`\\b(23|27|${total})\\b`));
     // (A visible zone's damage roll is public, as before: it carries no save.)
     expect(rollsTo('alice', name).filter((r) => r.kind === 'save')).toEqual([]);
     expect(rollsTo('alice', name, 'dice.rolled.secret')).toEqual([]);
     expect(toldAbout('owner', name)).toEqual([]);
+  });
+
+  it('a creature whose name is withheld is named as the caster is sent it: "Unknown creature"', async () => {
+    const name = named('Mist');
+    await zoneSave('veil', 14, name, {}, 'alice');
+    await until(() => toldAbout('alice', name).length > 0, 'the outcome word');
+    await barrier();
+    expect(toldAbout('alice', name)).toEqual([expect.objectContaining({ text: expect.stringMatching(new RegExp(`^${name}: Unknown creature (Success|Fail)$`)) })]);
+    expect(JSON.stringify(heard.alice.filter(([e]) => e === 'effect.hook'))).not.toContain('Veilwalker');
+  });
+
+  it('a player character\'s save is public anyway: the caster gets the roll, no extra word', async () => {
+    const name = named('Burn');
+    await zoneSave('pc', 16, name, {}, 'alice');
+    await until(() => rollsTo('alice', name).some((r) => r.kind === 'save'), 'the public save');
+    await barrier();
+    expect(rollsTo('alice', name).filter((r) => r.kind === 'save')).toHaveLength(1);
+    expect(toldAbout('alice', name)).toEqual([]);
   });
 
   it.each([

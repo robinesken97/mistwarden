@@ -424,20 +424,21 @@ async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): 
 }
 
 /**
- * The caster of a zone or glyph (its author, where a player: the GMs have `area.damage`) is told whether a creature saved,
+ * The caster of a zone (its author, where a player: the GMs have `area.damage`) is told whether a creature saved,
  * by the outcome word alone: no total, bonus, DC or roll. Told by the `effect.hook` line (a toast), only of a creature
- * they are sent whole, by the name they are sent it under, and never of a hidden row or trigger (the zone's name is the GM's then).
- * A creature of theirs own has the roll itself.
+ * they are sent whole, by the name they are sent it under, and never of a hidden row (the zone's name is the GM's then).
+ * A player's glyph is always hidden (services/mapAreas.ts playersGlyph), so its caster is told nothing. A creature of
+ * theirs own has the roll itself, and a save rolled in public (a player character's) is told to everyone as it is.
  */
-async function tellCaster(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, passed: boolean): Promise<void> {
+async function tellCaster(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, saved: { passed: boolean; secret?: boolean }): Promise<void> {
   const casterId = area.authorId;
-  if (row.hidden || !casterId) return;
+  if (row.hidden || !casterId || saved.secret === false) return;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: casterId, campaignId } }, select: { role: true } });
   if (member?.role !== 'PLAYER') return;
   const seen = (await seenBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
   const raw = seen?.raw.get(token.id);
   if (!seen || !raw || !seen.tokenIds.has(token.id) || seen.controlled.has(token.id)) return;
-  const payload = { effect: name, text: `${name}: ${tokenDisplayName(tokenSentTo(raw, false, false, true))} ${passed ? 'Success' : 'Fail'}`, tokenId: token.id };
+  const payload = { effect: name, text: `${name}: ${tokenDisplayName(tokenSentTo(raw, false, false, true))} ${saved.passed ? 'Success' : 'Fail'}`, tokenId: token.id };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'PLAYER' && userId === casterId) s.emit('effect.hook', payload);
@@ -475,7 +476,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined) : null;
-  if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, saved.passed);
+  if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret });
   // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
   const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
   const amount = onSuccess === 'none' ? 0 : onSuccess === 'half' ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
