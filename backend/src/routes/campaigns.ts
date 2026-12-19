@@ -9,6 +9,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { resendEffects } from '../services/effects';
 import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
@@ -1685,6 +1686,8 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
   await resendInitiative(campaignId);
+  // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).
+  await resendEffects(campaignId);
   const shown = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = shown?.currentMapId ? await prisma.map.findUnique({ where: { id: shown.currentMapId } }) : null;
   if (!map) return;

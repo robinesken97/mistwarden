@@ -56,7 +56,7 @@ import { getState as getCombatState, setState as setCombatState, removeCombatant
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { resendSheetHp, sentBoundToken, sheetControlChanged } from '../services/sheetHp';
+import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
@@ -1122,7 +1122,10 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // player could see while this one, the fetch the client makes on opening a
     // map, handed over every token on it.
     // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
-    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign));
+    // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+    const reader = { userId, role: membership.role };
+    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
+    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -2515,7 +2518,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
-      ? await sentBoundToken(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
+      ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
@@ -2679,11 +2682,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // them (visible, on their plane), with the fields they may see, and
     // otherwise null, so the reply never holds what the map beside it leaves out.
     const spiritVisible = await getSpiritVisibility(campaignId, userId);
+    const reader = { userId, role: membership.role };
+    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(updatedMap.tokens)))(reader);
     return res.status(200).json({
       message: 'Token updated successfully',
       // Picked from the whole list, so a rider keeps its mount where the mount is sent too.
-      token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId).find((t) => t.id === tokenId) ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign)),
+      token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId, sheetIds).find((t) => t.id === tokenId) ?? null),
+      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
@@ -2721,7 +2726,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     const sourceNow = await prisma.map.findFirst({ where: { id: sourceId, campaignId }, select: { tokens: true } });
     for (const t of sourceNow ? readTokens(sourceNow.tokens) : []) {
       if (!wanted.has(t.id) || !t.characterId || boundBefore.has(t.characterId)) continue;
-      boundBefore.set(t.characterId, await sentBoundToken(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
+      boundBefore.set(t.characterId, await sheetHpReaders(getSocketInstance(), campaignId, t.characterId).catch(() => new Set<string>()));
     }
 
     const outcome = await withMapsLocked([sourceId, targetMapId], async (tx) => {
@@ -2849,7 +2854,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
 
     // Who is sent a bound token now, told to drop the sheet's hit points once it is gone (services/sheetHp.ts).
     const boundTo = tokensArray[tokenIndex]?.characterId;
-    const sentBefore = boundTo ? await sentBoundToken(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
+    const sentBefore = boundTo ? await sheetHpReaders(getSocketInstance(), campaignId, boundTo).catch(() => new Set<string>()) : undefined;
 
     // Removed from the list as it is under the map's lock; several deletes
     // at once used to leave only whichever wrote last.

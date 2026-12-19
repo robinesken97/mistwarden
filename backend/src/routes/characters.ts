@@ -33,6 +33,7 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../s
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
+import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -122,6 +123,8 @@ async function announceCharacter(
   } catch (error) {
     logger.error('Failed to broadcast roster update', { err: error });
   }
+  // A token bound to it names the sheet by where it now is (services/sheetHp.ts sheetIdsSentTo): sent again.
+  await resendSheetNames(campaignId);
 }
 
 /** What a refused Flexible sheet answers, beside the list of its problems. */
@@ -1270,6 +1273,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // Marked NPC or player's character anew: who reads it changed, so those who read it now, or did before, refetch.
     if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
       await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
+      // Whom its tokens name it to changed too (services/sheetHp.ts sheetIdsSentTo).
+      await resendSheetNames(sheetCampaignId);
     }
 
     return res.status(200).json({
