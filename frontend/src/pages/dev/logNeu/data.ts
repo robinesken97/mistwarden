@@ -3,7 +3,7 @@
 // The one fight every form of /dev/log-neu draws, for two viewers: the DM, and Tamsin's player, who looks on. Each viewer's copy is written
 // out by hand after backend/src/services/combatEventView.ts (projectCombatEvent), never worked out here (as ../eventSample.ts does it):
 // no Armor Class, no DC, no roll and no amount of a creature that is not a player character, no secret roll, no creature off their sight (the imp).
-// Four things here the server does not send today, each named where it stands: an attack's weapon (DEEDS), a heal with its target (the
+// Four things here the server does not send today, each named where it stands: an attack's weapon (FightEvent), a heal with its target (the
 // 'heal' event), the round and turn of a roll that is no event's (PLACES), and the token's looks (LOOKS; on the map they are in the game store).
 // Names: SRD 5.1 or invented.
 // ============================================
@@ -16,6 +16,9 @@ import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { TokenIcon } from '@/utils/tokenIcons';
 
 export type Viewer = 'gm' | 'player';
+
+/** An event with the weapon's name the server's next change sends (PR #469: `CombatEvent.weapon`, `CombatEventHead.weapon`); plain CombatEventSent once that is in dev. */
+export type FightEvent = CombatEventSent & { weapon?: { name: string } };
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const creature = (tokenId: string, name: string, more: Partial<CombatCreature> = {}): CombatCreature => ({ tokenId, mapId: 'm1', name, ...more });
@@ -75,15 +78,15 @@ const HOLD: CombatEventSent = {
   ],
 };
 /** Brann hits the goblin boss: advantage, and 2d6 of a second damage type on top. */
-const HIT: CombatEventSent = {
-  ...at('hit'), id: 'ev-hit', kind: 'attack', stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('hit'),
+const HIT: FightEvent = {
+  ...at('hit'), id: 'ev-hit', kind: 'attack', weapon: { name: 'Longsword' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('hit'),
   damage: { rollId: 'r-hit-damage', parts: [{ amount: 8, type: 'slashing' }, { amount: 9, type: 'radiant' }], total: 17 },
   targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 17, applied: true, defenses: [] } }],
 };
-const MISS: CombatEventSent = { ...at('miss'), id: 'ev-miss', kind: 'attack', stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('miss'), targets: [{ creature: SKARN_GM, ac: 15, outcome: 'miss' }] };
+const MISS: FightEvent = { ...at('miss'), id: 'ev-miss', kind: 'attack', weapon: { name: 'Longsword' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('miss'), targets: [{ creature: SKARN_GM, ac: 15, outcome: 'miss' }] };
 /** The goblin boss's natural 20 drops Odo to 0 hit points. */
-const CRIT: CombatEventSent = {
-  ...at('crit'), id: 'ev-crit', kind: 'attack', stage: 'applied', actor: SKARN_GM, against: { kind: 'ac' }, round: 2, turn: SKARN_GM, roll: d('crit'),
+const CRIT: FightEvent = {
+  ...at('crit'), id: 'ev-crit', kind: 'attack', weapon: { name: 'Scimitar' }, stage: 'applied', actor: SKARN_GM, against: { kind: 'ac' }, round: 2, turn: SKARN_GM, roll: d('crit'),
   damage: { rollId: 'r-crit-damage', parts: [{ amount: 10, type: 'slashing' }], total: 10 },
   targets: [{ creature: ODO, ac: 14, outcome: 'hit', critical: true, damage: { amount: 10, applied: true, defenses: [] }, consequences: [{ kind: 'down', status: 'applied' }] }],
 };
@@ -148,9 +151,6 @@ export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string |
     .map(({ realName, ...rest }): DiceRolledEvent => (viewer === 'gm' && realName ? { ...rest, realName } : rest));
   return { events: Object.fromEntries(events.map((e) => [e.id, e])), rolls };
 }
-
-/** NOT sent today (the server names every weapon attack "Attack", services/combatEvents.ts resolveAttack): the weapon. */
-export const DEEDS: Record<string, string> = { 'ev-hit': 'Longsword', 'ev-miss': 'Longsword', 'ev-crit': 'Scimitar' };
 
 /** NOT sent today (DiceRoll has no round or turn): whose turn a roll of its own fell in, and who rolled it, by token. */
 export const PLACES: Record<string, { tokenId: string; round: number | null; turnOf: 'skarn' | null }> = {
