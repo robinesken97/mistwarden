@@ -24,6 +24,12 @@ const api = vi.hoisted(() => ({
   listCampaignSpells: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ default: api, api }));
+// The viewer's place in the campaign: the DM is not bound by the table's level-up rules (the server lets the DM through).
+let viewerRole: 'GM' | 'PLAYER' | null = null;
+vi.mock('@/contexts/CampaignContext', async (original) => ({
+  ...(await original<typeof import('@/contexts/CampaignContext')>()),
+  useOptionalCampaign: () => (viewerRole ? { userRole: viewerRole, campaign: undefined } : undefined),
+}));
 
 const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
 const row = (id: string, name: string, source: string, features: Record<number, string[]>): ClassListRow => ({
@@ -59,6 +65,7 @@ async function nextUntil(title: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  viewerRole = null;
   api.listFeatureMappings.mockResolvedValue([]);
   api.listCampaignSpells.mockResolvedValue([]);
   api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
@@ -302,6 +309,15 @@ describe('the level-up under the table rules', () => {
     if (!average) expect(rollButton()).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('opens both hit point ways to the DM, whatever the rule', async () => {
+    viewerRole = 'GM';
+    open(inCampaign({ levelUpHp: 'average' }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    expect(averageButton().hasAttribute('disabled')).toBe(false);
+    expect(rollButton().hasAttribute('disabled')).toBe(false);
+  });
+
   it('records the way the rule leaves, which is the one the server judges it by', async () => {
     const c = inCampaign({ levelUpHp: 'roll' });
     open(c);
@@ -376,6 +392,12 @@ describe('the level-up under the table rules', () => {
     it('asks for the held class\'s score too', async () => {
       const next = await pickWizard(inCampaign({}, ability(15, 8)));
       await waitFor(() => expect(next).toBeDisabled());
+    });
+
+    it('does not bind the DM, who the server lets through', async () => {
+      viewerRole = 'GM';
+      const next = await pickWizard(inCampaign({}, ability(8, 8)));
+      await waitFor(() => expect(next).toBeEnabled());
     });
 
     it('is open whatever the scores when the table ignores the minimums, and still says the SRD asks for them', async () => {

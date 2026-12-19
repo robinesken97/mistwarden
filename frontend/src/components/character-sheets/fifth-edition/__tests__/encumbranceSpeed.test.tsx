@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-18 (table rules: the encumbrance variant on the sheet's speed).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { render, screen, within } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -24,4 +25,25 @@ describe('the sheet\'s speed under the encumbrance variant', () => {
     expect(within(speed(400, { encumbrance: 'simple' })).getByText('30')).toBeTruthy();
   });
   it('takes nothing off where weight is not tracked', () => { expect(within(speed(400, variant, false)).getByText('30')).toBeTruthy(); });
+});
+
+// A heavy load (encumbrance variant) hinders weapon attacks, which use Strength or Dexterity, and not spell attacks, which use the casting ability (that case: encumbranceRolls.test.ts, spellAttack).
+describe('attack rolls under a heavy load', () => {
+  const heavy = (more: Record<string, unknown>) => {
+    const onRoll = vi.fn().mockResolvedValue(true);
+    render(<FifthEditionCharacterView
+      character={fifthEditionCharacter({
+        stats: { ...(fifthEditionCharacter().data as { stats: object }).stats, strength: { score: 10, modifier: 0 } },
+        inventory: [{ name: 'Anvil', weight: 101, quantity: 1 }], ...more,
+      })}
+      onRoll={onRoll} trackEncumbrance rollRules={{ automation: {}, rules: { encumbrance: 'variant' }, tokenConditions: [] }}
+    />);
+    return onRoll;
+  };
+
+  it('rolls a weapon attack twice and keeps the lower', async () => {
+    const onRoll = heavy({ attacks: [{ name: 'Greatsword', attackBonus: 5, damageRoll: '2d6+3', damageType: 'slashing' }] });
+    await userEvent.click(screen.getByRole('button', { name: /To hit \+5/ }));
+    expect(onRoll).toHaveBeenCalledWith('2d20kl1+5', expect.stringContaining('Heavily encumbered'));
+  });
 });

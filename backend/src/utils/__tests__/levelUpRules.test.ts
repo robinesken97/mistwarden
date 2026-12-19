@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
-import { levelUpRefusal } from '../levelUpRules';
+import { addsLevelUpOrClass, levelUpRefusal } from '../levelUpRules';
 import { TABLE_RULE_DEFAULTS, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
@@ -53,5 +53,30 @@ describe('a new class on a saved level-up', () => {
   it('is left to the Multiclassing rule when that is off', () => {
     const weak = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 12 } } });
     expect(levelUpRefusal(TABLE_RULE_DEFAULTS, false, weak, afterLevelUp(weak, hp('average', 'Wizard')))).toBeNull();
+  });
+});
+
+describe('a new class added with no level-up entry', () => {
+  const stored = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 12 } } });
+  const withClass = (name: string, extra: Record<string, unknown> = {}) => ({ ...stored, classes: [...(stored.classes as unknown[]), { name, level: 1 }], ...extra });
+
+  it('is refused for a score under 13, with no levelUps entry or an entry without a recorded choice', () => {
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, stored, withClass('Wizard'))).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, stored, withClass('Wizard', { levelUps: [...(stored.levelUps as unknown[]), { className: 'Wizard' }] }))).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+  });
+
+  it('is let through with the scores met, an ignoring table, Multiclassing off, or a name the SRD does not list', () => {
+    const strong = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 14 } } });
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, strong, { ...strong, classes: [...(strong.classes as unknown[]), { name: 'Wizard', level: 1 }] })).toBeNull();
+    expect(levelUpRefusal(rules({ multiclassMinimums: false }), true, stored, withClass('Wizard'))).toBeNull();
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, false, stored, withClass('Wizard'))).toBeNull();
+    // A rename (Fighter to a homebrew name) is no new SRD class.
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, stored, { ...stored, classes: [{ name: 'Fighter (Champion)', level: 3 }] })).toBeNull();
+  });
+
+  it('is a save that needs a look, where an ordinary one is not', () => {
+    expect(addsLevelUpOrClass(stored, withClass('Wizard'))).toBe(true);
+    expect(addsLevelUpOrClass(stored, afterLevelUp(stored, hp('average')))).toBe(true);
+    expect(addsLevelUpOrClass(stored, { ...stored, hp: { current: 1 } })).toBe(false);
   });
 });

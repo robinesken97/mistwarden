@@ -50,7 +50,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { levelUpRefusal } from '../utils/levelUpRules';
+import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -828,11 +828,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (character.levelUpApproved) {
         updateData.levelUpApproved = false;
       }
-      // The table rules for hit points and new classes bind a player, as the approval does; the GM can always level up.
-      if (!isGm && character.campaignId !== null) {
-        const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
-        if (refusal) return res.status(403).json(refusal);
-      }
+    }
+    // The table rules for hit points and new classes bind a player, as the approval does; the GM can always level up.
+    // A new class is judged on any 5E save that adds one, a level-up entry or not.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm && character.campaignId !== null
+      && addsLevelUpOrClass(readJsonObject(character.data), readJsonObject(sheetData as Prisma.JsonValue))) {
+      const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
+      if (refusal) return res.status(403).json(refusal);
     }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,

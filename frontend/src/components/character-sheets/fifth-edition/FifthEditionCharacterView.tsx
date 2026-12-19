@@ -349,6 +349,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   });
   // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name;
   // an ability's check its ability. The roll menu reads the same, so its die rolls what a click rolls.
+  // A spell attack uses the casting ability: a heavy load (encumbrance variant) does not hinder it.
+  const spellAttackTest = (purpose: string): RollTest | undefined => ((data.spellcasting?.spells ?? []).some((sp) => purpose === attackPurpose(sp.name) || purpose.startsWith(`${attackPurpose(sp.name)} (`)) ? { kind: 'attack', spellAttack: true } : undefined);
   const checkTest = (purpose: string): RollTest | undefined => {
     const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
     if (skill) return { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key };
@@ -358,11 +360,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     return ability ? { kind: 'check', ability } : undefined;
   };
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: checkTest, heavyLoad: heavy,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
-  const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, ATTACK);
+  const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
   const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.

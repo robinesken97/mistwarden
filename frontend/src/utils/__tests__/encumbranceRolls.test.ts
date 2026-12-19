@@ -15,6 +15,11 @@ describe('a roll with a heavy load', () => {
     }
   });
 
+  it('is rolled as ever on a spell attack, which uses the casting ability', () => {
+    const rolled = applyRollMode('1d20+3', 'Fire Bolt Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', heavyLoad: true, spellAttack: true });
+    expect(rolled.expression).toBe('1d20+3');
+  });
+
   it('is rolled as ever without the load, or on a mental ability', () => {
     expect(roll('check', 'strength').expression).toBe('1d20+3');
     expect(roll('check', 'strength', false).expression).toBe('1d20+3');

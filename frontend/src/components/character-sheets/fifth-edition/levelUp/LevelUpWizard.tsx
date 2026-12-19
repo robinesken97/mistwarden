@@ -219,7 +219,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const optional = optionalRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.optionalRules : character.campaign?.optionalRules);
   // The table rules (Campaign.rules, utils/rules/tableRules.ts): how a level's hit points are taken, and whether a new class asks for its ability scores. The server judges the saved level-up by them too.
   const table = tableRulesOf(shownCampaign?.id === campaignId ? shownCampaign?.rules : character.campaign?.rules);
-  const hpWays = levelUpHpWays(table.levelUpHp);
+  // The DM can always level up (the server lets the DM through): the table's hit point and class rules bind the players.
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  const hpWays = levelUpHpWays(isGm ? 'choose' : table.levelUpHp);
   const subclassRows: SubclassListRow[] = useMemo(() => listQuery.data?.subclasses ?? [], [listQuery.data]);
 
   const needsSplit = !sheet.classes?.length;
@@ -330,7 +332,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const splitReady = classes.length > 0 && splitTotal === sheet.level && classes.every((c) => c.level > 0 && c.name.trim());
   // A new class asks for its ability scores and those of the classes held, where the campaign enforces them (SRD 5.1, Multiclassing).
   const abilityScore = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
-  const minimumsUnmet = !!classRow && classes.length > 0 && !classes.some((c) => sameName(c.name, classRow.name)) && !mayMulticlassInto(table, classRow.name, classes.map((c) => c.name), abilityScore);
+  const minimumsUnmet = !isGm && !!classRow && classes.length > 0 && !classes.some((c) => sameName(c.name, classRow.name)) && !mayMulticlassInto(table, classRow.name, classes.map((c) => c.name), abilityScore);
   const subclassMissing = !!preview?.subclassDue && subclassOptions.length > 0 && !subclassName;
   const canNext = step === 'split' ? splitReady
     : step === 'class' ? !!classRow && !!preview && !subclassMissing && !minimumsUnmet
@@ -454,7 +456,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               />
             )}
             {step === 'hp' && cls && (
-              <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={table.levelUpHp} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
+              <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={isGm ? 'choose' : table.levelUpHp} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
             )}
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}

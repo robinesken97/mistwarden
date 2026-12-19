@@ -751,7 +751,7 @@ export interface RollModeInput {
   within5ft?: boolean;
   /** Reasons from effects (effects/evaluate.ts rollReasons), counted with the conditions'. */
   extra?: readonly RollModeReason[];
-  /** Heavily encumbered under the table's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution checks, saves, and attacks. shortcut: an attack that names no ability (the sheet's attack rolls carry none) counts, spell attacks included; pass the ability to spare them. */
+  /** Heavily encumbered under the table's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution checks, saves, and attacks. An attack that names no ability counts (the sheet's weapon attacks carry none); the caller leaves `heavyLoad` off for a spell attack, which uses the casting ability. */
   heavyLoad?: boolean;
 }
 

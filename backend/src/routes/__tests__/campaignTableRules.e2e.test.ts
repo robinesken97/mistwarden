@@ -146,6 +146,12 @@ describe('the table rules of a campaign', () => {
       expect(res.body.code).toBe('MULTICLASS_MINIMUMS');
     });
 
+    it('refuse it with no level-up entry at all, by a sheet that only adds the class', async () => {
+      const res = await save((d) => ({ ...d, classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 1 }] }));
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('MULTICLASS_MINIMUMS');
+    });
+
     it('let it through once the table ignores the minimums', async () => {
       await setRules({ multiclassMinimums: false });
       const res = await save((d) => ({ ...levelUp(d, entry('Wizard', 'average')), classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 1 }] }));
