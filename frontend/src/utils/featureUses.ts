@@ -17,6 +17,7 @@ import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
+import { longRestHeals, type LongRestHealing } from '@/utils/rules/tableRules';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 
 /** One die rolled in the browser, 1 to `sides`. */
@@ -147,7 +148,7 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
  * until them. An item that regains its charges by a roll ("1d6+1 at dawn")
  * is not refilled: the changes name the roll to make. A long rest also
  * ends concentration, and restores hit points to the
- * maximum, half the hit dice (rounded down, at least one, pool by pool in
+ * maximum (not under the table's `none` or `slow` long rest healing, where only Hit Dice spent heal), half the hit dice (rounded down, at least one, pool by pool in
  * the sheet's order), every spell slot, and takes one level of exhaustion.
  *
  * Pact slots kept apart (`spellcasting.pactSlots`) come back on either rest
@@ -159,6 +160,8 @@ export function takeRest(
   sheet: FifthEditionCharacterData, kind: RestKind, foretold?: number[], createdSlots: CreatedSlotsHook = vanishCreatedSlots,
   automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null,
   rollDie: (sides: number) => number = rollOneDie,
+  /** The campaign's table rules (rules/tableRules.ts): `longRestHealing` other than `full` leaves hit points to Hit Dice. */
+  table?: { longRestHealing?: LongRestHealing },
 ): { sheet: FifthEditionCharacterData; changes: string[] } {
   const out: FifthEditionCharacterData = { ...sheet };
   const changes: string[] = [];
@@ -272,8 +275,10 @@ export function takeRest(
   }
 
   if (sheet.hp && sheet.hp.current < sheet.hp.maximum) {
-    changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
-    out.hp = { ...sheet.hp, current: sheet.hp.maximum };
+    if (longRestHeals(table?.longRestHealing ?? 'full')) {
+      changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
+      out.hp = { ...sheet.hp, current: sheet.hp.maximum };
+    } else changes.push('Hit points stay as they are: Hit Dice heal');
   }
 
   const pools = sheet.hitDice ?? [];

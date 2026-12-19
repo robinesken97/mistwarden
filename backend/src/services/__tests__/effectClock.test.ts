@@ -193,6 +193,42 @@ describe('turn hooks', () => {
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
   });
 
+  // A heavy load (encumbrance variant, utils/rules/tableRules.ts) gives disadvantage on a Dexterity save, but not to a creature in a form: its gear merges or falls.
+  it('auto: a character heavily loaded saves with disadvantage on Dexterity, and not while in a form', async () => {
+    const wolf = await prisma.creatureTemplate.create({ data: { name: `Wolf ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1/4', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, actions: [] } } });
+    const sheet = (form?: Record<string, unknown>) => toJson({
+      characterName: 'Aria', hp: { current: 10, maximum: 10, temporary: 0, ...(form && { form }) }, stats: { strength: { score: 10, modifier: 0 }, dexterity: { score: 10, modifier: 0 } },
+      inventory: [{ name: 'Anvil', weight: 101, quantity: 1 }],
+    });
+    const form = { creatureId: wolf.id, name: wolf.name, current: 11, maximum: 11, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] };
+    const saveExpression = async () => {
+      clearState(campaignId);
+      order();
+      const got: Array<{ expression: string }> = [];
+      const onRolled = (payload: { expression: string }) => { got.push(payload); };
+      gm.on('dice.rolled', onRolled);
+      await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Snare', { duration: { rounds: 5 }, hooks: [hook('turnStart', { save: { ability: 'dex', dc: 5 }, onSuccess: 'end' })] }) });
+      await start();
+      await until(() => got.length > 0, true);
+      gm.off('dice.rolled', onRolled);
+      return got[0].expression;
+    };
+    try {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, rules: { encumbrance: 'variant' }, trackEncumbrance: true } });
+      await prisma.character.update({ where: { id: charA }, data: { data: sheet() } });
+      expect(await saveExpression()).toMatch(/^2d20kl1/);
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.character.update({ where: { id: charA }, data: { data: sheet(form) } });
+      expect(await saveExpression()).toMatch(/^1d20/);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {}, rules: {}, trackEncumbrance: false } });
+      await setHp(10);
+      await prisma.creatureTemplate.delete({ where: { id: wolf.id } });
+    }
+  });
+
   it.each([
     ['an immunity of its stat block takes it all', 'spell', 'poison', /^Wound: takes 0 poison damage \(Immune: poison ×0 \(\d → 0\)\) \(apply it by hand\)$/],
     ["a spell's damage gets through a resistance to nonmagical attacks", 'spell', 'slashing', /^Wound: takes \d slashing damage \(apply it by hand\)$/],
@@ -241,6 +277,26 @@ describe('time.pass', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 4 });
     expect(await alive()).toEqual([manual]);
     expect(short).toBeDefined();
+  });
+
+  // The rest variant (Campaign.rules.restVariant, utils/rules/tableRules.ts): epic is five minutes and an hour, gritty eight hours and seven days.
+  it('a rest takes the time the campaign\'s rest variant gives', async () => {
+    const setVariant = (restVariant: string) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+    try {
+      await setVariant('epic');
+      const quick = await apply({ effect: effect('Quick', { duration: { rounds: 700 } }) });
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(650);
+      expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 0 });
+      expect(await rounds(quick)).toBe(50);
+      await setVariant('gritty');
+      const slow = await apply({ effect: effect('Slow', { duration: { rounds: 4700 } }) });
+      // Eight hours: both the 50 rounds left of the quick one and the 4700 of the slow one are over.
+      expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 2 });
+      expect(await prisma.activeEffect.findMany({ where: { id: { in: [quick, slow] } } })).toEqual([]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
   });
 });
 
