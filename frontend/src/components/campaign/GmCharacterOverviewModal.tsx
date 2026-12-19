@@ -97,8 +97,6 @@ const TILE_LAYOUTS = {
 /** Text trimmed to its cap height, so it centres on what is drawn. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
-/** A status on the line under the title: shown, not pressed. */
-const TAG = 'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm';
 /** − and + beside the count: round, the pill's border, 36 px with a mouse and 44 px on a touch screen. */
 const STEP =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink-muted transition-colors hover:text-ink pointer-coarse:size-11 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
@@ -326,13 +324,13 @@ export default function GmCharacterOverviewModal({
   // On a line of their own under the title, at every width.
   const titleBelow = (
     <>
-      <span className={cn(TAG, 'border-ink/20 text-ink-muted lining-nums tabular-nums')}>
-        <span className={TRIM}>{countLabel}</span>
-      </span>
+      <span className={cn(TRIM, 'text-sm text-ink-muted lining-nums tabular-nums')}>{countLabel}</span>
       {requireLevelUpApproval && (
-        <span className={cn(TAG, 'border-brand/40 bg-brand/12 text-brand-ink')}>
-          <span className={TRIM}>Approval on</span>
-        </span>
+        <>
+          {/* A short hairline between the two words, as between the parts of a row's second line. */}
+          <span className="h-3.5 w-px bg-ink/18" aria-hidden="true" />
+          <span className={cn(TRIM, 'text-sm text-ink-muted')}>Approval on</span>
+        </>
       )}
     </>
   );
