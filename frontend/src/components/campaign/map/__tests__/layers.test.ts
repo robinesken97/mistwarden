@@ -740,6 +740,28 @@ describe('drawTokens', () => {
       expect(active.y - plain.y).toBeCloseTo(11 - 3 * furnitureScale(50), 5);
     });
 
+    it('hangs under the outermost ring of a token that is only selected: the lilac ring, its edge and 2 px more', () => {
+      const plateAt = (selected: boolean) => {
+        const ctx = makeMockCtx();
+        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Tamsin' })], nameMode: 'always', selectedTokenId: selected ? 'a' : null }), viewport3x3);
+        return (ctx.calls.filter((c) => c.method === 'translate').map((c) => c.args as number[]).slice(-1)[0])[1];
+      };
+      // Plain: 3 px (at the furniture scale) under the token. Selected: 2 gap + 4 lilac + 1 edge, then 2.
+      expect(plateAt(true) - plateAt(false)).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
+    });
+
+    it('stands an HP bar equally high whether the token carries a badge, a pointer mark or neither', () => {
+      const barTops = (extra: Record<string, unknown>, peek: string | null) => {
+        const ctx = makeMockCtx();
+        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { hp: { current: 5, max: 7, temp: 0 }, showHpBar: true, ...extra })], peekTokenId: peek }), viewport3x3);
+        // The bar is drawn before the badge rows, so its translate comes first.
+        return (ctx.calls.filter((c) => c.method === 'translate')[0].args as number[])[1];
+      };
+      const plain = barTops({}, null);
+      expect(barTops({ conditions: ['Concentrating'] }, null)).toEqual(plain);
+      expect(barTops({}, 'a')).toEqual(plain);
+    });
+
     it('inks the name in the map\'s dark on the gold', () => {
       const ctx = makeMockCtx();
       const inks: string[] = [];

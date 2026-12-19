@@ -15,7 +15,7 @@ import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
-import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, STATE_TONES, type TokenMark } from '../stateBadges';
+import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, STATE_TONES, type TokenMark } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
@@ -55,6 +55,12 @@ export interface TokenDrawState {
    */
   heldDrawnAt: { x: number; y: number } | null;
   hoverTokenId: string | null;
+  /**
+   * What the mouse does over a token that is already selected (variants for the dev harness, unset in the app):
+   * the default draws the blue outline over the lilac ring; 'unselected-only' draws nothing extra there,
+   * 'lighter' lightens the lilac ring instead.
+   */
+  hoverOnSelected?: 'unselected-only' | 'lighter';
   /** Player fog cells — tokens centered in unrevealed cells are hidden. */
   revealedCells: Set<number> | null;
   isGM: boolean;
@@ -191,7 +197,7 @@ const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 /** The map's dark colour, behind every ring so it reads on a light map image. */
 const ringDark = (): string => themeRgb('bg-base', '20 20 19');
-/** Screen px between the gold ring's dark edge and the name plate under it. */
+/** Screen px between the outermost ring's dark edge and the name plate under it. */
 const PLATE_BELOW_RING = 2;
 /** The turn ring's gold: the acting token's name plate is filled with it too. */
 export const turnGold = (): string => themeRgb('warning-ink', '232 156 24');
@@ -294,7 +300,7 @@ const selectionReach = (outer: number, zoom: number) => outer + (RING.selectGap 
  * The selection ring: the background band, then the accent ring, outside `outer` (the disposition ring's width), in screen pixels at any zoom.
  * `edge` adds the 1 px dark edge the gold ring has, so lilac reads on a light map too; it stays off where the gold ring's dark band lies outside it.
  */
-function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0, edge = true): void {
+function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0, edge = true, lighter = false): void {
   const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
@@ -306,6 +312,10 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
   ctx.lineWidth = SELECT_RING_WIDTH_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX / 2) / zoom, zoom, geom);
   ctx.stroke();
+  if (lighter) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.stroke();
+  }
   if (edge) {
     ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
     ctx.lineWidth = SELECTION_RING_EDGE / zoom;
@@ -701,7 +711,7 @@ export function drawTokens(
     // Selection ring, inside the turn ring, drawn inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
     if (selected) {
-      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth, !active);
+      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth, !active, state.hoverOnSelected === 'lighter' && state.hoverTokenId === token.id);
     }
 
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;
@@ -751,7 +761,9 @@ export function drawTokens(
     const box = Math.min(tokenWidth, tokenHeight) * zoom;
     // Badges and marks hang over the rim: the HP bar and the name plate stand clear of them (screen px).
     const hang = compact ? { above: 0, below: 0 } : badgeReach(box, radius * zoom, scale, badges, square);
-    const markAbove = marks.length === 0 ? 0 : markReach(box, radius * zoom, scale, square);
+    // The bar's room above the token is the one the upper-right (neutral) badge needs, whether or not the token carries one: a mark (smaller) fits in it too.
+    // Fixed per token size, so bars of equal tokens stand equally high whatever each carries (Robin 19.12., Odo and Goblin).
+    const barSlot = compact ? 0 : badgeReach(box, radius * zoom, scale, [{ kind: 'neutral', icon: 'neutral', count: 1 }], square).above;
 
     // HP bar — NPC tokens use token.hp (GM-controlled visibility); player
     // tokens follow the character sheet. Shared with the hover panel so the
@@ -762,19 +774,20 @@ export function drawTokens(
     const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
     const tokenBottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
     /** Where a name plate starts: under the token. */
-    // An acting token's plate stands under its gold ring (2 px clear of it) instead of over its lowest arc.
+    // Every plate hangs under its outermost ring (disposition, selection or turn, with the dark edge the outermost one has), 2 px clear of it.
+    const outerRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : rimWidth;
     const underneath = tokenBottom + Math.max(
       ((flying ? UNDER_FLYING_TOKEN_GAP : UNDER_TOKEN_GAP) * scale) / zoom,
       hang.below > 0 ? (hang.below + 2) / zoom : 0,
-      active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
+      outerRing > 0 ? outerRing + PLATE_BELOW_RING / zoom : 0,
     );
     const hpFill = hpSource ? hpFillColour(Math.max(0, Math.min(1, hpSource.current / hpSource.max))) : '';
     if (hpSource && !compact) {
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      // As the plate stands under the token: 2 px clear of a badge or mark, and above an acting token's gold ring.
+      // 2 px clear of the badge slot, and above the outermost ring like the plate under it.
       const barRoom = Math.max(
-        Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2) / zoom,
-        active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
+        Math.max(OVER_TOKEN_GAP * scale, barSlot + 2) / zoom,
+        outerRing > 0 ? outerRing + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
@@ -787,7 +800,7 @@ export function drawTokens(
     if (marks.length > 0 || (!compact && badges.length > 0)) badgeRows.push({ x: centerX, y: centerY, box, radius: radius * zoom, square, badges: compact ? [] : badges, marks });
 
     // Hover border: the mouse is over the token (a wash alone did not show on a pale picture, so the outline stays).
-    if (state.hoverTokenId === token.id) {
+    if (state.hoverTokenId === token.id && !(selected && state.hoverOnSelected)) {
       ctx.strokeStyle = '#4a90e2';
       ctx.lineWidth = 3 / zoom;
       ctx.beginPath();

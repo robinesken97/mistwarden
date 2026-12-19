@@ -32,7 +32,10 @@ const NAME_MODE = query.get('names') === 'hover' ? 'hover' : query.get('names') 
 // ?act=ghoul lets the hostile NPC act, ?peek=<id|none> and ?hover=<id> pick the token the tracker and the mouse point at.
 const ACTING_ID = query.get('act') === 'ghoul' || (DISPOSITION_SCENE && EDGE) ? 'ghoul' : 'maren';
 const PEEK_ID = query.get('peek') === 'none' ? null : (query.get('peek') ?? 'goblin');
-const HOVER_ID = query.get('hover');
+// ?hover=unselected-only|lighter: what the mouse does over a SELECTED token (default: the blue outline over the lilac ring), on Tamsin unless &on=<id>.
+const HOVER_QUERY = query.get('hover');
+const HOVER_ON_SELECTED = HOVER_QUERY === 'unselected-only' || HOVER_QUERY === 'lighter' ? HOVER_QUERY : undefined;
+const HOVER_ID = HOVER_ON_SELECTED ? (query.get('on') ?? 'tamsin') : HOVER_QUERY;
 
 /** A token on a cell (column, row counted from the top). */
 const token = (id: string, name: string, disposition: TokenDisposition, type: TokenType, col: number, row: number, extra: Partial<Token> = {}): Token => ({
@@ -180,7 +183,7 @@ export default function TurnRing() {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
-        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
+        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
         symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
