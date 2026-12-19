@@ -132,10 +132,10 @@ export const DOCK_BELOW = 480;
 /**
  * The card on the map: its top-left under `at` (the area's box, in canvas pixels), moved to stay inside `bounds` by its own measured
  * size, and no wider or taller than the canvas less its margin (it scrolls). It is measured again when it grows, so more tokens under it move it up.
- * While Move is armed on a canvas narrower than DOCK_BELOW it docks across the canvas, to the edge (top or bottom) farther from the area, chosen
+ * While Move is armed on a canvas narrower than DOCK_BELOW it docks across the canvas, to the edge (top or bottom) farther from the area's middle, chosen
  * once when it arms and kept until it is done, so it never jumps under a finger. `bottomInset`: what covers the canvas's foot (the table's chrome).
  */
-export function AreaCardFloat({ at, bounds, bottomInset = 0, ...card }: AreaCardProps & { at: { x: number; y: number }; bounds: { width: number; height: number }; bottomInset?: number }) {
+export function AreaCardFloat({ at, bounds, bottomInset = 0, centreY = at.y, ...card }: AreaCardProps & { at: { x: number; y: number }; bounds: { width: number; height: number }; bottomInset?: number; /** The area's middle, in canvas pixels, for choosing the edge (a tall area ends low but sits high); its foot if left out. */ centreY?: number }) {
   const ref = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -149,7 +149,7 @@ export function AreaCardFloat({ at, bounds, bottomInset = 0, ...card }: AreaCard
   }, []);
   const [edge, setEdge] = useState<'top' | 'bottom' | null>(null);
   const dock = card.move.armed && !!card.move.reach && bounds.width < DOCK_BELOW;
-  if (dock && edge === null) setEdge(at.y > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom');
+  if (dock && edge === null) setEdge(centreY > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom');
   else if (!dock && edge !== null) setEdge(null);
   const maxHeight = Math.max(0, bounds.height - bottomInset - 2 * MARGIN);
   if (dock && edge) {

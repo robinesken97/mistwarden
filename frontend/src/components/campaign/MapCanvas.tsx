@@ -6234,7 +6234,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             covers={areaCovers}
             move={areaMove}
             at={{ x: Math.max(origin.x, box.minX) * mapControls.zoom + mapControls.panOffset.x, y: box.maxY * mapControls.zoom + mapControls.panOffset.y }}
-            bounds={canvasSize}
+            // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
+            bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
+            centreY={((box.minY + box.maxY) / 2) * mapControls.zoom + mapControls.panOffset.y}
             bottomInset={mapCover}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}

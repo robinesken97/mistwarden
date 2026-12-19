@@ -132,7 +132,7 @@ describe('the card on the map', () => {
     class RO { constructor(private cb: () => void) {} observe() { this.cb(); } unobserve() {} disconnect() {} }
     vi.stubGlobal('ResizeObserver', RO);
   }
-  const float = (at: { x: number; y: number }, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { bottomInset?: number } = {}) => (
+  const float = (at: { x: number; y: number }, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { bottomInset?: number; centreY?: number } = {}) => (
     <AreaCardFloat area={SPHERE} covers={[]} move={move()} onClose={() => undefined} at={at} bounds={bounds} {...extra} {...over} />
   );
   const put = () => screen.getByRole('dialog', { name: 'Spell area' }).style;
@@ -191,6 +191,11 @@ describe('the card on the map', () => {
     expect(num(put().top)).toBe(108);
     // Armed again with the area high: the other edge now.
     view.rerender(float({ x: 100, y: 100 }, bounds, { move: armedMove() }));
+    expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
+  });
+
+  it('chooses the edge by the area\'s middle, not its foot: a tall area high on the canvas that ends low docks the card at the foot', () => {
+    render(float({ x: 100, y: 450 }, { width: 360, height: 600 }, { move: armedMove() }, { centreY: 200 }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
   });
 
