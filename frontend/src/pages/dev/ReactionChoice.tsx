@@ -31,7 +31,7 @@ export default function ReactionChoice({ variant }: { variant: 'a' | 'b' }) {
   const [picked, setPicked] = useState<string | null>(null);
   const common = {
     title: 'Reaction', icon: <ElementIcon name="reaction" size={20} />, countdown: { left: 24, total: 30 },
-    lead: <><Who>Cult Fanatic</Who>&apos;s attack hits <What>you</What></>, note: '16 to hit. One reaction a round.',
+    lead: <><Who>Cult Fanatic</Who>&apos;s attack hits <What>you</What></>, note: 'One reaction a round.',
     children: <AutomationHint ruleKey="reactions">Asked by the app.</AutomationHint>,
   };
   if (variant === 'a') {

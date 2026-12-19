@@ -399,7 +399,8 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
     </div>
   );
   const ring = <Ring><Dices className="size-5 text-accent-ink" aria-hidden="true" /></Ring>;
-  const className = cn('row row-lead relative', ENTRY, form === 'wide' && INDENT);
+  // A card's row has no line to clip, and its control's hit area overhangs it.
+  const className = cn('row row-lead relative', loose ? 'group/entry' : ENTRY, form === 'wide' && INDENT);
   if (form === 'wide') {
     return (
       <div data-log-entry="target" data-target={row.key} className={className} style={wideGrid(true)}>
