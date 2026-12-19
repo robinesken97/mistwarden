@@ -58,7 +58,7 @@ type CarryChoice = 'off' | Encumbrance;
 const CARRY_OPTIONS = [['off', 'Off'], ['simple', 'Simple'], ['variant', 'Variant']] as const;
 const CARRY_HINTS: Record<CarryChoice, string> = {
   off: 'Weights and the carry line stay hidden.',
-  simple: 'Weights, and a carry limit of Strength x 15 lb.',
+  simple: 'Weights, and a carry limit of Strength × 15 lb.',
   variant: 'Simple, plus speed and roll penalties.',
 };
 
