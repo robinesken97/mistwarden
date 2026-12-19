@@ -20,6 +20,7 @@ import { SettingsCard } from '@/components/ui';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import { spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import facts from '@/utils/__tests__/fixtures/srdSpellFacts.json';
 
 const CAMPAIGN = 'dev-spell-icons';
 const SAVED = '2026-12-01T00:00:00.000Z';
@@ -63,6 +64,16 @@ const SAMPLES: Sample[] = [
   { name: 'Glimmer Lance', level: 2, school: 'Evocation', why: 'effect', extra: { damage: '3d8 radiant', attackType: 'ranged' } },
   { name: 'Detect Magic', level: 1, school: 'Divination', why: 'school', extra: { range: 'Self' } },
   { name: 'Disguise Self', level: 1, school: 'Illusion', why: 'school', extra: { range: 'Self' } },
+  { name: 'Alarm', level: 1, school: 'Abjuration', why: 'icon', extra: { range: '30 feet' } },
+  { name: 'Haste', level: 3, school: 'Transmutation', why: 'icon', extra: { range: '30 feet' } },
+  { name: 'Fear', level: 3, school: 'Illusion', why: 'icon', extra: { saveAbility: 'wisdom' } },
+  { name: 'Suggestion', level: 2, school: 'Enchantment', why: 'icon', extra: { saveAbility: 'wisdom' } },
+  { name: 'Mass Suggestion', level: 6, school: 'Enchantment', why: 'icon', extra: { saveAbility: 'wisdom' } },
+  { name: 'Web', level: 2, school: 'Conjuration', why: 'icon', extra: { damage: '2d4 fire', saveAbility: 'dexterity' } },
+  { name: 'Teleport', level: 7, school: 'Conjuration', why: 'icon', extra: { damage: '3d10 force', range: '10 feet' } },
+  { name: 'Prismatic Spray', level: 7, school: 'Evocation', why: 'icon', extra: { damage: '10d6 fire; 10d6 acid', saveAbility: 'dexterity' } },
+  { name: 'Raise Dead', level: 5, school: 'Necromancy', why: 'icon', extra: { range: 'Touch' } },
+  { name: 'Conjure Elemental', level: 5, school: 'Conjuration', why: 'school', extra: { concentration: true } },
 ];
 
 const SPELLS = SAMPLES.map((s, i) => ({ id: `s${i}`, updatedAt: SAVED, source: 'srd', gameSystem: null, campaignId: null, area: null, element: 'none', components: 'V, S', concentration: false, ritual: false, ...base, ...s.extra, name: s.name, level: s.level, school: s.school })) as unknown as SpellSummary[];
@@ -104,11 +115,29 @@ function LibraryList({ today }: { today: boolean }) {
   );
 }
 
+/** Every SRD spell at 1x (?all): the contact sheet of the symbol mapping, as the library draws each (name only, as the sheet's unlinked rows have it, plus the library's mechanics). */
+function AllSpells() {
+  const rows = (facts.rows as [string, number, string, string | null, string | null, string][]).map(([name, level, school, damage, healing, element]) => ({ name, level, school, damage, healing, element }));
+  return (
+    <ul data-section="all" className="grid w-full max-w-[85rem] grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-6">
+      {rows.map((r) => (
+        <li key={r.name} className="flex items-center gap-2">
+          <SymbolDisc {...spellSymbol(r)} className="size-10" />
+          <span className="min-w-0 text-sm leading-tight">{r.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function SpellIcons() {
   const client = useQueryClient();
   const [ready] = useState(() => { client.setQueryData(queryKeys.campaignSpells(CAMPAIGN), SPELLS); return true; });
   // The log opens as the play page's bar does.
   useEffect(() => { (document.querySelector('[data-play-log] button[aria-expanded=false]') as HTMLElement | null)?.click(); }, []);
+  if (new URLSearchParams(window.location.search).has('all')) {
+    return <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6"><AllSpells /></main>;
+  }
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="grid w-full max-w-[85rem] items-start gap-6 md:grid-cols-2">
