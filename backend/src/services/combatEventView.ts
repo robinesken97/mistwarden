@@ -118,12 +118,15 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, byPlayer: _byPlayer, ...rest } = event;
+  const { breakdown, reactions, byPlayer: _byPlayer, stage, ...rest } = event;
+  // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
+  const maskStage = stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   return {
     ...rest,
+    stage: maskStage ? 'rolled' : stage,
     against,
     targets,
     actor: event.actor && (viewer.controlsActor ? stripReal(event.actor) : creatureFor(viewer, event.actor)),

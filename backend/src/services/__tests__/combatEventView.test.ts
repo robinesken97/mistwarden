@@ -173,6 +173,17 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(secret, pc)!.targets[0].damage).toEqual({ applied: true, amount: 8471 });
   });
 
+  it('tells a player an event awaits a reaction only for a target whose sheet they read or control', () => {
+    const waiting = (): CombatEvent => ({ ...attack(), stage: 'awaitingReaction' });
+    expect(projectCombatEvent(waiting(), { ...player(), isGm: true })!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player())!.stage).toBe('rolled');
+    expect(projectCombatEvent(waiting(), player({ readByAll: (id) => id === 'orc' }))!.stage).toBe('awaitingReaction');
+    expect(projectCombatEvent(waiting(), player({ seen: seen(['pc', 'orc'], ['orc']) }))!.stage).toBe('awaitingReaction');
+    // Not a hit: no card, nothing to hide.
+    const miss = { ...waiting(), targets: [{ ...waiting().targets[0], outcome: 'miss' as const }] };
+    expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
+  });
+
   it('sends a secret event to the actor\'s player alone', () => {
     const event = { ...attack(), secret: true };
     expect(projectCombatEvent(event, player())).toBeNull();
