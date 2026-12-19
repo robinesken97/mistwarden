@@ -35,7 +35,7 @@ describe('the breakdowns the server reads', () => {
   it('Slippery Mind is a term of the Wisdom save it rolls', () => {
     const rogue = sheet({ class: 'Rogue', classes: [{ name: 'Rogue', level: 15 }], level: 15, proficiencyBonus: 5 });
     expect(fifthEditionSaveBreakdown(rogue, 'wisdom').terms).toEqual([{ label: 'Wisdom', amount: 0 }, { label: 'Slippery Mind', amount: 5 }]);
-    expect(sheetModifiers(rogue).map((m) => m.source.name)).toEqual(['Reliable Talent', 'Slippery Mind']);
+    expect(sheetModifiers(rogue).map((m) => m.source.name)).toEqual(['Uncanny Dodge', 'Reliable Talent', 'Slippery Mind']);
   });
 });
 

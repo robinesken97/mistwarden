@@ -228,6 +228,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
+  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue (seeing the attacker is the table's to judge).
+  'class:rogue:uncanny dodge': {
+    level: 5,
+    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve' } }] }],
+  },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
     level: 18,
