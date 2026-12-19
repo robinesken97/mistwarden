@@ -3,8 +3,8 @@
 // RollEntry: one roll as the approved roll block draws it (heal-chip mock
 // `.rhero`, SheetRollPopup): the die that rolls it (DieButton, 44 px) left of
 // the formula in 20/24 bold, a muted word after it ("at 2nd level"), a 14/20
-// line under it. A formula without dice (a flat heal, "70") has no die: the
-// text stands alone, in the same column. Without `onRoll` the die only shows.
+// line under it. A formula without dice (a flat heal, "70") has no die: its slot
+// stays empty and the text keeps its column. Without `onRoll` the die only shows.
 // ============================================
 
 import type { ReactNode } from 'react';
@@ -52,10 +52,10 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
       </div>
     );
   }
-  if (dieForExpression(expression) === null) return text;
+  const hasDie = dieForExpression(expression) !== null;
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
-      <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...dieAttrs} />
+      {hasDie ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...dieAttrs} /> : <span aria-hidden />}
       {text}
     </div>
   );
