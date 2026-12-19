@@ -14,6 +14,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Importing an archive with one table rule, optional rule or value this version does not know dropped every rule of its kind without a word. It drops that one alone.
 - `campaign.settings.updated` carries `playersSeeTargetNumbers`, and is sent when a save changes only that, so every open page follows the switch.
 
+### Fixed (an instant spell's area no longer hits again)
+- The area of an instantaneous spell (Fireball, Thunderwave, Cone of Cold) was placed with the spell's dice and save and no clock, so it stayed on the map for good and dealt them again to every creature that walked in or started its turn inside. Placed from the spell (sheet, item, picker), it is now a plain template: Effect Nothing, no dice, no save. Areas of lasting spells (Moonbeam, Spirit Guardians) and ones the DM sets to Damage by hand are unchanged; areas already on a map keep their dice until erased.
+
 ### Fixed (the server's secret rolls follow the GM seat; a zone's caster learns the outcome)
 - The server's "GM alone" rolls (a plain creature's save, a hidden zone's or trigger's dice, a recharge) were made as the campaign's owner. After a GM-seat hand-over the owner is a player and was sent them live and in the dice history. They are made as the member who holds the GM seat now (the one seated first if an older version left two, none: left to the GM by hand).
 - The caster of a zone (the player who placed it) is told Success or Fail of a creature's save by an `effect.hook` line, as before it was a public roll: the word alone, no total, bonus, DC or roll, only of a creature they are sent whose save is secret (not a player character's, rolled in public anyway), nothing of a hidden zone or creature. A player's glyph is always hidden, so its caster is told nothing.
