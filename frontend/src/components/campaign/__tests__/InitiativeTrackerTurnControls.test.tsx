@@ -11,12 +11,13 @@ import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
+import { TURN_CARDS_OPEN } from '@/services/socket';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', surprise: undefined as string | undefined }));
 const emits = vi.hoisted(() => ({
   emitInitiativeStart: vi.fn(),
-  emitInitiativeNext: vi.fn(),
-  emitInitiativeNextRound: vi.fn(),
+  emitInitiativeNext: vi.fn(() => Promise.resolve({ ok: true })),
+  emitInitiativeNextRound: vi.fn(() => Promise.resolve({ ok: true })),
   emitInitiativeEndTurn: vi.fn(),
 }));
 
@@ -124,6 +125,20 @@ describe("the GM's turn controls", () => {
     expect(within(dialog).getByText('Pass the 1 turn left and start round 2?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next Round' }));
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-7');
+  });
+
+  it('asks to skip a reaction card the turn still has open, then passes with skipCards', async () => {
+    seat.role = 'GM';
+    fight('h', 'turn-7');
+    emits.emitInitiativeNext.mockResolvedValueOnce({ ok: false, error: TURN_CARDS_OPEN } as never);
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('A reaction card of this turn is still open. Skip it and pass the turn?')).toBeInTheDocument();
+    // The turn passes while the dialog is open: the skip still names the refused turn, so the server passes nothing.
+    act(() => { fight('g', 'turn-8'); });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Skip and pass' }));
+    expect(emits.emitInitiativeNext).toHaveBeenLastCalledWith('turn-7', true);
   });
 
   it('Next round on the last turn passes no other turn and asks nothing', () => {

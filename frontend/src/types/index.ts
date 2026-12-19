@@ -2230,6 +2230,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** The acting combatant's character has made its death save this turn. */
   deathSaveRolled?: boolean;
+  /** The characters whose death save is still owed from a turn the GM's Next Round passed over: the GM is sent all, a player their own. */
+  deathSavesOwed?: string[];
   /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
   turnId?: string;
 }

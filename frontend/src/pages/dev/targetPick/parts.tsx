@@ -1,10 +1,8 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
 // Small parts of /dev/target-pick shared by its cards and its log entries.
-// The consequence marks (half, resisted, immune, vulnerable) are a NEUTRAL
-// PLACEHOLDER: a dashed ring with the word's first letter, until Robin has
-// seen the designed symbols (handoff 15.12., task Symbole). Their name is a
-// tooltip and the words for a screen reader. Conditions use the app's own
+// The consequence marks (half, resisted, immune, vulnerable) are the shared ui/ConsequenceMark
+// with Robin's picked symbols (19.12.). Conditions use the app's own
 // state symbols (StateIcon).
 // ============================================
 
@@ -13,7 +11,6 @@ import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
 import SharedAbilityWord from '@/components/ui/AbilityWord';
 import SharedDcPart from '@/components/ui/DcPart';
-import Tooltip from '@/components/ui/Tooltip';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { tokenIcon, tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
@@ -22,13 +19,7 @@ import { cn } from '@/utils/cn';
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-export type MarkKind = 'half' | 'resistance' | 'immunity' | 'vulnerability';
-const MARK: Record<MarkKind, { word: string; letter: string }> = {
-  half: { word: 'Half damage, the save succeeded', letter: 'H' },
-  resistance: { word: 'Resisted', letter: 'R' },
-  immunity: { word: 'Immune', letter: 'I' },
-  vulnerability: { word: 'Vulnerable', letter: 'V' },
-};
+export { default as ConsequenceMark, type MarkKind } from '@/components/ui/ConsequenceMark';
 
 /** A save not yet rolled, worded like OutcomeWord (16 px bold on its capitals) in the muted ink: no pill, no fill, no border (Robin 18.12., step 4). */
 export function WaitingWord() {
@@ -38,19 +29,6 @@ export function WaitingWord() {
 /** The save this card asks for, worded like WaitingWord in the warning ink: no pill, no fill, no border (Robin 18.12., the save prompt). */
 export function YourSaveWord() {
   return <span data-outcome="yours" className={cn('text-base leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span>;
-}
-
-/** The placeholder symbol of a consequence: 16 px, dashed, neutral. */
-export function ConsequenceMark({ kind }: { kind: MarkKind }) {
-  const { word, letter } = MARK[kind];
-  return (
-    <Tooltip content={`${word}.`} tap>
-      <span role="img" aria-label={word} data-placeholder-mark={kind}
-        className="inline-grid size-4 shrink-0 place-items-center rounded-full border border-dashed border-ink-muted text-xs leading-none font-bold text-ink-muted">
-        <span className={CAP}>{letter}</span>
-      </span>
-    </Tooltip>
-  );
 }
 
 /** A creature's token as a 40 px ring (the library rows' symbol), in the colour of its kind. */

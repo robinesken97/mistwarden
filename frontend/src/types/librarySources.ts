@@ -114,4 +114,5 @@ export interface RuleParams {
   freeFeatAtLevel1?: boolean;
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';
+  unseenKillFeatures?: boolean;
 }
