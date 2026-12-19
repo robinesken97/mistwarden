@@ -216,7 +216,9 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   // Absent in archives from before snapping could be turned off: snapped, as those maps were.
   const snapTokens = map.snapTokens !== false || isHexGrid(grid);
   const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx) : [];
-  const wallSegments = prepareWalls(map.wallSegments, map, say);
+  // Walls get new ids: a glyph on a door follows its door to the new one.
+  const wallIds = new Map<string, string>();
+  const wallSegments = prepareWalls(map.wallSegments, map, say, wallIds);
   const lights = prepareLights(map.lights, map, say);
 
   // Fog whose grid is not the map's would be rebuilt fully hidden the first
@@ -230,7 +232,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   }
 
   const drawings = prepareDrawings([[map.drawings, 'drawings'], [map.annotations, 'annotations']], map, say);
-  const areas = prepareAreas(map.areas, map, say);
+  const areas = prepareAreas(map.areas, map, say, wallIds);
 
   // A map's picture and spirit layer can only be map pictures, as on Create
   // Map. One the archive names that came in as a token picture or a sound
@@ -392,7 +394,7 @@ type MapGeometry = { width: number; height: number; gridSize: number };
  * id: ids from an archive were never checked, and two walls sharing one
  * were each edited and deleted as the other.
  */
-function prepareWalls(raw: unknown, map: MapGeometry, say: (what: string) => void): unknown[] {
+function prepareWalls(raw: unknown, map: MapGeometry, say: (what: string) => void, newIds?: Map<string, string>): unknown[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
     say('left out its walls, which could not be read.');
@@ -405,7 +407,12 @@ function prepareWalls(raw: unknown, map: MapGeometry, say: (what: string) => voi
     const parsed = WallSegmentSchema.safeParse({ ...(entry !== null && typeof entry === 'object' ? entry : {}), id: randomUUID() });
     if (!parsed.success) invalid++;
     else if (!wallWithinMap(parsed.data, map)) outside++;
-    else walls.push(parsed.data);
+    else {
+      walls.push(parsed.data);
+      // The id it had in the archive, for a glyph on this door (prepareAreas).
+      const was = (entry as { id?: unknown }).id;
+      if (newIds && typeof was === 'string') newIds.set(was, parsed.data.id);
+    }
   }
   const kept = walls.slice(0, MAX_WALL_SEGMENTS);
   if (invalid) say(`left out ${count(invalid, 'wall or door', 'walls or doors')} the app cannot store.`);
@@ -497,7 +504,7 @@ export type PreparedArea = NewArea & { share: MarkupShare };
  * stores, placed on the map, and each share to its room (AREA_LIMITS); the
  * rest are left out and counted.
  */
-function prepareAreas(raw: unknown, map: MapGeometry, say: (what: string) => void): PreparedArea[] {
+function prepareAreas(raw: unknown, map: MapGeometry, say: (what: string) => void, wallIds: ReadonlyMap<string, string> = new Map()): PreparedArea[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
     say('left out its spell areas, which could not be read.');
@@ -514,8 +521,11 @@ function prepareAreas(raw: unknown, map: MapGeometry, say: (what: string) => voi
       continue;
     }
     held[share]++;
+    // A glyph on a door names the door by the id it had there; one whose door was left out goes off at the GM's word.
+    const door = parsed.data.triggerDoorId ? wallIds.get(parsed.data.triggerDoorId) ?? null : null;
+    const warded = parsed.data.triggerOn === 'door' ? { triggerDoorId: door, triggerOn: door ? 'door' as const : 'manual' as const } : {};
     // A concentration names a character of the campaign it came from: the imported area lasts until ended, by hand or its clock.
-    areas.push({ ...parsed.data, concentrationOf: null, share });
+    areas.push({ ...parsed.data, ...warded, concentrationOf: null, share });
   }
   if (left) say(`left out ${count(left, 'spell area')} the app cannot store.`);
   return areas;

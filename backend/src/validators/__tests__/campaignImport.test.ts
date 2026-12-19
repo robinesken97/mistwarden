@@ -235,3 +235,27 @@ it('keeps the senses of an imported token and drops what is not one', () => {
   for (const key of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const) expect(bad[key]).toBeUndefined();
 });
 
+
+describe("an imported map's glyph on a door (D3)", () => {
+  const OLD_DOOR = '0b4f1c1e-5a59-4d36-9d5f-3f0b6f0c2a11';
+  const glyph = (triggerDoorId: string) => ({ kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 75, anchorY: 75, triggerOn: 'door', triggerDoorId, hiddenFromPlayers: true });
+  const map = (areas: object[]) => ({
+    name: 'Vault', imageAssetRef: 'assets/vault.png', width: 10, height: 10, gridSize: 50, feetPerSquare: 5,
+    wallSegments: [{ id: OLD_DOOR, x1: 100, y1: 100, x2: 100, y2: 150, type: 'door-locked', lockDc: 15 }], areas,
+  });
+  const prepared = (raw: object) =>
+    prepareMap(raw, { index: 0, importTokens: true, remapAsset: () => null, isMapPicture: () => true, isTokenPicture: () => true, report: new ImportReport() });
+
+  it('follows its door to the id the door gets', () => {
+    const out = prepared(map([glyph(OLD_DOOR)]))!;
+    const door = (out.data.wallSegments as Array<{ id: string; lockDc?: number }>)[0];
+    expect(door.id).not.toBe(OLD_DOOR);
+    expect(door.lockDc).toBe(15);
+    expect(out.areas[0]).toMatchObject({ triggerOn: 'door', triggerDoorId: door.id });
+  });
+
+  it('whose door is not in the archive, goes off at the GM\'s word', () => {
+    const out = prepared(map([glyph('5e0d8d64-0b0b-4a55-8a51-3b1f0f2c9e01')]))!;
+    expect(out.areas[0]).toMatchObject({ triggerOn: 'manual', triggerDoorId: null });
+  });
+});

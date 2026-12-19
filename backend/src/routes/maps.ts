@@ -68,7 +68,9 @@ import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_S
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
-import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
+import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
+import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
@@ -2519,7 +2521,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2538,6 +2540,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
             ? 'Position must be a hex whose centre is on the map'
             : `Position must be within map bounds (0-${fresh.width-1}, 0-${fresh.height-1})`,
         };
+      }
+
+      // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+      if (requested && !isGM && lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh))) {
+        return { status: 403, error: 'Forbidden', message: DOOR_LOCKED };
       }
 
       // Metadata is merged into what the token already holds, so the size
@@ -3115,23 +3122,26 @@ router.put('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Resp
       return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid segments' });
     }
     const next = parsed.data;
-    const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<unknown>> => {
+    const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<{ before: unknown; stored: WallSegment[] }>> => {
       const fresh = await tx.map.findUnique({ where: { id }, select: { ...GEOMETRY, wallSegments: true } });
       if (!fresh) return MAP_GONE;
       if (wallOutsideMap(next, fresh, fresh.wallSegments)) {
         return { status: 400, error: 'Validation Error', message: WALL_OUTSIDE_MAP_MESSAGE };
       }
-      await tx.map.update({ where: { id }, data: { wallSegments: toJson(next) } });
-      return { done: fresh.wallSegments };
+      // Arcane Lock put on a shut door locks it (services/doorLocks.ts).
+      const stored = arcaneLocksApplied(storedWalls(fresh.wallSegments), next);
+      await tx.map.update({ where: { id }, data: { wallSegments: toJson(stored) } });
+      return { done: { before: fresh.wallSegments, stored } };
     });
     if (!('done' in outcome)) return sendRefusal(res, outcome);
 
     // The same events the socket wall edits send, to those who may read the
     // map; a player whose walls are as they were is told nothing.
-    const before = outcome.done;
-    await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, next));
-    if (wallListChangeReachesPlayers(before, next)) resendSightAfterChange(getSocketInstance(), campaignId, id);
-    return res.status(200).json({ segments: next });
+    const { before, stored } = outcome.done;
+    await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, before, stored));
+    if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(getSocketInstance(), campaignId, id);
+    await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors(storedWalls(before), stored), null);
+    return res.status(200).json({ segments: stored });
   } catch (error) {
     logger.error('Error replacing wall segments', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update wall segments.' });
@@ -3155,7 +3165,8 @@ router.post('/:id/walls', campaignGM, async (req: AuthenticatedRequest, res: Res
       return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid segment' });
     }
 
-    const segment = parsed.data;
+    // Arcane Lock on a new shut door locks it (services/doorLocks.ts).
+    const segment = arcaneLockApplied(undefined, parsed.data);
     const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<number>> => {
       const fresh = await tx.map.findUnique({ where: { id }, select: { ...GEOMETRY, wallSegments: true } });
       if (!fresh) return MAP_GONE;
@@ -3224,7 +3235,7 @@ router.post('/:id/walls/batch', campaignGM, async (req: AuthenticatedRequest, re
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation Error', message: `Wall ${index}: ${parsed.error.issues[0]?.message ?? 'Invalid segment'}` });
       }
-      segments.push(parsed.data);
+      segments.push(arcaneLockApplied(undefined, parsed.data));
     }
 
     const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<{ before: WallSegment[]; after: WallSegment[]; added: WallSegment[]; skipped: SkippedWall[] }>> => {
@@ -3342,6 +3353,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
     const { before, after } = outcome.done;
     await tellMapReadersAs(campaignId, id, 'wall:updated', (role) => wallChangeSentTo(role, id, before, after));
     if (wallChangeReachesPlayers(before, after)) resendSightAfterChange(getSocketInstance(), campaignId, id);
+    await triggersAfterDoorOpened(getSocketInstance(), campaignId, id, openedDoors([before], [after]), null);
     return res.status(200).json({ segment: after });
   } catch (error) {
     logger.error('Error updating wall segment', { err: error });

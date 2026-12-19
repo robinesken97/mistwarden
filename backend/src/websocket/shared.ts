@@ -364,6 +364,12 @@ export const SOCKET_CEILINGS = {
   },
   // A trigger's card answered (Mistwarden, C-p10).
   'trigger.resolve': gmEvent('trigger answers'),
+  // A trigger the DM sets off by hand, and Knock cast on a door (Mistwarden, D3).
+  'trigger.fire': gmEvent('triggers set off'),
+  'door.knock': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many doors knocked at once. Wait a moment, then try again.',
+  },
   // Effects at the table (Mistwarden, 2026-12-12): a tap each in the web client, a tool call each from the bridge.
   'effect.apply': {
     windows: [{ limit: 50, windowMs: SECOND }],
