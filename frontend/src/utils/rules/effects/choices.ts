@@ -100,9 +100,10 @@ export const CHOICE_SPELLS_MAX = 20;
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const lower = (s: unknown): string => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 const optionId = (name: string): string => name.trim().toLowerCase();
-/** A pick's spells as stored: names, each once, the readable ones. */
+/** A pick's spells as stored: names, the first of each, the readable ones. */
 const spellNames = (raw: unknown): string[] => (Array.isArray(raw)
-  ? [...new Map(raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [[lower(n), n.trim()] as const] : []))).values()].slice(0, CHOICE_SPELLS_MAX)
+  ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : []))
+    .filter((n, i, all) => all.findIndex((m) => lower(m) === lower(n)) === i).slice(0, CHOICE_SPELLS_MAX)
   : []);
 
 /** The sheet's picks as stored, each readable one; none for anything else. */
