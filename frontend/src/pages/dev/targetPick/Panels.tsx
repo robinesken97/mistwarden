@@ -350,7 +350,8 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         // from the line's top, r14a2); from 30 rem it has its column.
         line={(
           <>
-            <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />
+            {/* Trimmed as a block of its own, so the line under it starts --row-l2 under its baseline (a line before a nested block keeps its descent). */}
+            <span className={cn('block', CAP)}><SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} /></span>
             <span className="mt-(--row-l2) block @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
           </>
         )} data-result={id}
