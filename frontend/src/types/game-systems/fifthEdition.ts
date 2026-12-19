@@ -483,6 +483,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;
+  /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
+  overchannelUsed?: number;
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
   currency?: FifthEditionCurrency;

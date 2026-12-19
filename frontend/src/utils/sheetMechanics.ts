@@ -19,7 +19,7 @@ import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
 import { applyHitPointChange, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { collectModifiers, defendedDamage, hpMaxBonus, type DamageType, type DefenseResult, type Effect, type HitTraits } from '@/utils/rules/effects';
+import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
@@ -292,11 +292,25 @@ export function castLevels(sheet: Pick<Sheet, 'spellcasting'>, spellLevel: numbe
   return levels.length ? levels : [{ level: Math.max(1, spellLevel), left: 0 }];
 }
 
-/** The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual)", "casts Light"; with the roll it made: "casts Fireball (4th level) · 9d6 = 31". */
-export function castText(name: string, how: { level: number } | { source: string; level?: number } | 'ritual' | null, roll?: string | null): string {
+/**
+ * The log line of a cast: "casts Fireball (3rd level)", "casts Detect Magic (ritual, 10 minutes longer)", "casts Light"; with the roll it made:
+ * "casts Fireball (4th level) · 9d6 = 31"; with its casting options (rules/effects/castingOptions.ts): "casts Fireball (3rd level, Careful Spell)".
+ */
+export function castText(name: string, how: { level: number } | { source: string; level?: number } | 'ritual' | null, roll?: string | null, options: readonly string[] = []): string {
   // A spell a feature gives without a slot says the feature: "casts Hellish Rebuke (2nd level, Infernal Legacy)".
-  const where = how === 'ritual' ? ' (ritual)' : !how ? '' : 'source' in how ? ` (${[how.level ? levelName(how.level) : null, how.source].filter(Boolean).join(', ')})` : ` (${levelName(how.level)})`;
-  return `casts ${name}${where}${roll ? ` · ${roll}` : ''}`;
+  const head = how === 'ritual' ? ['ritual, 10 minutes longer'] : !how ? [] : 'source' in how ? [how.level ? levelName(how.level) : null, how.source] : [levelName(how.level)];
+  const parts = [...head, ...options].filter(Boolean);
+  return `casts ${name}${parts.length ? ` (${parts.join(', ')})` : ''}${roll ? ` · ${roll}` : ''}`;
+}
+
+/** The sheet after a cast's Metamagic is spent from its sorcery points (Font of Magic's pool); throws where too few are left. */
+export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[], spellLevel: number): Sheet {
+  if (options.length === 0) return sheet;
+  const spent = namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, metamagicTotal(options, spellLevel), sheet);
+  if ('problem' in spent) throw new Error(`${spent.problem}.`);
+  const out = { ...sheet, featuresAndTraits: spent.features };
+  delete (out as Record<string, unknown>).features;
+  return out;
 }
 
 /** The sheet after a cast at `level`: a pact slot of that level spent where one is left, else a slot of that level, or none when the mode leaves it (or the player declined). */
