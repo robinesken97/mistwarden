@@ -176,7 +176,9 @@ const GroupSpine = ({ flush = false }: { flush?: boolean }) => (
 );
 
 /** One width for each column of the wide form, the same x in every entry: ring + text, dice (the rest), consequence, outcome, symbol + sum. A save's text column is 2 rem narrower: its indent. */
-const WIDE_REST = 'minmax(9rem,1fr) 9rem 8.5rem 5.5rem';
+// The total column is 1 rem wider than the figure-and-symbol group needed (Robin 18.12., 06c: the figure on the line, its symbol hanging left), so a
+// three-digit total's symbol keeps about 16 px of air to the column's hairline; the outcome column gives that rem back ("Success" needs 5 rem).
+const WIDE_REST = 'minmax(9rem,1fr) 9rem 7.5rem 6.5rem';
 const wideGrid = (indented: boolean) => `var(--row-ring) minmax(0,${indented ? 'calc(16.5rem - var(--row-ring) - var(--row-lead-gap))' : '16.5rem'}) ${WIDE_REST}`;
 /** A column's hairline at its left, as tall as the entry's text block (rules 2, R19), 16 px of air to its content. */
 const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-ink/12';
