@@ -1123,6 +1123,10 @@ select:not([multiple], [size]) {
 .library-filters > :first-child { margin-left: -.75rem; }
 .library-filters > :last-child { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 .library-filters > :only-child { margin-left: auto; }
+/* A lone filter stands flush left on the text line (the picker's: a single filter is never pushed to the right). */
+.library-filters-start > :only-child { margin-left: -.75rem; margin-right: 0; }
+.library-filters-start > .library-filter:only-child { justify-items: start; }
+.library-filters-start > .library-filter:only-child > [role=combobox] { justify-content: start; }
 .library-filters-line { flex: none; width: 1px; height: 1.75rem; background-color: var(--row-rule); margin-left: calc(.25rem - var(--chevron-ink-in)); }
 /* A slot as wide as the filter's longest closed words (FilterSelect widest), each held open unseen in the select's own box
    (12 px, the words, 6 px, the 20 px chevron, 8 px); narrower only where the row has no room for all (Items at 360 px), a middle

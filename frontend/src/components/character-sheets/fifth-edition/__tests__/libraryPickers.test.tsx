@@ -206,7 +206,9 @@ describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
       </QueryClientProvider>
     );
     await screen.findByRole('button', { name: 'Add Hush Bell' });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 1', 'Level 2']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Level 1', 'Level 2']);
+    // The group's count stands beside its head.
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 11', 'Level 21']);
     expect(within(screen.getByRole('region', { name: 'Level 2' })).getByRole('button', { name: 'Add Sleet Lance' })).toBeInTheDocument();
     expect(screen.getByText('2 spells')).toBeInTheDocument();
   });

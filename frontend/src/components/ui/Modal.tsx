@@ -7,7 +7,7 @@
 // hardcoded parchment rgba() that broke non-default themes.
 // ============================================
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -27,8 +27,8 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
-  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.). */
-  icon?: LucideIcon;
+  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.); or a drawn 20 px element (a class's symbol, SymbolGlyph). */
+  icon?: LucideIcon | ReactElement;
   /** The tile icon's ink class (brand ink by default). */
   iconInk?: string;
   /**
@@ -126,6 +126,8 @@ export default function Modal({
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
+  // An element passed as the icon is new on every render; the head measures again only when a tile appears or goes.
+  const hasIcon = !!Icon;
 
   const handleClose = () => {
     if (!closeDisabled) onClose();
@@ -175,7 +177,7 @@ export default function Modal({
       observer.disconnect();
       document.fonts?.removeEventListener?.('loadingdone', remeasure);
     };
-  }, [open, title, Icon]);
+  }, [open, title, hasIcon]);
 
   const handle = phoneSheet && phoneSheetHandle;
   /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */

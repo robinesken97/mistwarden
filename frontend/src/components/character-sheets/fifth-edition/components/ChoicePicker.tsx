@@ -15,11 +15,12 @@
  */
 
 import { useId, useState } from 'react';
-import { BookOpen } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { apiErrorMessage } from '@/utils/errors';
+import { choiceSymbol } from '@/utils/optionIcons';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import type { ChoiceLearnView, ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
 import { PickerDialog, SpellPicker } from './LibraryPicker';
@@ -93,10 +94,11 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const give = (option: ChoiceOptionView, text?: string) => void run(out
     ? { action: 'swap', feature: choice.feature, out: out.name, option: option.name, ...(text && { detail: text }) }
     : { action: 'pick', feature: choice.feature, option: option.name, ...(text && { detail: text }) });
-  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }) }));
+  // Every row carries its class's symbol (an option's own where one is listed, optionIcons choiceSymbol).
+  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, symbol: choiceSymbol(choice.className, p.option), ...(p.detail && { parts: [p.detail] }) }));
   // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
   const full = !replace && choice.open === 0 && choice.picked.length > 0;
-  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, symbol: choiceSymbol(choice.className, o.option), parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
   const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
     : replace ? offered
       : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
@@ -108,8 +110,8 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   return (
     <PickerDialog
       title={choice.name}
-      // [C] The Features tab's own icon (FifthEditionCharacterEditor), for a feature's option.
-      icon={BookOpen}
+      // The class's symbol, as its feature rows on the sheet carry it.
+      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
       what="options"
       action={replace && !out ? 'Replace' : 'Choose'}
       search={search}
@@ -190,6 +192,9 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       action="Choose"
       maxLevel={learn.level}
       classLists={learn.list ? [learn.list] : undefined}
+      // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
+      byClass={!learn.list}
+      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
       onPick={(spell) => { void run({ action: 'learn', feature: choice.feature, option: pick.name, spellId: spell.id }); return ''; }}
       onClose={onClose}
       rowState={(spell) => {

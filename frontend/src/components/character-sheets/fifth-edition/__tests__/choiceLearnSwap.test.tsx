@@ -42,6 +42,8 @@ function Harness({ feature, learn, server = choiceServer(sample('tome')), spy }:
     ? <LearnPicker choice={choice} option={TOME} campaignId={null} change={change} onClose={() => {}} />
     : <ChoicePicker choice={choice} change={change} onClose={() => {}} />);
 }
+/** A spell on several class lists stands under each of them: its first button (chosen in one is chosen in all, see the test below). */
+const first = (name: string) => screen.getAllByRole('button', { name })[0];
 /** The sheet's cantrips: typed by name, and spell rows of level 0 (where the Tome writes its own). */
 const cantrips = (server: ReturnType<typeof choiceServer>) => {
   const casting = server.sheet().spellcasting as { cantrips: string[]; spells: Array<{ name: string; level: number }> };
@@ -51,12 +53,19 @@ const cantrips = (server: ReturnType<typeof choiceServer>) => {
 describe("Pact of the Tome's cantrips", () => {
   it('lists the cantrips of every class, none above, the chosen one checked, with the count', async () => {
     render(<Harness feature={PACT} learn />);
-    expect(await screen.findByRole('button', { name: 'Choose Fire Bolt' })).toBeEnabled();
+    await screen.findAllByRole('button', { name: 'Choose Fire Bolt' });
+    expect(first('Choose Fire Bolt')).toBeEnabled();
     // Wizard, Cleric, Bard, Druid: any class's list.
     for (const name of ['Sacred Flame', 'Vicious Mockery', 'Shillelagh']) expect(screen.getByRole('button', { name: `Choose ${name}` })).toBeInTheDocument();
     expect(screen.queryByText('Magic Missile')).toBeNull();
     expect(screen.queryByText('Hex')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Take back Guidance' })).toHaveAttribute('aria-pressed', 'true');
+    // Guidance is on the Cleric's and the Druid's list: it stands under both, chosen in both.
+    expect(screen.getAllByRole('button', { name: 'Take back Guidance' })).toHaveLength(2);
+    for (const check of screen.getAllByRole('button', { name: 'Take back Guidance' })) expect(check).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard']);
+    // The Tome offers cantrips only: one level, so the class is the filter and the level filter is not drawn.
+    expect(screen.queryByRole('combobox', { name: 'Level' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Class' })).toBeInTheDocument();
     expect(screen.getByText('1 of 3 chosen')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Pact of the Tome' })).toBeInTheDocument();
   });
@@ -65,11 +74,12 @@ describe("Pact of the Tome's cantrips", () => {
     const server = choiceServer(sample('tome'));
     const spy = vi.fn();
     render(<Harness feature={PACT} learn server={server} spy={spy} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose Fire Bolt' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Choose Fire Bolt' }))[0]);
     await screen.findByText('2 of 3 chosen');
     expect(spy).toHaveBeenCalledWith({ action: 'learn', feature: PACT, option: 'Pact of the Tome', spellId: 'spell-fire-bolt' });
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance', 'Fire Bolt']);
-    expect(screen.getByRole('button', { name: 'Take back Fire Bolt' })).toBeInTheDocument();
+    // On the Sorcerer's and the Wizard's list: chosen under both.
+    expect(screen.getAllByRole('button', { name: 'Take back Fire Bolt' })).toHaveLength(2);
   });
 
   it('shows the server\'s refusal of a cantrip known already, and nothing changes', async () => {
@@ -85,18 +95,18 @@ describe("Pact of the Tome's cantrips", () => {
     const server = choiceServer(sample('tome'));
     const spy = vi.fn();
     render(<Harness feature={PACT} learn server={server} spy={spy} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose Light' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Choose Light' }))[0]);
     await screen.findByText('2 of 3 chosen');
-    fireEvent.click(screen.getByRole('button', { name: 'Choose Mage Hand' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Choose Mage Hand' })[0]);
     await screen.findByText('3 of 3 chosen. Remove one to choose another.');
-    expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toBeDisabled();
-    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).queryByText('No picks left.')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toHaveAccessibleDescription('3 of 3 chosen. Remove one to choose another.');
-    fireEvent.click(screen.getByRole('button', { name: 'Take back Guidance' }));
+    expect(screen.getAllByRole('button', { name: 'Choose Fire Bolt' })[0]).toBeDisabled();
+    expect(within(screen.getAllByRole('button', { name: 'Choose Fire Bolt' })[0].closest('li') as HTMLElement).queryByText('No picks left.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Choose Fire Bolt' })[0]).toHaveAccessibleDescription('3 of 3 chosen. Remove one to choose another.');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Take back Guidance' })[0]);
     await screen.findByText('2 of 3 chosen');
     expect(spy).toHaveBeenLastCalledWith({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Light', 'Mage Hand']);
-    expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: 'Choose Fire Bolt' })[0]).toBeEnabled();
   });
 });
 

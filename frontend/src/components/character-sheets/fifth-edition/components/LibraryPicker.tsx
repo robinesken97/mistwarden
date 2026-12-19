@@ -7,19 +7,21 @@
  *
  * PickerDialog is the one picker design of every screen (Robin 13.12., night
  * briefs B15; mocks aura-zone 6, itemvar 12, round 5 and 7): a search field
- * with the hit count in it, up to two ghost filters side by side, the rows as
- * library rows (40 px ring, name 16/20 bold, the key facts 6 px under it with
- * short hairlines) grouped under 16/20 headers with their count (by level,
- * by kind), one action in a fixed 80 px slot ("Add", "Use"), and the row
- * already chosen filled one step lighter with an accent check in that slot.
+ * with the hit count in it (left out where the one group's own count says it),
+ * up to two filters in the Library's filter row (a filter with nothing to
+ * choose is not passed; a lone one stands flush left), the rows as library
+ * rows (40 px ring, name 16/20 bold, the key facts 6 px under it with short
+ * hairlines) grouped under 16/20 headers with their count beside them (by
+ * level, by kind, by class with the class's symbol), one action in a fixed
+ * 80 px slot ("Add", "Use"), and the row already chosen filled one step
+ * lighter with an accent check in that slot.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { Children, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
@@ -28,7 +30,10 @@ import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
-import { metaNodes } from '@/components/campaign/LibraryRow';
+import { FilterSelect, metaNodes } from '@/components/campaign/LibraryRow';
+import { LibraryFilterRow } from '@/components/campaign/LibraryControls';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { classPicture } from '@/utils/libraryRowContent';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
@@ -37,6 +42,8 @@ import type { SpellSummary } from '@/types/spells';
 const SHOWN_MAX = 200;
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const MUNDANE = 'mundane';
+/** The last group of a spell picker by class: spells on no class's list. */
+const NO_LIST = 'Other spells';
 
 interface Row {
   id: string;
@@ -123,17 +130,22 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
       what="items"
       search={search}
       onSearch={setSearch}
-      filters={<>
-        <Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="">All kinds</option>
-          {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
-        </Select>
-        <Select aria-label="Rarity" value={rarity} onChange={(e) => setRarity(e.target.value)}>
-          <option value="">All rarities</option>
-          <option value={MUNDANE}>Mundane</option>
-          {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
-        </Select>
-      </>}
+      // A filter with one thing to choose is not drawn (the library's own filters, LibraryFilterRow).
+      filters={[
+        kinds.length > 1 && (
+          <FilterSelect key="kind" aria-label="Kind" widest={['Kind', ...kinds.map(capital)]} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All kinds</option>
+            {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+          </FilterSelect>
+        ),
+        rarities.length > 0 && (
+          <FilterSelect key="rarity" aria-label="Rarity" widest={['Rarity', MUNDANE, ...rarities].map(capital)} short={rarity === '' ? 'Rarity' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
+            <option value="">All rarities</option>
+            <option value={MUNDANE}>Mundane</option>
+            {rarities.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
+          </FilterSelect>
+        ),
+      ]}
       query={query}
       total={items.length}
       rows={shown.map((i) => ({
@@ -152,43 +164,67 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
   );
 }
 
+/** The class lists a spell stands under: those it is on (of the asked ones), else the last group. */
+function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] {
+  const on = (spell.classes ?? []).filter((c) => !classLists?.length || classLists.some((l) => l.trim().toLowerCase() === c.toLowerCase()));
+  return on.length > 0 ? on : [NO_LIST];
+}
+
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 /** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
-/** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). */
+/** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
+/** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
-  maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string;
+export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
+  maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
   rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy'>;
 }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
+  const [list, setList] = useState('');
+  const classed = byClass ?? (classLists?.length ?? 0) > 1;
   const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, classLists]);
-  // By level, then name: the picker lists them under their level.
-  const shown = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
+  const lists = useMemo(() => [...new Set(spells.flatMap((s) => listsOf(s, classLists)))].sort((a, b) => Number(a === NO_LIST) - Number(b === NO_LIST) || a.localeCompare(b)), [spells, classLists]);
+  // Rows: by level, then name, under their level; or under each class list they are on, each list's by level then name.
+  const found = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  const placed = classed ? lists.flatMap((l) => (list === '' || list === l ? found.filter((s) => listsOf(s, classLists).includes(l)).map((s) => [l, s] as const) : [])) : found.map((s) => [levelInWords(s.level), s] as const);
+  // A filter with nothing to choose is not drawn: one level (cantrips only) leaves the level filter out, and a classed list with one level offers the class instead.
+  const levelFilter = maxLevel > 0;
+  const classFilter = classed && !levelFilter && lists.length > 1;
   return (
     <PickerDialog
       campaignId={campaignId}
       title={title}
-      icon={Sparkles}
+      icon={icon}
       action={action}
       chosenId={chosenId}
       what="spells"
       search={search}
       onSearch={setSearch}
-      filters={
-        <Select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)}>
-          <option value="">All levels</option>
-          {LEVELS.filter((l) => l <= maxLevel).map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-        </Select>
-      }
+      filters={[
+        levelFilter && (
+          <FilterSelect key="level" aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+            <option value="">All levels</option>
+            {LEVELS.filter((l) => l <= maxLevel).map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+          </FilterSelect>
+        ),
+        classFilter && (
+          <FilterSelect key="class" aria-label="Class" widest={['Class', ...lists]} short={list === '' ? 'Class' : list} value={list} onChange={(e) => setList(e.target.value)}>
+            <option value="">All classes</option>
+            {lists.map((l) => <option key={l} value={l}>{l}</option>)}
+          </FilterSelect>
+        ),
+      ]}
       query={query}
       total={spells.length}
-      rows={shown.map((s) => {
-        const facts: React.ReactNode[] = [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
-        return { id: s.id, name: s.name, parts: facts, group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) };
+      groupPicture={classed ? (group) => classPicture({ name: group }) : undefined}
+      rows={placed.map(([group, s]) => {
+        // By class, a level beside the facts where the list offers more than one.
+        const facts: React.ReactNode[] = [classed && levelFilter && levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
+        return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) };
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
@@ -207,20 +243,22 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId, toggles }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, action = 'Add', chosenId, toggles }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
-  /** The title's tile: the library's icon (items, spells), as its tab shows it. */
-  icon: LucideIcon;
+  /** The title's tile: the library's icon (items, spells), as its tab shows it; a drawn 20 px element for a class's symbol (SymbolGlyph). */
+  icon: LucideIcon | ReactElement;
   what: string;
   search: string;
   onSearch: (value: string) => void;
-  /** Up to two ghost Selects; they share the row in equal columns. */
+  /** Up to two FilterSelects as a list (an entry that is false is left out), drawn in the Library's filter row; a filter with one thing to choose is not passed, none passed draws no row. */
   filters: React.ReactNode;
   query: { isLoading: boolean; isError: boolean; error: unknown };
   total: number;
   rows: Row[];
+  /** A group's symbol picture before its head (a class's), where it has one. */
+  groupPicture?: (group: string) => string | undefined;
   onPick: (id: string) => string;
   onClose: () => void;
   /** The action's word in each row's slot: "Add" (a sheet), "Use" (a field that takes one). Its button is named "<action> <name>". */
@@ -233,6 +271,10 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
   const shownRows = rows.slice(0, SHOWN_MAX);
+  const filterList = Children.toArray(filters);
+  // A row under two groups (a spell on two class lists) is one row of the list: counted once, chosen in both.
+  const found = new Set(rows.map((r) => r.id)).size;
+  const byGroup = grouped(shownRows);
   // One set of columns for the whole list, so every row's toggle and action stand in the same place.
   const symbols = shownRows.some((r) => r.symbol);
   const details = shownRows.some((r) => r.details);
@@ -255,10 +297,12 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           <Search className="size-4" aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
             className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
-          {!query.isLoading && !query.isError && <span aria-live="polite" className="text-[13px] whitespace-nowrap">{hits(rows.length, what)}</span>}
+          {/* One group says its own count: the hit count is left out then, so no number stands twice. */}
+          {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className="text-[13px] whitespace-nowrap">{hits(found, what)}</span>}
         </label>}
         {toggles?.summary}
-        {filters && <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">{filters}</div>}
+        {/* The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
+        {filterList.length > 0 && <div className="-mt-2 -mb-3"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
@@ -266,17 +310,14 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         {!query.isLoading && !query.isError && rows.length === 0 && (
           <p className="py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
         )}
-        {grouped(shownRows).map(({ group, rows: list }, g, groups) => (
+        {byGroup.map(({ group, rows: list }, g, groups) => (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
           <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
               // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
-              // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it, under its count.
-              // The count muted 16/400 on the header's baseline, outside the heading so the heading names the group alone.
-              <>
-                <BlockHeader tone="sub" as="h3" className="mt-(--grp-line) mb-[calc(var(--sub-gap)-var(--row-air))] pr-11">{group}</BlockHeader>
-                <span className="absolute top-(--grp-line) right-0 flex h-(--row-sub) items-center text-base leading-5 text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{rows.filter((r) => r.group === group).length}</span></span>
-              </>
+              // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
+              // The count muted 16/400 on the header's baseline right beside it (BlockHeader count, as the token roster's and the creature library's); a class's symbol before it, 20 px in the accent ink.
+              <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />} className="mt-(--grp-line) mb-[calc(var(--sub-gap)-var(--row-air))]">{group}</BlockHeader>
             )}
             {/* No hairline over the first row, under a sub-header or not (ROWS). */}
             <ul className="[&>li:first-child]:border-t-0">
@@ -285,6 +326,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                 // Several can be chosen at once in a toggling picker: no fill then (two filled rows would lose the line between them), the check button says it.
                 const filled = chosen && !toggles;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);
+                // A row under two groups opens in its own (the same id twice on the page would break the aria links).
+                const rk = `${g}-${r.id}`;
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
                   <li key={r.id} className={cn('border-t', filled || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
@@ -296,9 +339,9 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
-                        <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(r.id)} aria-controls={`pick-details-${r.id}`} onClick={() => toggle(r.id)}
+                        <button type="button" aria-label={`Show description of ${r.name}`} aria-expanded={open.has(rk)} aria-controls={`pick-details-${rk}`} onClick={() => toggle(rk)}
                           className="touch-target grid size-11 place-items-center rounded-[10px] text-ink-muted hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
-                          <ChevronDown className={cn('size-5 transition-transform', open.has(r.id) && 'rotate-180')} aria-hidden="true" />
+                          <ChevronDown className={cn('size-5 transition-transform', open.has(rk) && 'rotate-180')} aria-hidden="true" />
                         </button>
                       ) : <span />)}
                       {chosen && toggles
@@ -307,7 +350,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
                         : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
                     </div>
-                    {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
+                    {r.details && open.has(rk) && <div id={`pick-details-${rk}`}>{r.details}</div>}
                   </li>
                 );
               })}

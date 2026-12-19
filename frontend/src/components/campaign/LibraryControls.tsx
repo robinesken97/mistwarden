@@ -74,14 +74,13 @@ export const FILTER_SET = 'font-semibold text-brand-ink';
  * starts under. Between two filters a 28 px hairline, in the middle of the free space between their slots' inks (FilterSelect
  * `widest`), so it stands at one place whatever is chosen.
  */
-export function LibraryFilterRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="border-b border-(--row-rule) px-4 py-1">
-      <div role="group" aria-label="Filters" className="library-filters">
-        {Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>)}
-      </div>
+export function LibraryFilterRow({ children, inline = false }: { children: ReactNode; /** Inside a dialog (the pickers): no frame of its own, the dialog's edges are the row's, and a lone filter stands flush left. */ inline?: boolean }) {
+  const filters = (
+    <div role="group" aria-label="Filters" className={cn('library-filters', inline && 'library-filters-start')}>
+      {Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>)}
     </div>
   );
+  return inline ? filters : <div className="border-b border-(--row-rule) px-4 py-1">{filters}</div>;
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

@@ -19,8 +19,7 @@ import QuantitySelect from '@/components/ui/QuantitySelect';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Tooltip from '@/components/ui/Tooltip';
 import { CAP, OnOff, SettingsCard } from '@/components/ui/SettingsBlocks';
-import { Select } from '@/components/ui/Input';
-import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { FilterSelect, ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { itemType } from '@/utils/libraryRowContent';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
@@ -113,10 +112,10 @@ function PickerSample() {
   const shown = PICKER_ROWS.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
   return (
     <PickerDialog title="Choose a spell" icon={Sparkles} what="spells" search={search} onSearch={setSearch} action="Use" chosenId="sg"
-      filters={<>
-        <Select aria-label="Level" defaultValue=""><option value="">All levels</option><option value="3">Level 3</option><option value="4">Level 4</option></Select>
-        <Select aria-label="Shape" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></Select>
-      </>}
+      filters={[
+        <FilterSelect key="level" aria-label="Level" widest={['Level', 'Lv 4']} short="Level" defaultValue=""><option value="">All levels</option><option value="3">Level 3</option><option value="4">Level 4</option></FilterSelect>,
+        <FilterSelect key="shape" aria-label="Shape" widest={['Any shape', 'Area only']} short="Area only" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></FilterSelect>,
+      ]}
       query={{ isLoading: false, isError: false, error: null }} total={PICKER_ROWS.length} rows={shown}
       onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}`} onClose={() => {}} />
   );
