@@ -47,8 +47,26 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
     }),
   },
   {
+    id: 'tomefull', caption: 'Warlock 5: Pact of the Tome 3 of 3 cantrips chosen (the rest of the list is off, with its reason)',
+    data: base({
+      class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }], spellcasting: {
+        cantrips: ['Eldritch Blast'],
+        spells: ['Guidance', 'Light', 'Mage Hand'].map((name) => ({ level: 0, name, prepared: false, ritual: false, concentration: false, librarySpellId: `spell-${name.toLowerCase().replace(/\W+/g, '-')}`, fromChoice: { feature: 'class:warlock:pact boon', option: 'pact of the tome' } })),
+      },
+      featuresAndTraits: [feature('Eldritch Invocations', 'warlock', 2), feature('Pact Boon', 'warlock', 3), { name: 'Pact of the Tome', description: '' }],
+      choices: [{ feature: 'class:warlock:pact boon', option: 'pact of the tome', level: 3, spells: ['Guidance', 'Light', 'Mage Hand'] }],
+    }),
+  },
+  {
     id: 'fighter', caption: 'Fighter 1: Fighting Style not chosen, and no feature row for it on the sheet',
     data: base({ class: 'Fighter', level: 1, classes: [{ name: 'Fighter', level: 1 }] }),
+  },
+  {
+    id: 'champion', caption: 'Champion 10: Fighting Style Archery chosen; the second style (Additional Fighting Style) offers the rest, Archery as taken already',
+    data: base({
+      class: 'Fighter', level: 10, classes: [{ name: 'Fighter', level: 10, subclass: 'Champion' }],
+      choices: [{ feature: 'class:fighter:fighting style', option: 'archery', level: 10 }],
+    }),
   },
   {
     id: 'sorcerer', caption: 'Sorcerer 3: Metamagic 2 of 2 chosen (nothing left to choose)',
@@ -99,7 +117,7 @@ export function choiceServer(initial: Record<string, unknown>, rows: readonly Ma
         if (change.action === 'forget') return forgetChoiceSpell(sheet, rows, change);
         // The route reads the spell from the campaign's library by its id.
         const found = library.find((s) => s.id === change.spellId);
-        if (!found) return { ok: false, error: 'That spell is not in the library' };
+        if (!found) return { ok: false, error: 'That spell is not in the library.' };
         return learnChoiceSpell(sheet, rows, { feature: change.feature, option: change.option, spell: { name: found.name, level: found.level, classes: found.classes, librarySpellId: found.id } });
       })();
       if (!result.ok) throw refused(result.error);
