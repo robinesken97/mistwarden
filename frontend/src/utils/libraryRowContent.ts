@@ -19,7 +19,7 @@ import { filledStructure } from '@/utils/rules/effects/itemFields';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
-import { SPELL_SCHOOL_ONLY, SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
+import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
 
 /** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
@@ -417,7 +417,6 @@ function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): 
   const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
   const own = spellOwnSymbol(input.name);
   if (own) return { spec: { ...school, ...own }, rule: 'glyph' };
-  if (SPELL_SCHOOL_ONLY.has(spellKey(input.name))) return { spec: school, rule: 'school' };
   const icon = spellMarkOf(input.name);
   if (icon) return { spec: { ...school, ...icon }, rule: 'icon' };
   if (input.healing) return { spec: { ...school, src: ICON_URLS['glyph-hospital-cross'] ?? school.src }, rule: 'healing' };
@@ -427,7 +426,7 @@ function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): 
 
 /**
  * A spell's symbol, ringed in its school's colour: its own glyph by SRD name (with its family tier), else an existing icon that fits it by name
- * (spellMarks.ts), else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one; SPELL_SCHOOL_ONLY goes straight to it). A bare
+ * (spellMarks.ts), else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare
  * school gives the school's, as every caller without a spell at hand (a pick, a grey ring with `null`) does.
  */
 export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
