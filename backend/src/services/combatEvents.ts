@@ -1273,7 +1273,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const fight = getCombatState(campaignId);
   const ofRound = fight.active
     ? prisma.combatEvent.findMany({
-      where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
+      where: { campaignId, createdAt: { gte: new Date(now - 3600_000), ...(cleared && { gt: cleared }) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
       orderBy: { createdAt: 'desc' }, take: 50, select,
     })
     : Promise.resolve([]);
@@ -1307,3 +1307,5 @@ export async function combatRollsKeptFrom(campaignId: string, userId: string, ro
   }
   return kept;
 }
+  // "Clear history" holds across a reload: an applied event made before it is not sent again (an open one always is).
+  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;

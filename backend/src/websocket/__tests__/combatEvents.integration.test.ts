@@ -213,6 +213,32 @@ describe('a player\'s attack', () => {
     }
   });
 
+  it('is not sent again once applied before the GM cleared the roll history, while one still open stays, and one made after the clear comes back', async () => {
+    const { eventId: open } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('gm', open!)?.stage === 'resolved', 'the open event');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
+    try {
+      const gmAttack = () => ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+      const { eventId: before } = await gmAttack();
+      await until(() => last('gm', before!)?.stage === 'applied', 'the applied event');
+      await quiet();
+      expect(await new Promise((resolve) => sockets.gm.emit('dice.clearHistory', resolve))).toMatchObject({ ok: true });
+      await quiet();
+      const { eventId: after } = await gmAttack();
+      await until(() => last('gm', after!)?.stage === 'applied', 'the event after the clear');
+      const seen = () => [open, before, after].map((id) => eventsOf('gm', id!).length);
+      const counts = seen();
+      sockets.gm.emit('reactions.request_state');
+      await until(() => seen()[0] > counts[0], 'the open event again');
+      await quiet();
+      expect(seen()).toEqual([counts[0] + 1, counts[1], counts[2] + 1]);
+    } finally {
+      clearState(campaignId);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: null } });
+    }
+  });
+
   it('is not sent again to a player who was never sent it: a secret one, one on a creature they do not see', async () => {
     // The open event carl is sent stands for the re-send itself: a request the limiter dropped would pass the rest.
     const { eventId: shown } = await ask('alice', 'combat.request', { ...attack, mapId });
