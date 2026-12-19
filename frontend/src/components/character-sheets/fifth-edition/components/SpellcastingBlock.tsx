@@ -673,7 +673,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
         <SymbolDisc {...spellSymbol(linked?.school ?? spell.school)} className="size-10" />
         {/* On touch the slots close up to 6 px, the ring keeps the rows' 12 (--row-lead-gap, §2): 6 of gap + 6 here (Robin 18.12., 01). */}
         <span className={cn('spell-row-text min-w-0', live && 'pointer-coarse:ml-1.5')}>
-          <span className={cn(ROW_NAME, 'block [text-box:trim-both_cap_alphabetic]', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
+          <span className={cn(ROW_NAME, 'block spell-row-name', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
           {(castingTime || rest.length > 0) && (
             <span className={cn(ROW_META, 'library-row-parts')}>
               {castingTime && <span>{spellCost(castingTime)?.label ?? castingTime}</span>}
