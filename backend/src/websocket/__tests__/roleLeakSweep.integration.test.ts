@@ -662,3 +662,22 @@ describe('the REST reads a page makes on load', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/@test\.mistwarden\.local|"passwordHash"|"email"|"foretold"/);
   });
 });
+
+/**
+ * LEAK (found by this sweep, 2026-12-19): a GM trigger's or zone's save on a plain creature (a stat block, no sheet) is
+ * rolled in the open. services/effectClock.ts saveRoller marks only an NPC sheet's save secret, so rollRowSave sends
+ * the orc's roll to every member: its save bonus in the expression ("1d20+23") and the trigger's DC in the label
+ * ("Glyph · DC 27"), with `playersSeeTargetNumbers` off. A combat event keeps the same roll to the GM and the creature's
+ * controller (services/combatEventView.ts readsSave). Left failing on purpose until the service is fixed.
+ */
+describe('a hidden trigger\'s save on a plain creature', () => {
+  it.each(MEMBERS)('%s is sent neither its roll nor its DC, live or in the dice history', async (who) => {
+    const live = firstStretch[who].filter(isTriggerSave);
+    expect(firstStretch.gm.filter(isTriggerSave).length).toBeGreaterThan(0);
+    expect(live.map(([, p]) => JSON.stringify(p))).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body as { rolls: Array<{ kind: string; purpose: string | null }> };
+    expect(rolls.filter((r) => r.kind === 'save' && r.purpose?.includes(TRIGGER_NAME))).toEqual([]);
+  });
+});
