@@ -323,6 +323,23 @@ describe('explosive runes', () => {
     expect(cards.map((c) => c.tokenId).sort()).toEqual([bandit, zombie].sort());
     expect(cards[0]).toMatchObject({ burstFt: 20, triggerOn: 'enter', dice: '5d8' });
   });
+
+  it('a creature that makes its DEX save takes half', async () => {
+    // DC 1: the bandit's +1 makes it whatever it rolls.
+    await place(gm, glyph({ burstFt: 20, saveDc: 1 }));
+    const cards: TriggerFiredEvent[] = [];
+    const listen = (c: TriggerFiredEvent) => { cards.push(c); };
+    gm.on('trigger.fired', listen);
+    await move(zombie, 10, 10);
+    await eventually(async () => cards, (list) => list.some((c) => c.tokenId === bandit));
+    gm.off('trigger.fired', listen);
+    const card = cards.find((c) => c.tokenId === bandit)!;
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', WAIT_MS);
+    await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' });
+    const event = await told;
+    expect(event).toMatchObject({ tokenId: bandit, save: { ability: 'dex', dc: 1, passed: true } });
+    expect(event.amount).toBe(Math.floor(event.rolled! / 2));
+  });
 });
 
 describe('a glyph on a door', () => {
@@ -372,6 +389,58 @@ describe('a spell glyph', () => {
   });
 });
 
+describe('a glyph on a door with nobody on the map', () => {
+  it('still goes off and ends, and the GM gets a card for nobody that deals nothing', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [door()], tokens: [] } });
+    const placed = await place(gm, glyph({ triggerOn: 'door', triggerDoorId: DOOR_ID }));
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    gm.emit('wall:update', { mapId, segment: door('door-open') });
+    const card = await fired;
+    expect(card).toMatchObject({ areaId: placed.id, tokenId: null, tokenName: '', triggerOn: 'door' });
+    expect(await prisma.mapArea.findUnique({ where: { id: placed.id! } })).toBeNull();
+    const quiet = expectNoEvent(gm, 'area.damage', 1000);
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true });
+    await quiet;
+  });
+});
+
+describe('what a player is sent of a glyph', () => {
+  it('once shown, is a trigger without what sets it off, its burst or the spell it holds', async () => {
+    const placed = await place(gm, glyph({ hiddenFromPlayers: false, onceOnly: false, burstFt: 20, triggerOn: 'manual', storedSpellName: 'Hold Person', storedSpellLevel: 3 }));
+    const asPlayer = (await areasFor(mapId, 'PLAYER', playerId)).find((a) => a.id === placed.id);
+    expect(asPlayer).toMatchObject({ kind: 'trigger', triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null });
+    const asGm = (await areasFor(mapId, 'GM')).find((a) => a.id === placed.id);
+    expect(asGm).toMatchObject({ triggerOn: 'manual', burstFt: 20, storedSpellName: 'Hold Person', storedSpellLevel: 3 });
+    const shown = waitForEvent<{ areas: Array<{ id: string; burstFt: number | null; storedSpellName: string | null }> }>(player, 'areas:state');
+    player.emit('areas:request', { mapId });
+    expect((await shown).areas.find((a) => a.id === placed.id)).toMatchObject({ burstFt: null, storedSpellName: null });
+  });
+});
+
+describe('a player\'s share of a map\'s areas', () => {
+  const row = (hiddenFromPlayers: boolean) => {
+    const { x, y } = centre(10, 10);
+    return { mapId, authorId: playerId, audience: 'ALL' as const, shape: 'cube', anchorX: x, anchorY: y, sizeFt: 5, kind: hiddenFromPlayers ? 'trigger' : 'area', hiddenFromPlayers };
+  };
+
+  it('counts only the areas players are sent; hidden glyphs have a limit of their own', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
+    try {
+      await prisma.mapArea.createMany({ data: Array.from({ length: 100 }, () => row(true)) });
+      // A hundred hidden glyphs: a player still places an area, and is not told of them.
+      expect(await place(player, { shape: 'sphere', sizeFt: 10, anchorX: 100, anchorY: 100 })).toMatchObject({ ok: true });
+      expect(await place(player, glyph())).toMatchObject({ ok: false, error: 'This map holds 100 glyphs players have hidden already. Ask the DM to clear some.' });
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.mapArea.createMany({ data: Array.from({ length: 100 }, () => row(false)) });
+      expect(await place(player, { shape: 'sphere', sizeFt: 10, anchorX: 100, anchorY: 100 })).toMatchObject({ ok: false, error: 'The players have placed 100 areas on this map already. Erase one, then place it again.' });
+      // A hidden glyph is not counted with the areas players are sent.
+      expect(await place(player, glyph())).toMatchObject({ ok: true });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: false } });
+    }
+  });
+});
+
 describe('an open card across a restart', () => {
   it('is kept in the database, read by a server started afresh, and answered there', async () => {
     await place(gm, glyph());
@@ -392,9 +461,17 @@ describe('an open card across a restart', () => {
     gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
     player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     open.push(gm, player);
-    const again = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    const resent: TriggerFiredEvent[] = [];
+    const listen = (c: TriggerFiredEvent) => { resent.push(c); };
+    gm.on('trigger.fired', listen);
     gm.emit('areas:request', { mapId });
-    expect(await again).toEqual(card);
+    await eventually(async () => resent, (list) => list.length > 0);
+    // Once, however often the server was started: no second card for one firing.
+    await sleep(QUIET_MS);
+    gm.off('trigger.fired', listen);
+    expect(resent).toEqual([card]);
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(1);
+    expect(await fresh!.openTriggers(campaignId, mapId)).toEqual([card]);
 
     const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', WAIT_MS);
     expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true, id: card.id });

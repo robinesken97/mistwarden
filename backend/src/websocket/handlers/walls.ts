@@ -27,7 +27,7 @@ import { withMagicalDarkness } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
-import { announceDoors, closedByPlayer, creaturesOf, DOOR_LOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
 import { triggersAfterDoorOpened } from '../../services/areaTriggers';
 import { DoorKnockSchema } from '../../validators/walls';
 
@@ -125,7 +125,8 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       }
 
       const campaignId = socket.campaignId;
-      const added = parsed.data;
+      // Arcane Lock on a new shut door locks it (services/doorLocks.ts).
+      const added = arcaneLockApplied(undefined, parsed.data);
       const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<null>> => {
         const map = await tx.map.findUnique({ where: { id: mapId }, select: { ...EXTENT, wallSegments: true } });
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
@@ -287,7 +288,8 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           // The GM may move a wall, within the map's bounds. One stored outside
           // them before they existed may stay where it is.
           if (wallOutsideMap([sent], map, [existing[idx]])) return { refused: WALL_OUTSIDE_MAP_MESSAGE };
-          updated = sent;
+          // Arcane Lock put on a shut door locks it (services/doorLocks.ts).
+          updated = arcaneLockApplied(existing[idx], sent);
         }
 
         const before = existing[idx];
@@ -321,19 +323,20 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
 
   /**
    * door.knock — Knock cast on a door (services/doorLocks.ts): a mundane lock
-   * is unlocked, an Arcane Lock suppressed for 10 minutes. The GM on any
-   * door; a player on a door they can see, by the rule a toggle is judged by
-   * (a door in the dark or under fog is answered as one they cannot see).
-   * Answered `{ ok: true, suppressed }`, or `{ ok: false, error }` (a door
-   * nothing holds shut). The door does not open, so no glyph on it goes off.
+   * is unlocked, an Arcane Lock suppressed for 10 minutes. The GM's alone
+   * until a cast flow exists (a player casting Knock goes through the GM), so
+   * no answer tells a player whether a door is locked. Answered
+   * `{ ok: true, suppressed }`, or `{ ok: false, error }` (a door nothing
+   * holds shut). The door does not open, so no glyph on it goes off.
    */
   socket.on('door.knock', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
       if (!socket.campaignId) return;
-      if (!canToggleDoor(socket.role)) {
-        refuse('Spectators cannot cast on doors');
+      // A player's Knock goes through the GM until a cast flow exists: nothing a player sends learns a lock's state.
+      if (socket.role !== 'GM') {
+        refuse(KNOCK_GM_ONLY);
         return;
       }
       if (!withinCeiling(socket, 'door.knock', ack)) return;
@@ -345,21 +348,16 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       const { mapId, doorId } = parsed.data;
       const campaignId = socket.campaignId;
       const role = socket.role;
-      const sight = role === 'GM' ? null : await doorSightFor(mapId, campaignId, role, socket.userId!);
       const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ before: WallSegment; after: WallSegment; suppressed: boolean }>> => {
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { ...EXTENT, wallSegments: true, lightingEnabled: true, fogEnabled: true, fogData: true, campaign: { select: { currentMapId: true } } },
+          select: { campaignId: true, wallSegments: true, campaign: { select: { currentMapId: true } } },
         });
         if (!map || map.campaignId !== campaignId || !canReadMap(role, mapId, map.campaign.currentMapId)) return { refused: 'Map not found' };
         const walls = storedWalls(map.wallSegments);
         const idx = walls.findIndex((w) => w.id === doorId);
         if (idx === -1) return { refused: 'Wall segment not found' };
         const door = walls[idx];
-        if (role !== 'GM') {
-          if (map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) return { refused: 'You cannot see that door' };
-          if (map.fogEnabled && !doorBesideRevealedFog(door, map)) return { refused: 'You cannot see that door' };
-        }
         const knocked = knock(door);
         if ('refused' in knocked) return { refused: knocked.refused };
         walls[idx] = knocked.door;
@@ -409,13 +407,15 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       const campaignId = socket.campaignId;
       const next = parsed.data;
       // Answers the list it replaced, so each member is told only of a change to their copy.
-      const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<unknown>> => {
+      const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ before: unknown; stored: WallSegment[] }>> => {
         const map = await tx.map.findUnique({ where: { id: mapId }, select: { ...EXTENT, wallSegments: true } });
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
         if (wallOutsideMap(next, map, map.wallSegments)) return { refused: WALL_OUTSIDE_MAP_MESSAGE };
 
-        await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(next) } });
-        return { done: map.wallSegments };
+        // Arcane Lock put on a shut door locks it (services/doorLocks.ts).
+        const stored = arcaneLocksApplied(storedWalls(map.wallSegments), next);
+        await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(stored) } });
+        return { done: { before: map.wallSegments, stored } };
       });
       if ('refused' in outcome) {
         refuse(outcome.refused);
@@ -425,12 +425,12 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
 
       // A player whose walls are as they were, closed doors locked or
       // unlocked, is told nothing, and is not sent the map again.
-      const before = outcome.done;
+      const { before, stored } = outcome.done;
       await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) =>
-        wallsReplacedSentTo(role, mapId, before, next, echoedOpId(data))
+        wallsReplacedSentTo(role, mapId, before, stored, echoedOpId(data))
       );
-      if (wallListChangeReachesPlayers(before, next)) resendSightAfterChange(io, campaignId, mapId);
-      await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors(storedWalls(before), next), null);
+      if (wallListChangeReachesPlayers(before, stored)) resendSightAfterChange(io, campaignId, mapId);
+      await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors(storedWalls(before), stored), null);
     } catch (error) {
       logger.error('walls:replace failed', { err: error });
       refuse('Failed to replace wall segments');

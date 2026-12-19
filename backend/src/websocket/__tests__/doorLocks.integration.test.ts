@@ -193,6 +193,32 @@ describe('a locked door', () => {
 describe('Arcane Lock', () => {
   beforeEach(() => setDoor({ arcaneLock: true, lockPasses: [wizardChar] }));
 
+  it('put on a shut door by the GM locks it, by the socket and REST; on an open door, it locks when a player shuts it', async () => {
+    await setDoor({ type: 'door-closed' });
+    const opId = randomUUID();
+    const echoed = answered(gm, 'wall:updated', (d) => d.opId === opId);
+    gm.emit('wall:update', { mapId, segment: door({ type: 'door-closed', arcaneLock: true, lockPasses: [wizardChar] }), opId });
+    expect(await echoed).toBeNull();
+    expect(await storedDoor()).toMatchObject({ type: 'door-locked', arcaneLock: true });
+    expect(await toggle(rogue, 'door-open')).toBe('That door is locked');
+
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `lock-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    await setDoor({ type: 'door-closed' });
+    const walls = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).wallSegments as unknown as WallSegment[];
+    const put = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/walls`).send({ segments: walls.map((w) => (w.id === DOOR ? { ...w, arcaneLock: true } : w)) });
+    expect(put.status).toBe(200);
+    expect((await storedDoor()).type).toBe('door-locked');
+
+    await setDoor({ type: 'door-open' });
+    const replaced = answered(gm, 'walls:replaced', () => true);
+    gm.emit('walls:replace', { mapId, segments: [door({ type: 'door-open', arcaneLock: true })] });
+    expect(await replaced).toBeNull();
+    expect((await storedDoor()).type).toBe('door-open');
+    expect(await toggle(rogue, 'door-closed')).toBeNull();
+    expect((await storedDoor()).type).toBe('door-locked');
+  });
+
   it('opens for a creature it names, not for another; shut again, it is locked', async () => {
     expect(await toggle(rogue, 'door-open')).toBe('That door is locked');
     expect(await toggle(wizard, 'door-open')).toBeNull();
@@ -202,7 +228,7 @@ describe('Arcane Lock', () => {
   });
 
   it('Knock suppresses it for 10 minutes: anyone opens and shuts the door; then it locks the shut door again', async () => {
-    expect(await call(rogue, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: true, suppressed: true });
+    expect(await call(gm, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: true, suppressed: true });
     expect(await storedDoor()).toMatchObject({ type: 'door-closed', lockSuppressedRounds: 100 });
     expect(await toggle(rogue, 'door-open')).toBeNull();
     expect(await toggle(rogue, 'door-closed')).toBeNull();
@@ -229,17 +255,20 @@ describe('Knock', () => {
     expect(await toggle(rogue, 'door-open')).toBeNull();
   });
 
-  it('is refused on a door nothing holds shut, on a wall, and to a player who cannot see the door', async () => {
+  it('is refused on a door nothing holds shut and on a wall', async () => {
     await setDoor({ type: 'door-closed' });
     expect(await call(gm, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: false, error: 'That door is not locked' });
     expect(await call(gm, 'door.knock', { mapId, doorId: WALL })).toEqual({ ok: false, error: 'Knock opens a door' });
-    await setDoor({});
-    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
-    try {
-      expect(await call(rogue, 'door.knock', { mapId, doorId: DOOR })).toEqual({ ok: false, error: 'You cannot see that door' });
-      expect((await storedDoor()).type).toBe('door-locked');
-    } finally {
-      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
-    }
+  });
+
+  it('is the GM\'s alone: a player is refused the same, locked door or not, and learns nothing of the lock', async () => {
+    const refused = { ok: false, error: 'Only the DM can cast Knock on a door; ask them to' };
+    expect(await call(rogue, 'door.knock', { mapId, doorId: DOOR })).toEqual(refused);
+    expect((await storedDoor()).type).toBe('door-locked');
+    await setDoor({ arcaneLock: true, lockPasses: [wizardChar] });
+    expect(await call(wizard, 'door.knock', { mapId, doorId: DOOR })).toEqual(refused);
+    await setDoor({ type: 'door-closed' });
+    expect(await call(rogue, 'door.knock', { mapId, doorId: DOOR })).toEqual(refused);
+    expect(await call(rogue, 'door.knock', { mapId, doorId: WALL })).toEqual(refused);
   });
 });

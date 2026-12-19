@@ -216,7 +216,7 @@ export default function GmWallControls({
               label="Arcane Lock"
               hint={selectedDoorLock.arcaneLock
                 ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}`
-                : 'Shuts the door to all but its caster and the creatures they name'}
+                : 'Locks the door to all but its caster and the creatures they name, and adds 10 to the DC'}
             >
               <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
             </BlockRow>

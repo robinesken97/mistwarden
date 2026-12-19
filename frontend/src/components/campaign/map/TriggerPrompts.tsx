@@ -73,6 +73,7 @@ function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): strin
 
 /** What happened, as the open card's lead says it: walked in, caught in the burst, opened its door, or set off by the DM. */
 function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
+  if (fired.tokenId === null) return <>The <What>{fired.name}</What> went off with nobody there to catch.</>;
   if (fired.burstFt) return <><Who>{fired.tokenName}</Who> is caught in the <What>{fired.name}</What> burst ({fired.burstFt} ft).</>;
   if (fired.triggerOn === 'door') return <><Who>{fired.tokenName}</Who> opens the door the <What>{fired.name}</What> wards.</>;
   if (fired.triggerOn === 'manual') return <><Who>{fired.tokenName}</Who> sets off the <What>{fired.name}</What>.</>;
@@ -144,7 +145,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
-      {fired.storedSpell
+      {fired.tokenId === null
+        ? <Hint>Nobody to deal it to. Resolve and Skip only close it</Hint>
+        : fired.storedSpell
         ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card`}</Hint>
         : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray</Hint>

@@ -2,7 +2,7 @@
 /** Door locks, Arcane Lock and Knock as rules (services/doorLocks.ts), and what a player is sent of a lock (utils/spirit-layer.ts). */
 
 import {
-  afterRounds, closedByPlayer, creaturesOf, knock, lockDcOf, lockedDoorCrossed, openedDoors, playerMayOpen,
+  afterRounds, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, creaturesOf, knock, lockDcOf, lockedDoorCrossed, openedDoors, playerMayOpen,
   DOOR_NOT_LOCKED, KNOCK_ROUNDS, NOT_A_DOOR,
 } from '../doorLocks';
 import { openerOf, targetsOf } from '../areaTriggers';
@@ -45,6 +45,23 @@ describe('who opens a locked door', () => {
     expect(closedByPlayer(arcane({ type: 'door-closed' })).type).toBe('door-locked');
     expect(closedByPlayer(arcane({ type: 'door-closed', lockSuppressedRounds: 5 })).type).toBe('door-closed');
     expect(closedByPlayer(door({ type: 'door-closed', lockDc: 10 })).type).toBe('door-closed');
+  });
+});
+
+describe('Arcane Lock put on by the GM', () => {
+  it('locks a shut door, not an open one, nor one it already held or Knock suppresses', () => {
+    expect(arcaneLockApplied(door({ type: 'door-closed' }), arcane({ type: 'door-closed' })).type).toBe('door-locked');
+    expect(arcaneLockApplied(undefined, arcane({ type: 'door-closed' })).type).toBe('door-locked');
+    expect(arcaneLockApplied(door({ type: 'door-open' }), arcane({ type: 'door-open' })).type).toBe('door-open');
+    // The GM unlocks a door the spell already holds by hand: that stands.
+    expect(arcaneLockApplied(arcane(), arcane({ type: 'door-closed' })).type).toBe('door-closed');
+    expect(arcaneLockApplied(door({ type: 'door-closed' }), arcane({ type: 'door-closed', lockSuppressedRounds: 5 })).type).toBe('door-closed');
+  });
+
+  it('in a list, each door against its own before', () => {
+    const before = [door({ id: 'a', type: 'door-closed' }), arcane({ id: 'b', type: 'door-closed' })];
+    const after = [arcane({ id: 'a', type: 'door-closed' }), arcane({ id: 'b', type: 'door-closed' })];
+    expect(arcaneLocksApplied(before, after).map((d) => d.type)).toEqual(['door-locked', 'door-closed']);
   });
 });
 
@@ -128,6 +145,17 @@ describe('whom a glyph deals to', () => {
 
   it('explosive runes: every creature within its 20-foot burst, no object', () => {
     expect(targetsOf({ ...glyph, burstFt: 20 }, tokens[0], tokens, frame).map((t) => t.id)).toEqual(['in', 'near']);
+  });
+
+  it('the burst ends at 20 feet: a creature 20 feet off is in it, one 25 feet off is not', () => {
+    const edge = [tok('at20', 14, 10), tok('at25', 15, 10), tok('diag', 13, 13)];
+    expect(targetsOf({ ...glyph, burstFt: 20 }, null, edge, frame).map((t) => t.id)).toEqual(['at20']);
+  });
+
+  it('no creature on the spirit layer, which is another plane: not caught, never the opener', () => {
+    const spirit = [tok('ghost', 10, 10, { layer: 'spirit' }), tok('in', 11, 10)];
+    expect(targetsOf({ ...glyph, burstFt: 20 }, null, spirit, frame).map((t) => t.id)).toEqual(['in']);
+    expect(openerOf({ x1: 500, y1: 450, x2: 500, y2: 550 }, [tok('ghost', 10, 9, { layer: 'spirit' })], frame, null)).toBeNull();
   });
 
   it('else the creature that set it off, and nobody when none did', () => {

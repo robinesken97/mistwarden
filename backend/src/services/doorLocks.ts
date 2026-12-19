@@ -14,7 +14,8 @@
  *   to anyone else the closed door is locked, so one a player closes is
  *   locked again (closedByPlayer). It lasts until dispelled: the GM takes it
  *   off in the Walls panel.
- * - Knock (`door.knock`, knock): "a target that is held shut by a mundane
+ * - Put on by the GM (the Walls panel), it locks a shut door at once (arcaneLockApplied).
+ * - Knock (`door.knock`, knock; the GM's, until a cast flow exists): "a target that is held shut by a mundane
  *   lock ... becomes unlocked"; one "held shut with arcane lock, that spell
  *   is suppressed for 10 minutes, during which time the target can be opened
  *   and shut normally": `lockSuppressedRounds` 100, counted down with the
@@ -41,6 +42,7 @@ export const ARCANE_LOCK_DC_BONUS = 10;
 export const DOOR_LOCKED = 'That door is locked';
 export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
+export const KNOCK_GM_ONLY = 'Only the DM can cast Knock on a door; ask them to';
 
 type Door = Pick<WallSegment, 'type' | 'lockDc' | 'arcaneLock' | 'lockPasses' | 'lockSuppressedRounds'>;
 
@@ -84,6 +86,22 @@ export function knock<D extends Door>(door: D): { door: D; suppressed: boolean }
   }
   if (door.type === 'door-locked') return { door: { ...door, type: 'door-closed' }, suppressed: false };
   return { refused: DOOR_NOT_LOCKED };
+}
+
+/**
+ * A wall as stored after the GM's write, `before` as it was (none: a new wall): Arcane Lock just put on a shut door
+ * locks it ("a closed door ... is locked"). A door left open locks when a player next shuts it (closedByPlayer).
+ * Only as the spell goes on: the GM may still unlock a door it holds, by hand.
+ */
+export function arcaneLockApplied<D extends Door>(before: Door | undefined, after: D): D {
+  if (!after.arcaneLock || before?.arcaneLock || after.lockSuppressedRounds || after.type !== 'door-closed') return after;
+  return { ...after, type: 'door-locked' };
+}
+
+/** A list of walls as stored after the GM's write, each against the wall of its id before (arcaneLockApplied). */
+export function arcaneLocksApplied(before: readonly WallSegment[], after: readonly WallSegment[]): WallSegment[] {
+  const was = new Map(before.map((w) => [w.id, w]));
+  return after.map((w) => arcaneLockApplied(was.get(w.id), w));
 }
 
 /** A door after `rounds` more of Knock's suppression: done at 0, when a closed door is locked again by the Arcane Lock. */

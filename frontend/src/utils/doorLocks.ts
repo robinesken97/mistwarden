@@ -36,8 +36,9 @@ export function lockDcOf(lock: DoorLock): number | null {
 
 /**
  * A door with its lock changed: a DC set or taken off (null), an Arcane Lock
- * put on or taken off. Taking the spell off takes Knock's suppression and
- * the names with it; putting it on keeps any names the door holds.
+ * put on or taken off. Putting the spell on locks a shut door and keeps any
+ * names the door holds; taking it off takes Knock's suppression and the names
+ * with it, and leaves the door locked (the GM unlocks it by hand).
  */
 export function withDoorLock(wall: WallSegment, change: Partial<DoorLock>): WallSegment {
   const next: WallSegment = { ...wall };
@@ -46,7 +47,11 @@ export function withDoorLock(wall: WallSegment, change: Partial<DoorLock>): Wall
     else next.lockDc = change.lockDc;
   }
   if (change.arcaneLock !== undefined) {
-    if (change.arcaneLock) next.arcaneLock = true;
+    // Put on, it locks the door if it is shut, as the server stores it (backend doorLocks.ts arcaneLockApplied).
+    if (change.arcaneLock) {
+      if (!next.arcaneLock && !next.lockSuppressedRounds && next.type === 'door-closed') next.type = 'door-locked';
+      next.arcaneLock = true;
+    }
     else {
       delete next.arcaneLock;
       delete next.lockPasses;

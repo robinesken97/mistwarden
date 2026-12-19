@@ -80,6 +80,12 @@ describe('the DM\'s trigger card', () => {
     expect(screen.getByText(/It holds Hold Person \(level 3\)/)).toBeTruthy();
   });
 
+  it('says a glyph went off with nobody to catch, and offers only to close it', () => {
+    send('trigger.fired', { ...fired, id: 'n', tokenId: null, tokenName: '', characterId: undefined, triggerOn: 'door' });
+    expect(screen.getByText(/went off with nobody/)).toHaveTextContent('The Glyph of Warding went off with nobody there to catch.');
+    expect(screen.getByText(/Nobody to deal it to/)).toBeTruthy();
+  });
+
   it('closes a card the server no longer holds', async () => {
     socket.resolveTrigger.mockResolvedValueOnce({ ok: false, error: 'That trigger is no longer waiting' } as never);
     send('trigger.fired', { ...fired, mode: 'auto', hidden: false });

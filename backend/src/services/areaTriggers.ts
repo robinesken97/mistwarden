@@ -70,9 +70,11 @@ export interface TriggerFiredEvent {
   id: string;
   areaId: string;
   mapId: string;
-  tokenId: string;
+  /** The creature it deals to; null when it went off with nobody to deal to (a warded door opened with no creature on the map). */
+  tokenId: string | null;
   /** Where the token is a character's, whose hit points are its sheet's. */
   characterId?: string;
+  /** The creature's name; empty with no creature. */
   tokenName: string;
   /** The trigger's label, else "Trigger". */
   name: string;
@@ -134,9 +136,17 @@ export function creatureTypeOf(token: Pick<Token, 'type' | 'characterId' | 'stat
   return null;
 }
 
+/**
+ * Whether a token stands where a trigger is: on the token layer, not the spirit layer (another plane, utils/spirit-layer.ts),
+ * which a trigger drawn on the map neither sees nor reaches.
+ */
+export function onTheGlyphsPlane(token: Partial<Pick<Token, 'layer'>>): boolean {
+  return token.layer !== 'spirit';
+}
+
 /** Whether this trigger fires for this token: never for an object; for one kind, only a creature of it. */
-export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreatureType'>, token: Pick<Token, 'type' | 'characterId' | 'statBlock'>): boolean {
-  if (token.type === 'object') return false;
+export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreatureType'>, token: Pick<Token, 'type' | 'characterId' | 'statBlock'> & Partial<Pick<Token, 'layer'>>): boolean {
+  if (token.type === 'object' || !onTheGlyphsPlane(token)) return false;
   if (area.triggerFiresOn !== 'kind') return true;
   return creatureTypeOf(token) === area.triggerCreatureType;
 }
@@ -184,28 +194,31 @@ async function triggerMode(campaignId: string): Promise<TriggerFiredEvent['mode'
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
 }
 
-/** Keep an open card, and let the campaign's oldest go past PENDING_PER_CAMPAIGN. */
-async function hold(campaignId: string, card: TriggerFiredEvent, area: MapArea, token: Token): Promise<void> {
-  await prisma.triggerCard.create({ data: { id: card.id, campaignId, mapId: card.mapId, card: toJson(card), area: toJson(area), token: toJson(token) } });
-  const past = await prisma.triggerCard.findMany({
+/** Keep open cards, in the transaction that sets their trigger off, and let the campaign's oldest go past PENDING_PER_CAMPAIGN. */
+async function hold(tx: Prisma.TransactionClient, campaignId: string, held: ReadonlyArray<{ card: TriggerFiredEvent; area: MapArea; token: Token | null }>): Promise<void> {
+  if (held.length === 0) return;
+  await tx.triggerCard.createMany({
+    data: held.map(({ card, area, token }) => ({ id: card.id, campaignId, mapId: card.mapId, card: toJson(card), area: toJson(area), token: toJson(token ?? {}) })),
+  });
+  const past = await tx.triggerCard.findMany({
     where: { campaignId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: PENDING_PER_CAMPAIGN, select: { id: true },
   });
-  if (past.length) await prisma.triggerCard.deleteMany({ where: { id: { in: past.map((p) => p.id) } } });
+  if (past.length) await tx.triggerCard.deleteMany({ where: { id: { in: past.map((p) => p.id) } } });
 }
 
 /** Whom a fired trigger deals to: with a burst, every creature in it; else the creature that set it off. */
 export function targetsOf(area: Pick<MapArea, 'burstFt' | 'anchorX' | 'anchorY' | 'exact'>, setter: Token | null, tokens: readonly Token[], frame: AreaFrame): Token[] {
   if (!area.burstFt) return setter ? [setter] : [];
   const burst = areaPath({ shape: 'sphere', anchorX: area.anchorX, anchorY: area.anchorY, angle: 0, sizeFt: area.burstFt, widthFt: null, exact: area.exact }, frame).outline;
-  return tokens.filter((t) => t.type !== 'object' && pointInArea(burst, tokenCentre(t, frame)));
+  return tokens.filter((t) => t.type !== 'object' && onTheGlyphsPlane(t) && pointInArea(burst, tokenCentre(t, frame)));
 }
 
-/** A trigger fired for this creature, as its card says it. */
-function cardFor(area: MapArea, token: Token, mode: TriggerFiredEvent['mode']): TriggerFiredEvent {
+/** A trigger fired for this creature, as its card says it; for nobody (`null`) when it went off with no creature to deal to. */
+function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mode']): TriggerFiredEvent {
   const ability = area.saveAbility as AbilityKey | null;
   return {
-    id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(token.characterId && { characterId: token.characterId }),
-    tokenName: token.name, name: area.label ?? 'Trigger', spellId: area.spellId,
+    id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token?.id ?? null, ...(token?.characterId && { characterId: token.characterId }),
+    tokenName: token?.name ?? '', name: area.label ?? 'Trigger', spellId: area.spellId,
     dice: area.damage, damageType: (area.damageType as DamageType | null) ?? null, ...(ability && { save: { ability, dc: area.saveDc } }),
     hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode, triggerOn: (area.triggerOn as TriggerOn) ?? 'enter',
     ...(area.burstFt && { burstFt: area.burstFt }),
@@ -228,6 +241,7 @@ async function setOff(
   mapId: string,
   choose: (triggers: MapArea[], tokens: Token[], frame: AreaFrame) => Firing[],
 ): Promise<number> {
+  const mode = await triggerMode(campaignId);
   const result = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     if (!map) return null;
@@ -239,21 +253,21 @@ async function setOff(
     const shown = firings.map((f) => f.area).filter((a) => !a.onceOnly && a.hiddenFromPlayers);
     if (gone.length) await tx.mapArea.deleteMany({ where: { id: { in: gone.map((a) => a.id) } } });
     if (shown.length) await tx.mapArea.updateMany({ where: { id: { in: shown.map((a) => a.id) } }, data: { hiddenFromPlayers: false } });
-    return { firings, gone, shown, tokens, frame };
+    // A card for each creature each deals to, or one for nobody when none is there: written with the deletion, so a
+    // glyph is never gone without its card, nor its card kept for a glyph still there.
+    const held = firings.flatMap(({ area, setter }) => {
+      const targets: Array<Token | null> = targetsOf(area, setter, tokens, frame);
+      return (targets.length ? targets : [null]).map((token) => ({ card: cardFor(area, token, mode), area, token }));
+    });
+    await hold(tx, campaignId, held);
+    return { firings, gone, shown, held };
   });
   if (!result || result.firings.length === 0) return 0;
-  const { firings, gone, shown, tokens, frame } = result;
+  const { firings, gone, shown, held } = result;
   // Deleted already: this only tells the readers who had them (a hidden one, the GMs alone).
   if (gone.length) await dropAreas(campaignId, mapId, gone);
   if (shown.length) await resendAreas(campaignId, mapId);
-  const mode = await triggerMode(campaignId);
-  for (const { area, setter } of firings) {
-    for (const token of targetsOf(area, setter, tokens, frame)) {
-      const card = cardFor(area, token, mode);
-      await hold(campaignId, card, area, token);
-      await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
-    }
-  }
+  for (const { card } of held) await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
   return firings.length;
 }
 
@@ -277,7 +291,7 @@ export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Pro
  */
 export function openerOf(door: { x1: number; y1: number; x2: number; y2: number }, tokens: readonly Token[], frame: AreaFrame, openerUserId: string | null): Token | null {
   const mid = { x: (door.x1 + door.x2) / 2, y: (door.y1 + door.y2) / 2 };
-  const creatures = tokens.filter((t) => t.type !== 'object');
+  const creatures = tokens.filter((t) => t.type !== 'object' && onTheGlyphsPlane(t));
   const near = (list: Token[]) => list
     .map((t) => ({ t, d: Math.hypot(tokenCentre(t, frame).x - mid.x, tokenCentre(t, frame).y - mid.y) }))
     .sort((a, b) => a.d - b.d)[0]?.t ?? null;
@@ -366,10 +380,10 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   if (count === 0) return { ok: false, error: TRIGGER_NOT_WAITING };
   const card = cardOf(open);
   const area = areaOf(open.area);
-  const held = open.token as unknown as Token;
+  const held = card.tokenId ? (open.token as unknown as Token) : null;
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
   // A spell glyph deals no dice of its own: the GM casts the spell it holds.
-  if (choice === 'resolve' && area.damage && !card.storedSpell) {
+  if (choice === 'resolve' && area.damage && !card.storedSpell && held) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile.
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? held;

@@ -138,6 +138,7 @@ export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
+export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
 export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
 /**
@@ -194,10 +195,18 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
  * when it does.
  */
 export function areaForReader<A extends Pick<AreaSent, 'concentrationOf'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>): A {
-  if (role === 'GM' || !area.concentrationOf) return area;
-  const player = casters.get(area.concentrationOf);
-  return player && player === userId ? area : { ...area, concentrationOf: null };
+  if (role === 'GM') return area;
+  // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
+  const seen = 'triggerOn' in area ? { ...area, ...GLYPH_UNSENT } : area;
+  if (!seen.concentrationOf) return seen;
+  const player = casters.get(seen.concentrationOf);
+  return player && player === userId ? seen : { ...seen, concentrationOf: null };
 }
+
+/** A trigger's glyph fields as anyone but the GM is sent them: as an area's, which never has them. */
+const GLYPH_UNSENT = {
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null,
+} as const satisfies Partial<AreaSent>;
 
 /** A stored area as it is sent. */
 export function areaSent(row: MapArea): AreaSent {
@@ -279,11 +288,14 @@ async function readableMap(tx: Prisma.TransactionClient, mapId: string, actor: A
 }
 
 /** How many areas one share of a map holds (drawingShare's split), read under the lock. */
-async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: MarkupShare, gmId: string | null): Promise<number> {
+async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: MarkupShare, gmId: string | null, sentToPlayers?: boolean): Promise<number> {
   const inShare: Prisma.MapAreaWhereInput = share === 'GM'
     ? { OR: [{ audience: 'GM' }, ...(gmId ? [{ authorId: gmId }] : [])] }
     : { audience: 'ALL', ...(gmId ? { OR: [{ authorId: null }, { authorId: { not: gmId } }] } : {}) };
-  return tx.mapArea.count({ where: { mapId, ...inShare } });
+  // `sentToPlayers`: only those a player is sent (true), or only the hidden glyphs (false), so a player's refusal
+  // never counts what they may not know is there.
+  const hidden = sentToPlayers === undefined ? {} : { hiddenFromPlayers: !sentToPlayers };
+  return tx.mapArea.count({ where: { mapId, ...inShare, ...hidden } });
 }
 
 type Locked<T> = { refused: string } | { done: T };
@@ -339,7 +351,12 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     const audience = actor.role === 'GM' ? area.audience : 'ALL';
     const gmId = await campaignGmId(tx, actor.campaignId);
     const share = drawingShare({ authorId: actor.userId, audience }, gmId);
-    if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
+    if (actor.role === 'GM') {
+      if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
+    } else if (await shareHeld(tx, mapId, share, gmId, !placed.hiddenFromPlayers) >= AREA_LIMITS.perShare) {
+      // A player's areas count those players are sent; the hidden glyphs players placed have a limit of their own.
+      return { refused: placed.hiddenFromPlayers ? AREA_HIDDEN_GLYPHS_FULL : AREA_SHARE_FULL[share] };
+    }
     // Light from spells (D3): the areas its spell dispels.
     let dispelled: MapArea[] = [];
     if (placed.spellId) {

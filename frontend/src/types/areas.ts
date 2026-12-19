@@ -196,7 +196,8 @@ export interface TriggerFiredEvent {
   id: string;
   areaId: string;
   mapId: string;
-  tokenId: string;
+  /** Null when it went off with nobody to deal to (a warded door opened with no creature on the map); `tokenName` is then empty. */
+  tokenId: string | null;
   characterId?: string;
   tokenName: string;
   name: string;

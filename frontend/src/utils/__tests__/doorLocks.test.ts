@@ -26,4 +26,9 @@ describe('a door\'s lock', () => {
     expect(off).toEqual(door());
     expect(withDoorLock(door({ lockPasses: ['c'] }), { arcaneLock: true })).toMatchObject({ arcaneLock: true, lockPasses: ['c'] });
   });
+
+  it('putting Arcane Lock on locks a shut door; an open one stays open', () => {
+    expect(withDoorLock(door({ type: 'door-closed' }), { arcaneLock: true }).type).toBe('door-locked');
+    expect(withDoorLock(door({ type: 'door-open' }), { arcaneLock: true }).type).toBe('door-open');
+  });
 });
