@@ -18,21 +18,21 @@ describe('tableRules, kept in step', () => {
 
 describe('the table rules, read', () => {
   it('default to the SRD 5.1 rule, whatever is stored or not', () => {
-    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple' });
+    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true });
     for (const stored of [undefined, null, {}, [], 'x', { exhaustion: '2024-stacking', equipCostWeapon: 'bonus' }]) expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('take each stored choice, and count one that is no choice as left out', () => {
-    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' }))
-      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' });
+    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false }))
+      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false });
     expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
     // `none` was the first name of slow natural healing: it still reads.
     expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
-    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off' })).toEqual(TABLE_RULE_DEFAULTS);
+    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off', unseenKillFeatures: 'no' })).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('name exactly the six keys', () => {
-    expect([...TABLE_RULE_KEYS].sort()).toEqual(['encumbrance', 'freeFeatAtLevel1', 'levelUpHp', 'longRestHealing', 'multiclassMinimums', 'restVariant']);
+    expect([...TABLE_RULE_KEYS].sort()).toEqual(['encumbrance', 'freeFeatAtLevel1', 'levelUpHp', 'longRestHealing', 'multiclassMinimums', 'restVariant', 'unseenKillFeatures']);
   });
 });
 

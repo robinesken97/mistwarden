@@ -275,6 +275,12 @@ export default function RulesSettings() {
               v ? 'Players may push or pull creatures freely now.' : 'Players push or pull only when a spell lets them now.')} />
           </SettingsRow>
           {is5e && (
+            <SettingsRow label="Kill features on unseen creatures" hint="Dark One's Blessing and the like fire though the player does not see the creature.">
+              <OnOff label="Kill features on unseen creatures" checked={table.unseenKillFeatures} onChange={(v) => saveTable({ unseenKillFeatures: v },
+                v ? 'Kill features count unseen creatures now.' : 'Kill features count only creatures the player sees now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

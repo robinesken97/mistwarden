@@ -79,6 +79,7 @@ import type {
   CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
+import { TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
@@ -92,7 +93,7 @@ import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, endOffer, eventOffers, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
@@ -171,10 +172,14 @@ interface Casting {
  */
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
-async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown): Promise<Casting | string | null> {
-  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then.
+async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
+  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then. Wild Shape (the mind
+  // kept, `own`) does not stop "actions that are part of a spell ... already cast" (SRD 5.1, Wild Shape): a later ray of a
+  // cast begun this turn (`rayOfThisTurn`, its group checked by requestCombat), or the action of a spell the character
+  // concentrates on (Call Lightning's bolt). Never a new cast. Polymorph says no such thing: refused.
   // shortcut: the druid's Beast Spells (18th level) is not modelled; allow it here when it is.
-  if (request.spell && sheet !== null && formOf(sheet)) return 'A creature in a form cannot cast spells';
+  const form = request.spell && sheet !== null ? formOf(sheet) : null;
+  if (form && !(form.mind === 'own' && (rayOfThisTurn || concentratesOn(sheet, request.spell!)))) return 'A creature in a form cannot cast spells';
   const c = request.casting;
   if (!c) return null;
   if (!request.spell) return 'Casting options go with a spell';
@@ -546,14 +551,21 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   const campaignId = member.campaignId;
   const mapId = table.map.id;
   const mode = attackDamageMode(table.map.campaign.automation);
+  // SRD 5.1, Surprise: no action on its first turn, refused as economy.use and contest.start refuse it (services/turnEconomy.ts).
+  const fight = getCombatState(campaignId);
+  const surprised = actor && fight.active ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === actor.id), (await campaignSettings(campaignId)).rules, 'act') : null;
+  if (surprised) return refuse(surprised);
 
   let groupId: string | null = null;
+  // Whether the group began in this turn of the fight (its round and acting creature): what Wild Shape lets go on.
+  let groupThisTurn = false;
   if (request.kind === 'attack' && request.groupId) {
     // A later ray of one cast: the same actor and spell, and no slot spent again (slots are the cast path's, not wired here).
-    const first = await prisma.combatEvent.findFirst({ where: { campaignId, groupId: request.groupId }, select: { data: true } });
+    const first = await prisma.combatEvent.findFirst({ where: { campaignId, groupId: request.groupId }, orderBy: { createdAt: 'asc' }, select: { data: true } });
     const was = first ? CombatEventSchema.safeParse(first.data) : null;
     if (!was?.success || was.data.actor?.tokenId !== actor?.id || was.data.spell?.name !== request.spell?.name) return refuse('That cast is over');
     groupId = request.groupId;
+    groupThisTurn = fight.active && was.data.round === fight.round && !!was.data.turn && was.data.turn.tokenId === fight.currentTokenId;
   } else if (request.kind === 'attack' && request.spell) {
     groupId = randomUUID();
   }
@@ -595,7 +607,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
   };
 
   const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
-  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null);
+  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
     event.options = cast.names;
@@ -627,6 +639,14 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
     return { ok: true as const, eventId: event.id, groupId: event.groupId };
   });
+}
+
+/** Whether the sheet concentrates on this spell: its library row where both name one, else its name. */
+function concentratesOn(sheet: unknown, spell: { id?: string | null; name: string }): boolean {
+  const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown } | null } | null)?.concentration;
+  if (!held) return false;
+  if (typeof held.librarySpellId === 'string' && held.librarySpellId && spell.id) return held.librarySpellId === spell.id;
+  return typeof held.spell === 'string' && held.spell.trim().toLowerCase() === spell.name.trim().toLowerCase();
 }
 
 /** The first dice expression the parser refuses, as the refusal; null where all are sound. */
@@ -685,7 +705,11 @@ async function resolveAttack(
   return true;
 }
 
-/** The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. */
+/**
+ * The saves of a save request: a creature with no player is rolled now; a player's creature waits for its player. In a
+ * secret event the server rolls them all: its player is sent no event to answer (services/combatEventView.ts), so a
+ * prompt would stay open; answerSave refuses a player's answer to one.
+ */
 async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: CombatSaveRequest, mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null): Promise<void> {
   const campaignId = asked.member.campaignId;
   if (request.damage && mode !== 'manual') {
@@ -699,7 +723,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
     if (target.passedBy) {
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
-    } else if (token.controlledBy && players.has(token.controlledBy)) target.pending = true;
+    } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret) target.pending = true;
     else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
   }
   await storeEvent(campaignId, event);
@@ -776,18 +800,19 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
 
 /**
  * Put the damage on: each target's hit point change through the existing paths, which act the defenses, temporary hit
- * points, death saves and concentration saves themselves. A target's kill is credited to the actor's character only where
- * the actor's player is sent that target (creature.reducedToZero would name it otherwise).
+ * points, death saves and concentration saves themselves. A target's kill is credited to the actor's character whatever
+ * its player is sent: its kill hooks are its own feature (SRD 5.1, Dark One's Blessing: "when you reduce a hostile
+ * creature to 0 hit points"), and services/featureKill.ts decides who is told the kill (`creature.reducedToZero` only to
+ * a player sent that token or allowed that sheet's hit points). What the attacker's owner still learns: the hook's line
+ * and the temporary hit points, which name no creature; featureKill.ts holds those back under the table rule
+ * `unseenKillFeatures` off.
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const actorCharacterId = event.actor?.characterId ?? null;
-  const actorController = event.actor ? (await tableMap(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === event.actor!.tokenId)?.controlledBy ?? null : null;
-  const seen = actorController ? (await seenBy(campaignId, [{ userId: actorController, role: 'PLAYER' }])).get(actorController) : undefined;
+  const credited = event.actor?.characterId ?? undefined;
   for (const target of event.targets) {
     const damage = target.damage;
     // An outcome the server could not decide is the GM's to apply by hand.
     if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
-    const credited = actorCharacterId && (!actorController || seen?.tokenIds.has(target.creature.tokenId)) ? actorCharacterId : undefined;
     try {
       if (damage.amount > 0 && target.creature.characterId) {
         const done = await changeCharacterHitPoints(io, campaignId, target.creature.characterId, -damage.amount, undefined, credited, target.critical === true);
@@ -819,7 +844,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
 async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target: CombatTarget): Promise<void> {
   const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
   const sheet = token && (await sheetOf(campaignId, token));
-  if (token && sheet && !(canReact(token) && (await ableToReact(campaignId, token, sheet)))) skipEventCardsOf(campaignId, token.id);
+  if (token && sheet && !(canReact(token) && (await ableToReact(campaignId, token, sheet)))) void skipEventCardsOf(campaignId, token.id);
 }
 
 /** Whether a creature with a sheet can react: its token's and its sheet's conditions (effects set theirs on the sheet) and its sheet's hit points, as canReact reads a token's. */
@@ -884,10 +909,42 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
       triggerTokenId: known ? event.actor!.tokenId : null, triggerName: attacker,
       text: `${event.spell ? `${attacker}'s ${event.spell.name}` : `${attacker}'s attack`} hits you.`, mode,
       options: options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) })),
-    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)));
+    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), getCombatState(campaignId).turnId);
     if (offer) offered += 1;
   }
   return offered > 0;
+}
+
+/** A player's End turn while an attack of that turn waits for a reaction: no more than the stage their copy of the event says (not resolved yet), whoever's card it is. */
+export const TURN_ATTACK_OPEN = 'An attack of this turn is not resolved yet';
+// One string with the client's (utils/rules/effects/combatEvent.ts), which asks the GM to skip on it.
+export { TURN_CARDS_OPEN };
+
+/**
+ * Why the turn now may not pass yet: a reaction card of an event of this turn is open (its reaction would land in the next
+ * turn, or the next round: Shield set on the wizard's own turn lasts a round too long). A player is refused only where
+ * their own copy of the event still says `awaitingReaction`: services/combatEventView.ts masks it as `rolled` where it
+ * would tell them a hit creature has a reaction, and there the turn passes (a refusal would tell them the same). Never
+ * the card nor its creature; an event they are not sent holds nothing. A GM is refused unless `skipCards`, which closes
+ * those cards as Skip (skipEventCardsOf: every open event card of each such creature) and waits for their events to go
+ * on, so their damage lands in this turn, before the next one starts. Null: the turn may pass. Area trigger cards
+ * (services/areaTriggers.ts) are no reaction cards and hold nothing.
+ */
+export async function turnPassRefusal(member: CombatMember, skipCards: boolean): Promise<string | null> {
+  const state = getCombatState(member.campaignId);
+  if (!state.active || !state.turnId) return null;
+  const cards = cardsOfTurn(member.campaignId, state.turnId);
+  if (cards.length === 0) return null;
+  if (member.role === 'GM') {
+    if (!skipCards) return TURN_CARDS_OPEN;
+    await Promise.all([...new Set(cards.map((c) => c.reactorTokenId))].map((reactor) => skipEventCardsOf(member.campaignId, reactor)));
+    return null;
+  }
+  for (const eventId of new Set(cards.flatMap((c) => (c.eventId ? [c.eventId] : [])))) {
+    const event = await readEvent(member.campaignId, eventId);
+    if (event && projectCombatEvent(event, (await viewersFor(member.campaignId, event, [member]))(member))?.stage === 'awaitingReaction') return TURN_ATTACK_OPEN;
+  }
+  return null;
 }
 
 /** One card closed (used, skipped, timed out): the reaction acted where it was used; the event goes on once no card is open. */
@@ -943,7 +1000,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
-  skipEventCardsOf(campaignId, token.id, card.id);
+  void skipEventCardsOf(campaignId, token.id, card.id);
   await resendInitiativeState(io, campaignId);
 
   const by = creatureOf(token, target.creature.mapId);
@@ -997,7 +1054,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     const target = event?.targets.find((t) => t.creature.tokenId === answer.tokenId);
     const tokens = event ? await eventTokens(member.campaignId, event) : [];
     const token = tokens.find((t) => t.id === answer.tokenId);
-    if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId)) return refuse('That save is not yours to answer');
+    // A secret event's saves are the GM's (askSaves): a player's answer to one stored waiting from before is refused as any other not theirs.
+    if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
     // A d20 face typed in only where the campaign rolls its dice at the table (automation.dice); in the app, the app rolls it.
     if (answer.choice === 'face' && (await campaignSettings(member.campaignId)).automation.dice !== 'table') return refuse(FACE_REFUSAL);
@@ -1079,7 +1137,8 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
     const tokens = await eventTokens(campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
-      if (token && (role === 'GM' || (role === 'PLAYER' && !!userId && token.controlledBy === userId))) prompts.push(await promptOf(campaignId, event, target, token));
+      // A secret event's saves are the GM's (askSaves): one stored waiting from before that is not a player's to answer.
+      if (token && (role === 'GM' || (role === 'PLAYER' && !!userId && token.controlledBy === userId && !event.secret))) prompts.push(await promptOf(campaignId, event, target, token));
     }
   }
   return prompts;

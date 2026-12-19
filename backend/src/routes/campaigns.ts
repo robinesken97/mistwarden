@@ -28,6 +28,7 @@ import {
 } from '../services/initiative';
 import { ChatMessageSchema, CHAT_CONTENT_REFUSAL } from '../validators/chat';
 import { DiceRollSchema } from '../validators/dice';
+import { InitiativePassSchema } from '../validators/initiative';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from '../services/campaignExporter';
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
@@ -1119,10 +1120,15 @@ router.post('/:campaignId/initiative/start', campaignGM, gmActionLimiter, initia
 /**
  * POST /api/campaigns/:campaignId/initiative/next
  * Pass the turn on (GM only), as the socket's initiative.next; after the
- * last combatant a new round begins. 409 when combat is not active.
+ * last combatant a new round begins. 409 when combat is not active, or while
+ * a reaction card of the turn is open. Body: { turnId?, skipCards? } as the
+ * socket's: skipCards passes anyway, the open cards closing as Skip
+ * (services/combatEvents.ts turnPassRefusal).
  */
 router.post('/:campaignId/initiative/next', campaignGM, gmActionLimiter, initiativeRoute('Failed to advance initiative', async (req, res) => {
-  await answerInitiative(req, res, await nextTurn(getSocketInstance(), initiativeActor(req)));
+  const parsed = InitiativePassSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return void res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid request' });
+  await answerInitiative(req, res, await nextTurn(getSocketInstance(), initiativeActor(req), parsed.data));
 }));
 
 /**
