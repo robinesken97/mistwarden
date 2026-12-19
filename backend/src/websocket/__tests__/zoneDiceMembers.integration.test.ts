@@ -65,7 +65,7 @@ const setMap = (over: Record<string, (t: TestToken) => TestToken> = {}, lit = tr
   },
 });
 
-type Roll = { characterName: string | null; kind: string | null; purpose: string | null; secret: boolean; userId: string; breakdown?: unknown };
+type Roll = { characterName: string | null; kind: string | null; purpose: string | null; secret: boolean; userId: string | null; userName: string | null; breakdown?: unknown };
 type Reply = { ok: boolean; contest?: { id: string } };
 const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<Reply>;
 const of = <T = Record<string, unknown>>(who: Who, event: string) => heard[who].filter(([e]) => e === event).map(([, p]) => p as T);
@@ -174,6 +174,50 @@ describe('a contest\'s roll on a lit map, per member', () => {
     expect(await rollsFor('gm', 'Grapple')).toEqual(both(['check Grishnak']));
     expect(await summary('alice')).toContain('Grishnak rolled 1d20+3 (Athletics (Grapple))');
     for (const who of ['bob', 'carl', 'dina'] as const) expect(await summary(who)).not.toContain('Grishnak');
+  });
+});
+
+describe('what the audience copy tells', () => {
+  /** A member's live and stored copies of the rolls with this purpose. */
+  const copies = async (who: Who, purpose: string) => [
+    ...of<Roll>(who, 'dice.rolled').filter((r) => r.purpose?.includes(purpose)),
+    ...(await history(who)).filter((r) => r.purpose?.includes(purpose)),
+  ];
+
+  it('an obscured creature a player controls: a member sent the shape reads neither its name nor who controls it, live or stored', async () => {
+    await setMap({ orc: (t) => ({ ...t, obscured: true, controlledBy: ids.bob }) });
+    await orcWalksIn();
+    const shapeCopies = await copies('alice', 'damage');
+    expect(shapeCopies).toHaveLength(2);
+    for (const roll of shapeCopies.filter((r) => r.purpose?.includes(ZONE))) {
+      expect(roll).toMatchObject({ characterName: 'Unknown creature', userId: null, userName: null, secret: false });
+      expect(JSON.stringify(roll)).not.toMatch(new RegExp(`Grishnak|${ids.bob}|Dice bob`));
+    }
+    // Its controller reads it whole, and as no secret: the roll goes to others as well.
+    const own = (await copies('bob', ZONE)).filter((r) => r.kind === 'damage');
+    expect(own).toHaveLength(2);
+    for (const roll of own) expect(roll).toMatchObject({ characterName: 'Grishnak', userId: ids.bob, secret: false });
+    expect(await summary('alice')).not.toMatch(/Grishnak|Dice bob/);
+  });
+
+  it('a contest roll a player makes is no secret to them where it goes to others', async () => {
+    await setMap({}, true);
+    const started = await ask('gm', 'contest.start', { tokenId: 'bran', targetTokenId: 'ilse', mapId, kind: 'grapple', spend: false });
+    expect(started).toMatchObject({ ok: true });
+    // Carl and Dina are sent nothing, so the roll is kept; Alice and Bob are sent Brannoc.
+    expect(await ask('bob', 'contest.roll', { contestId: started.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20+3' })).toMatchObject({ ok: true });
+    await barrier();
+    for (const roll of await copies('bob', 'Grapple')) expect(roll).toMatchObject({ secret: false, userId: ids.bob });
+    expect(await copies('bob', 'Grapple')).toHaveLength(2);
+    expect(await rollsFor('alice', 'Grapple')).toEqual(both(['check Brannoc']));
+    for (const who of ['carl', 'dina'] as const) expect(await rollsFor(who, 'Grapple')).toEqual(both([]));
+  });
+
+  it('a lit table where only the spectator is sent nothing: the players read the dice, the spectator does not', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'dina', name: 'Dina', position: { x: 6, y: 5 }, controlledBy: ids.dina, type: 'player', hp: null }]) } });
+    await orcWalksIn();
+    for (const who of ['alice', 'bob', 'dina'] as const) expect(await zoneRolls(who)).toEqual(both(['damage Grishnak']));
+    expect(await zoneRolls('carl')).toEqual(both([]));
   });
 });
 

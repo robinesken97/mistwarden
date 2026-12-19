@@ -39,14 +39,15 @@ export function withoutAudience<T>(breakdown: T): T {
 }
 
 /**
- * What a stored roll reads as to this viewer: a roll sent to them by sight (not their own, not a GM's view) is a public
- * one to them, and one they are sent as a shape names no creature. Everything else is as stored.
+ * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included
+ * (not their GM's audit view), and one they are sent as a shape names no creature and no roller (`anonymous`).
  */
-export function rollAsSentTo(roll: { userId: string | null; secret: boolean; characterName: string | null; breakdown: unknown }, viewerId: string, isGM: boolean): { secret: boolean; characterName: string | null } {
-  if (isGM || !roll.secret || roll.userId === viewerId) return { secret: roll.secret, characterName: roll.characterName };
+export function rollAsSentTo(roll: { userId: string | null; secret: boolean; characterName: string | null; breakdown: unknown }, viewerId: string, isGM: boolean): { secret: boolean; characterName: string | null; anonymous: boolean } {
+  const as = { secret: roll.secret, characterName: roll.characterName, anonymous: false };
   const { sentTo, shapeOnly } = rollAudience(roll.breakdown);
-  if (!sentTo.includes(viewerId)) return { secret: roll.secret, characterName: roll.characterName };
-  return { secret: false, characterName: shapeOnly.includes(viewerId) ? UNKNOWN_CREATURE : roll.characterName };
+  if (isGM || !roll.secret || sentTo.length === 0) return as;
+  const shape = roll.userId !== viewerId && shapeOnly.includes(viewerId);
+  return { secret: false, characterName: shape ? UNKNOWN_CREATURE : roll.characterName, anonymous: shape };
 }
 
 /** A GM sees every roll, everyone else the public ones, their own secret ones and a zone's roll on a creature they were sent. */

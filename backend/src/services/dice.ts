@@ -90,8 +90,9 @@ export async function gmRoller(campaignId: string): Promise<DiceRoller | null> {
 /** A roll as `dice.rolled` sends it. */
 export interface RollSent {
   id: string;
-  userId: string;
-  userName: string;
+  /** Null for a member sent the roller's creature only as a shape: who controls it is not told. */
+  userId: string | null;
+  userName: string | null;
   characterName: string | null;
   expression: string;
   result: number;
@@ -370,9 +371,15 @@ export async function rollForMember(
     const names = await tokenNamesSentTo(roller.campaignId, readers.filter((r) => !rule.whole(r, sheet)), sheet.id, { tokenId: token?.id });
     nameFor = (reader) => (rule.whole(reader, sheet) ? characterName : names.get(reader.userId ?? '') ?? UNKNOWN_CREATURE);
   }
+  // A roll sent to members by sight (`audience`) is no secret to them, the roller included, whatever the GM's audit copy says;
+  // one sent only as a shape names neither the creature nor who controls it (utils/logVisibility.ts rollAsSentTo).
+  const toMembers = secret && !!audience && audience.sentTo.length > 0;
   const copyFor = (reader: HpReader): RollSent => {
     const copy = reader.role === 'GM' ? gmData : rollData;
-    return nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+    const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
+    if (!toMembers || reader.role === 'GM') return named;
+    const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
+    return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
 
@@ -396,7 +403,7 @@ export async function rollForMember(
         });
       } else if (authedSocket.userId && audience?.sentTo.includes(authedSocket.userId)) {
         // A member sent the creature: the roll is a public one to them, and a shape names none.
-        s.emit('dice.rolled', { ...copyFor(readerOf(s)), secret: false, ...(audience.shapeOnly.includes(authedSocket.userId) && { characterName: UNKNOWN_CREATURE }) });
+        s.emit('dice.rolled', copyFor(readerOf(s)));
       }
     }
   } else if (combat) {

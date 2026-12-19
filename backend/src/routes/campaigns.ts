@@ -2296,22 +2296,25 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
-      id: roll.id,
-      userId: roll.userId,
-      userName: roll.user?.displayName ?? null,
-      ...shown(roll.breakdown, rollAsSentTo(roll, userId, isGM).characterName),
-      expression: roll.expression,
-      result: roll.result,
-      purpose: roll.purpose,
-      kind: roll.kind,
-      label: roll.label,
-      secret: rollAsSentTo(roll, userId, isGM).secret,
-      timestamp: roll.rolledAt.toISOString(),
-      // The token's own name behind a placeholder is the GM's alone.
-      ...(isGM ? { realName: roll.realName } : {}),
-      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
-    }));
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
+      const sent = rollAsSentTo(roll, userId, isGM);
+      return {
+        id: roll.id,
+        userId: sent.anonymous ? null : roll.userId,
+        userName: sent.anonymous ? null : roll.user?.displayName ?? null,
+        ...shown(roll.breakdown, sent.characterName),
+        expression: roll.expression,
+        result: roll.result,
+        purpose: roll.purpose,
+        kind: roll.kind,
+        label: roll.label,
+        secret: sent.secret,
+        timestamp: roll.rolledAt.toISOString(),
+        // The token's own name behind a placeholder is the GM's alone.
+        ...(isGM ? { realName: roll.realName } : {}),
+        ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
+      };
+    });
 
     return res.status(200).json({
       rolls: formattedRolls,

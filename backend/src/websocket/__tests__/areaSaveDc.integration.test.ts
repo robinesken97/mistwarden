@@ -14,6 +14,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { resendAreas } from '../../services/mapAreas';
 
 jest.setTimeout(40000);
 
@@ -125,5 +126,21 @@ describe('an area\'s save DC', () => {
     await request_('bob');
     expect(dcsHeard('alice', 'areas:state')).toEqual([DC]);
     expect(dcsHeard('bob', 'areas:state')).toEqual([null]);
+  });
+
+  it('goes out as null again on the push the server sends after a change (areas:state), and in full where the numbers are shown', async () => {
+    expect(await ask('gm', 'area:add', { mapId, area: sphere })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => dcsHeard(who, 'area:added').length === 1), 'area:added');
+    const pushed = async () => {
+      for (const who of WHO) heard[who] = [];
+      await resendAreas(campaignId, mapId);
+      await until(() => WHO.every((who) => dcsHeard(who, 'areas:state').length === 1), 'the pushed areas:state');
+    };
+    await pushed();
+    expect(dcsHeard('gm', 'areas:state')).toEqual([DC]);
+    for (const who of ['alice', 'bob'] as const) expect(dcsHeard(who, 'areas:state')).toEqual([null]);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    await pushed();
+    for (const who of ['alice', 'bob'] as const) expect(dcsHeard(who, 'areas:state')).toEqual([DC]);
   });
 });
