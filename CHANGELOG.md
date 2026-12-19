@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (zones, pushes and the turn clock together)
+- A zone's, aura's or trigger's dice (entering, a turn's start or end, travelling inside, a ram, a trigger resolved) went to the whole table with the creature's name, also where a player is not sent that creature (a wall, darkness). They are the table's only where every player is sent the creature; else a secret roll, the GM's and the controlling player's, live and in the dice history. A player character's save against that zone follows the same rule.
+
 ### Fixed (the server's secret rolls follow the GM seat; a zone's caster learns the outcome)
 - The server's "GM alone" rolls (a plain creature's save, a hidden zone's or trigger's dice, a recharge) were made as the campaign's owner. After a GM-seat hand-over the owner is a player and was sent them live and in the dice history. They are made as the member who holds the GM seat now (the one seated first if an older version left two, none: left to the GM by hand).
 - The caster of a zone (the player who placed it) is told Success or Fail of a creature's save by an `effect.hook` line, as before it was a public roll: the word alone, no total, bonus, DC or roll, only of a creature they are sent whose save is secret (not a player character's, rolled in public anyway), nothing of a hidden zone or creature. A player's glyph is always hidden, so its caster is told nothing.
