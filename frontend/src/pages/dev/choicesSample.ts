@@ -3,8 +3,9 @@
 // (utils/rules/effects/choices.ts is the one file in both projects), so the list a page shows is the list the server would send.
 // Used by the dev page (/dev/choices) and the picker's tests. Names are SRD 5.1 or invented.
 
-import { pickChoice, sheetChoices, swapChoice, unpickChoice, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
+import { forgetChoiceSpell, learnChoiceSpell, pickChoice, sheetChoices, swapChoice, unpickChoice, type ChoiceResult, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
+import type { SpellSummary } from '@/types/spells';
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const stats = { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(12), charisma: score(16) };
@@ -23,6 +24,22 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
       class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }], spellcasting: { cantrips: ['Eldritch Blast'], spells: [] },
       featuresAndTraits: [feature('Eldritch Invocations', 'warlock', 2), feature('Pact Boon', 'warlock', 3), { name: 'Agonizing Blast', description: '' }, { name: 'Armor of Shadows', description: '' }],
       choices: [{ feature: 'class:warlock:eldritch invocations', option: 'agonizing blast', level: 5 }, { feature: 'class:warlock:eldritch invocations', option: 'armor of shadows', level: 5 }],
+    }),
+  },
+  {
+    id: 'tome', caption: 'Warlock 5: Pact of the Tome 1 of 3 cantrips chosen; Invocations 3 of 3, picked at lower levels (Replace one is offered)',
+    data: base({
+      class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }], spellcasting: { cantrips: ['Eldritch Blast', 'Guidance'], spells: [] },
+      featuresAndTraits: [
+        feature('Eldritch Invocations', 'warlock', 2), feature('Pact Boon', 'warlock', 3), { name: 'Agonizing Blast', description: '' },
+        { name: 'Armor of Shadows', description: '' }, { name: 'Beast Speech', description: '' }, { name: 'Pact of the Tome', description: '' },
+      ],
+      choices: [
+        { feature: 'class:warlock:eldritch invocations', option: 'agonizing blast', level: 2 },
+        { feature: 'class:warlock:eldritch invocations', option: 'armor of shadows', level: 2 },
+        { feature: 'class:warlock:pact boon', option: 'pact of the tome', level: 3, spells: ['Guidance'] },
+        { feature: 'class:warlock:eldritch invocations', option: 'beast speech', level: 5 },
+      ],
     }),
   },
   {
@@ -47,15 +64,40 @@ export const CHOICE_SAMPLES: ChoiceSample[] = [
   },
 ];
 
+/** SRD 5.1 cantrips and two 1st-level spells, as the library lists them: what the Tome's picker shows (its filter keeps the cantrips). */
+const spell = (name: string, level: number, school: string, classes: string[]): SpellSummary => ({
+  id: `spell-${name.toLowerCase().replace(/\W+/g, '-')}`, name, source: 'srd', gameSystem: null, campaignId: null, level, school,
+  castingTime: '1 action', range: '60 feet', components: 'V, S', duration: 'Instantaneous', concentration: false, ritual: false,
+  area: null, element: 'none', classes, updatedAt: '2026-12-19T00:00:00.000Z',
+});
+export const SAMPLE_SPELLS: SpellSummary[] = [
+  spell('Acid Splash', 0, 'Conjuration', ['Sorcerer', 'Wizard']), spell('Chill Touch', 0, 'Necromancy', ['Sorcerer', 'Warlock', 'Wizard']),
+  spell('Druidcraft', 0, 'Transmutation', ['Druid']), spell('Eldritch Blast', 0, 'Evocation', ['Warlock']),
+  spell('Fire Bolt', 0, 'Evocation', ['Sorcerer', 'Wizard']), spell('Guidance', 0, 'Divination', ['Cleric', 'Druid']),
+  spell('Light', 0, 'Evocation', ['Bard', 'Cleric', 'Sorcerer', 'Wizard']), spell('Mage Hand', 0, 'Conjuration', ['Bard', 'Sorcerer', 'Warlock', 'Wizard']),
+  spell('Sacred Flame', 0, 'Evocation', ['Cleric']), spell('Shillelagh', 0, 'Transmutation', ['Druid']),
+  spell('Thaumaturgy', 0, 'Transmutation', ['Cleric']), spell('Vicious Mockery', 0, 'Enchantment', ['Bard']),
+  spell('Hex', 1, 'Enchantment', ['Warlock']), spell('Magic Missile', 1, 'Evocation', ['Sorcerer', 'Wizard']),
+];
+
 /** The server's route from memory: the list for a sheet and each change as POST /choices answers it. A refusal throws what an API error carries. */
-export function choiceServer(initial: Record<string, unknown>, rows: readonly MappingRow[] = []) {
+export function choiceServer(initial: Record<string, unknown>, rows: readonly MappingRow[] = [], library: readonly SpellSummary[] = SAMPLE_SPELLS) {
   let sheet = initial;
   const refused = (message: string) => Object.assign(new Error(message), { response: { status: 400, data: { message } } });
   return {
     sheet: () => sheet,
     list: (): ChoiceView[] => sheetChoices(sheet, rows),
     change(change: ChoiceChange): { sheet: Record<string, unknown>; choice: ChoiceView } {
-      const result = change.action === 'pick' ? pickChoice(sheet, rows, change) : change.action === 'unpick' ? unpickChoice(sheet, rows, change) : swapChoice(sheet, rows, change);
+      const result = ((): ChoiceResult => {
+        if (change.action === 'pick') return pickChoice(sheet, rows, change);
+        if (change.action === 'unpick') return unpickChoice(sheet, rows, change);
+        if (change.action === 'swap') return swapChoice(sheet, rows, change);
+        if (change.action === 'forget') return forgetChoiceSpell(sheet, rows, change);
+        // The route reads the spell from the campaign's library by its id.
+        const found = library.find((s) => s.id === change.spellId);
+        if (!found) return { ok: false, error: 'That spell is not in the library' };
+        return learnChoiceSpell(sheet, rows, { feature: change.feature, option: change.option, spell: { name: found.name, level: found.level, classes: found.classes, librarySpellId: found.id } });
+      })();
       if (!result.ok) throw refused(result.error);
       sheet = result.sheet;
       return { sheet, choice: result.view };
