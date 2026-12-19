@@ -171,7 +171,7 @@ export default function TargetPick() {
 
   return (
     // A phone has no room for map, save prompt and rail in one screen: in step 3 the page scrolls, so the prompt stands whole above the rail (r14a2, B5).
-    <main className={cn('relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row', STEP === 3 && 'max-[819px]:h-auto max-[819px]:min-h-dvh')}>
+    <main className={cn('relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row', STEP === 3 && 'max-[819px]:h-auto max-[819px]:min-h-page')}>
       <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}
