@@ -24,7 +24,8 @@ import { hatchArea } from './drawDifficult';
 import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
-import { areaSizeLabel } from './drawOverlays';
+import { areaPlateY, areaSizeLabel } from './drawOverlays';
+import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
 import { drawStateGlyph } from '../stateBadges';
 import { areaDrawn, type AreaShow } from '../areaDisplay';
@@ -221,8 +222,17 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const fontSize = Math.max(10, 12 / zoom);
       const { x: ox, y: oy } = path.origin;
       const round = area.shape === 'sphere' || area.shape === 'cylinder' || area.shape === 'cube';
+      const cx = (box.minX + box.maxX) / 2;
+      // On the bottom edge where the top one would cover a token and its name or leave the map (Robin 18.12., 02a, as drawAoEOverlay).
+      let tipY = box.minY;
+      if (round && state.dotTokens?.length) {
+        ctx.font = plateFont(fontSize);
+        const w = ctx.measureText(text).width + fontSize * 2.45;
+        const tokens = state.dotTokens.map((t) => ({ x: t.x - t.r, y: t.y - t.r, w: t.r * 2, h: t.r * 2 + NAME_PLATE_HEIGHT / zoom }));
+        tipY = areaPlateY(box.minY, box.maxY, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize);
+      }
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
-      drawMapTip(ctx, text, round ? (box.minX + box.maxX) / 2 : ox, round ? box.minY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
+      drawMapTip(ctx, text, round ? cx : ox, round ? tipY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
     }
     ctx.restore();
   }

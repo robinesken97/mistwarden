@@ -6,7 +6,7 @@
 // ============================================
 
 import { useCallback } from 'react';
-import { AlertTriangle, AlertCircle, HelpCircle } from 'lucide-react';
+import { AlertTriangle, AlertCircle, HelpCircle, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'info';
@@ -14,6 +14,8 @@ export type ConfirmVariant = 'danger' | 'warning' | 'info';
 interface ConfirmDialogProps {
   isOpen: boolean;
   title: string;
+  /** The icon in the title's tile; the variant's own by default (danger: a warning triangle). */
+  icon?: LucideIcon;
   message: string;
   /** Label for the confirm action button (default: "Confirm") */
   confirmLabel?: string;
@@ -35,23 +37,26 @@ interface ConfirmDialogProps {
 // The confirm is a <Button>: danger is its danger look, warning its primary
 // (the accent fill); info keeps the brand fill, which no Button variant has,
 // set over the primary's with ! so it wins whatever the stylesheet order.
-// The variant's icon sits in the title, 20 px, so the message runs the full
-// width from the same left edge as the title and the buttons.
+// The variant's icon is the title's TitleTile (Modal's icon, the one look of every large title, Robin 18.12.), in the variant's ink on the shared tile fill.
 const VARIANT_CONFIG: Record<ConfirmVariant, {
-  icon: React.ReactNode;
+  icon: LucideIcon;
+  ink: string;
   button: ButtonVariant;
   confirmClass?: string;
 }> = {
   danger: {
-    icon: <AlertTriangle className="w-5 h-5 text-danger-ink" aria-hidden="true" />,
+    icon: AlertTriangle,
+    ink: 'text-danger-ink',
     button: 'danger',
   },
   warning: {
-    icon: <AlertCircle className="w-5 h-5 text-accent-ink" aria-hidden="true" />,
+    icon: AlertCircle,
+    ink: 'text-warning-ink',
     button: 'primary',
   },
   info: {
-    icon: <HelpCircle className="w-5 h-5 text-brand-ink" aria-hidden="true" />,
+    icon: HelpCircle,
+    ink: 'text-brand-ink',
     button: 'primary',
     confirmClass: 'bg-brand! hover:bg-brand-hover! text-brand-text! focus:ring-brand!',
   },
@@ -60,6 +65,7 @@ const VARIANT_CONFIG: Record<ConfirmVariant, {
 export default function ConfirmDialog({
   isOpen,
   title,
+  icon,
   message,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
@@ -73,14 +79,15 @@ export default function ConfirmDialog({
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
 
-  const { icon, button, confirmClass } = VARIANT_CONFIG[variant];
+  const { icon: variantIcon, ink, button, confirmClass } = VARIANT_CONFIG[variant];
 
   return (
     <Modal
       open={isOpen}
       onClose={handleCancel}
       title={title}
-      titleIcon={icon}
+      icon={icon ?? variantIcon}
+      iconInk={ink}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
@@ -108,7 +115,8 @@ export default function ConfirmDialog({
       }
     >
       <div className="space-y-u12">
-        <p className="text-sm text-ink-secondary">{message}</p>
+        {/* First line trimmed to its capitals, so the head's 24 px are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
+        <p className="text-sm text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{message}</p>
         {children}
       </div>
     </Modal>

@@ -9,7 +9,6 @@
 
 import { useState, type PointerEvent } from 'react';
 import { sizeLabel, snappedSize } from './tokenResize';
-import { SELECT_RING_CORE } from './layers/drawTokens';
 
 interface TokenResizeHandleProps {
   /** The token's box on the map's screen, in px from the map's top-left corner. */
@@ -39,8 +38,8 @@ export default function TokenResizeHandle({ box, cells, cellPx, name, onResize }
       {drag && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute z-20 border-2 border-dashed"
-          style={{ left: box.left, top: box.top, width: side, height: side, borderColor: SELECT_RING_CORE, background: `${SELECT_RING_CORE}24` }}
+          className="pointer-events-none absolute z-20 border-2 border-dashed border-brand bg-brand/15"
+          style={{ left: box.left, top: box.top, width: side, height: side }}
         />
       )}
       <button
@@ -65,7 +64,7 @@ export default function TokenResizeHandle({ box, cells, cellPx, name, onResize }
         onPointerUp={(e) => end(e, true)}
         onPointerCancel={(e) => end(e, false)}
       >
-        <i className="block size-4 rounded-full border-2 border-canvas" style={{ background: SELECT_RING_CORE }} />
+        <i className="block size-4 rounded-full border-2 border-canvas bg-brand" />
       </button>
       {drag && (
         <span

@@ -5,13 +5,11 @@
 // answered here, nothing is saved. Query: ?c=<dialog> and ?state=<state>.
 //   c=assign   state: (none) | current | empty | error | loading | long | refused (long, and Assign fails) | nodm (Harbour of Glass without a DM)
 //   c=delete   state: (none: no campaign) | active | inactive | error
-//   c=new      state: (none) | campaign (from a campaign) | error
+//   c=new      state: (none) | campaign (from a campaign) | error; ?variant=grouped (hairlines and sub-headers) | framed (each group in a card)
 //   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
 //   c=stale    state: (none: carried changes and two conflicts) | nothing | picture | template
 //   c=campaign state: (none: Create Campaign) | error
 //   c=invitation  state: (none) | long (a long campaign name) | empty (no characters to bring)
-//   ?head=chip  dialog head, look 2 (below sm: the icon chip stays, the title 20/28, the chip centred on the whole title block, so the
-//               X stays level with the first line); left out: look 1 (no chip below sm), the one Modal draws. Only this page knows look 2.
 // Names are invented.
 // ============================================
 
@@ -32,14 +30,6 @@ const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.locatio
 const WHICH = QUERY.get('c') ?? 'assign';
 const STATE = QUERY.get('state') ?? '';
 const TEMPLATE = QUERY.get('mode') === 'template';
-// Look 2 of the dialog head, below sm, over Modal's markup (data-modal-*): the chip back, centred on the title's box, which has 6 px above and below its
-// 28 px lines so a one-line title is as tall as the 40 px chip and the X (-2 px) stays on the first line's middle.
-const HEAD_CHIP = `@media (max-width: 639.98px) {
-  [data-modal-head]:has([data-modal-chip]) { align-items: center; }
-  [data-modal-head] > [data-modal-chip] { display: block !important; }
-  [data-modal-head]:has([data-modal-chip]) > [data-modal-title] { margin-top: 0 !important; padding-block: .375rem; }
-  [data-modal-head]:has([data-modal-chip]) + [data-modal-x] { margin-block: -.125rem; }
-}`;
 
 // A campaign as the list returns it: the DM is the member with the GM role (every real campaign has one, the backend keeps the seat filled). Harbour of Glass has a DM and no description; ?state=nodm drops its DM, a case the backend does not produce.
 const campaign = (id: string, name: string, gameSystem: string | null, status: string, description?: string, dm?: string) =>
@@ -99,7 +89,7 @@ const STALE = {
 };
 
 export default function CharacterDialogs() {
-  return <>{QUERY.get('head') === 'chip' && <style>{HEAD_CHIP}</style>}<Dialog /></>;
+  return <Dialog />;
 }
 
 function Dialog() {
@@ -109,7 +99,7 @@ function Dialog() {
     return <DeleteCharacterModal isOpen character={CHARACTER} campaign={c} onClose={noop} onConfirm={async () => { if (STATE === 'error') throw new Error('The server refused it.'); }} />;
   }
   if (WHICH === 'new') {
-    return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
+    return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} grouped={QUERY.get('variant') === 'grouped'} framed={QUERY.get('variant') === 'framed'} />;
   }
   if (WHICH === 'import') return <Import />;
   if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;
