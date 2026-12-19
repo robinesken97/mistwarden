@@ -904,6 +904,8 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-3';
 /** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
 const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
+/** r14h `line: 'none'`: HEAD_ROW without its accent line and the margin above, 4 px under it for the group break (the first row brings 12). Overrides, so the head stays `cn(HEAD_ROW, ...)` for the rowPrimitive guard. */
+const HEAD_NO_LINE = 'mt-0! mb-1 border-b-0! pb-0!';
 
 /** Arcane Recovery's (or Natural Recovery's) picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the class level; Recover gives them back. */
 function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<ReturnType<typeof arcaneRecovery>>; live: SheetLive; onClose: () => void }) {
@@ -1100,7 +1102,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           // line 'none' (r14h): the group break of ROWS instead of the accent line: 16 of ink above the hairline (under the filter, or the last row's 12 + 4), 16 under it to the head's caps.
           <div key={level} className={noLine ? cn('border-t border-ink/12 pt-4', first ? 'mt-4' : 'mt-1') : undefined}>
             {/* The overrides (!) keep HEAD_ROW's own classes literal here: no line and 4 px under it for the group break; the gems right behind the words. */}
-            <h4 className={cn(HEAD_ROW, 'mt-5', noLine && 'mt-0! mb-1 border-b-0! pb-0!', slotsLook === 'after' && 'justify-start!')}>
+            <h4 className={cn(HEAD_ROW, 'mt-5', noLine && HEAD_NO_LINE, slotsLook === 'after' && 'justify-start!')}>
               <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
               {level === 0 ? <span className={cn(HEAD_NOTE, CAP, 'ml-auto')}>at will</span> : pools && (
                 // The gems' buttons (28 px, 44 on a touch screen) overhang the head, as any head button.
