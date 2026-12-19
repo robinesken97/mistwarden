@@ -13,12 +13,14 @@
 //
 // With an icon and a subtitle it is the tall header (2026-12-06): a 40 px
 // tile with the icon, the title in 21 px over a line about the panel, the
-// count 10 px beside the title, then the actions. The Library and Scenes
+// count 10 px beside the title, then the actions; a line under it (18.12.). The Library and Scenes
 // panels (SlideOverHeader) and every tab panel (DesktopTable) draw it.
 // ============================================
 
+import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import TitleTile from './TitleTile';
 
 /** A small card's title: the heading face, bold, 16 px (PanelHeader size 'card', and the settings cards' titles). */
 export const CARD_TITLE_CLASS = 'font-heading text-base font-bold text-brand-ink';
@@ -43,28 +45,30 @@ export interface PanelHeaderProps {
   /** The heading's id, for a dialog or region it names (aria-labelledby). */
   titleId?: string;
   className?: string;
-  /** With `subtitle`, the tall header: the icon in a tile before the title (size is then unused). */
+  /** The tall header: the icon in a TitleTile before the title, the subtitle under it if given (size is then unused). */
   icon?: LucideIcon;
-  /** The line under the title in the tall header. */
-  subtitle?: string;
+  /** The line under the title in the tall header (words, or inline parts with their symbols: "[DEX] save [target] DC 15"). */
+  subtitle?: ReactNode;
+  /** The tall header's line under it; false where a tab strip under it carries the line. */
+  rule?: boolean;
 }
 
-export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle }: PanelHeaderProps) {
+export function PanelHeader({ title, count, countLabel, actions, size = 'panel', titleId, className, icon: Icon, subtitle, rule = true }: PanelHeaderProps) {
   if (Icon) {
     return (
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-3', className)}>
-        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill text-brand-ink">
-          <Icon className="w-5 h-5" />
-        </span>
+      // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-ink/10', className)}>
+        <TitleTile icon={Icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <h2 id={titleId} className="min-w-0 truncate font-heading text-[21px] leading-[1.1] font-bold text-brand-ink">{title}</h2>
+            <h2 id={titleId} className="min-w-0 break-words font-heading text-[21px] leading-[23px] font-bold text-brand-ink">{title}</h2>
             {/* A fixed 20 px pill, centred on the title's line. */}
             {count !== undefined && <span className="h-5 shrink-0 rounded-full bg-ink/10 px-u8 text-xs leading-5 font-medium tabular-nums text-warm-gray" aria-label={countLabel}>{count}</span>}
           </div>
-          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{subtitle}</p>
+          {subtitle != null && <p className="mt-0.5 -mb-[5px] truncate text-[13px] leading-[15px] text-ink-secondary">{subtitle}</p>}
         </div>
-        {actions}
+        {/* The X is 44 px, the tile 40: its box hangs 2 px past the line so the head stays 40 px tall, the tile 16 px from the top and from the line under it. */}
+        {actions != null && <div className="-my-0.5 flex shrink-0 items-center">{actions}</div>}
       </div>
     );
   }

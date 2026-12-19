@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Images, Trash2, Pencil, FolderInput, Ellipsis, ArrowUp, ArrowDown, ImagePlus, List, Folder, Upload } from 'lucide-react';
+import { Images, Trash2, Pencil, FolderInput, Ellipsis, ArrowUp, ArrowDown, ImagePlus, List, Folder, Upload, Eye } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -419,7 +419,7 @@ export default function GalleryPanel() {
       )}
       {naming && <NameDialog key={naming.kind === 'picture' ? naming.picture.id : naming.folder} naming={naming} onSubmit={rename} onClose={() => setNaming(null)} />}
 
-      <Modal open={choosing !== null} onClose={() => setChoosing(null)} title="Who sees it" size="sm">
+      <Modal icon={Eye} open={choosing !== null} onClose={() => setChoosing(null)} title="Who sees it" size="sm">
         {choosing && (
           <BlockStack>
             <Block>

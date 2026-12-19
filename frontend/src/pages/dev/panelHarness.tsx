@@ -135,7 +135,8 @@ const character = (id: string, name: string, userId: string, owner: string, klas
 });
 const OVERVIEW = () => STATE === 'empty' ? [] : [
   character('char-aria', 'Aria', 'p1', 'Ilse', 'Wizard', 5, 27, 31, { spellcasting: { slots: { '1': { total: 4, expended: 1 }, '2': { total: 3, expended: 3 }, '3': { total: 2, expended: 0 } } }, inspiration: true }),
-  character('char-borin', 'Borin', 'p2', 'Tomas', 'Fighter', 5, 38, 44, { exhaustion: 2 }),
+  // Exhaustion and temporary hit points, and a level-up already approved.
+  { ...character('char-borin', 'Borin', 'p2', 'Tomas', 'Fighter', 5, 38, 44, { exhaustionLevel: 2, hp: { maximum: 44, current: 38, temporary: 5 } }), levelUpApproved: true },
   character('char-cael', 'Cael Ashwick-Thornbury of the Seven Lanterns', 'p3', 'Mara', 'Cleric', 4, 0, 22, { conditions: ['Unconscious', 'Prone', 'Poisoned'] }),
   ...(STATE === 'long' ? Array.from({ length: 12 }, (_, i) => character(`char-x${i}`, `Wanderer ${i + 1}`, 'p1', 'Ilse', 'Rogue', 3, 20, 20)) : []),
 ];

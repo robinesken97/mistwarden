@@ -55,16 +55,17 @@ export default function TokenTransferConfirmation({
           className="[&>.row-ring]:h-[.7em]! supports-[vertical-align:1cap]:[&>.row-ring]:h-[1cap]! [&>.row-ring]:self-start! [&>.row-ring]:[align-content:unsafe_center]!"
           lead={<AlertTriangle className="size-5 text-accent-ink" aria-hidden="true" />}
           title={<>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}</>}
-          line={<>Select which to transfer to. <span className="font-medium">{targetMap.name}</span></>}
+          line={<>Select which to transfer to <span className="font-medium">{targetMap.name}</span>.</>}
         />
 
-        <div className="grid grid-cols-2 gap-3">
-          <Button type="button" variant="soft-ghost" onClick={selectAll}>Select all</Button>
-          <Button type="button" variant="soft-ghost" onClick={selectNone}>Select none</Button>
+        {/* Filled like the Cancel and Switch Map pair below (a ghost pair floated: 28 px of air over its words, 44 under). The head's note to the pair's frame is 24 (rules §1); the list keeps the rows' own air under it. */}
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <Button type="button" variant="soft" onClick={selectAll}>Select all</Button>
+          <Button type="button" variant="soft" onClick={selectNone}>Select none</Button>
         </div>
 
-        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 26.5rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too) and fades where it scrolls. */}
-        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-26.5rem))]">
+        {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 27.25rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too) and fades where it scrolls. */}
+        <CheckList label="Tokens to bring" scrolls="max-h-[max(12rem,calc(100dvh-27.25rem))]">
           {tokens.map((token) => (
             <CheckRow
               key={token.id}

@@ -698,7 +698,7 @@ describe('the Campaign tab saves at once', () => {
     fireEvent.change(box, { target: { value: '  ' } });
     fireEvent.blur(box);
     expect(updateCampaign).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith('Campaign name cannot be empty', 'error');
+    expect(showToast).toHaveBeenCalledWith('Campaign name cannot be empty.', 'error');
     expect(box.value).toBe('The Keep');
   });
 

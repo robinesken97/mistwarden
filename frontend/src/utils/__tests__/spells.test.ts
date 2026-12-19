@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, lineCoversHigherLevels, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -93,6 +93,31 @@ describe('withoutHigherLevels', () => {
   });
 });
 
+describe('higherLevelsText', () => {
+  it('returns the paragraph after the heading, plain', () => {
+    expect(higherLevelsText('It holds.\n\n**At Higher Levels.** When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.'))
+      .toBe('When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.');
+    expect(higherLevelsText('No heading here.')).toBeNull();
+    expect(higherLevelsText(null)).toBeNull();
+  });
+});
+
+describe('readTargetScaling', () => {
+  it('reads one more creature per slot level, and nothing else', () => {
+    expect(readTargetScaling('you can target one additional humanoid for each slot level above 2nd')).toEqual({ per: 1, kind: 'humanoid' });
+    expect(readTargetScaling('you can target two additional creatures for each slot level above 1st')).toEqual({ per: 2, kind: 'creature' });
+    expect(readTargetScaling('the damage increases by 1d6 for each slot level above 3rd')).toBeNull();
+  });
+});
+
+describe('readTargetBase', () => {
+  it('reads the count a spell starts with, and guesses none', () => {
+    expect(readTargetBase('You bless up to three creatures of your choice within range.', 'creature')).toBe(3);
+    expect(readTargetBase('Choose a humanoid that you can see within range.', 'humanoid')).toBe(1);
+    expect(readTargetBase('Creatures in a 20-foot cube must save.', 'humanoid')).toBeNull();
+  });
+});
+
 describe('spellOnClassList', () => {
   it('finds a class on a spell\'s lists, in any case', () => {
     expect(spellOnClassList({ classes: ['Bard', 'Wizard'] }, 'wizard')).toBe(true);
@@ -102,5 +127,29 @@ describe('spellOnClassList', () => {
   it('puts a spell with no list recorded on none', () => {
     expect(spellOnClassList({}, 'Wizard')).toBe(false);
     expect(spellOnClassList({ classes: [] }, 'Wizard')).toBe(false);
+  });
+});
+
+describe('lineCoversHigherLevels (a sheet line stands in for the paragraph only when it says all of it)', () => {
+  const lead = 'When you cast this spell using a spell slot of 4th level or higher, ';
+  it('covers a paragraph of one change that names the parsed amount', () => {
+    expect(lineCoversHigherLevels(`${lead}the damage increases by 1d6 for each slot level above 3rd.`, '+1d6 fire per level above 3rd', '1d6')).toBe(true);
+    expect(lineCoversHigherLevels('The Healing increases by 2d8 for each spell slot level above 1.', '+2d8 healing per level above 1st', '2d8')).toBe(true);
+    expect(lineCoversHigherLevels(`${lead}the spell creates one more dart for each slot level above 1st.`, '+1 projectile per level above 1st', 1)).toBe(true);
+    expect(lineCoversHigherLevels('The damage increases by 1d10 when you reach levels 5 (2d10), 11 (3d10), and 17 (4d10).', 'Damage grows by 1d10 at levels 5, 11 and 17', '1d10')).toBe(true);
+  });
+  it('covers a paragraph the line repeats word for word', () => {
+    const text = 'The duration grows to 8 hours with a 5th-level slot.';
+    expect(lineCoversHigherLevels(text, text, null)).toBe(true);
+    expect(lineCoversHigherLevels(`**${text}**`, `At higher levels: ${text}`, null)).toBe(true);
+  });
+  it('keeps a paragraph that says more than the line', () => {
+    // Hold Person: a second sentence the Upcast line does not carry.
+    expect(lineCoversHigherLevels(`${lead}you can target one additional humanoid for each slot level above 2nd. The humanoids must be within 30 feet of each other when you target them.`, '+1 target per level above 2nd', 1)).toBe(false);
+    // Armor of Agathys: two things grow, the line names one.
+    expect(lineCoversHigherLevels(`${lead}both the temporary hit points and the cold damage increase by 5 for each slot level above 1st.`, '+5 cold per level above 1st', '5')).toBe(false);
+    // An amount the paragraph does not name, or none at all.
+    expect(lineCoversHigherLevels(`${lead}the damage increases by 2d6 for each slot level above 3rd.`, '+1d6 fire per level above 3rd', '1d6')).toBe(false);
+    expect(lineCoversHigherLevels(`${lead}the duration is 8 hours.`, 'no extra effect', null)).toBe(false);
   });
 });

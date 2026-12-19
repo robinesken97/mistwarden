@@ -1077,6 +1077,10 @@ select:not([multiple], [size]) {
 /* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
 .row-group + .row-group.row-group-ruled { margin-top: 0; }
+/* A ruled group with no sub-header (its rows start right under the line): the line is a row's own: 12 / line / 12, as between two rows. */
+.row-group.row-group-ruled:has(> .row-list:first-child) { padding-top: var(--row-air); }
+/* After another group, whose own 16 below it the line takes back 4 of (a selector cannot nest :has). */
+.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: calc(var(--row-air) - var(--grp-line)); }
 /* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
@@ -1311,7 +1315,7 @@ select:not([multiple], [size]) {
 /* Rendered text that opens with a list: its first item's own margin too, so the text starts where the box does. */
 .library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line) > .library-row-parts {
+:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts {
   /* The row's second line (ROWS): 14/20 muted, 12 px of ink under the name; its parts are flex items that wrap whole onto the
      next 20 px line, each cap-trimmed itself, so a part too long for a line wraps inside itself and the row grows downwards (a
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
@@ -1324,19 +1328,19 @@ select:not([multiple], [size]) {
   font-variant-numeric: lining-nums;
 }
 .library-row > .library-row-parts { grid-row: 3; }
-/* Inside a .row's second line, which brings the 12 px itself. */
-.row-line > .library-row-parts { margin-block: -.25rem; }
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line) > .library-row-parts > * {
+/* Inside a .row's second line, which brings the 12 px itself; or a line of parts of its own (.parts-line: the party overview's conditions), spaced by what holds it. */
+:is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
+:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
 /* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line) > .library-row-parts > *::before {
+:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
 }
 /* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line) > .library-row-parts { row-gap: var(--row-l2); }
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,

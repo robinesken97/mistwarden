@@ -25,6 +25,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import type { BookImportBody, BookImportReport, LibraryEdition } from '@/types/librarySources';
 import { KIND_LABELS, countOf, type LibraryKind } from './adminLibrary';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { BookUp } from 'lucide-react';
 
 type FileKind = Extract<LibraryKind, 'creatures' | 'spells' | 'items' | 'species' | 'backgrounds' | 'feats'>;
 const FILE_KINDS: readonly FileKind[] = ['creatures', 'spells', 'items', 'species', 'backgrounds', 'feats'];
@@ -145,6 +146,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
 
   return (
     <Modal
+      icon={BookUp}
       open={open}
       onClose={close}
       title="Import book"

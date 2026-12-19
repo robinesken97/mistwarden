@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { Info, Users, Crown, Calendar, UserPlus, KeyRound} from 'lucide-react';
+import { Users, Crown, Calendar, UserPlus, KeyRound} from 'lucide-react';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, CampaignStatus } from '@/types';
 import GameSystemBadge from '../common/GameSystemBadge';
@@ -16,7 +16,6 @@ import { AboutButton } from '../common/AboutDialog';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
-import { SettingsCard } from '@/components/ui/SettingsBlocks';
 
 /** A detail row's symbol: the grey disc of the invite row in the campaign settings, the icon 20 px. */
 const RING = 'grid size-full place-items-center rounded-full bg-fill text-ink-secondary';
@@ -26,6 +25,11 @@ const VALUE = 'text-base text-ink';
 interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
   onLeft: (revoked: AccessRevoked) => void;
+  /**
+   * The "Your role" row's value (Robin 18.12., "nicht mehr vertikal zentriert mit your role"), round 13c variants beside today's 'pill' until he picks:
+   * 'x' keeps the words on the label's baseline and centres the pill's FRAME on the words' x-height band (the lowercase body, which is what the eye compares), 'plain' is no pill, a muted word.
+   */
+  roleLook?: 'pill' | 'x' | 'plain';
 }
 
 /**
@@ -57,7 +61,7 @@ export function InvitePlayerButton() {
   );
 }
 
-export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
+export default function CampaignInfo({ onLeft, roleLook = 'pill' }: CampaignInfoProps) {
   const { campaign, userRole } = useCampaign();
 
   if (!campaign) {
@@ -113,76 +117,80 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
   const ownerName = campaignOwnerName(campaign);
 
   return (
-    <SettingsCard frame title="Campaign info" icon={Info}>
-      <BlockStack>
-        {/* Campaign Name: the title may be long, so its box grows with its lines (h-auto) */}
-        <Block>
-          <BlockHeader as="h3" size={20} bold className="h-auto leading-6">{campaign.name}</BlockHeader>
-          {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back, so its words keep the 12 px. */}
-          {campaign.description && <Hint className="-my-[.3125rem] line-clamp-3 [text-box:normal]!">{campaign.description}</Hint>}
-          {/* Status and Game System Badges */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}
-            >
-              {statusBadge.label}
-            </span>
-            <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
-          </div>
-        </Block>
-
-        {/* Details */}
-        <BlockRows>
-          <Row lead={<span className={RING}><Crown className="size-5" aria-hidden="true" /></span>} title={CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} trailing={<span className={VALUE}>{gmName}</span>} />
-
-          {/* Only worth saying once the two have come apart — while the creator
-              still runs the game, naming them twice is noise. */}
-          {showOwner && (
-            <Row lead={<span className={RING}><KeyRound className="size-5" aria-hidden="true" /></span>} title="Owner" trailing={<span className={VALUE}>{ownerName}</span>} />
-          )}
-
-          <Row lead={<span className={RING}><Users className="size-5" aria-hidden="true" /></span>} title="Members" trailing={<span className={VALUE}>{memberCount}</span>} />
-
-          {campaign.lastPlayedAt && (
-            <Row lead={<span className={RING}><Calendar className="size-5" aria-hidden="true" /></span>} title="Last played" trailing={<span className={VALUE}>{new Date(campaign.lastPlayedAt).toLocaleDateString()}</span>} />
-          )}
-        </BlockRows>
-
-        {/* GM Actions - Invite Player Button */}
-        {userRole === 'GM' && (
-          <div className="block-group">
-            <InvitePlayerButton />
-          </div>
-        )}
-
-        {/* User Role Badge, and the way out of the campaign */}
-        {userRole && (
-          <Block className="block-group">
-            <BlockRows>
-              <Row
-                title="Your role"
-                trailing={(
-                  <span
-                    className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${
-                      userRole === 'GM'
-                        ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
-                        : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
-                    }`}
-                  >
-                    {CAMPAIGN_ROLE_LABEL[userRole]}
-                  </span>
-                )}
-              />
-            </BlockRows>
-            <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
-          </Block>
-        )}
-
-        {/* The credits for the game rules the sheets and creatures here use. */}
-        <div className="block-group flex justify-center">
-          <AboutButton />
+    // No card or head of its own: it is the Campaign info dialog's body, whose title and tile already name it (ui-design-rules §6, 18.12.).
+    <BlockStack>
+      {/* Campaign Name: the title may be long, so its box grows with its lines (h-auto) */}
+      <Block>
+        <BlockHeader as="h3" size={20} bold className="h-auto leading-6">{campaign.name}</BlockHeader>
+        {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back, so its words keep the 12 px. */}
+        {campaign.description && <Hint className="-my-[.3125rem] line-clamp-3 [text-box:normal]!">{campaign.description}</Hint>}
+        {/* Status and Game System Badges */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* The game system badge's box (22 px), so the two pills on this line are one height. */}
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${statusBadge.class}`}
+          >
+            {statusBadge.label}
+          </span>
+          <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
         </div>
-      </BlockStack>
-    </SettingsCard>
+      </Block>
+
+      {/* Details */}
+      <BlockRows>
+        <Row lead={<span className={RING}><Crown className="size-5" aria-hidden="true" /></span>} title={CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} trailing={<span className={VALUE}>{gmName}</span>} />
+
+        {/* Only worth saying once the two have come apart — while the creator
+            still runs the game, naming them twice is noise. */}
+        {showOwner && (
+          <Row lead={<span className={RING}><KeyRound className="size-5" aria-hidden="true" /></span>} title="Owner" trailing={<span className={VALUE}>{ownerName}</span>} />
+        )}
+
+        <Row lead={<span className={RING}><Users className="size-5" aria-hidden="true" /></span>} title="Members" trailing={<span className={VALUE}>{memberCount}</span>} />
+
+        {campaign.lastPlayedAt && (
+          <Row lead={<span className={RING}><Calendar className="size-5" aria-hidden="true" /></span>} title="Last played" trailing={<span className={VALUE}>{new Date(campaign.lastPlayedAt).toLocaleDateString()}</span>} />
+        )}
+      </BlockRows>
+
+      {/* GM Actions - Invite Player Button */}
+      {userRole === 'GM' && (
+        <div className="block-group">
+          <InvitePlayerButton />
+        </div>
+      )}
+
+      {/* User Role Badge, and the way out of the campaign */}
+      {userRole && (
+        <Block className="block-group">
+          <BlockRows>
+            <Row
+              title="Your role"
+              trailing={roleLook === 'plain' ? (
+                // No pill (rules §2: a role that cannot change has none): a muted word on the label's cap band.
+                <span className="text-base text-ink-muted [text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+              ) : (
+                <span
+                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${
+                    userRole === 'GM'
+                      ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
+                      : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
+                  } ${roleLook === 'x' ? '-mb-[calc(1cap-1ex)]' : ''}`}
+                >
+                  {/* Today: the words trimmed to their capitals (rules §3) in a fixed 22 px pill, frame and capitals on one middle. 'x': the words trimmed to their x-height band, so the frame is centred on the lowercase body, half of (1 cap - 1 ex) lower than the capitals' middle; a bottom margin of minus that whole difference makes the row centre the capitals (and not grow), so the words keep the label's baseline. */}
+                  <span className={roleLook === 'x' ? '[text-box:trim-both_ex_alphabetic]' : '[text-box:trim-both_cap_alphabetic]'}>{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+                </span>
+              )}
+            />
+          </BlockRows>
+          <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
+        </Block>
+      )}
+
+      {/* The credits for the game rules the sheets and creatures here use. */}
+      <div className="block-group flex justify-center">
+        <AboutButton />
+      </div>
+    </BlockStack>
   );
 }

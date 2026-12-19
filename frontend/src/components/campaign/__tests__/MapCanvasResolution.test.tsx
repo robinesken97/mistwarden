@@ -592,7 +592,7 @@ describe('a new picture for the map on screen', () => {
     pictureAt(NEW).fail();
     await nextFrame();
 
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
     expect(picturesIn(drawing.take(terrain))).toEqual([old]);
     expect(tokenCircles(drawing.take(tokensLayer))).toBeGreaterThan(0);
   });
@@ -708,7 +708,7 @@ describe('a new picture for the map on screen', () => {
     pictureAt(OLD).fail();
     await nextFrame();
 
-    expect(screen.getByText('Failed to load map image')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load map image.')).toBeInTheDocument();
     expect(picturesIn(drawing.take(layers()[0]))).toEqual([]);
   });
 });
