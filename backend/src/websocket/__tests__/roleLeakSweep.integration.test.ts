@@ -163,6 +163,9 @@ const SHARED: Record<string, string[]> = {
     'targets[].damage.applied', 'targets[].damage.defenses', 'targets[].damage.half', 'targets[].outcome',
     'targets[].pending', 'targets[].roll.face', 'targets[].roll.rollId', 'targets[].roll.total', 'turn.mapId', 'turn.name',
     'turn.tokenId',
+    // A PC's turn (not met here, the orc's turn being set first): kept only for a viewer who reads the sheet
+    // (combatEventView.ts stripReal), as every member reads a PC's; an NPC sheet's id is checked absent (npcId).
+    'turn.characterId',
     // A creature the viewer is not sent, as its placeholder (CombatMaskedCreature): `name` is "Unknown creature".
     'turn.masked',
   ],
@@ -417,9 +420,11 @@ beforeAll(async () => {
   sockets.alice.emit('initiative.roll', { tokenId: 'pc', mapId });
   await until(() => initiativeOf('gm', 'orc') === 20 && initiativeOf('gm', 'bob') === 12 && initiativeOf('gm', 'warden') === 8
     && initiativeOf('gm', HIDDEN_TOKEN) != null && initiativeOf('gm', 'pc') != null, 'the set and rolled initiatives');
-  // The hidden creature's roll was rolled (secret, for a hidden token); its place is set so the orc acts first.
+  // Both rolls were made (the hidden creature's secret, for a hidden token); their places are set so the orc acts first
+  // in every run. Alice's 1d20+1 beat the orc's 20 one run in ten, and the turn named her sheet (turn.characterId).
   sockets.gm.emit('initiative.set', { tokenId: HIDDEN_TOKEN, mapId, value: 3 });
-  await until(() => initiativeOf('gm', HIDDEN_TOKEN) === 3, 'the hidden creature\'s place');
+  sockets.gm.emit('initiative.set', { tokenId: 'pc', mapId, value: 15 });
+  await until(() => initiativeOf('gm', HIDDEN_TOKEN) === 3 && initiativeOf('gm', 'pc') === 15, 'the hidden creature\'s and Alice\'s places');
   expect(await ask('gm', 'initiative.start', {})).toMatchObject({ ok: true });
   await until(() => WHO.every((who) => order(who)?.active === true), 'the started order on every socket');
 
