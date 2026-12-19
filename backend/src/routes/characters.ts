@@ -1481,18 +1481,19 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 
 /**
  * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
- *   | { action: 'swap', feature, out, option, detail? }
+ *   | { action: 'swap', feature, out, option, detail? } | { action: 'learn', feature, option, spellId } | { action: 'forget', feature, option, spell }
  * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
  * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
  * is written as a feature entry the effect engine reads. Answers the character, the choice as it now stands, and for a
- * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it).
+ * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it). `learn` writes one
+ * such spell (a library spell the campaign shows, by id) into the sheet's spells and onto the pick; `forget` takes one back.
  * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
     const parsed = ChoiceChangeSchema.safeParse(req.body ?? {});
-    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick' or 'swap'), feature and option are required; a swap names out too" });
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const outcome = await changeChoice(req.params.id, parsed.data);
