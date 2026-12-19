@@ -357,6 +357,18 @@ describe('a creature in a form', () => {
     expect(offersTo('bob')).toEqual([]);
   });
 
+  it('takes Uncanny Dodge in Wild Shape: the form\'s damage halved, the reaction marked', async () => {
+    await setSheet(rogueId, formed(rogue(), 'own'));
+    const { eventId } = await orcAttack('bob', 30);
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 10, applied: true }, reactions: [{ name: 'Uncanny Dodge', damage: 'half' }] });
+    expect(economy('bob')).toMatchObject({ reaction: true });
+    // The form took it: 10 of its 100, the own 300 untouched.
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data).toMatchObject({ hp: { current: 300, form: { current: 90 } } });
+  });
+
   it('refuses a cast by a creature in a form, with or without casting options', async () => {
     for (const mind of ['own', 'form'] as const) {
       await setSheet(wizardId, formed(wizard(), mind));

@@ -276,7 +276,8 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
 
 /**
  * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
- * (services/combatEvents.ts): one it passes on its own first, then the highest bonus, then one with no bonus (the GM's
+ * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
+ * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
  * call), one it fails on its own last; the first listed where they tie.
  */
 export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string): Promise<AbilityKey> {

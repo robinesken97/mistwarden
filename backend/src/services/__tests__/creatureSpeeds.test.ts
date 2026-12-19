@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-16.
 import type { Character } from '@prisma/client';
-import { speedsOf, turnSpeed } from '../creatureSpeeds';
+import { speedsOf, speedsOfTokens, turnSpeed } from '../creatureSpeeds';
 import type { Effect } from '../../utils/rules/effects';
 
 const sheet = (data: Record<string, unknown>, gameSystem = 'FIFTH_EDITION') => ({ gameSystem, data }) as unknown as Pick<Character, 'gameSystem' | 'data'>;
@@ -70,5 +70,30 @@ describe('turnSpeed', () => {
   it('is the best of walking, flying and burrowing, or the speed it climbs or swims at', () => {
     expect([turnSpeed(speeds, undefined), turnSpeed(speeds, 'swim'), turnSpeed(speeds, 'climb')]).toEqual([60, 40, 10]);
     expect(turnSpeed({ walk: null, fly: null, burrow: null, climb: null, swim: null }, undefined)).toBeNull();
+  });
+});
+
+// A character in a form (hp.form) carries no gear: no load, even where the form's library creature is gone.
+describe('speedsOfTokens for a character in a form', () => {
+  const heavy = (form?: Record<string, unknown>) => ({
+    id: 'c1', gameSystem: 'FIFTH_EDITION',
+    data: { baseSpeed: 30, speedMode: 'computed', stats: { strength: { score: 16 } }, inventory: [{ name: 'Pack', weight: 81, quantity: 1 }], hp: { current: 5, maximum: 5, ...(form && { form }) } },
+  });
+  const db = (character: unknown, templates: unknown[]) => ({
+    character: { findMany: async () => [character] },
+    activeEffect: { findMany: async () => [] },
+    creatureTemplate: { findMany: async () => templates },
+    campaign: { findUnique: async () => ({ trackEncumbrance: true }) },
+  }) as unknown as Parameters<typeof speedsOfTokens>[0];
+  const token = { id: 't1', characterId: 'c1', conditions: [], statBlock: null } as unknown as Parameters<typeof speedsOfTokens>[2][number];
+  const walk = async (character: unknown, templates: unknown[] = []) => (await speedsOfTokens(db(character, templates), 'camp', [token], { encumbrance: 'variant' })).get('t1')!.walk;
+
+  it('slows a loaded character out of a form, not in one whose creature is gone', async () => {
+    expect(await walk(heavy())).toBe(20);
+    expect(await walk(heavy({ creatureId: 'gone', current: 5, maximum: 5 }))).toBe(30);
+  });
+
+  it('moves a form at the creature\'s printed speed, load or not', async () => {
+    expect(await walk(heavy({ creatureId: 'wolf', current: 5, maximum: 5 }), [{ id: 'wolf', statBlock: { speed: '40 ft.' } }])).toBe(40);
   });
 });

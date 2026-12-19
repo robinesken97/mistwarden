@@ -195,8 +195,9 @@ describe('projectCombatEvent', () => {
     expect(sent.options).toEqual(['Careful Spell', 'Heightened Spell']);
     expect(sent.targets[0]).toMatchObject({ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell', pending: true });
     expect(JSON.stringify(sent)).not.toMatch(/futureField|leak/);
-    // A target the viewer is not sent shows none of it, whatever its fields.
-    const masked = projectCombatEvent(cast(), player({ seen: seen(['bob', 'mage']) }))!;
+    // A target the viewer is not sent but whose roll they made is a masked row: its outcome only, whatever its fields.
+    const masked = projectCombatEvent(cast(), player({ seen: seen(['bob', 'mage']), controlsActor: true }))!;
+    expect(masked.targets[0]).toEqual({ creature: { masked: true, name: 'Unknown creature' }, pending: true });
     expect(JSON.stringify(masked.targets)).not.toMatch(/passedBy|disadvantage|futureField/);
     expect(projectCombatEvent(cast(), { ...player(), isGm: true })!.targets[0]).toMatchObject({ futureField: 'leak' });
   });

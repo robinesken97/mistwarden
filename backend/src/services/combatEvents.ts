@@ -33,7 +33,8 @@
  * - A target in a form is attacked against the form's Armor Class and saves with the form's bonus (formViewOf; see
  *   armorClassOf and effectClock.ts saveRoller for what of the character counts).
  * - A save with a choice of ability (`abilities`): its controller's pick, checked against the list; a save the server
- *   rolls takes the best bonus (effectClock.ts bestSaveAbility). The target keeps the ability it was made with.
+ *   rolls takes the best pick: the highest bonus, advantage and disadvantage
+ *   (Heightened Spell's too) weighed in (effectClock.ts bestSaveAbility). The target keeps the ability it was made with.
  *
  * - The reaction window: an attack that hits a creature able to react (in the fight, its reaction not used this round,
  *   not surprised, not incapacitated, not at 0 hit points) with a reaction its sheet can take now (rules/effects/reactions.ts:
@@ -788,7 +789,8 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
       logger.warn('combat event damage failed', { err, campaignId, eventId: event.id });
     }
     if (damage.applied) target.consequences = target.consequences?.map((c) => ({ ...c, status: 'applied' }) as CombatConsequence);
-    if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target);
+    // Never lets the event stay `resolved` after the hit points changed: a retry would apply them twice.
+    if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }
   event.stage = 'applied';
 }
@@ -813,7 +815,8 @@ async function ableToReact(campaignId: string, token: Token, sheet: { data: unkn
 function hitReactions(sheet: unknown, rows: Awaited<ReturnType<typeof mappingRows>>): ReactionOption[] {
   const form = formOf(sheet);
   if (form?.mind === 'form') return [];
-  const options = reactionOptions(sheet, 'hit', rows);
+  // Wild Shape keeps its features, not its items (formSheetModifiers: gear merges into the form).
+  const options = reactionOptions(sheet, 'hit', rows, form ? formSheetModifiers(sheet, form.mind) : undefined);
   return form ? options.filter((o) => o.source !== 'spell') : options;
 }
 

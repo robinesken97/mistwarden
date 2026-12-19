@@ -20,6 +20,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import { bestSaveAbility } from '../effectClock';
 import { clearState, setState, type CombatantEntry } from '../../websocket/initiativeState';
 
 jest.setTimeout(15000);
@@ -83,6 +84,7 @@ beforeAll(async () => {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander'),
       // Saves that cannot miss DC 13, or make DC 30.
+      tok('webbed', { statBlock: { savingThrows: { dex: 2, str: 0 } } }), tok('free', { statBlock: { savingThrows: { dex: 2, str: 0 } } }),
       tok('sage', { statBlock: { savingThrows: { wis: 30 } } }), tok('dolt', { statBlock: { savingThrows: { wis: -10 } } })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -415,5 +417,23 @@ describe('save hooks follow the effects automation', () => {
     await start(); // the sage's turn starts: its last round
     expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
     expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
+  });
+});
+
+describe('bestSaveAbility', () => {
+  const pick = (tokenId: string, disadvantage?: string) => bestSaveAbility(campaignId, { targetCharacterId: null, targetTokenId: tokenId }, ['dex', 'str'], disadvantage);
+  const webbed = () => apply({ targets: [{ tokenId: 'webbed' }], effect: { name: 'Webbed', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'dis' }] } });
+
+  it('takes the higher bonus, and weighs the disadvantage an effect gives against it', async () => {
+    expect(await pick('free')).toBe('dex');
+    // Disadvantage on Dexterity saves is worth about 3.3: Dexterity +2 falls below Strength +0.
+    await webbed();
+    expect(await pick('webbed')).toBe('str');
+  });
+
+  it('counts the disadvantage it is told of: Heightened Spell lowers Strength, not the Dexterity that has it already', async () => {
+    await webbed();
+    expect(await pick('webbed', 'Heightened Spell')).toBe('dex');
+    expect(await pick('free', 'Heightened Spell')).toBe('dex');
   });
 });
