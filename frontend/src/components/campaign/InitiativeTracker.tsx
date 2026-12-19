@@ -1288,7 +1288,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
       {/* A reaction card of the turn is open: the reaction would land in the next turn, so the GM skips it to pass (GM only: the server asks only the GM, and honours skipCards only from the GM) */}
       <ConfirmDialog
         isOpen={skipCardsFor !== null}
-        title="Reaction cards open"
+        title="Reactions open"
         message="Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on."
         confirmLabel="Skip and pass"
         variant="warning"

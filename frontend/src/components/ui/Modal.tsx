@@ -7,7 +7,7 @@
 // hardcoded parchment rgba() that broke non-default themes.
 // ============================================
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -27,8 +27,8 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
-  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.). */
-  icon?: LucideIcon;
+  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.); or a drawn 20 px element (a class's symbol, SymbolGlyph). */
+  icon?: LucideIcon | ReactElement;
   /** The tile icon's ink class (brand ink by default). */
   iconInk?: string;
   /**
@@ -81,17 +81,19 @@ export interface ModalProps {
 
 /**
  * A dialog's row of buttons, the one rule for every footer (Modal's `footer`,
- * and a row a dialog draws in its body). From 640 px wide (sm) the buttons
- * keep their own width, at least 96 px, at the right, the primary last in the
- * DOM, so it is rightmost and last in the focus order. Below that they share
- * the row at equal width; a label too long for half a row, or a third
- * button, stacks them full width. Nothing is cut short.
+ * and a row a dialog draws in its body). In a narrow dialog (size sm or md,
+ * whose panel carries `data-narrow`) the buttons share the row at every
+ * screen size: one fills it, two take a half each, and a label too long for
+ * half a row, or a third button, stacks them full width (Robin 19.12.: the
+ * button the whole width of the bar). In a wide dialog they keep their own
+ * width, at least 96 px, at the right from 640 px (sm), the primary last in
+ * the DOM, so it is rightmost and last in the focus order. Nothing is cut short.
  */
 export const DIALOG_ACTIONS = cn(
   // A label stays on one line, so one too long for half a row wraps the row, not the label;
   // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
   'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
-  'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
+  'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
 
 /**
@@ -137,6 +139,8 @@ export default function Modal({
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
+  // An element passed as the icon is new on every render; the head measures again only when a tile appears or goes.
+  const hasIcon = !!Icon;
 
   const handleClose = () => {
     if (!closeDisabled) onClose();
@@ -186,7 +190,7 @@ export default function Modal({
       observer.disconnect();
       document.fonts?.removeEventListener?.('loadingdone', remeasure);
     };
-  }, [open, title, Icon]);
+  }, [open, title, hasIcon]);
 
   const handle = phoneSheet && phoneSheetHandle;
   /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */
@@ -226,6 +230,8 @@ export default function Modal({
               ref={modalRef}
               role="dialog"
               aria-modal="true"
+              // Its footer's buttons fill the row at every screen size (DIALOG_ACTIONS). A panel that sets its own width is judged by that: the wide rule.
+              data-narrow={!panelClassName && (size === 'sm' || size === 'md') ? '' : undefined}
               aria-labelledby={titleId}
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}

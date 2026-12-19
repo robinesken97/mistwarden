@@ -1122,7 +1122,10 @@ select:not([multiple], [size]) {
 .library-filters { display: flex; align-items: center; justify-content: space-between; }
 .library-filters > :first-child { margin-left: -.75rem; }
 .library-filters > :last-child { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
-.library-filters > :only-child { margin-left: auto; }
+/* A lone filter stands flush left on the text line, in every Library tab and picker alike (rules §4): its slot's words at the start, nothing pushed to the right edge. */
+.library-filters > :only-child { margin-right: 0; }
+.library-filters > .library-filter:only-child { justify-items: start; }
+.library-filters > .library-filter:only-child > [role=combobox] { justify-content: start; }
 .library-filters-line { flex: none; width: 1px; height: 1.75rem; background-color: var(--row-rule); margin-left: calc(.25rem - var(--chevron-ink-in)); }
 /* A slot as wide as the filter's longest closed words (FilterSelect widest), each held open unseen in the select's own box
    (12 px, the words, 6 px, the 20 px chevron, 8 px); narrower only where the row has no room for all (Items at 360 px), a middle
@@ -1305,6 +1308,12 @@ select:not([multiple], [size]) {
   grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
   column-gap: var(--row-lead-gap); padding: var(--row-air) 1rem;
 }
+/* A picker row's opened details (LibraryPicker): placed in the row's own grid, so they start in the text column (the ring and its gap are the grid's); 12 of ink under the row's box and 12 over the next hairline. */
+.picker-row-details {
+  padding-block: var(--row-in);
+  text-box: trim-both cap alphabetic;
+}
+.picker-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 /* An opened row's details (ItemLibrary, OptionsLibrary), under the row's box, whose hover fill stays around the row: in the text column
    (the 16 px inset, the ring and its gap), 12 px of ink under the row's box and 12 above the next row's hairline. Text in flow
    starts at its capitals and ends at its baseline; Block content (Hint, BlockHeader, a filled button) is already measured by its ink. */
