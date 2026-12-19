@@ -16,6 +16,8 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { reachWords, type AreaMove } from './useAreaMove';
 
+const SEND = 'Press Move to send it.';
+
 export default function AreaMoveControls({ move }: { move: Pick<AreaMove, 'reach' | 'armed' | 'refused' | 'words' | 'ready' | 'busy' | 'go'> }) {
   if (!move.reach) return null;
   const waiting = move.armed && !move.ready && !move.refused;
@@ -28,7 +30,8 @@ export default function AreaMoveControls({ move }: { move: Pick<AreaMove, 'reach
       </Button>
       {move.refused
         ? <p role="alert" className="hint text-sm text-danger-ink">{move.words}</p>
-        : <Hint>{move.words ?? reachWords(move.reach)}</Hint>}
+        // A square is picked and the server's preview is in: the second press sends it, and nothing else on the card says so.
+        : <Hint>{move.armed && move.ready && move.words ? `${move.words} ${SEND}` : move.words ?? reachWords(move.reach)}</Hint>}
     </div>
   );
 }

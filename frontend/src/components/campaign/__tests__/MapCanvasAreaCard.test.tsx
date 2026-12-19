@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { contact } from '@/test/pointer';
@@ -101,7 +101,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     // Drawings are sent with an acknowledgement, which these give at once.
     addDrawing: (payload: unknown) => { h.sent.push(['drawing:add', payload]); return Promise.resolve({ ok: true, id: 'drawing-1' }); },
     onAreasState: (cb: (data: never) => void) => { h.raw.on('areas:state', cb); },
-    moveArea: () => Promise.resolve({ ok: true, moved: false, reach: { feet: 30, cost: 'bonus' }, result: { to: { x: 0, y: 0 }, anchor: { x: 0, y: 0 }, movedFt: 15, rammed: null, stoppedBy: null } }),
+    moveArea: (payload: unknown) => { h.sent.push(['area.move', payload]); return Promise.resolve({ ok: true, moved: false, reach: { feet: 30, cost: 'bonus' }, result: { to: { x: 0, y: 0 }, anchor: { x: 0, y: 0 }, movedFt: 15, rammed: null, stoppedBy: null } }); },
     removeDrawing: (payload: unknown) => { h.sent.push(['drawing:remove', payload]); return Promise.resolve({ ok: true }); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
@@ -161,8 +161,7 @@ function fire(event: string, payload: unknown) {
 }
 
 /** A finger's tap on the middle of the area. */
-function tapArea() {
-  const at = { clientX: 500, clientY: 500 };
+function tapArea(at = { clientX: 500, clientY: 500 }) {
   const finger = contact('touch', 1);
   finger.down(surface(), at);
   finger.up(surface(), at);
@@ -184,6 +183,7 @@ beforeEach(() => {
   asPlayerSlot = document.body.appendChild(document.createElement('div'));
   useTableChrome.setState({ asPlayerSlot });
   h.handlers.clear();
+  h.sent.length = 0;
   useGameStore.getState().setTokens([]);
 });
 
@@ -228,5 +228,21 @@ describe('Move armed on the map', () => {
     fireEvent.click(armed);
     expect(screen.getByRole('button', { name: 'Move' }).getAttribute('aria-pressed')).toBe('true');
     expect(h.sent.filter(([e]) => e === 'area:move')).toEqual([]);
+  });
+
+  it('picks a square, says to press Move, sends the move to that square on the second press and grows back', async () => {
+    tapped('GM', 'me');
+    fireEvent.click(await screen.findByRole('button', { name: 'Move' }));
+    tapArea({ clientX: 700, clientY: 500 });
+    expect(await screen.findByText(/It moves 15 ft of 30\. Press Move to send it\./)).toBeTruthy();
+    // The pick is only asked about (a preview); nothing is moved yet.
+    expect(h.sent.filter(([e, p]) => e === 'area.move' && !(p as { preview?: boolean }).preview)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(h.sent.filter(([e, p]) => e === 'area.move' && !(p as { preview?: boolean }).preview)).toHaveLength(1));
+    const [, sent] = h.sent.filter(([e, p]) => e === 'area.move' && !(p as { preview?: boolean }).preview)[0] as [string, { areaId: string; mapId: string; to: { x: number; y: number } }];
+    expect(sent).toMatchObject({ mapId: 'map-a', areaId: 'area-1', to: { x: 700, y: 500 } });
+    // Done: the card has its parts, Covers and Delete again.
+    expect(await screen.findByRole('button', { name: 'Delete area' })).toBeTruthy();
+    expect(screen.queryByText(/Press Move/)).toBeNull();
   });
 });

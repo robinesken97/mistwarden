@@ -104,6 +104,17 @@ describe('the tapped area card', () => {
     expect(armedClass).not.toBe(idleClass);
   });
 
+  it('tells a picked square from a pick still to make: only the picked one says how to send it', async () => {
+    const picked = move({ armed: true, ready: true, words: 'It moves 15 ft of 30.' });
+    const { unmount } = card({ move: picked });
+    expect(screen.getByText('It moves 15 ft of 30. Press Move to send it.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(picked.go).toHaveBeenCalledTimes(1);
+    unmount();
+    card({ move: move({ armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' }) });
+    expect(document.body.textContent).not.toContain('Press Move');
+  });
+
   it('shrinks while Move is armed to the head, Move and its line, and brings the rest back after', () => {
     const full = { covers: tokens('Ilse', 'Goblin'), onDelete: () => undefined };
     const { rerender } = card(full);
