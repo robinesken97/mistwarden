@@ -53,6 +53,16 @@ export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
 }
 
 /**
+ * A token's hit points after `change` (validators/tokens.ts TokenHpChange),
+ * worked on the hit points stored now, so two changes made at once both count.
+ */
+export function applyTokenHpChange(hp: HitPoints, change: { delta: number } | { temp: number } | { current: number }): HitPoints {
+  if ('delta' in change) return applyHitPointChange(hp, change.delta);
+  if ('temp' in change) return { ...hp, temp: Math.max(0, change.temp) };
+  return { ...hp, current: Math.max(0, Math.min(hp.max, change.current)) };
+}
+
+/**
  * The hit point maximum with the effects in force: the stored one plus
  * `bonus`, the sum of their `hpMax` bonuses (effects/evaluate.ts hpMaxBonus;
  * Aid: +5). Never below 0. The stored maximum itself never changes.
