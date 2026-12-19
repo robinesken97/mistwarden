@@ -40,13 +40,16 @@ export function YourSaveWord() {
   return <span data-outcome="yours" className={cn('text-base leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span>;
 }
 
-/** The placeholder symbol of a consequence: 16 px, dashed, neutral. */
+/** ?marks=solid (r14a2, dev only, beside the default until Robin has seen it): the letter alone, 14 px bold in the muted ink, no dashed ring. */
+const SOLID_MARKS = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('marks') === 'solid';
+
+/** The placeholder symbol of a consequence: 16 px, dashed, neutral (?marks=solid: the letter alone). */
 export function ConsequenceMark({ kind }: { kind: MarkKind }) {
   const { word, letter } = MARK[kind];
   return (
     <Tooltip content={`${word}.`} tap>
       <span role="img" aria-label={word} data-placeholder-mark={kind}
-        className="inline-grid size-4 shrink-0 place-items-center rounded-full border border-dashed border-ink-muted text-xs leading-none font-bold text-ink-muted">
+        className={cn('inline-grid size-4 shrink-0 place-items-center font-bold text-ink-muted', SOLID_MARKS ? 'text-sm leading-none' : 'rounded-full border border-dashed border-ink-muted text-xs leading-none')}>
         <span className={CAP}>{letter}</span>
       </span>
     </Tooltip>

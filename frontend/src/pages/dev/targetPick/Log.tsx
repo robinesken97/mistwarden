@@ -26,7 +26,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
 import { dieForExpression } from '@/utils/rollFormula';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
-import { KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
+import { AFTER_SUMS, KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine, widestTotal } from '@/components/campaign/DiceResult';
 import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -63,6 +63,8 @@ function SymbolAmount({ type, children }: { type: DamageType; children: ReactNod
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 /** Variant B of the wide amount column (?amounts=lead, Robin 18.12.): the same order as the narrow list, flush left in the column. A is the group centred. */
 const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('amounts') === 'lead';
+/** ?sym=group (r14a2, Robin asked whether Maren's flame sits too far left): the narrow result column's symbol and figure as one group centred on the column (TotalOnLine `group`). */
+const SYM_GROUP = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('sym') === 'group';
 
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
@@ -70,10 +72,11 @@ const AMOUNTS_LEAD = typeof window !== 'undefined' && new URLSearchParams(window
 const SLOT_AMOUNT = '1.25rem';
 const SLOT_WORD = '1.5rem';
 /** A damage amount on its column's line: the figure centred in the list's one box (--dmg-digits, in ch), the type's symbol in the slot. */
-function AmountOnLine({ type, applied, children }: { type: DamageType; applied: boolean; children: ReactNode }) {
+function AmountOnLine({ type, applied, rolled, children }: { type: DamageType; applied: boolean; /** The rolled sum where something changed it: the amount's tooltip (a tap on touch). */ rolled?: number; children: ReactNode }) {
+  const figure = <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={applied ? '' : undefined}>{children}</span>;
   return (
     <OnLine slot={SLOT_AMOUNT} symbol={<span className={cn('flex', SYMBOL_GAP.typed.mr)}><DamageTypeIcon type={type} size={16} /></span>}>
-      <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={applied ? '' : undefined}>{children}</span>
+      {rolled !== undefined ? <Tooltip content={`${rolled} rolled.`} tap>{figure}</Tooltip> : figure}
     </OnLine>
   );
 }
@@ -141,7 +144,9 @@ function ConsequenceItem({ c, words }: { c: CombatConsequence; words?: string[] 
  *   a = the struck rolled sum under the amount, each centred on the column's line by its figures, the marks in a fixed slot RIGHT of the struck sum
  *       (the line no longer moves with one or two marks);
  *   b = one line: [symbol] amount [marks], the amount on the line, the rolled sum in the amount's tooltip;
- *   c = the amount on the line, the marks alone centred under it; no struck sum (it is the cast's total, in the cast's head).
+ *   c = the amount on the line, the marks alone centred under it; no struck sum (the cast's total in the cast's head stands for it), the rolled
+ *       sum in the amount's tooltip. The default and the only form for the app (Robin 19.12., A14 a second time: A and B are out); a and b stay
+ *       for the dev page's ?dmg= until Robin has seen C.
  */
 export type DamageLook = 'a' | 'b' | 'c';
 /** The marks' slot: two 16 px marks 4 px apart and 4 px to the figure (half and a defense are the most a target has). */
@@ -154,7 +159,7 @@ const Marks = ({ marks, className }: { marks: MarkKind[]; className?: string }) 
  * 05ck "centre on the text", brief 13b): the amount on the column's own line, its symbol in the slot left of the list's one amount box;
  * what changed it as `look` says (DamageLook). A target the viewer is sent no amount for gets nothing (no lone symbol).
  */
-export function DamageOnLine({ target, rolled, type, bold, look = 'a' }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; look?: DamageLook }) {
+export function DamageOnLine({ target, rolled, type, bold, look = 'c' }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; look?: DamageLook }) {
   const hit = target.damage;
   if (!hit || hit.amount === undefined) return null;
   const applied = bold ?? !!hit.applied;
@@ -172,7 +177,7 @@ export function DamageOnLine({ target, rolled, type, bold, look = 'a' }: { targe
   }
   return (
     <span className="flex w-full flex-col items-center gap-2 whitespace-nowrap" data-consequence="damage">
-      <AmountOnLine type={type} applied={applied}>{hit.amount}</AmountOnLine>
+      <AmountOnLine type={type} applied={applied} rolled={look === 'c' && struck ? rolled : undefined}>{hit.amount}</AmountOnLine>
       {look === 'c'
         ? marks.length > 0 && <Marks marks={marks} />
         : (struck || marks.length > 0) && <OnLine slot={SLOT_MARKS} after={marks.length > 0 && <Marks marks={marks} className="ml-1" />}><span className={STRUCK}>{struck ? rolled : ''}</span></OnLine>}
@@ -306,7 +311,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   const sums = folded && types.length > 1 ? (event.damage?.parts ?? []) : [];
   const faces = new Set(types.map((line) => dieForExpression(line.expression)));
   const dice = folded ? (
-    <div className="flex flex-wrap items-center gap-y-(--row-l2)">
+    <div className="flex w-full flex-wrap items-center gap-y-(--row-l2)">
       <DiceFold count={count} face={faces.size === 1 ? [...faces][0] : null}><DiceLines spell={spell} /></DiceFold>
     </div>
   ) : types.length > 0 ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />;
@@ -316,17 +321,23 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   const totalNode = total === undefined ? null : sums.length > 0 ? (
     <>
       {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} centre className={CAST_LINE} />)}
-      <TotalOnLine centre className={CAST_LINE}>{total}</TotalOnLine>
+      <TotalOnLine centre group={SYM_GROUP} className={cn(CAST_LINE, AFTER_SUMS)}>{total}</TotalOnLine>
     </>
-  ) : <TotalOnLine type={totalType} centre className={CAST_LINE}>{total}</TotalOnLine>;
+  ) : <TotalOnLine type={totalType} centre group={SYM_GROUP} className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
         <div className="row-text">{lines}</div>
-        {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it). */}
-        <div className={cn(SEP, 'col-span-3 flex items-center')}>{types.length ? <DiceLines spell={spell} /> : <NoDamage spell={spell} />}</div>
-        {total !== undefined ? <div className={LAST}><TotalOnLine type={totalType}>{total}</TotalOnLine></div> : NO_TOTAL}
+        {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it).
+            A giant spell folds here too (r14a2: the same DiceFold as the Dice tab), its sums per type over the total in the last column. */}
+        <div className={cn(SEP, 'col-span-3 flex items-center')}>{dice}</div>
+        {total !== undefined ? (
+          <div className={LAST}>
+            {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} />)}
+            <TotalOnLine type={sums.length ? undefined : totalType} className={sums.length ? AFTER_SUMS : undefined}>{total}</TotalOnLine>
+          </div>
+        ) : NO_TOTAL}
       </li>
     );
   }
@@ -361,7 +372,7 @@ function Result({ outcome, total, pending = false }: { outcome?: 'success' | 'fa
   const word = pending ? <WaitingWord /> : <OutcomeWord outcome={outcome} />;
   return (
     <span className={RESULT_COLUMN}>
-      {total !== undefined && <TotalOnLine centre>{total}</TotalOnLine>}
+      {total !== undefined && <TotalOnLine centre group={SYM_GROUP}>{total}</TotalOnLine>}
       {word}
     </span>
   );
@@ -380,8 +391,8 @@ export function SaveEntry({ spell, target, form, rolled, words = [], settled = f
   // A player is sent an NPC target's outcome only: no die, no bonus, no total.
   const dice = roll && (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
-      {/* One slot wide for the widest face (two digits), the box centred in it: the d20 term after it stands on one line whatever was rolled. */}
-      <span className="inline-flex w-8 shrink-0 items-center justify-center"><DieBox className="border border-ink/20">{roll.face}</DieBox></span>
+      {/* The box's frame on the text column's left line, the d20 term a fixed gap after it, as the sheet's roll log (Robin 19.12.: "linksbündig"). */}
+      <DieBox className="border border-ink/20 shrink-0">{roll.face}</DieBox>
       <D20Term bonus={bonus} />
     </div>
   );
@@ -438,7 +449,7 @@ export function PendingSaveEntry({ spell, tokenId }: { spell: SpellKey; tokenId:
 }
 
 /** The entries of a cast in order: the cast, then a save per target, as `viewer` is sent it (with the campaign's switches). */
-export function LogList({ event, spell, form, viewer = 'gm', flags, dmg = 'a' }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags; dmg?: DamageLook }) {
+export function LogList({ event, spell, form, viewer = 'gm', flags, dmg = 'c' }: { event: CombatEvent; spell: SpellKey; form: LogForm; viewer?: Viewer; flags?: TableFlags; dmg?: DamageLook }) {
   const sent = sentTo(event, viewer, flags);
   // One figure box for the whole list (DiceResult rollColumns): the widest total. The narrow columns still count its figures, two at least.
   const totals = [String(event.damage?.total ?? ''), ...sent.targets.map((t) => String(t.roll?.total ?? ''))];

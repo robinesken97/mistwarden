@@ -31,6 +31,7 @@ import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import OnLine from '@/components/ui/OnLine';
+import Tooltip from '@/components/ui/Tooltip';
 import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
 import { DamageOnLine, type DamageLook } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
@@ -283,6 +284,8 @@ export function SavesCard({ spell, event, waiting, left, opened = false, open: o
  * symbol and the amount. One width each and each centred on its own line, so every row stands on the same x (rules 2: value columns).
  */
 const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap';
+/** FOLGE in look C: the struck sum's slot left out. */
+const FOLGE_C = 'grid grid-cols-[2.5rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap';
 /** The whole consequence column: the slots' widths and gaps. A condition or "No effect" is centred in the same width. */
 const FOLGE_W = 'w-[8.5rem]';
 
@@ -296,15 +299,18 @@ function Folge({ t, rolled, words, digits, dmg }: { t: CombatTarget; rolled: num
   }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
+    // Look C (the default, Robin 19.12.): no struck sum, its slot gone; the rolled sum is the amount's tooltip, as in the column.
+    const c = (dmg ?? 'c') === 'c';
+    const amount = <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>;
     return (
-      <span className={FOLGE} data-folge="damage">
+      <span className={c ? FOLGE_C : FOLGE} data-folge="damage">
         <span className="flex items-center justify-center gap-u4">
           {hit.half && <ConsequenceMark kind="half" />}
           {hit.defenses.map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
         </span>
-        <span className={cn('text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>
+        {!c && <span className={cn('text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>}
         <DamageTypeIcon type="fire" size={16} />
-        <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
+        {c && changed ? <Tooltip content={`${rolled} rolled.`} tap>{amount}</Tooltip> : amount}
       </span>
     );
   }
@@ -348,7 +354,7 @@ export function ResultCard({ spell, event, auto, dmg }: { spell: SpellKey; event
         line={(
           <>
             <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />
-            <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
+            <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} dmg={dmg} /></span>
           </>
         )} data-result={id}
         trailing={(

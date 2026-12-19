@@ -37,14 +37,14 @@ const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : query.get('spel
 const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 const AUTO = query.has('auto');
 const AFTER = query.has('after');
-const MARKS = query.has('marks');
+const MARKS = query.has('marks') && query.get('marks') !== 'solid';
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
 const OPENED = query.has('open');
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
-/** How the damage column words what changed an amount (r14a, A14): ?dmg=b or c, a by default (Log.tsx DamageLook). */
-const DMG: DamageLook = query.get('dmg') === 'b' ? 'b' : query.get('dmg') === 'c' ? 'c' : 'a';
+/** How the damage column words what changed an amount (Log.tsx DamageLook): c by default (Robin 19.12., A14: A and B are out); ?dmg=a or b only until Robin has seen C. */
+const DMG: DamageLook = query.get('dmg') === 'a' ? 'a' : query.get('dmg') === 'b' ? 'b' : 'c';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
 const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [] };

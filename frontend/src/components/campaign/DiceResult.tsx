@@ -83,7 +83,15 @@ export function FigureSymbol({ type }: { type?: DamageType | null }) {
  * A total of the right column on the column's own line (Robin 18.12., 05ck, round 13b): the figure centred in the list's one box
  * (WIDEST: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot left of it.
  */
-export function TotalOnLine({ type, centre = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; className?: string; children: ReactNode }) {
+export function TotalOnLine({ type, centre = false, group = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; /** A variant for the dev page (?sym=group, r14a2): symbol and figure one group centred on the column, the symbol 8 px before the figure, instead of the figure on the line and the symbol in its slot. */ group?: boolean; className?: string; children: ReactNode }) {
+  if (group) {
+    return (
+      <span className={cn('flex w-full items-center justify-center gap-2', className)}>
+        <span aria-hidden="true" className="flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>
+        <span className={TOTAL}>{children}</span>
+      </span>
+    );
+  }
   return <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}><span className={TOTAL}>{children}</span></OnLine>;
 }
 
