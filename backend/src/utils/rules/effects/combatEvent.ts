@@ -390,3 +390,27 @@ export type OutcomeEffects = Partial<Record<CombatOutcome, Effect[]>>;
 
 /** The server's refusal of the GM's Next, Next Round or End turn while a reaction card of the turn is open (services/combatEvents.ts turnPassRefusal): the tracker asks to skip it, and passes with `skipCards`. */
 export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
+
+/** The order of a fight as the rule below reads it, the server's or a viewer's copy (a creature the viewer is not sent is missing from it). */
+export interface FightOrder {
+  round: number;
+  currentTokenId: string | null;
+  combatants: ReadonlyArray<{ tokenId: string }>;
+}
+
+/**
+ * Whether what an event granted its caster (a push: Thunderwave, Repelling Blast) is over: it holds until the caster's
+ * own next turn begins, however late the event's rolls came in. That turn is later in the event's round where the event
+ * was made before the caster's turn in it, else in the next round. Where the order no longer holds the caster or the
+ * creature whose turn it was, it holds for the event's own round.
+ * shortcut: read off the order as it is now, so a caster the GM moves down the order after its turn has the push until
+ * that place comes up; keep the turn each combatant last began (initiativeState.ts startTurn) if that ever matters.
+ */
+export function casterTurnBegan(event: { round: number; turnTokenId: string | null }, casterTokenId: string, fight: FightOrder): boolean {
+  const place = (tokenId: string | null) => fight.combatants.findIndex((c) => c.tokenId === tokenId);
+  const caster = place(casterTokenId);
+  const turn = place(event.turnTokenId);
+  if (fight.round < event.round || caster === -1 || turn === -1) return fight.round !== event.round;
+  const round = turn < caster ? event.round : event.round + 1;
+  return fight.round > round || (fight.round === round && place(fight.currentTokenId) >= caster);
+}

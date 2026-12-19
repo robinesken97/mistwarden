@@ -136,6 +136,10 @@ export const ManifestSchema = z.object({
 
 // ── Campaign settings ───────────────────────────────────────────────────────
 
+/** The table rules read key by key: one from a newer version that this one does not know, or a value it does not, drops only itself. */
+const ImportRulesSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => RulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => RulesSchema.safeParse({ [key]: value }).success))));
+
 export const CampaignSettingsSchema = z.object({
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).nullable().optional(),
@@ -168,7 +172,7 @@ export const CampaignSettingsSchema = z.object({
   advancement: z.enum(ADVANCEMENT_MODES).optional().catch(undefined),
   // Absent before the ruleset (Mistwarden, 2026-12-11), or unknown: a 2014 campaign with the 2014 rules.
   edition: EditionSchema.optional().catch(undefined),
-  rules: RulesSchema.optional().catch(undefined),
+  rules: ImportRulesSchema.optional().catch(undefined),
   // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
   optionalRules: OptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
