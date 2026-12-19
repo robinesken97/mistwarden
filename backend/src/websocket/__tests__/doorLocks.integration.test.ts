@@ -100,6 +100,20 @@ async function toggle(socket: ClientSocket, type: WallSegment['type']): Promise<
   }
 }
 
+/** The door as the GM is next sent it that `matches`: broadcasts sent before, still on their way, are passed over. */
+function gmHears(matches: (door: WallSegment) => boolean): Promise<WallSegment> {
+  return new Promise((resolve, reject) => {
+    const onUpdated = (d: { segment: WallSegment }) => {
+      if (d.segment.id !== DOOR || !matches(d.segment)) return;
+      clearTimeout(timer);
+      gm.off('wall:updated', onUpdated);
+      resolve(d.segment);
+    };
+    const timer = setTimeout(() => { gm.off('wall:updated', onUpdated); reject(new Error('the GM was not sent the door')); }, 5000);
+    gm.on('wall:updated', onUpdated);
+  });
+}
+
 /** A drop of a token from where it stands: the refusal (after the token is put back), or null once `token.moved` says it went there. */
 function drop(socket: ClientSocket, tokenId: string, x: number, y: number): Promise<string | null> {
   const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y);
@@ -233,14 +247,16 @@ describe('Arcane Lock', () => {
     expect(await toggle(rogue, 'door-open')).toBeNull();
     expect(await toggle(rogue, 'door-closed')).toBeNull();
     expect((await storedDoor()).type).toBe('door-closed');
-    // Nine minutes: still suppressed.
+    // Nine minutes: still suppressed. The GM's copy of that is waited for, so it is not taken for the next one.
+    const nineMinutes = gmHears((d) => d.lockSuppressedRounds === 10);
     await passTime(server.io, campaignId, { minutes: 9 });
+    await nineMinutes;
     expect(await storedDoor()).toMatchObject({ type: 'door-closed', lockSuppressedRounds: 10 });
     // The GM is told the door locked again; the players, whose copy is a closed door either way, nothing.
-    const gmTold = waitForEvent<{ segment: WallSegment }>(gm, 'wall:updated', 5000);
+    const gmTold = gmHears((d) => d.type === 'door-locked');
     const quiet = expectNoEvent(rogue, 'wall:updated', 1000);
     await passTime(server.io, campaignId, { minutes: 1 });
-    expect((await gmTold).segment).toMatchObject({ id: DOOR, type: 'door-locked' });
+    expect(await gmTold).toMatchObject({ id: DOOR, type: 'door-locked' });
     await quiet;
     const back = await storedDoor();
     expect(back.type).toBe('door-locked');
