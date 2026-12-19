@@ -33,6 +33,7 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../s
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
+import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
@@ -40,6 +41,7 @@ import {
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
+import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
@@ -121,6 +123,8 @@ async function announceCharacter(
   } catch (error) {
     logger.error('Failed to broadcast roster update', { err: error });
   }
+  // A token bound to it names the sheet by where it now is (services/sheetHp.ts sheetIdsSentTo): sent again.
+  await resendSheetNames(campaignId);
 }
 
 /** What a refused Flexible sheet answers, beside the list of its problems. */
@@ -946,6 +950,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;
     let updatedCharacter;
+    // Without the version it was loaded from, the save is written over whatever is stored, as before (utils/unversionedWrite.ts).
+    if (loadedAt === undefined) noteUnversionedWrite('PUT /api/characters/:id', { userId, userAgent: req.get('user-agent') });
     if (loadedAt !== undefined) {
       // Saved only if the character is still the version the caller loaded.
       // Checked in the write itself, so a change landing after the read above
@@ -1267,6 +1273,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // Marked NPC or player's character anew: who reads it changed, so those who read it now, or did before, refetch.
     if (sheetCampaignId && npc !== undefined && npc !== character.npc) {
       await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
+      // Whom its tokens name it to changed too (services/sheetHp.ts sheetIdsSentTo).
+      await resendSheetNames(sheetCampaignId);
     }
 
     return res.status(200).json({

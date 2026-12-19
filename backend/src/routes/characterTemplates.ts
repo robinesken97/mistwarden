@@ -39,6 +39,7 @@ import { toJson } from '../utils/prisma-json';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE } from '../validators/tokens';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import logger from '../utils/logger';
+import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { escapeLikePattern } from '../utils/likePattern';
 
 const router = Router();
@@ -441,6 +442,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       return res.json(servedTemplate(await prisma.characterTemplate.findUniqueOrThrow({ where: { id: req.params.id }, include })));
     }
 
+    noteUnversionedWrite('PUT /api/character-templates/:id', { userId: req.session.userId!, userAgent: req.get('user-agent') });
     const updated = await prisma.characterTemplate.update({ where: { id: req.params.id }, data: changes, include });
     return res.json(servedTemplate(updated));
   } catch (error) {

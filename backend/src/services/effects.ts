@@ -35,7 +35,7 @@ import { Prisma, type ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -55,7 +55,7 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { emitToSheetHpReaders } from './sheetHp';
+import { emitToSheetHpReaders, sheetIdsSentTo } from './sheetHp';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -176,11 +176,20 @@ export interface Viewer {
  * - the source's token or character id only where the source is one they
  *   are sent (Mistwarden, 2026-12-13: the map links a caster to its target
  *   and marks the caster concentrating).
+ * - a sheet's id (target, source, mark) only where a token may name it to
+ *   them (`namesSheet`, services/sheetHp.ts sheetIdsSentTo); anyone else gets
+ *   the bound token they are sent in its place, as their map has the
+ *   creature, so the badge, the link and the mark still find it (Mistwarden,
+ *   2026-12-18). Left out, no sheet is named.
+ *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
-export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>): EffectView[] {
+export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS): EffectView[] {
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
   const owns = (characterId: string | null) => player && characterId !== null && owners.get(characterId) === viewer.userId;
+  const named = (characterId: string) => owns(characterId) || namesSheet(characterId);
+  // The token bound to the sheet that they are sent, standing in for a sheet they are not named.
+  const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
   for (const row of rows) {
     const effect = readEffects([row.effect])?.[0];
     if (!effect) continue;
@@ -191,13 +200,13 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       remainingRounds: row.remainingRounds,
       pending: row.pending,
       concentration: row.concentrationOf !== null,
-      ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId ?? '' }),
     };
+    const stored = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId ?? '' };
     // A zone's or an aura's row ends when its creature leaves the area, never by hand (services/areaZones.ts).
     const byArea = effect.source.kind === 'area';
     if (viewer.isGm) {
       out.push({
-        ...base, canEnd: !byArea, canAccept: row.pending, effect,
+        ...base, ...stored, canEnd: !byArea, canAccept: row.pending, effect,
         ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
         ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
@@ -222,12 +231,19 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const { hooks: _hooks, trigger: _trigger, markTargetId, ...shown } = effect;
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
+    // A marked sheet they are not named goes as its token they are sent.
+    const markShown = markKnown && (seen.tokenIds.has(markTargetId) || named(markTargetId) ? markTargetId : boundTokenOf(markTargetId));
+    // A source sheet they are not named goes as its token they are sent, unless the row names its token already.
+    const sourceSheet = sourceKnown && row.sourceCharacterId ? row.sourceCharacterId : null;
+    const sourceToken = sourceKnown ? row.sourceTokenId ?? (sourceSheet && !named(sourceSheet) ? boundTokenOf(sourceSheet) : undefined) : undefined;
+    // A target sheet they are not named goes as its token they are sent.
+    const target = row.targetCharacterId && !named(row.targetCharacterId) ? { targetTokenId: boundTokenOf(row.targetCharacterId) ?? '' } : stored;
     out.push({
-      ...base, canEnd, canAccept: false,
+      ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markKnown && { markTargetId }) },
-      ...(sourceKnown && row.sourceTokenId && { sourceTokenId: row.sourceTokenId }),
-      ...(sourceKnown && row.sourceCharacterId && { sourceCharacterId: row.sourceCharacterId }),
+      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
+      ...(sourceToken && { sourceTokenId: sourceToken }),
+      ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
       ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
     });
@@ -263,7 +279,9 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
       const own = role === 'PLAYER' && t.controlledBy === userId;
       if (t.obscured === true && !own) continue;
       seen.tokenIds.add(t.id);
-      if (t.characterId) seen.characterIds.add(t.characterId);
+      // The stored link: the copy sent names an NPC sheet only to who may know it (tokenForRecipient), and this is what decides that.
+      const characterId = raw.get(t.id)?.characterId;
+      if (characterId) seen.characterIds.add(characterId);
       if (own) seen.controlled.add(t.id);
     }
     result.set(userId, seen);
@@ -314,11 +332,15 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
     return;
   }
   const players = live.filter((r) => r.role !== 'GM' && r.userId).map((r) => ({ userId: r.userId as string, role: r.role ?? 'PLAYER' }));
-  const [seen, owners] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows)]);
+  const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
+  const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') r.emit('effects.state', { effects: projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners) });
-    else if (r.userId) r.emit('effects.state', { effects: projectEffects(rows, { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' }, seen.get(r.userId) ?? null, owners) });
+    else if (r.userId) {
+      const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
+      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer)) });
+    }
   }
 }
 
@@ -587,7 +609,10 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { effect: { ...(row.effect as object), markTargetId } as Prisma.InputJsonValue } });
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
-  return { ok: true, markTargetId };
+  // Answered as the row is sent to them (projectEffects): a sheet a token does not name to them goes as the token they picked.
+  if (member.role === 'GM' || !('tokenId' in target)) return { ok: true, markTargetId };
+  const named = (await sheetIdsSentTo(member.campaignId, [member], [markTargetId]))(member)(markTargetId);
+  return { ok: true, markTargetId: markTargetId === target.tokenId || named ? markTargetId : target.tokenId };
 }
 
 // ── End ──

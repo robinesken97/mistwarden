@@ -1263,12 +1263,14 @@ describe('Temporary HP...', () => {
     h.set({ gameSystem: 'FIFTH_EDITION' });
     render(<MapCanvas />);
     show(goblin({ hp: { current: 7, max: 7, temp: 0 } }));
+    // The server sets the temporary hit points on those stored (F13): 3 damage landed meanwhile stays.
+    h.api.updateToken.mockResolvedValueOnce({ message: 'ok', token: { hp: { current: 4, max: 7, temp: 5 } } });
     rightClick(0, 19);
     await choose('Temporary HP...');
     await grant('5');
 
-    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hp: { current: 7, max: 7, temp: 5 } });
-    expect(useGameStore.getState().tokens['tok-goblin']?.hp).toEqual({ current: 7, max: 7, temp: 5 });
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 5 } });
+    expect(useGameStore.getState().tokens['tok-goblin']?.hp).toEqual({ current: 4, max: 7, temp: 5 });
   });
 
   it('asks a creature with some whether to keep them or take the new ones', async () => {
@@ -1281,7 +1283,7 @@ describe('Temporary HP...', () => {
     expect(h.api.updateToken).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take 9' })); });
 
-    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hp: { current: 7, max: 7, temp: 9 } });
+    expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { hpChange: { temp: 9 } });
   });
 
   it("gives a player's own character them on its sheet, from its token", async () => {

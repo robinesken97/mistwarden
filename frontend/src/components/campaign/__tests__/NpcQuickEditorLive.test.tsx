@@ -18,6 +18,7 @@ import userEvent from '@testing-library/user-event';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { applyHitPointChange } from '@/utils/rules/hitPoints';
 
 const updateToken = vi.fn();
 
@@ -70,10 +71,16 @@ const changedElsewhere = (changes: Partial<Token>) => act(() => { useGameStore.g
 
 const lastSent = () => updateToken.mock.calls[updateToken.mock.calls.length - 1]?.[3];
 
+/** The token as the server answers: the change made on the hit points stored then (F13; hpChange). */
+const stored = ({ hpChange, ...changes }: Partial<Token> & { hpChange?: { delta: number } }): Token => {
+  const now = useGameStore.getState().tokens['cultist'];
+  return { ...now, ...changes, ...(hpChange && now.hp && { hp: applyHitPointChange(now.hp, hpChange.delta) }) };
+};
+
 beforeEach(() => {
   updateToken.mockReset();
   updateToken.mockImplementation((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
-    Promise.resolve({ token: { ...useGameStore.getState().tokens['cultist'], ...changes } }));
+    Promise.resolve({ token: stored(changes) }));
   useGameStore.getState().clearGameState();
 });
 
@@ -99,7 +106,7 @@ it('takes damage from the hit points the table has', async () => {
   expect(hpShown()).toBe('5 / 9');
 
   fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
-  await waitFor(() => expect(lastSent()).toEqual({ hp: { current: 4, max: 9, temp: 0 } }));
+  await waitFor(() => expect(lastSent()).toEqual({ hpChange: { delta: -1 } }));
   await waitFor(() => expect(hpShown()).toBe('4 / 9'));
 });
 
@@ -138,7 +145,7 @@ it('keeps what the DM is typing over a change made elsewhere, until it is saved'
 it('keeps showing the newest quick change while an older one is still answered', async () => {
   const answers: Array<() => void> = [];
   updateToken.mockImplementation((_c: string, _m: string, _id: string, changes: Partial<Token>) =>
-    new Promise((resolve) => answers.push(() => resolve({ token: { ...useGameStore.getState().tokens['cultist'], ...changes } }))));
+    new Promise((resolve) => answers.push(() => resolve({ token: stored(changes) }))));
   open();
   fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
   fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
