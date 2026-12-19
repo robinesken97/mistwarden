@@ -25,6 +25,7 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { FACE_REFUSAL } from '../../services/combatEvents';
 
 jest.setTimeout(40000);
 
@@ -422,6 +423,10 @@ describe('a save with an area', () => {
     await until(() => !byId(last('gm', id)!, 'pc')?.pending, 'Alice\'s save');
     expect(last('gm', id)?.stage).toBe('rolled');
     expect(await ask('alice', 'combat.save', { eventId: id, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: false, error: 'That save is answered already' });
+    // A d20 face rolled at the table is taken only where the campaign rolls its dice there.
+    expect(await ask('bob', 'combat.save', { eventId: id, tokenId: 'bob', choice: 'face', face: 20 })).toEqual({ ok: false, error: FACE_REFUSAL });
+    expect(byId(last('gm', id)!, 'bob')).toMatchObject({ pending: true });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
     expect(await ask('bob', 'combat.save', { eventId: id, tokenId: 'bob', choice: 'face', face: 20 })).toMatchObject({ ok: true });
     await until(() => last('gm', id)?.stage === 'resolved', 'the resolved event');
     expect(byId(last('gm', id)!, 'bob')).toMatchObject({ outcome: 'fail', roll: { face: 20 }, damage: { amount: 20, applied: false } });
@@ -469,6 +474,8 @@ describe('a save with an area', () => {
     expect(warden.roll!.total - warden.roll!.face!).toBe(2);
     expect(last('gm', npc.eventId!)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'str', abilities: ['str', 'con'] });
 
+    // A typed d20 face is taken only where the campaign rolls its dice at the table.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
     const { eventId } = await ask('gm', 'combat.request', { ...choice, targetTokenIds: ['pc', 'bob'] });
     await until(() => heard.alice.some(([e, p]) => e === 'combat.save.prompt' && (p as { eventId: string }).eventId === eventId), 'Alice\'s prompt');
     expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ ability: 'str', abilities: ['str', 'con'] });

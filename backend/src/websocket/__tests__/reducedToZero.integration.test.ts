@@ -109,6 +109,23 @@ describe('token.damage that drops a creature', () => {
     expect(await tempOf(warlockChar)).toBe(8);
   });
 
+  it("tells the attacker's owner nothing of a token without a sheet they are not sent; the GM is told", async () => {
+    const setGoblin = async (visible: boolean) => {
+      const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === goblin ? { ...t, visible } : t))) } });
+    };
+    await setGoblin(false);
+    try {
+      const toGm = waitForEvent<Kill>(gm, 'creature.reducedToZero');
+      const none = expectNoEvent(warlock, 'creature.reducedToZero', 600);
+      expect(await hit(goblin, 10, warlockChar)).toMatchObject({ ok: true });
+      expect(await toGm).toMatchObject({ targetTokenId: goblin });
+      await none;
+    } finally {
+      await setGoblin(true);
+    }
+  });
+
   it('says nothing for damage that leaves hit points, or without an attacker', async () => {
     const none = expectNoEvent(warlock, 'creature.reducedToZero', 600);
     expect(await hit(goblin, 3, warlockChar)).toMatchObject({ ok: true });

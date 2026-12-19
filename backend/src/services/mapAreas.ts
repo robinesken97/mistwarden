@@ -307,7 +307,11 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     // Light from spells (D3): the areas its spell dispels.
     let dispelled: MapArea[] = [];
     if (placed.spellId) {
-      const others = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
+      // A non-GM actor's area meets only the areas they are sent (areasFor's filter, and followSentTo): one hidden
+      // from them neither ends by it nor refuses it, so placing never shows nor removes what the GM hides.
+      const all = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
+      const sight = actor.role === 'GM' ? null : await followSight(actor.campaignId, all, { userId: actor.userId, role: actor.role ?? '' });
+      const others = actor.role === 'GM' ? all : all.filter((o) => areaSentTo(actor.role, o) && followSentTo(actor.role, actor.userId, o, sight));
       const spells = await areaSpells(tx, actor.campaignId, [placed.spellId, ...others.map((o) => o.spellId)]);
       const spell = spells.get(placed.spellId) ?? null;
       const plan = dispelPlan(placed, spell, others, (id) => (id ? spells.get(id) ?? null : null), frameOf(map, map.campaign.gameSystem));
