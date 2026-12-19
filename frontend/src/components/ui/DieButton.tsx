@@ -6,8 +6,8 @@ import GlyphIcon from './GlyphIcon';
 
 /** The approved dice (Robin 13.12., mock-src icons.svg d4 to d20): solids seen slightly from the side, 24 x 24, ink-centred. */
 export const DIE_GLYPHS: Record<DieFace, StateIconGlyph> = {
-  // Draft (the owner's reference picture is pending): d4 a tetrahedron, apex and front edge, seen slightly from the side; d8 an octahedron, both apexes and the equator ring. Outline only, like the others (ui rules §5).
-  4: { x: 0, y: 0, parts: [{ d: 'M11 2.5 2.5 16.5 13 21.5 21.5 17Z' }, { d: 'M11 2.5 13 21.5' }] },
+  // d4: the earlier outline kept (Robin 18.12.); d8: an octahedron, both apexes and the equator ring, the new one (Robin 18.12.). Outline only, like the others (ui rules §5).
+  4: { x: 0, y: 0, parts: [{ d: 'M12 2.5 21 17.5 12 21.5 3 17.5Z' }, { d: 'M12 2.5v19' }] },
   6: { x: 0, y: 0, parts: [{ d: 'M12 2.5 20.5 7v10L12 21.5 3.5 17V7Z' }, { d: 'M3.5 7 12 11.5 20.5 7M12 11.5v10' }, { d: 'M11.1 6.9A0.9 0.9 0 1 0 12.9 6.9A0.9 0.9 0 1 0 11.1 6.9Z', fill: true }] },
   8: { x: 0, y: 0, parts: [{ d: 'M12 2 21 12 12 22 3 12Z' }, { d: 'M3 12 12 16 21 12 12 8Z' }, { d: 'M12 2v20' }] },
   10: { x: 0, y: 0, parts: [{ d: 'M12 2 21 10v4.5L12 22l-9-7.5V10Z' }, { d: 'M12 2 6.75 12.25 12 15.25l5.25-3Z' }, { d: 'M12 15.25V22M6.75 12.25 3 14.5M17.25 12.25 21 14.5' }] },

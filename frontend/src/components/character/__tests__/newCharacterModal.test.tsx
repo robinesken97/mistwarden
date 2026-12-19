@@ -257,3 +257,19 @@ describe('the publish button', () => {
     expect(createCharacter).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the grouped variant (round 13)', () => {
+  it('puts the same fields under sub-headers and still creates the character', async () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} grouped preselectedGameSystem={GameSystem.FIFTH_EDITION} />);
+    for (const head of ['Basics', 'Campaign and system', 'Template']) expect(screen.getByRole('heading', { name: head })).toBeInTheDocument();
+    typeName('Aria');
+    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aria' })));
+  });
+
+  it('names the second group after the fields it holds', () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} grouped campaign={{ id: 'c1', name: 'Lantern', gameSystem: GameSystem.FIFTH_EDITION } as never} />);
+    expect(screen.getByRole('heading', { name: 'System' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Campaign and system' })).toBeNull();
+  });
+});

@@ -451,7 +451,14 @@ export default function GmCharacterOverviewModal({
                   >
                     <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
                   </VitalTile>
-                  <VitalTile className="mt-u12" icon={Shield} label="AC" said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}>
+                  {/* "Armor class" on the fact line under the figures, as the HP tile's "+5 temp" (Robin 18.12.: "unter AC kann ruhig Armor Class stehen"): the tile is as high as HP's with its bar, so it filled with empty air. */}
+                  <VitalTile
+                    className="mt-u12"
+                    icon={Shield}
+                    label="AC"
+                    said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}
+                    foot={<div className={VITAL_NOTE} aria-hidden="true">Armor class</div>}
+                  >
                     <span className={CAP}>{acValue ?? '—'}</span>
                   </VitalTile>
                   <VitalTile className="mt-u8" icon={SKILL_ICONS.perception} label="Perception" said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}>
