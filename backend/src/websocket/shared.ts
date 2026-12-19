@@ -326,7 +326,13 @@ export const SOCKET_CEILINGS = {
   'initiative.reorder': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
+  'initiative.nextRound': initiative,
   'initiative.end': initiative,
+  // A combatant's own End turn (the GM's or its player's): one tap a turn.
+  'initiative.endTurn': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many turn ends at once. Wait a moment, then try again.',
+  },
   // The GM's own rolls; a player's count against their dice rolls.
   'initiative.roll': initiative,
   'dice.clearHistory': gmEvent('requests to clear the dice log'),
