@@ -57,27 +57,55 @@ const storedDoor = async () => ((await prisma.map.findUniqueOrThrow({ where: { i
 const positionOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.position;
 const setDoor = (over: Partial<WallSegment>) => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(over), { id: WALL, x1: 0, y1: 0, x2: 50, y2: 0, type: 'wall' }]) } });
 
-/** A player's toggle: answered with `error` and the door put back when refused, nothing to the sender when it stands. */
-async function toggle(socket: ClientSocket, type: WallSegment['type']): Promise<string | null> {
-  const refused = new Promise<string | null>((resolve) => {
-    const onError = (e: { message: string }) => { socket.off('error', onError); resolve(e.message); };
+/**
+ * Wait for one answer to a request, from the server rather than after a fixed time, so no late broadcast lands in a
+ * later check: refused, `error` and then the `stood` event that puts the sender's page back (`putBack`), answered as
+ * the message; else the `stood` event that is the sender's own (`isMine`), answered null.
+ */
+function answered(socket: ClientSocket, stood: string, isMine: (data: Record<string, unknown>) => boolean, putBack = true): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    let refusal: string | null = null;
+    const stop = () => { clearTimeout(timer); socket.off('error', onError); socket.off(stood, onStood); };
+    const onError = (e: { message: string }) => {
+      refusal = e.message;
+      if (!putBack) { stop(); resolve(refusal); }
+    };
+    const onStood = (data: Record<string, unknown>) => {
+      if (refusal !== null || isMine(data)) { stop(); resolve(refusal); }
+    };
+    const timer = setTimeout(() => { stop(); reject(new Error(`no answer to ${stood}`)); }, 10000);
     socket.on('error', onError);
-    setTimeout(() => { socket.off('error', onError); resolve(null); }, 700);
+    socket.on(stood, onStood);
   });
-  socket.emit('wall:update', { mapId, segment: door({ type }) });
-  return refused;
 }
 
-/** A drop of a token from where it stands: answered `error` when refused. */
-async function drop(socket: ClientSocket, tokenId: string, x: number, y: number): Promise<string | null> {
-  const refused = new Promise<string | null>((resolve) => {
-    const onError = (e: { message: string }) => { socket.off('error', onError); resolve(e.message); };
-    socket.on('error', onError);
-    setTimeout(() => { socket.off('error', onError); resolve(null); }, 1000);
-  });
+/**
+ * A door toggle: the refusal (after the door is put back), or null once its own `wall:updated` echo has reached the
+ * sender and the GM both, so neither copy arrives during a later check.
+ */
+async function toggle(socket: ClientSocket, type: WallSegment['type']): Promise<string | null> {
+  const opId = randomUUID();
+  let gmSaw: () => void = () => undefined;
+  const gmCopy = new Promise<void>((resolve) => { gmSaw = resolve; });
+  const onGm = (d: { opId?: string }) => { if (d.opId === opId) gmSaw(); };
+  gm.on('wall:updated', onGm);
+  try {
+    const answer = answered(socket, 'wall:updated', (d) => d.opId === opId);
+    socket.emit('wall:update', { mapId, segment: door({ type }), opId });
+    const refused = await answer;
+    if (refused === null) await gmCopy;
+    return refused;
+  } finally {
+    gm.off('wall:updated', onGm);
+  }
+}
+
+/** A drop of a token from where it stands: the refusal (after the token is put back), or null once `token.moved` says it went there. */
+function drop(socket: ClientSocket, tokenId: string, x: number, y: number): Promise<string | null> {
+  const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y);
   socket.emit('token.move.start', { tokenId, mapId });
   socket.emit('token.move.end', { tokenId, mapId, x, y });
-  return refused;
+  return answer;
 }
 
 beforeAll(async () => {
@@ -127,8 +155,10 @@ describe('a locked door', () => {
   it('no player opens; the GM does', async () => {
     expect(await toggle(rogue, 'door-open')).toBe('That door is locked');
     expect((await storedDoor()).type).toBe('door-locked');
-    gm.emit('wall:update', { mapId, segment: door({ type: 'door-open', lockDc: 15 }) });
-    for (let i = 0; i < 40 && (await storedDoor()).type !== 'door-open'; i++) await sleep(50);
+    const opId = randomUUID();
+    const echoed = answered(gm, 'wall:updated', (d) => d.opId === opId);
+    gm.emit('wall:update', { mapId, segment: door({ type: 'door-open', lockDc: 15 }), opId });
+    expect(await echoed).toBeNull();
     expect((await storedDoor()).type).toBe('door-open');
   });
 
