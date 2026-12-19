@@ -1,21 +1,21 @@
 // Added for Mistwarden on 2026-12-16.
-/** The six vital tiles: one look, no symbol on a label, the Hit Dice die beside its count, and a line or flag only where there is a fact to give. */
+/** The six vital tiles: one look, the element's symbol on each label (B20), the Hit Dice die beside its count, and a line or flag only where there is a fact to give. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({ level: 5, proficiencyBonus: 3, hitDice: [pool('Fighter', 'd10', 5, 4)], ...over });
 
 describe('the six tiles in the normal case', () => {
-  it('has a label and a value each, no symbol on a label and no note line', () => {
+  it('has a label with its symbol and a value each and no note line', () => {
     render(<FifthEditionCharacterView character={sheet()} />);
     for (const label of ['Armor Class', 'Hit Points', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice']) {
       const t = tile(label);
-      expect(t.querySelector('[data-tile-label] svg')).toBeNull();
+      expect(t.querySelector('[data-tile-label] svg')).not.toBeNull();
       expect(t.querySelector('[data-tile-value]')).not.toBeNull();
       expect(t.querySelector('[data-tile-note]')?.textContent ?? '').toBe('');
     }
@@ -46,7 +46,7 @@ describe('the six tiles in the normal case', () => {
 
   it('has no Hit Dice tile without Hit Dice, and shows an empty pool as 0', () => {
     const { unmount } = render(<FifthEditionCharacterView character={sheet({ hitDice: [] })} />);
-    expect(screen.queryByText('Hit Dice', { selector: '[data-tile-label]' })).toBeNull();
+    expect(screen.queryByText('Hit Dice', { selector: '[data-tile-label] span' })).toBeNull();
     unmount();
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 5, 0)] })} />);
     expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('0/5');

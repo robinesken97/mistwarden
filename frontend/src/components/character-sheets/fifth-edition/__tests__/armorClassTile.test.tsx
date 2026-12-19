@@ -18,7 +18,7 @@ const withDex = (over: Record<string, unknown>) => {
   data.stats = { ...(data.stats as object), ...dex2 };
   return c;
 };
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const live = (): SheetLive => ({ followSheet: vi.fn() } as unknown as SheetLive);
 
 describe('Armor Class tile', () => {

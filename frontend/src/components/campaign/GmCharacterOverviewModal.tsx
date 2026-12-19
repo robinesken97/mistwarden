@@ -32,12 +32,12 @@ import FramedPicture from '@/components/assets/FramedPicture';
 import { Avatar } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { VitalLabel } from '@/components/character-sheets/fifth-edition/components/VitalLabel';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import {
   CAP,
   VITAL_HP_BAR,
   VITAL_HP_FILL,
-  VITAL_LABEL,
   VITAL_LINE,
   VITAL_NOTE,
   VITAL_TILE,
@@ -157,12 +157,7 @@ function VitalTile({ icon: Icon, inkY = 0, label, labelExtra, nowrap = false, sa
 }) {
   return (
     <div className={cn(VITAL_TILE, className)} role="group" aria-label={said}>
-      <div data-tile-label className={cn(VITAL_LABEL, 'flex items-center justify-center gap-1.5')}>
-        {/* The symbol overhangs the capitals' 8.5 px line, so it never makes the label taller. */}
-        <Icon viewBox={`0 ${inkY} 24 24`} className="-my-1 size-3.5 shrink-0 text-brand-ink" aria-hidden="true" />
-        <span className={CAP}>{label}</span>
-        {labelExtra}
-      </div>
+      <VitalLabel icon={Icon} inkY={inkY} label={label}>{labelExtra}</VitalLabel>
       <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)} aria-hidden="true">
         <div data-tile-value className={cn(VITAL_VALUE, 'flex items-center justify-center gap-x-1.5', nowrap ? 'flex-nowrap' : 'flex-wrap')}>{children}</div>
       </div>
@@ -327,8 +322,8 @@ export default function GmCharacterOverviewModal({
       <span className={cn(TRIM, 'text-sm text-ink-muted lining-nums tabular-nums')}>{countLabel}</span>
       {requireLevelUpApproval && (
         <>
-          {/* A short hairline between the two words, as between the parts of a row's second line. */}
-          <span className="h-3.5 w-px bg-ink/18" aria-hidden="true" />
+          {/* A short hairline between the two words, as tall as their capitals (so it never lifts the line above its ink). */}
+          <span className="h-2.5 w-px bg-ink/18" aria-hidden="true" />
           <span className={cn(TRIM, 'text-sm text-ink-muted')}>Approval on</span>
         </>
       )}

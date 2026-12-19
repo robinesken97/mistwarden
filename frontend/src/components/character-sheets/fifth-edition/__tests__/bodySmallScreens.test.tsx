@@ -255,7 +255,7 @@ describe('the 5E sheet on a phone', () => {
 
   it('puts Hit Points on a row of its own, the other tiles three and two to a row, all in one once the sheet has room', async () => {
     await viewOn();
-    const hp = screen.getByText('Hit Points').parentElement!;
+    const hp = screen.getByText('Hit Points').closest('[data-tile-label]')!.parentElement!;
     const tiles = hp.parentElement!;
     expect(classes(tiles)).toContain('grid-cols-6');
     followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');

@@ -28,7 +28,7 @@ const proposal: EffectView = {
   id: 'fx-bane', targetCharacterId: 'char-1', remainingRounds: null, pending: true, concentration: false, canEnd: true, canAccept: true,
   effect: { name: 'Haste', source: { kind: 'spell', name: 'Haste' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'bonus', target: 'speed.walk', amount: 30 }] },
 };
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const character = () => fifthEditionCharacter({ armorClass: 10, acMode: 'computed', speedMode: 'computed', baseSpeed: 30 });
 const list = () => screen.getByText('Active Effects').closest('section')!;
 // Dispel Magic prepared, two 3rd-level slots left: this character can cast it.

@@ -32,6 +32,7 @@ import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
+import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { type SheetForetold } from './components/ForetoldRolls';
@@ -109,7 +110,6 @@ import {
   TILE_LABEL,
   VITAL_HP_BAR,
   VITAL_HP_FILL,
-  VITAL_LABEL,
   VITAL_LINE,
   VITAL_NOTE,
   VITAL_TILE,
@@ -493,14 +493,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // `note` is a fact worth a line (another speed, advantage); `flag` a mark on the tile (typed by hand, armor data missing) whose words are `flagText`.
     // `said` is the tile's words for a screen reader (label and value), `foot` what hangs under the value (the Hit Points bar).
     const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean; note?: string; foot?: React.ReactNode; said: string; flagText?: string }> = [];
-    const tile = (key: string, label: string, value: string | number, extra: { note?: string; flag?: { node: React.ReactNode; text: string } } = {}) => ({
+    const tile = (key: keyof typeof VITAL_SYMBOLS, label: string, value: string | number, extra: { note?: string; flag?: { node: React.ReactNode; text: string } } = {}) => ({
       key,
       note: extra.note,
       said: [`${label} ${value}`, extra.note].filter(Boolean).join(', '),
       flagText: extra.flag?.text,
       node: (
         <>
-          <div data-tile-label className={VITAL_LABEL}>{label}</div>
+          <VitalLabel {...VITAL_SYMBOLS[key]} label={label} />
           <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
           {extra.flag?.node}
         </>
@@ -533,7 +533,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: [`Hit Points ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (
           <>
-            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
+            <VitalLabel {...VITAL_SYMBOLS.hp} label="Hit Points" />
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
               <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
                 <span className={CAP}>{data.hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
@@ -585,7 +585,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
         node: (
           <>
-            <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
+            <VitalLabel {...VITAL_SYMBOLS.hd} label="Hit Dice" />
             <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
               <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
                 <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>

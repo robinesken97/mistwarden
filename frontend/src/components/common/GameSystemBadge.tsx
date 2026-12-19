@@ -33,7 +33,7 @@ export default function GameSystemBadge({
   return (
     // Muted ink for every system (the tints stay with the roster's marks); cap-trimmed, so it centres on its capitals beside a pill or a row's text.
     <span
-      className={`inline-flex items-center text-ink-muted [text-box:trim-both_cap_alphabetic] ${size === 'sm' ? 'text-xs' : 'text-sm'}`}
+      className={`inline-block text-ink-muted [text-box:trim-both_cap_alphabetic] ${size === 'sm' ? 'text-xs' : 'text-sm'}`}
       title={known && !showFull ? getGameSystemLabel(known) : undefined}
     >
       {label}

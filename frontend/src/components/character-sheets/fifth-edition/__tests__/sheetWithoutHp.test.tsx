@@ -14,12 +14,12 @@ describe('a 5E sheet sent without its hit points', () => {
     const character = fifthEditionCharacter();
     // The same sheet whole shows the tile, so its absence below is the stripping.
     const whole = render(<FifthEditionCharacterView character={character} />);
-    expect(screen.getByText('Hit Points', { selector: '[data-tile-label]' })).toBeTruthy();
+    expect(screen.getByText('Hit Points', { selector: '[data-tile-label] span' })).toBeTruthy();
     whole.unmount();
     const { hp: _hp, deathSaves: _deathSaves, hitDice: _hitDice, ...rest } = character.data as Record<string, unknown>;
     const { container } = render(<FifthEditionCharacterView character={{ ...character, data: rest } as typeof character} />);
-    expect(screen.getByText('Speed', { selector: '[data-tile-label]' })).toBeTruthy();
-    expect(screen.queryByText('Hit Points', { selector: '[data-tile-label]' })).toBeNull();
+    expect(screen.getByText('Speed', { selector: '[data-tile-label] span' })).toBeTruthy();
+    expect(screen.queryByText('Hit Points', { selector: '[data-tile-label] span' })).toBeNull();
     expect(container.textContent).not.toMatch(/NaN/);
   });
 });
