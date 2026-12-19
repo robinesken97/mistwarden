@@ -336,17 +336,21 @@ describe('save hooks follow the effects automation', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => ({ ...t, conditions: [] }))) } });
   });
 
-  it('auto: rolled from the stat block and posted; a success ends the effect and its condition', async () => {
+  it('auto: rolled from the stat block and posted to the GM alone; a success ends the effect and its condition', async () => {
     await setMode('auto');
     const id = await applyTo('sage', 13);
     expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
-    const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string }>(player, 'dice.rolled');
+    // The roll tells the stat block's save bonus and the DC: the GM's (and a controlling player's), never the table's.
+    const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string; secret: boolean }>(gm, 'dice.rolled');
+    const toPlayer = collect<unknown>(player, 'dice.rolled');
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start(); // the sage's turn starts
     await until(() => told.got.some((t) => /a success\. It ends\.$/.test(t.text)), true);
-    rolls.stop(); told.stop();
+    await sleep(300); // a settle window for the negative check: nothing may reach the player
+    rolls.stop(); toPlayer.stop(); told.stop();
+    expect(toPlayer.got).toHaveLength(0);
     expect(rolls.got).toHaveLength(1);
-    expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage' });
+    expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage', secret: true });
     expect(rolls.got[0].expression).toBe('1d20+30');
     expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success\. It ends\.$/));
     expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);

@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a plain creature's save no longer goes to the whole table)
+- A save the server rolls for a creature with a stat block and no sheet outside a combat event (a trigger's Resolve, a zone's dice, a turn hook's save) was sent to every member as a public `dice.rolled`, its save bonus in the expression and the DC in the label. It is now a secret roll: the GMs get it (`dice.rolled.secret`, or `dice.rolled` for the campaign owner), and, where a player controls the creature, that player too, as their own roll; nobody else, live or in `GET /api/campaigns/:id/dice-rolls`. A hidden trigger's dice and save, whoever they meet, are the GMs' alone, and so is any save rolled for a hidden effect. Such a save names its DC in the label only where it reaches the GMs alone or the campaign's `playersSeeTargetNumbers` is on ("the save DC" otherwise), a player character's save included. A combat event's rolls are unchanged (they already went to the GM and the controller alone).
+
 ### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)
 - Open trigger cards are kept in the database (new table `TriggerCard`) instead of in memory, so a restart of the server loses none; the GM's page gets them back with the map's areas. A campaign keeps its newest 50.
 - A trigger can be set off by a creature moving in (as before), by its door being opened (`triggerOn: 'door'`, `triggerDoorId`) or by the GM (`trigger.fire`); explosive runes deal to every creature in their burst (`burstFt`); a spell glyph holds a spell (`storedSpellName`, `storedSpellLevel`, `storedSpellId`) of 3rd level or lower, or up to the slot the glyph is cast with (`glyphSlotLevel`, 3 to 9), that the GM casts from the card. A player may place a glyph as its caster, hidden from every player until it goes off. New `MapArea` columns, all additive.
