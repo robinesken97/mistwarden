@@ -247,6 +247,8 @@ function damageTerms(spell: SpellKey): ReactNode[] {
   ));
 }
 
+/** The level as a part after the short hairline of .library-row-parts (index.css): 16 px in, the 14 px line 7.5 px in, on the capitals (the dice log's ROLLER). */
+const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-ink/18 before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
 /** "casts [wand] Meteor Swarm | 9th level": the level after the parts' short hairline (rules 2), in one unbreakable piece with the name's last word. */
 export function SpellAndLevel({ name, level }: { name: string; level: string }) {
   const words = name.split(' ');
@@ -257,9 +259,7 @@ export function SpellAndLevel({ name, level }: { name: string; level: string }) 
       {words.length > 0 && <What>{words.join(' ')} </What>}
       <span className="whitespace-nowrap">
         <What>{last}</What><span className="sr-only">, </span>
-        {/* The hairline of .library-row-parts (index.css): 14 px, 1 px, ink at 18 %, 7.5 px of air each side, on the capitals. */}
-        <span aria-hidden="true" className={cn('mx-[.46875rem] inline-block h-3.5 w-px bg-ink/18', ICON_ON_CAPS_14)} />
-        {level}
+        <span className={LEVEL_PART}>{level}</span>
       </span>
     </span>
   );
