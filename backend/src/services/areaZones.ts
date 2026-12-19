@@ -36,7 +36,9 @@
  *   DM applies with `token.damage` or `character.hp.update`; `auto` rolls and
  *   applies it. A success on the save halves it, or leaves nothing where the
  *   zone's spell says a success takes none (combatEvents.ts spellSaveEffect).
- *   Told as `area.damage` to the GM alone.
+ *   Told as `area.damage` to the GM alone. The dice, and a player
+ *   character's save, are the table's where every player is sent the
+ *   creature; else secret: the GM's and its controlling player's.
  * - When (`damageWhen`, D2): `enter` as above. `moved` (Spike Growth: "2d4
  *   piercing damage for every 5 feet it travels") deals its dice once for
  *   every 5 feet the creature travels inside, counted square by square along
@@ -85,7 +87,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { rollRowSave, type TurnChange } from './effectClock';
+import { playerController, rollRowSave, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -95,6 +97,7 @@ import { damageToken } from '../websocket/handlers/damage';
 import { cellAt } from '../utils/tokenCentre';
 import { straightPath } from '../utils/movementCost';
 import { withinReach } from './reactions';
+import { everyPlayerSees } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
@@ -469,13 +472,17 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (mode === 'manual') return tellGms(io, campaignId, base);
   const gm = await gmRoller(campaignId);
   if (!gm) return tellGms(io, campaignId, { ...base, mode: 'manual' });
-  const rolled = await rollForMember(io, gm, {
+  // Dice on a creature some player is not sent would name it to them: secret then, the GMs' and the controlling player's
+  // (the roll is theirs, so the dice history keeps it for them), the save below too. A hidden row or token stays the GMs' alone.
+  const kept = !row.hidden && !(await everyPlayerSees(campaignId, token.id));
+  const keeper = kept && token.visible !== false ? await playerController(campaignId, token.controlledBy ?? null) : null;
+  const rolled = await rollForMember(io, keeper ?? gm, {
     expression: rolls, characterName: token.name, purpose: `${name} damage${type ? ` (${type})` : ''}`, kind: 'damage',
-    tokenId: token.id, mapId: area.mapId, ...(row.hidden && { secret: true }),
+    tokenId: token.id, mapId: area.mapId, ...((row.hidden || kept) && { secret: true }),
   });
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined) : null;
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper } : undefined) : null;
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret });
   // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
   const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;

@@ -23,7 +23,7 @@
  *   caster's combatant (its concentration's character's token, else a token
  *   of its author's in the fight), whose bonus action (Moonbeam: action) it
  *   spends where the `standardActions` automation marks one; refused once it
- *   is spent. With neither in the fight, only the DM moves it (P8). A move
+ *   is spent, or while the caster is surprised (turnEconomy.ts surpriseRefusal). With neither in the fight, only the DM moves it (P8). A move
  *   that goes nowhere (0 ft, nothing rammed) gives the spent action back.
  * - **Moonbeam** (P8) moves 60 ft and rams nothing: it passes over creatures. The DM moves it at any
  *   time and spends nothing.
@@ -45,7 +45,7 @@ import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } fr
 import { frameOf, ramDamage, syncZones } from './areaZones';
 import { resendAreas } from './mapAreas';
 import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
-import { campaignSettings, changeEconomy, modeOf, spendsSlot, type EconomyActor } from './turnEconomy';
+import { campaignSettings, changeEconomy, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -195,7 +195,9 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     if (!caster) return refuse('Its caster is not in the fight: only the DM can move it now');
     const cost = spell.cost === 'bonus' ? 'a bonus action' : 'an action';
     if (fight.currentTokenId !== caster.id) return refuse(`Moving it is ${cost} on its caster's turn`);
-    const { automation } = await campaignSettings(actor.campaignId);
+    const { automation, rules } = await campaignSettings(actor.campaignId);
+    const surprised = surpriseRefusal(fight.combatants.find((c) => c.tokenId === caster.id), rules, 'act');
+    if (surprised) return refuse(surprised);
     if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
       const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e[spell.cost] ? `The ${spell.cost === 'bonus' ? 'bonus action' : 'action'} is already used this turn` : { ...e, [spell.cost]: true }));
       if (!spent.ok) return refuse(spent.error);

@@ -17,8 +17,10 @@ const event = (over: Partial<CombatEvent> = {}): CombatEvent => ({
   ...over,
 });
 const none = () => false;
-/** In a fight, round 1: the event's own round. */
-const CLOCK = { active: true, round: 1, now: Date.now() };
+/** In a fight, round 1, the caster's turn: the event's own. */
+const CLOCK = { active: true, round: 1, currentTokenId: 'ilse', combatants: ['orc', 'ilse', 'goblin'].map((tokenId) => ({ tokenId })), now: Date.now() };
+const OVER = 'That push has passed: it holds until its caster\'s next turn begins.';
+const turnOf = (tokenId: string) => ({ tokenId, mapId: 'm1', name: tokenId });
 
 describe('grantIn', () => {
   it('grants Thunderwave\'s 10 ft away from its caster to a creature that failed its save', () => {
@@ -54,14 +56,35 @@ describe('grantIn', () => {
     expect(grantIn(missed, 'goblin', 'm1', () => true, CLOCK)).toBe('Repelling Blast pushes only a creature it hits.');
   });
 
-  it('refuses an event of another round, of another fight, or outside a fight one over a minute old or with a later event resolved', () => {
-    expect(grantIn(event(), 'goblin', 'm1', none, { ...CLOCK, round: 2 })).toBe('That push was for round 1: it is round 2 now.');
+  it('refuses an event of another fight, or outside a fight one over a minute old or with a later event resolved', () => {
     expect(grantIn(event(), 'goblin', 'm1', none, { ...CLOCK, active: false })).toBe('That push was for a fight that is over.');
     expect(grantIn(event({ round: null }), 'goblin', 'm1', none, CLOCK)).toBe('That push came before the fight: it can no longer be made.');
     const outside = event({ round: null, createdAt: new Date(Date.now() - 61_000).toISOString() });
     expect(grantIn(outside, 'goblin', 'm1', none, { ...CLOCK, active: false })).toBe('That push has passed: outside a fight, push within a minute of the spell.');
     expect(grantIn(event({ round: null }), 'goblin', 'm1', none, { ...CLOCK, active: false, laterResolved: true })).toBe('That push has passed: another roll was resolved since.');
     expect(grantIn(event({ round: null }), 'goblin', 'm1', none, { ...CLOCK, active: false })).toMatchObject({ feet: 10 });
+  });
+
+  // The order: orc, ilse (the caster), goblin. Round and whose turn it is, and whether the push still holds.
+  it.each([
+    ['ilse', 1, 'ilse', true], ['ilse', 1, 'goblin', true], ['ilse', 2, 'orc', true], ['ilse', 2, 'ilse', false], ['ilse', 2, 'goblin', false], ['ilse', 3, 'orc', false],
+    // Made on a later creature's turn: until the caster's turn in the next round.
+    ['goblin', 1, 'goblin', true], ['goblin', 2, 'orc', true], ['goblin', 2, 'ilse', false],
+    // Made before the caster's turn in the round: until that turn.
+    ['orc', 1, 'orc', true], ['orc', 1, 'ilse', false], ['orc', 1, 'goblin', false], ['orc', 2, 'orc', false],
+    // The creature whose turn it was is gone from the order: the event's own round.
+    ['gone', 1, 'goblin', true], ['gone', 2, 'orc', false],
+  ])('made on %s\'s turn of round 1: in round %i on %s\'s turn it holds: %s', (turn, round, currentTokenId, holds) => {
+    const grant = grantIn(event({ turn: turnOf(turn) }), 'goblin', 'm1', none, { ...CLOCK, round, currentTokenId });
+    if (holds) expect(grant).toMatchObject({ feet: 10 });
+    else expect(grant).toBe(OVER);
+  });
+
+  it('holds for the event\'s own round where the caster has left the order, and never in an earlier round', () => {
+    const without = { ...CLOCK, combatants: [{ tokenId: 'orc' }, { tokenId: 'goblin' }] };
+    expect(grantIn(event({ turn: turnOf('goblin') }), 'goblin', 'm1', none, { ...without, currentTokenId: 'goblin' })).toMatchObject({ feet: 10 });
+    expect(grantIn(event({ turn: turnOf('goblin') }), 'goblin', 'm1', none, { ...without, round: 2, currentTokenId: 'orc' })).toBe(OVER);
+    expect(grantIn(event({ round: 3, turn: turnOf('ilse') }), 'goblin', 'm1', none, CLOCK)).toBe(OVER);
   });
 
   it('every refusal is a sentence ending with a period', () => {
