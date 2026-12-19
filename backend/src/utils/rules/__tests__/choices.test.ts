@@ -64,6 +64,9 @@ describe('the choices a sheet lists', () => {
     expect(options.find((o) => o.name === 'Agonizing Blast')).toMatchObject({ available: false, unmet: ['Eldritch Blast'] });
     expect(options.find((o) => o.name === 'Lifedrinker')).toMatchObject({ available: false, unmet: ['level 12', 'Pact of the Blade'] });
     expect(options.find((o) => o.name === 'Armor of Shadows')).toMatchObject({ available: true, unmet: [] });
+    // The prerequisite itself comes with the option, met or not, for the sheet's second line.
+    expect(options.find((o) => o.name === 'Lifedrinker')?.prereq).toEqual({ level: 12, option: 'Pact of the Blade' });
+    expect(options.find((o) => o.name === 'Armor of Shadows')?.prereq).toBeUndefined();
   });
 });
 

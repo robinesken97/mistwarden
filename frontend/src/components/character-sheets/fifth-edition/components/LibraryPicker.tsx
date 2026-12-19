@@ -51,6 +51,25 @@ interface Row {
   symbol?: { src: string; ring: string };
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
+  /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */
+  chosen?: boolean;
+  /** The row's action cannot be pressed (its prerequisite is unmet, the count is full); the reason stands in its second line. */
+  disabled?: boolean;
+}
+
+/**
+ * A picker that takes several, each pressed on and taken back (the sheet's choices: Invocations, Metamagic). The rows say which are
+ * `chosen`; the dialog changes nothing itself.
+ */
+export interface PickerToggles {
+  /** Takes a chosen row back (its check is the button). */
+  onUnpick: (id: string) => void;
+  /** Under the search field: the count ("2 of 3 chosen"), or a question a pick needs. */
+  summary?: React.ReactNode;
+  /** The server's refusal, in the status line in place of what the last pick said. */
+  problem?: string;
+  /** A short list (up to 8 options) needs no search field. */
+  noSearch?: boolean;
 }
 
 interface PickerProps<T> {
@@ -175,7 +194,7 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId }: {
+export function PickerDialog({ campaignId, title, what, search, onSearch, filters, query, total, rows, onPick, onClose, action = 'Add', chosenId, toggles }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
@@ -193,6 +212,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
   action?: string;
   /** The row already chosen (a field's value): filled one step lighter, an accent check in place of the action. */
   chosenId?: string;
+  toggles?: PickerToggles;
 }) {
   const [said, setSaid] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -215,12 +235,13 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
       <div className="flex shrink-0 flex-col gap-3 pb-4">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
-        <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
+        {!toggles?.noSearch && <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
           <Search className="size-4" aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
             className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
           {!query.isLoading && !query.isError && <span aria-live="polite" className="text-[13px] whitespace-nowrap">{hits(rows.length, what)}</span>}
-        </label>
+        </label>}
+        {toggles?.summary}
         {filters && <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">{filters}</div>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
@@ -244,7 +265,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
             {/* No hairline over the first row, under a sub-header or not (ROWS). */}
             <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
-                const chosen = r.id === chosenId;
+                const chosen = r.id === chosenId || !!r.chosen;
                 const parts = r.parts ?? (r.meta ? [r.meta] : []);
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
@@ -253,7 +274,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                     <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', chosen && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
-                        <span className="row-title block text-base font-bold text-ink">{r.name}</span>
+                        <span className={cn('row-title block text-base font-bold', r.disabled && !chosen ? 'text-ink-muted' : 'text-ink')}>{r.name}</span>
                         {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
@@ -262,9 +283,11 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
                           <ChevronDown className={cn('size-5 transition-transform', open.has(r.id) && 'rotate-180')} aria-hidden="true" />
                         </button>
                       ) : <span />)}
-                      {chosen
+                      {chosen && toggles
+                        ? <Button type="button" variant="soft-ghost" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
+                        : chosen
                         ? <span className="flex justify-end pr-3"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : <Button type="button" variant="soft" className="w-full px-0!" onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
+                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}`}>{action}</Button>}
                     </div>
                     {r.details && open.has(r.id) && <div id={`pick-details-${r.id}`}>{r.details}</div>}
                   </li>
@@ -277,7 +300,7 @@ export function PickerDialog({ campaignId, title, what, search, onSearch, filter
           <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
-      <p role="status" className="min-h-5 shrink-0 pt-2 text-sm text-success-ink">{said}</p>
+      <p role="status" className={cn('min-h-5 shrink-0 pt-2 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{toggles?.problem ?? said}</p>
     </Modal>
   );
 }

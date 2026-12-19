@@ -15,7 +15,7 @@
  * nothing to open (a name typed by hand) has no chevron.
  */
 
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
@@ -24,6 +24,9 @@ import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
+import Button from '@/components/ui/Button';
+import type { SheetChoices } from '@/hooks/useCharacterChoices';
+import { mappingName, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
@@ -34,6 +37,7 @@ import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
+import { ChoicePicker } from './ChoicePicker';
 import { useLibraryReadable } from './LibraryLink';
 
 /** The ring of each origin (the character builder's origin colours): class and subclass blue, species green, background red, feat yellow, typed by hand grey. */
@@ -44,6 +48,8 @@ const RING: Record<OriginKind, string> = {
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
+/** The Choose button's slot: its word at 16 px semibold and a 44 px box, as the picker's action slot but narrower. */
+const CHOOSE_SLOT = 80;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
@@ -109,9 +115,21 @@ interface RowProps {
   foretoldValues: number[];
   foretold?: SheetForetold;
   onSetUses?: (index: number, name: string, used: number) => void;
+  /** The choice this feature offers (a Fighting Style, the Invocations), with its Choose button. */
+  choice?: ChoiceView;
+  onChoose?: (feature: string) => void;
 }
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses }: RowProps) {
+/** "1 of 2 chosen": the line 2 part of a feature that offers a choice. */
+const chosenPart = (c: ChoiceView) => `${c.picked.length} of ${c.count} chosen`;
+
+/** The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). Its 44 px box sits inside the row's air. */
+function ChooseButton({ choice, onChoose }: { choice: ChoiceView; onChoose: (feature: string) => void }) {
+  const word = choice.open > 0 ? 'Choose' : 'Change';
+  return <Button type="button" variant="soft" className="w-full px-0!" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}>{word}</Button>;
+}
+
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const pointer = parseFeaturePointer(feature.description);
@@ -133,10 +151,15 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
     </button>
   ) : <span aria-hidden="true" className="-my-2 h-11 w-8" />;
   // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
-  const slots: RowSlot[] = pill ? [{ width: USES_SLOT, node: pill }, { width: CHEVRON_SLOT, node: chevron }] : [{ width: CHEVRON_SLOT, node: chevron }];
+  const slots: RowSlot[] = [
+    ...(choice && onChoose ? [{ width: CHOOSE_SLOT, node: <ChooseButton choice={choice} onChoose={onChoose} /> }] : []),
+    ...(pill ? [{ width: USES_SLOT, node: pill }] : []),
+    { width: CHEVRON_SLOT, node: chevron },
+  ];
   const level = feature.origin?.level;
+  const parts = [...(level ? [`Level ${level}`] : []), ...(choice && onChoose ? [chosenPart(choice)] : [])];
   return (
-    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} parts={level ? [`Level ${level}`] : []} slots={slots}
+    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
         <BlockStack id={panelId} className={BODY}>
@@ -181,13 +204,28 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   );
 }
 
-export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses }: {
+interface GroupsProps {
   groups: FeatureGroup[];
   campaignId: string | null;
   foretoldValues: number[];
   foretold?: SheetForetold;
   onSetUses?: (index: number, name: string, used: number) => void;
-}) {
+  /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
+  choices?: SheetChoices;
+  onChoose?: (feature: string) => void;
+}
+
+/**
+ * The choice a feature row offers: the one named as the feature is (its parenthesis and "Fighting Style: " aside), of the class the
+ * row's origin names where several share a name (a second class's Fighting Style). A choice with nothing open and nothing picked is no row's.
+ */
+export function choiceOfFeature(list: readonly ChoiceView[], feature: FeatureEntry): ChoiceView | undefined {
+  const same = list.filter((c) => mappingName(c.name) === mappingName(feature.name) && (c.open > 0 || c.picked.length > 0));
+  const owner = feature.origin?.owner?.toLowerCase();
+  return same.find((c) => c.className === owner) ?? same[0];
+}
+
+export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, choices, onChoose }: GroupsProps) {
   return (
     <div>
       {groups.map((group, i) => (
@@ -196,7 +234,8 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
           {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
-              <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses} />
+              <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses}
+                choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />
             ))}
           </ul>
         </div>
@@ -209,7 +248,11 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
  * The sheet's Features & Traits section: its card title in the heading face (as "Spells" and "Actions" in the mock), the
  * ghost pen (HeadButton) at the right for whoever may edit, a hairline under it, then the groups.
  */
-export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof FeatureGroups>[0] & { onEdit?: () => void }) {
+export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<GroupsProps, 'onChoose'> & { onEdit?: () => void }) {
+  const [picking, setPicking] = useState<string | null>(null);
+  const picked = choices?.list.find((c) => c.feature === picking);
+  // A choice with picks to make that no feature row of the sheet carries (the class feature was never listed): its own row under the section's line.
+  const orphans = useMemo(() => (choices?.list ?? []).filter((c) => c.open > 0 && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c))), [choices, groups]);
   return (
     <section>
       <h3 className={SHEET_TITLE}>
@@ -218,9 +261,23 @@ export function FeaturesSection({ groups, onEdit, ...props }: Parameters<typeof 
           <HeadButton label="Edit features and traits" tip="Edit" onClick={onEdit} />
         )}
       </h3>
+      {orphans.length > 0 && (
+        <div role="group" aria-label="Choices to make">
+          <div className="mt-3 flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-3">
+            <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">Choices to make</BlockHeader>
+          </div>
+          <ul>
+            {orphans.map((c) => (
+              <StaticLibraryRow key={c.feature} symbol={<OptionIcon kind="feat" name={c.name} ring={RING.Other} icon={Feather} />} name={c.name} parts={[chosenPart(c)]}
+                slots={[{ width: CHOOSE_SLOT, node: <ChooseButton choice={c} onChoose={setPicking} /> }, { width: CHEVRON_SLOT, node: <span aria-hidden="true" className="-my-2 h-11 w-8" /> }]} />
+            ))}
+          </ul>
+        </div>
+      )}
       {groups.length > 0
-        ? <FeatureGroups groups={groups} {...props} />
-        : <p className="text-ink-muted">None recorded</p>}
+        ? <FeatureGroups groups={groups} choices={choices} onChoose={choices ? setPicking : undefined} {...props} />
+        : orphans.length === 0 && <p className="text-ink-muted">None recorded</p>}
+      {picked && choices && <ChoicePicker choice={picked} change={choices.change} onClose={() => setPicking(null)} />}
     </section>
   );
 }
