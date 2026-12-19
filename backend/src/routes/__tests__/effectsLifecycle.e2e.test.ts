@@ -2,7 +2,8 @@
 /**
  * What ends the table's effects with the thing they hang on
  * (services/effects.ts): a sheet that stops concentrating, a deleted token,
- * a deleted map, a character taken out of or moved between campaigns. A
+ * a deleted map, a character taken out of or moved between campaigns; and the
+ * map areas a concentration holds, when a spell is cast again from the sheet. A
  * character copied, or a campaign exported and imported, carries no row: they
  * are live table state, like the initiative order.
  *
@@ -42,6 +43,8 @@ let player: ReturnType<typeof request.agent>;
 let gm: ReturnType<typeof request.agent>;
 let server: WsTestServer;
 const imported: string[] = [];
+/** A library spell id (a concentration's `librarySpellId` is a uuid). */
+const LIB = randomUUID();
 
 const blank = () => getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
 const tok = (id: string) => ({
@@ -79,6 +82,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.mapArea.deleteMany({ where: { mapId } });
 });
 
 afterAll(async () => {
@@ -110,6 +114,114 @@ describe('a sheet that stops concentrating', () => {
     await prisma.character.update({ where: { id: caster }, data: { data: toJson(blank()) } });
     expect((await put({ ...blank(), characterName: 'Caster once more' })).status).toBe(200);
     expect(await count({ id: held.id })).toBe(1);
+  });
+});
+
+describe('a spell cast again from the sheet', () => {
+  const put = (data: object) => player.put(`/api/characters/${caster}`).send({ data });
+  const concentrating = (spell: string, startedAt: string) => ({ ...blank(), concentration: { spell, startedAt } });
+  const wall = () => prisma.mapArea.create({ data: {
+    mapId, authorId: gmId, shape: 'line', anchorX: 100, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Wall of Fire', concentrationOf: caster,
+  } });
+  const areaCount = () => prisma.mapArea.count({ where: { mapId } });
+  /** The ending after another spell runs after the save, from the sheet's change: wait until it has. */
+  const until = async (read: () => Promise<number>, want: number) => {
+    for (let i = 0; i < 100 && (await read()) !== want; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    return read();
+  };
+  const sheetIs = (spell: string, startedAt: string) => prisma.character.update({ where: { id: caster }, data: { data: toJson(concentrating(spell, startedAt)) } });
+
+  it('the same spell again, started afresh: the areas of the cast before end, and the concentration stays', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
+    await wall();
+    expect((await put(concentrating('Wall of Fire', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await areaCount()).toBe(0);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data).toMatchObject({ concentration: { spell: 'Wall of Fire', startedAt: '2026-12-18T10:05:00.000Z' } });
+  });
+
+  it('a save that leaves the concentration as it was keeps the areas', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
+    await wall();
+    expect((await put({ ...concentrating('Wall of Fire', '2026-12-18T10:00:00.000Z'), characterName: 'Caster again' })).status).toBe(200);
+    expect(await areaCount()).toBe(1);
+  });
+
+  it('only the areas of the old spell end, and another caster\'s stay', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
+    const mine = await wall();
+    const other = await prisma.mapArea.create({ data: { ...{ mapId, authorId: gmId, shape: 'line', anchorX: 300, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true }, label: 'Wall of Fire', concentrationOf: 'someone-else' } });
+    const lagging = await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'line', anchorX: 500, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Darkness', concentrationOf: caster } });
+    expect((await put(concentrating('Wall of Fire', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect((await prisma.mapArea.findMany({ where: { mapId }, select: { id: true } })).map((a) => a.id).sort()).toEqual([other.id, lagging.id].sort());
+    expect(mine.id).toBeTruthy();
+  });
+
+  it('an older startedAt is a stale save: the areas stay', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:05:00.000Z');
+    await wall();
+    expect((await put(concentrating('Wall of Fire', '2026-12-18T10:00:00.000Z'))).status).toBe(200);
+    expect(await areaCount()).toBe(1);
+  });
+
+  it('the same library spell under another name is the same spell', async () => {
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Wall of Fire', librarySpellId: LIB, startedAt: '2026-12-18T10:00:00.000Z' } }) } });
+    await wall();
+    expect((await put({ ...blank(), concentration: { spell: 'Wall of Fire (mine)', librarySpellId: LIB, startedAt: '2026-12-18T10:05:00.000Z' } })).status).toBe(200);
+    expect(await areaCount()).toBe(0);
+  });
+
+  it('another spell: the areas of the one before end', async () => {
+    await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
+    await wall();
+    expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await until(areaCount, 0)).toBe(0);
+  });
+});
+
+describe('the effects of a concentration the sheet replaces', () => {
+  const put = (data: object) => player.put(`/api/characters/${caster}`).send({ data });
+  const concentrating = (spell: string, startedAt: string) => ({ ...blank(), concentration: { spell, startedAt } });
+  const held = () => row({ targetTokenId: 'gob', concentrationOf: caster });
+  beforeEach(() => prisma.character.update({ where: { id: caster }, data: { data: toJson(concentrating('Bless', '2026-12-18T10:00:00.000Z')) } }));
+
+  it('another spell ends the effects of the old one', async () => {
+    const old = await held();
+    expect((await put(concentrating('Haste', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('the same spell cast again ends the effects of the cast before', async () => {
+    const old = await held();
+    expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('only the effects of the old spell end, and another caster\'s stay', async () => {
+    const old = await held();
+    const lagging = await row({ targetTokenId: 'gob', concentrationOf: caster, effect: toJson({ ...effect, name: 'Haste', source: { kind: 'spell', name: 'Haste' } }) });
+    const other = await row({ targetTokenId: 'ogre', concentrationOf: 'someone-else' });
+    expect((await put(concentrating('Bless', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+    expect(await count({ id: { in: [lagging.id, other.id] } })).toBe(2);
+  });
+
+  it('an older startedAt is a stale save: the effects stay', async () => {
+    const old = await held();
+    expect((await put(concentrating('Bless', '2026-12-18T09:00:00.000Z'))).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(1);
+  });
+
+  it('the same library spell under another name is a re-cast: its effects end', async () => {
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Bless', librarySpellId: LIB, startedAt: '2026-12-18T10:00:00.000Z' } }) } });
+    const old = await held();
+    expect((await put({ ...blank(), concentration: { spell: 'Blessing', librarySpellId: LIB, startedAt: '2026-12-18T10:05:00.000Z' } })).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(0);
+  });
+
+  it('an unchanged concentration keeps them', async () => {
+    const old = await held();
+    expect((await put({ ...concentrating('Bless', '2026-12-18T10:00:00.000Z'), characterName: 'Caster again' })).status).toBe(200);
+    expect(await count({ id: old.id })).toBe(1);
   });
 });
 
