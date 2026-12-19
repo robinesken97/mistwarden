@@ -783,18 +783,18 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
 
 /**
  * Put the damage on: each target's hit point change through the existing paths, which act the defenses, temporary hit
- * points, death saves and concentration saves themselves. A target's kill is credited to the actor's character only where
- * the actor's player is sent that target (creature.reducedToZero would name it otherwise).
+ * points, death saves and concentration saves themselves. A target's kill is credited to the actor's character whatever
+ * its player is sent: its kill hooks are its own feature (SRD 5.1, Dark One's Blessing: "when you reduce a hostile
+ * creature to 0 hit points"), and services/featureKill.ts decides who is told the kill (`creature.reducedToZero` only to
+ * a player sent that token or allowed that sheet's hit points). What the attacker's owner still learns: the hook's line
+ * and the temporary hit points, which name no creature.
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const actorCharacterId = event.actor?.characterId ?? null;
-  const actorController = event.actor ? (await tableMap(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === event.actor!.tokenId)?.controlledBy ?? null : null;
-  const seen = actorController ? (await seenBy(campaignId, [{ userId: actorController, role: 'PLAYER' }])).get(actorController) : undefined;
+  const credited = event.actor?.characterId ?? undefined;
   for (const target of event.targets) {
     const damage = target.damage;
     // An outcome the server could not decide is the GM's to apply by hand.
     if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
-    const credited = actorCharacterId && (!actorController || seen?.tokenIds.has(target.creature.tokenId)) ? actorCharacterId : undefined;
     try {
       if (damage.amount > 0 && target.creature.characterId) {
         const done = await changeCharacterHitPoints(io, campaignId, target.creature.characterId, -damage.amount, undefined, credited, target.critical === true);
