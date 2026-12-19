@@ -1583,7 +1583,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `drawing:removed` | Map readers, as their role sees it | `drawings.ts` |
 | `drawings:cleared` | Map readers, as their role sees it | `drawings.ts` |
 | `drawings:state` | Map readers, as their role sees it; the sender | `drawings.ts` |
-| `effect.hook` | Members the handler picks; the GM and the tokens' players | `effectClock.ts` |
+| `effect.hook` | Members the handler picks; the GM and the tokens' players | `areaZones.ts` |
 | `effects.state` | Members the handler picks | `effects.ts` |
 | `exploration:state` | Map readers; members the handler picks; the sender | `exploration.ts` |
 | `fog:cells` | Members the handler picks; the sender | `fog.ts` |
