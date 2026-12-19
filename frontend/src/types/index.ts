@@ -268,6 +268,9 @@ export interface TokenHp {
   temp:    number;
 }
 
+/** A change to a creature token's hit points, made by the server (UpdateTokenRequest.hpChange). */
+export type TokenHpChange = { delta: number } | { temp: number } | { current: number };
+
 /** Reusable token template — saved configuration for placing tokens across maps. */
 export interface TokenTemplate {
   id: string;
@@ -1527,9 +1530,11 @@ export interface UpdateCharacterRequest {
   tokenImageUrl?: string;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
-   * save with 409 if the character has changed since.
+   * save with 409 if the character has changed since. Required here so no
+   * save from this app can be written blind over a newer version (F14); the
+   * server still takes a request without one, from an older client.
    */
-  updatedAt?: string;
+  updatedAt: string;
 }
 
 // Map
@@ -1656,7 +1661,16 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
+  /**
+   * GM only, a creature without a sheet: a change the server makes to the
+   * hit points stored when it lands, so two made at once both count (F13).
+   * `delta` damages (negative, temporary hit points first) or heals; `temp`
+   * sets the temporary hit points; `current` is "set hit points to". Never
+   * sent with `hp`.
+   */
+  hpChange?: TokenHpChange;
   showHpBar?: boolean;
   notes?: string;
   initiative?: number | null;
