@@ -387,7 +387,8 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile.
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? held;
-    const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: false, effect: { name: card.name } };
+    // A trigger hidden from the players when it went off keeps its dice and save the GMs' (zoneDamage, effectClock.ts rollRowSave).
+    const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: card.hidden === true, effect: { name: card.name } };
     await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, target, token, undefined, 'trigger', card.mode));
   }
   return { ok: true, id };
