@@ -57,4 +57,14 @@ describe('PassTime', () => {
     const { container } = render(<PassTime />);
     expect(container.textContent).not.toMatch(/[;…]|\.\.\./);
   });
+
+  // The rest variant (Rules tab) sets how long a rest takes; the server passes that much time.
+  it.each([
+    [undefined, 'A short rest takes 1 hour, a long rest 8 hours'],
+    [{ restVariant: 'gritty' }, 'A short rest takes 8 hours, a long rest 7 days'],
+    [{ restVariant: 'epic' }, 'A short rest takes 5 minutes, a long rest 1 hour'],
+  ])('says how long a rest takes under %o', (stored, said) => {
+    const { container } = render(<PassTime rules={stored} />);
+    expect(container.textContent).toContain(said);
+  });
 });

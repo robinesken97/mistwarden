@@ -10,6 +10,8 @@
  * - A Fantasy d20 character: the sheet's speeds.
  * - Any other token: its stat block's line ("30 ft., fly 60 ft."); a
  *   character in a form, its form's (services/transform.ts).
+ * - Under the table's encumbrance variant (rules/tableRules.ts), the feet the carried
+ *   weight takes off every speed of a 5E character, typed or worked out.
  * - On top of each, the table's effects in force on it (Haste, Slow,
  *   Longstrider), and 0 for every speed while grappled or restrained.
  *
@@ -21,7 +23,8 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { Token } from '../websocket/shared';
-import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed } from '../utils/rules/fifthEdition';
+import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, sheetAbilityScore } from '../utils/rules/fifthEdition';
+import { loadSpeedPenalty, tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = 'walk' | 'fly' | 'burrow' | 'climb' | 'swim';
@@ -43,6 +46,8 @@ export function speedsOf(
   character: Pick<Character, 'gameSystem' | 'data'> | null,
   applied: readonly Effect[],
   rules: unknown,
+  /** Campaign.trackEncumbrance: weight counts at all. */
+  tracks = true,
 ): CreatureSpeeds {
   const speeds: CreatureSpeeds = { walk: null, fly: null, burrow: null, climb: null, swim: null };
   const onTop = collectModifiers({ applied });
@@ -50,10 +55,12 @@ export function speedsOf(
     const sheet = sheetAsRead(character.gameSystem, character.data);
     const mods = collectModifiers({ sheet, applied });
     const exhaustion = exhaustionRuleOf(rules);
-    const walk = fifthEditionSpeed(sheet, exhaustion, mods);
+    const stored = (sheet as { stats?: { strength?: { score?: unknown } } } | null)?.stats?.strength?.score;
+    const load = loadSpeedPenalty(tableRulesOf(rules), tracks, (sheet as { inventory?: unknown } | null)?.inventory, typeof stored === 'number' ? sheetAbilityScore(sheet, 'strength', stored) : 0);
+    const walk = fifthEditionSpeed(sheet, exhaustion, mods, load);
     const typed = feetOf(walk.value ?? (sheet as { speed?: unknown } | null)?.speed);
-    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : withEffects(typed, onTop);
-    for (const { kind, feet } of fifthEditionOtherSpeeds(sheet, exhaustion, mods)) speeds[kind] = feet;
+    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : Math.max(0, withEffects(typed, onTop) - load);
+    for (const { kind, feet } of fifthEditionOtherSpeeds(sheet, exhaustion, mods, load)) speeds[kind] = feet;
   } else {
     // A Fantasy d20 sheet: the land speed, and the others as a list of words ("fly 30 feet").
     const d20 = character?.gameSystem === 'FANTASY_D20' ? (character.data as unknown as { speed?: { land?: unknown; other?: unknown } } | null)?.speed ?? {} : null;
@@ -88,6 +95,8 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
     })
     : [];
   const byId = new Map(characters.map((c) => [c.id, c]));
+  // Weight counts only where the campaign tracks it: read when the variant is on, so a campaign without it costs no extra read.
+  const tracks = tableRulesOf(rules).encumbrance === 'variant' ? (await db.campaign.findUnique({ where: { id: campaignId }, select: { trackEncumbrance: true } }))?.trackEncumbrance !== false : true;
   // A character in a form (services/transform.ts) moves at the form's printed speeds, the table's effects on top.
   const formIds = [...new Set(characters.flatMap((c) => {
     const id = (c.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
@@ -100,7 +109,7 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
     const formId = (character?.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
     const form = typeof formId === 'string' ? forms.get(formId) : undefined;
     const effects = on.flatMap((r) => readEffects([r.effect]) ?? []);
-    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules) : speedsOf(token, character, effects, rules)];
+    return [token.id, form ? speedsOf({ ...token, statBlock: form as Record<string, unknown> }, null, effects, rules, tracks) : speedsOf(token, character, effects, rules, tracks)];
   }));
 }
 

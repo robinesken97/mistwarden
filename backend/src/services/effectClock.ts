@@ -42,7 +42,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeResult } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
@@ -57,6 +57,7 @@ import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
 import type { TimePass } from '../validators/effects';
+import { heavyLoad, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { healToken } from '../websocket/handlers/damage';
@@ -236,11 +237,16 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
   if (row.targetCharacterId) {
     const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
-    const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown } | null;
+    const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | null;
     const inForm = formOf(sheet);
     const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied: live })] : collectModifiers({ sheet, applied: live });
+    // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
+    const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, trackEncumbrance: true } });
+    const strength = sheet?.stats?.strength?.score;
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
+      // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
+      heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
       extra: sheetRollReasons(sheet, sel, mods),
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
@@ -434,19 +440,18 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
   await revealVanished(io, campaignId, change.next);
 }
 
-/** What a rest is worth on the clock, in minutes, and which `until` it ends. */
-const REST_MINUTES = { short: 60, long: 480 } as const;
-
 /**
- * Time passes outside a fight: `minutes` (ten rounds each), or a rest (an
- * hour, or eight) that also ends what lasts until it: a short rest the
+ * Time passes outside a fight: `minutes` (ten rounds each), or a rest (the
+ * campaign's rest variant sets how long: an hour or eight by the SRD, utils/rules/tableRules.ts) that also ends what lasts until it: a short rest the
  * effects `until: short`, a long rest those too of `long` and `dawn`, and
  * every one a concentration holds (a long rest ends concentration, as the
  * sheet's own rest does). Answers how many ended; the state is sent.
  */
 export async function passTime(io: Server, campaignId: string, input: TimePass): Promise<number> {
   const rest = 'rest' in input ? input.rest : null;
-  const minutes = rest ? REST_MINUTES[rest] : (input as { minutes: number }).minutes;
+  const minutes = rest
+    ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
+    : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
   const ended = await prisma.$transaction(async (tx) => {
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
