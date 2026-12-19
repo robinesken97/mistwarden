@@ -25,6 +25,11 @@ const VALUE = 'text-base text-ink';
 interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
   onLeft: (revoked: AccessRevoked) => void;
+  /**
+   * The "Your role" row's value (Robin 18.12., "nicht mehr vertikal zentriert mit your role"), round 13c variants beside today's 'pill' until he picks:
+   * 'x' keeps the words on the label's baseline and centres the pill's FRAME on the words' x-height band (the lowercase body, which is what the eye compares), 'plain' is no pill, a muted word.
+   */
+  roleLook?: 'pill' | 'x' | 'plain';
 }
 
 /**
@@ -56,7 +61,7 @@ export function InvitePlayerButton() {
   );
 }
 
-export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
+export default function CampaignInfo({ onLeft, roleLook = 'pill' }: CampaignInfoProps) {
   const { campaign, userRole } = useCampaign();
 
   if (!campaign) {
@@ -161,16 +166,19 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
           <BlockRows>
             <Row
               title="Your role"
-              trailing={(
+              trailing={roleLook === 'plain' ? (
+                // No pill (rules §2: a role that cannot change has none): a muted word on the label's cap band.
+                <span className="text-base text-ink-muted [text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+              ) : (
                 <span
                   className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
-                  }`}
+                  } ${roleLook === 'x' ? '-mb-[calc(1cap-1ex)]' : ''}`}
                 >
-                  {/* The words trimmed to their capitals (rules §3) in a fixed 22 px pill: at 3x WebKit this moved them 0.33 px up onto the frame's middle, at 2x and in Chromium no pixel changes. */}
-                  <span className="[text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+                  {/* Today: the words trimmed to their capitals (rules §3) in a fixed 22 px pill, frame and capitals on one middle. 'x': the words trimmed to their x-height band, so the frame is centred on the lowercase body, half of (1 cap - 1 ex) lower than the capitals' middle; a bottom margin of minus that whole difference makes the row centre the capitals (and not grow), so the words keep the label's baseline. */}
+                  <span className={roleLook === 'x' ? '[text-box:trim-both_ex_alphabetic]' : '[text-box:trim-both_cap_alphabetic]'}>{CAMPAIGN_ROLE_LABEL[userRole]}</span>
                 </span>
               )}
             />
