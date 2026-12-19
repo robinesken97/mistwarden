@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
+import { Fragment, type CSSProperties, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -18,8 +18,9 @@ import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
 import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
-import EventEntry from './combat/EventLog';
+import EventEntry, { resultWidth } from './combat/EventLog';
 import { useCombatEvents } from '@/stores/combatEventsStore';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { combatColumns, loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -103,8 +104,8 @@ const SPECIAL_ROLLS = [
 /**
  * Dice roller component with carousel navigation and secret rolls
  */
-/** `lineGrid`: the dev page's ?grid=shared variant of the log's entries (DiceResult); the app keeps the default. */
-export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } = {}) {
+/** `lineGrid`: the dev page's ?grid=shared variant of the log's entries (DiceResult); `attackInHead`: its ?attack=head variant of an attack's entry (EventLog); the app keeps the defaults. */
+export default function DiceRoller({ lineGrid = false, attackInHead = false }: { lineGrid?: boolean; attackInHead?: boolean } = {}) {
   const { socket, joinedEpoch, status } = useWebSocket();
   // Joins after the first; see the history load below.
   const rejoins = Math.max(0, joinedEpoch - 1);
@@ -513,8 +514,16 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
   const shownRolls = visibleRolls(rolls, user?.id, userRole === 'GM', showSecretRolls);
 
   // The log's entries, newest first as the rolls are: an event with its rolls in it, every other roll as it is. A secret event goes with the secret rolls.
-  const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret));
+  // With the eye off, a target whose roll is one of the secret rolls (an NPC's save) shows its outcome alone, as an onlooker reads it: no die, no total.
+  const secretRollIds = new Set(rolls.flatMap((r) => (r.secret && r.id !== undefined ? [r.id] : [])));
+  const isSecretRoll = (roll: { rollId: string | null } | null | undefined) => roll != null && roll.rollId !== null && secretRollIds.has(roll.rollId);
+  const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret).map(([id, e]): [string, CombatEventSent] => [id, {
+    ...e,
+    roll: isSecretRoll(e.roll) ? undefined : e.roll,
+    targets: e.targets.map((t) => (isSecretRoll(t.roll) ? { ...t, roll: undefined } : t)),
+  }]));
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
+  const hasEvents = shown.some((item) => item.kind === 'event');
   const columns = combatColumns(
     shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
@@ -988,9 +997,10 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
           // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className={cn('row-list', LOG_AIR)} style={rollColumns(shownRolls, columns.totals)}>
+          // A list that holds events keeps every total, ordinary rolls' too, on the events' one result line (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
+          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
             {[...shown].reverse().map((item) => {
-              if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} />;
+              if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} attackInHead={attackInHead} />;
               const { roll } = item;
               return (
               <Fragment key={rollKey(roll)}>
@@ -1001,6 +1011,7 @@ export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } 
                 dense
                 damageByType={damageByType(roll)}
                 lineGrid={lineGrid}
+                onResultColumn={hasEvents}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pb-u8">

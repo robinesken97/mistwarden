@@ -36,6 +36,8 @@ vi.mock('@/services/api', () => {
 vi.mock('../../DiceMacroManager', () => ({ default: () => null }));
 
 import DiceRoller from '../../DiceRoller';
+import EventEntry from '../EventLog';
+import { combatColumns } from '@/utils/combatEventRows';
 import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import { useCombatEvents } from '@/stores/combatEventsStore';
@@ -102,7 +104,7 @@ describe.each(LOGS)('%s', (_name, open) => {
     expect(fire.rows).toHaveLength(3);
     // The GM's own name for a creature the table knows by another.
     expect(fire.row('goblin')).toHaveTextContent(/^Skarn \(hidden\)/);
-    expect(fire.row('goblin')).toHaveTextContent('1d20 +2');
+    expect(fire.row('goblin')).toHaveTextContent('1d20 + 2');
     expect(within(fire.row('goblin')).getByText('fail')).toBeTruthy();
     expect(fire.row('goblin').querySelector('[data-consequence="damage"]')).toHaveTextContent('28');
     expect([...fire.row('imp').querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'))).toEqual(['half', 'immunity']);
@@ -126,7 +128,7 @@ describe.each(LOGS)('%s', (_name, open) => {
     const { head, rows, row } = eventIn(log, 'ev-fire');
     expect(head).toHaveTextContent('DC 15 DEX');
     expect(rows).toHaveLength(2);
-    expect(row('odo')).toHaveTextContent('1d20 +1');
+    expect(row('odo')).toHaveTextContent('1d20 + 1');
     expect(row('odo').querySelector('[data-consequence="damage"]')).toHaveTextContent('7');
     expect(row('goblin')).toHaveTextContent(/fail$/);
     expect(row('goblin').textContent).not.toMatch(/\d/);
@@ -189,6 +191,79 @@ describe('the Dice tab', () => {
     act(() => table.cleared!());
     expect(entriesOf(log)).toEqual([]);
     expect(log).toHaveTextContent('No rolls yet');
+  });
+});
+
+describe('what a row says (r2)', () => {
+  it('says "No damage rolled." only where an attack could have rolled damage: every target missed', async () => {
+    const log = await liveDiceTab('gm');
+    expect(eventIn(log, 'ev-miss').head).toHaveTextContent('No damage rolled.');
+    expect(eventIn(log, 'ev-hold').head).not.toHaveTextContent('No damage rolled');
+    expect(eventIn(log, 'ev-hit').head).not.toHaveTextContent('No damage rolled');
+  });
+
+  it('keeps every total of a list that holds events on the result column, and an ordinary list as it was', async () => {
+    const withEvents = await liveDiceTab('gm');
+    const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')].map((e) => e.className);
+    expect(trailing(withEvents).length).toBeGreaterThan(0);
+    for (const className of trailing(withEvents)) expect(className).toContain('w-(--roll-result');
+    expect(withEvents.firstElementChild).toHaveClass('@container');
+  });
+
+  it('leaves an ordinary list flush right', async () => {
+    const log = await diceTab('gm');
+    act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
+    for (const el of log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')) expect(el.className).not.toContain('w-(--roll-result');
+  });
+
+  it('draws the attack\'s d20, total and outcome in the head, the damage in the target\'s row, with attackInHead', () => {
+    const event = sampleEvents('gm')['ev-hit'];
+    const rolls = sampleRolls('gm').filter((r) => r.combatEventId === 'ev-hit');
+    const columns = combatColumns([event]);
+    const { container, rerender } = render(<EventEntry event={event} rolls={rolls} columns={columns} viewerIsGm form="narrow" />);
+    const row = () => container.querySelector<HTMLElement>('[data-log-entry="target"]')!;
+    const head = () => container.querySelector<HTMLElement>('[data-log-entry="head"]')!;
+    expect(row().querySelector('[data-outcome]')).not.toBeNull();
+    expect(head().querySelector('[data-outcome]')).toBeNull();
+    rerender(<EventEntry event={event} rolls={rolls} columns={columns} viewerIsGm form="narrow" attackInHead />);
+    expect(head().querySelector('[data-outcome="hit"]')).not.toBeNull();
+    expect(head()).toHaveTextContent('1d20 + 5');
+    expect(head()).toHaveTextContent('22');
+    expect(row().querySelector('[data-outcome]')).toBeNull();
+    expect(row().querySelector('[data-consequence="damage"]')).toHaveTextContent('8');
+    expect(row()).not.toHaveTextContent('1d20');
+  });
+
+  it('centres an amount with no marks alone: no empty marks line under it', async () => {
+    const log = await liveDiceTab('gm');
+    const alone = eventIn(log, 'ev-fire').row('goblin').querySelector('[data-consequence="damage"]')!;
+    expect(alone.querySelector('[aria-hidden="true"].h-4')).toBeNull();
+    const marked = eventIn(log, 'ev-fire').row('imp').querySelector('[data-consequence="damage"]')!;
+    expect(marked.querySelectorAll('[data-mark]')).toHaveLength(2);
+  });
+});
+
+describe('the GM\'s eye', () => {
+  it('leaves an NPC\'s secret save as its outcome alone, no die, no total, no formula, as an onlooker reads it', async () => {
+    const log = await liveDiceTab('gm');
+    const fire = () => eventIn(log, 'ev-fire');
+    // On: the GM's own copy of the roll, whole.
+    expect(fire().row('goblin')).toHaveTextContent('9');
+    expect(fire().row('goblin')).toHaveTextContent('11');
+    expect(fire().row('goblin')).toHaveTextContent('1d20 + 2');
+    fireEvent.click(screen.getByRole('button', { name: /secret/i }));
+    for (const key of ['goblin', 'imp']) {
+      const row = fire().row(key);
+      expect(row.querySelector('[data-outcome]')).not.toBeNull();
+      expect(row.querySelector('[data-die-row]')).toBeNull();
+      expect(row.textContent).not.toContain('1d20');
+      expect(row.querySelector('.font-extrabold')).toBeNull(); // the total's figure
+    }
+    // A player character's save is no secret roll: it stays.
+    expect(fire().row('odo')).toHaveTextContent('17');
+    // The row's total no longer widens a column either: the list's totals are what it still shows.
+    fireEvent.click(screen.getByRole('button', { name: /secret/i }));
+    expect(fire().row('goblin')).toHaveTextContent('11');
   });
 });
 

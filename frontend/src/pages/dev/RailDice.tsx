@@ -302,7 +302,7 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} />}
+        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} attackInHead={params.get('attack') === 'head'} />}
       </div>
       {params.get('adv') === 'compare' && <AdvCompare />}
     </div>

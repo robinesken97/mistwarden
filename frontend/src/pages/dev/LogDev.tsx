@@ -27,7 +27,7 @@
 //   ?play&open  the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
 //   &half the open list as 50dvh on a phone (the branch's own is as tall as the screen allows, minus 9rem);
 //   &five the five rolls of RailDice's ?s=five (the side-by-side with the Dice panel);
-//   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is);
+//   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is); &attack=head the variant with an attack's d20 in the head;
 //   &types the rolls of its ?s=types and a cast: every shape of the right column
 // Names: invented.
 // ============================================
@@ -164,6 +164,7 @@ function Play() {
         entries={entries}
         events={EVENTS_FOR ? sampleEvents(EVENTS_FOR) : undefined}
         viewerIsGm={EVENTS_FOR === 'gm'}
+        attackInHead={QUERY.get('attack') === 'head'}
         userId={has('five') || has('types') ? ME.id : OWNER.id}
         gmUserIds={new Set(['dm'])}
         where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}

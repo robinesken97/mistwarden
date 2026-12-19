@@ -133,6 +133,14 @@ export const ON_TEXT_LINES = '[&>.row-text]:self-start [&>.row-text]:text-base [
 export const RESULT_COLUMN = 'flex w-[var(--roll-result,6rem)] shrink-0 flex-col items-center justify-center gap-y-(--row-l2)';
 
 /**
+ * An ordinary entry in a list that holds combat events (rules §2: every figure of a value column on ONE line, Robin's repeated rule): its
+ * column is the events' result column (--roll-result, set by the list) and its total stands on that column's middle with the symbol's slot
+ * mirrored, the line the outcome words of the events' rows are centred on. From 56 rem of list the events' wide form takes over, whose totals
+ * stand flush on the card's content line: so do these (the list is the container, @container).
+ */
+export const ON_RESULT_COLUMN = { column: 'w-(--roll-result,4.75rem) @min-[56rem]:w-auto', line: '@min-[56rem]:grid-cols-[minmax(1.375rem,1fr)_auto_0]' };
+
+/**
  * The outcome of a roll against a number, as the log words it (rules: Hit / Miss, Critical written out, Success / Fail): 16 px bold in its
  * colour, on its capitals. `critical`: "Critical" over its word, in the word's colour, the two centred on each other.
  */
@@ -177,6 +185,8 @@ interface DiceResultProps {
   damageByType?: readonly HitPart[] | null;
   /** The dev pages' ?grid=shared (ON_TEXT_LINES): typed sums on the text's lines. Off: the column centred on the text block, as approved. */
   lineGrid?: boolean;
+  /** The list holds combat events: the total stands on the events' result column (ON_RESULT_COLUMN). Off: flush right, as before. */
+  onResultColumn?: boolean;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
 }
@@ -202,7 +212,7 @@ export function ModeMark({ mode }: { mode: 'advantage' | 'disadvantage' }) {
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, lineGrid = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, lineGrid = false, onResultColumn = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -413,20 +423,20 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         {/* The right column: the total, one column wide for every row of the log (the list sets --roll-widest to its widest), flush on
             the row's right line, so the numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          <span className={RIGHT_COLUMN}>
+          <span className={cn(RIGHT_COLUMN, onResultColumn && ON_RESULT_COLUMN.column)}>
             {sums.length > 1 ? (
               <>
                 {/* Every symbol in the slot left of the figure box (one x in every line and entry), every sum on the total's line, in its box.
                     The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it. */}
-                {sums.map(({ type, amount }, i) => <SumOnLine key={i} type={type} amount={amount} />)}
-                <TotalOnLine className={AFTER_SUMS}>{total}</TotalOnLine>
+                {sums.map(({ type, amount }, i) => <SumOnLine key={i} type={type} amount={amount} centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined} />)}
+                <TotalOnLine centre={onResultColumn} className={cn(AFTER_SUMS, onResultColumn && ON_RESULT_COLUMN.line)}>{total}</TotalOnLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">
                 <span className="sr-only">{damageTypeName(sums[0].type)}</span>
-                <TotalOnLine type={sums[0].type}>{total}</TotalOnLine>
+                <TotalOnLine type={sums[0].type} centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}>{total}</TotalOnLine>
               </span>
-            ) : <TotalOnLine>{total}</TotalOnLine>}
+            ) : <TotalOnLine centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}>{total}</TotalOnLine>}
           </span>
         </span>
       </motion.div>
