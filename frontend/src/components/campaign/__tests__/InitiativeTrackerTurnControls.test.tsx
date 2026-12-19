@@ -114,19 +114,19 @@ describe("the GM's turn controls", () => {
     expect(emits.emitInitiativeNext).toHaveBeenCalledWith('turn-7');
   });
 
-  it('Next round asks first, saying how many turns it skips, then names the turn', () => {
+  it('Next round asks first, saying how many turns it passes, then names the turn', () => {
     seat.role = 'GM';
     fight('h', 'turn-7');
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Next Round' }));
     expect(emits.emitInitiativeNextRound).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Skip the 1 turn left in round 1 and start round 2?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Pass the 1 turn left and start round 2?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next Round' }));
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-7');
   });
 
-  it('Next round on the last turn skips nothing and asks nothing', () => {
+  it('Next round on the last turn passes no other turn and asks nothing', () => {
     seat.role = 'GM';
     fight('g', 'turn-8');
     render(<InitiativeTracker />);

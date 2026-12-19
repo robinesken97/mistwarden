@@ -843,15 +843,15 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     socket.emitInitiativeNext(combatState.turnId);
   }, [socket, combatState.turnId]);
 
-  // Next round passes over the turns left in this round: how many, for the confirmation.
+  // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
   const currentIndex = combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId);
-  const turnsSkipped = currentIndex === -1 ? 0 : combatState.combatants.length - currentIndex - 1;
+  const turnsLeft = currentIndex === -1 ? 0 : combatState.combatants.length - currentIndex - 1;
 
   const handleNextRound = useCallback(() => {
     if (!socket) return;
-    if (turnsSkipped > 0) { setShowNextRoundConfirm(true); return; }
+    if (turnsLeft > 0) { setShowNextRoundConfirm(true); return; }
     socket.emitInitiativeNextRound(combatState.turnId);
-  }, [socket, combatState.turnId, turnsSkipped]);
+  }, [socket, combatState.turnId, turnsLeft]);
 
   const handleNextRoundConfirmed = useCallback(() => {
     setShowNextRoundConfirm(false);
@@ -1255,11 +1255,11 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         </RowGroup>
       </Modal>
 
-      {/* Next round: the turns it passes over */}
+      {/* Next round: the turns left, passed as Next passes them */}
       <ConfirmDialog
         isOpen={showNextRoundConfirm}
         title="Next Round"
-        message={`Skip the ${turnsSkipped} ${turnsSkipped === 1 ? 'turn' : 'turns'} left in round ${combatState.round} and start round ${combatState.round + 1}?`}
+        message={`Pass the ${turnsLeft} ${turnsLeft === 1 ? 'turn' : 'turns'} left and start round ${combatState.round + 1}?`}
         confirmLabel="Next Round"
         variant="warning"
         onConfirm={handleNextRoundConfirmed}
