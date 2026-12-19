@@ -150,12 +150,12 @@ function ConsequenceItem({ c, words }: { c: CombatConsequence; words?: string[] 
  * under it, 8 px of air, what changed it (the struck rolled sum, the marks), centred on the same line. A target the viewer is sent no
  * amount for gets nothing (no lone symbol).
  */
-function DamageOnLine({ target, rolled, type }: { target: CombatTargetSent; rolled?: number; type: DamageType }) {
+export function DamageOnLine({ target, rolled, type, bold }: { target: CombatTargetSent; rolled?: number; type: DamageType; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean }) {
   const hit = target.damage;
   if (!hit || hit.amount === undefined) return null;
   return (
     <span className="flex w-full flex-col items-center gap-2 whitespace-nowrap" data-consequence="damage">
-      <AmountOnLine type={type} applied={!!hit.applied}>{hit.amount}</AmountOnLine>
+      <AmountOnLine type={type} applied={bold ?? !!hit.applied}>{hit.amount}</AmountOnLine>
       <ChangedBy target={target} rolled={rolled} />
     </span>
   );

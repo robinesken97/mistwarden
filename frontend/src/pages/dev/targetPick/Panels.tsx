@@ -7,7 +7,7 @@
 // target takes. Nothing here is wired: the state is the fixture's.
 // ============================================
 
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, ChevronDown, CircleCheckBig, Dices, Hourglass, ShieldCheck, Shirt, Sparkles, WandSparkles } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -31,6 +31,7 @@ import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, OnLine, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
+import { DamageOnLine } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -295,9 +296,13 @@ const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify
 const FOLGE_W = 'w-[8.5rem]';
 
 /** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `words` (the card's conditions): in the column, the condition's word on the column's line in a box as wide as the longest, its symbol in the slot left of the box (Robin 18.12., 05c; OnLine). */
-function Folge({ t, rolled, words }: { t: CombatTarget; rolled: number | null; words?: string[] }) {
+function Folge({ t, rolled, words, digits }: { t: CombatTarget; rolled: number | null; words?: string[]; /** In the column: the card's longest amount (one box for every amount). */ digits?: number }) {
   const hit = t.damage;
   const condition = t.consequences?.find((c) => c.kind === 'condition');
+  // In the column: the amount on the column's line, its symbol in the slot, the struck sum and the marks under it (the log's DamageOnLine, brief 13b).
+  if (hit && digits) {
+    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold /></span>;
+  }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
     return (
@@ -340,6 +345,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
   const rolled = event.damage?.total ?? null;
   const total = event.targets.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
   const conditions = event.targets.filter((t) => t.consequences?.length).length;
+  const digits = Math.max(1, ...event.targets.map((t) => String(t.damage?.amount ?? '').length));
   const words = [...new Set(event.targets.flatMap((t) => (t.consequences ?? []).flatMap((c) => (c.kind === 'condition' ? [c.condition] : []))))];
   const verb = s.damage ? `Apply ${total} damage` : `Apply Paralyzed to ${conditions}`;
   const rows = event.targets.map((t) => {
@@ -357,7 +363,7 @@ export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: Com
         trailing={(
           <>
             <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
-            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} /></span>
+            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} digits={digits} /></span>
           </>
         )} />
     );
