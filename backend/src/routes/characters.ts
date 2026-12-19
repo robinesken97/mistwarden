@@ -1189,12 +1189,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    // A death save counted by hand on the pips, on the character's own turn, is that turn's save: the prompt goes.
+    // A death save counted by hand on the pips, on the character's own turn, is that turn's save (or the one owed from a turn Next Round passed over): the prompt goes.
     if (data !== undefined && updatedCharacter.campaignId && updatedCharacter.gameSystem === 'FIFTH_EDITION') {
       const counts = (sheet: unknown) => (sheet as { deathSaves?: DeathSaves } | null)?.deathSaves;
       const [was, now] = [counts(character.data), counts(updatedCharacter.data)];
       const added = (now?.successes ?? 0) > (was?.successes ?? 0) || (now?.failures ?? 0) > (was?.failures ?? 0);
-      if (added && markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) === 'marked') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
+      const marked = added ? markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) : 'notTurn';
+      if (marked === 'marked' || marked === 'owed') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
     }
 
     // A combatant bound to this character shows the token's picture, which

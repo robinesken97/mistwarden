@@ -42,6 +42,8 @@ import {
   withoutCombatants,
   projectCombatState,
   deathSaveRolledNow,
+  deathSavesOwedNow,
+  dropDeathSaveOwed,
   getVersion,
   startSend,
   latestSend,
@@ -176,15 +178,19 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const mayHearSave = acting ? await sheetHpRule(campaignId, [acting], recipients) : null;
   // A combatant's sheet named to a player as the map names it (services/sheetHp.ts sheetIdsSentTo).
   const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens) : []);
+  // A death save still owed from a passed turn: the GM is told of every one, a player of their own characters' only.
+  const owed = deathSavesOwedNow(campaignId);
+  const owners = owed.length ? await prisma.character.findMany({ where: { id: { in: owed }, campaignId }, select: { id: true, userId: true } }) : [];
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets, owed));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets));
+    const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
   }
 }
 
@@ -290,7 +296,7 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign));
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign), deathSavesOwedNow(campaignId));
 }
 
 /** Add a token to the combatant list. */
@@ -688,7 +694,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   return { ok: true };
 }
 
-/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `quiet` to say no turn prompt for the turn it starts. */
+/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `quiet` for a turn passed over at once: no surprise line, its death save owed. */
 interface TurnPass { turnId?: string; quiet?: boolean }
 
 /**
@@ -718,14 +724,16 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   }
 
   setCombatState(actor.campaignId, startTurn(state));
+  // Its own turn asks for its death save: one owed from a turn passed over earlier lapses.
+  dropDeathSaveOwed(actor.campaignId, state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId);
   // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
-  if (!pass.quiet) {
-    await promptSurprise(io, actor.campaignId);
-    await promptDeathSave(io, actor.campaignId);
-  }
+  // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
+  if (!pass.quiet) await promptSurprise(io, actor.campaignId);
+  // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
+  await promptDeathSave(io, actor.campaignId, pass.quiet === true);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -740,8 +748,9 @@ export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnI
 
 /**
  * The GM's Next round: the turns left in this round pass one after another, each as Next passes it (its turn-end and
- * turn-start hooks, its round clocks, a surprise ending with it), with no turn prompt for a turn passed over, and the
- * next round starts at the top of the order. On the last combatant it is Next. A turn passed by someone else meanwhile
+ * turn-start hooks, its round clocks, a surprise ending with it), with no surprise line for a turn passed over, and the
+ * next round starts at the top of the order. A dying character's turn passed over still owes its death save: prompted,
+ * and taken after that turn (initiativeState.ts oweDeathSave). On the last combatant it is Next. A turn passed by someone else meanwhile
  * stops it where that left the order.
  */
 export async function nextRound(io: Server, actor: InitiativeActor, data: { turnId?: string } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
