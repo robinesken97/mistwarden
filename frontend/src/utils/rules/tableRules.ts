@@ -7,7 +7,9 @@
  *
  * - restVariant: how long a short and a long rest take (SRD 5.1 "Resting";
  *   the DMG's gritty and epic variants).
- * - longRestHealing: what a long rest does for hit points.
+ * - longRestHealing: what a long rest does for hit points: `full` (SRD) or `slow`, the DMG's slow natural healing (no hit
+ *   points at the end of a rest; Hit Dice may be spent at the end of a long rest as on a short one). A stored `none`
+ *   (an earlier name for the same thing) reads as `slow`.
  * - levelUpHp: how a level's hit points are taken.
  * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
  * - multiclassMinimums: the ability scores a new class asks for (needs the
@@ -30,7 +32,7 @@
 
 export const REST_VARIANTS = ['normal', 'gritty', 'epic'] as const;
 export type RestVariant = (typeof REST_VARIANTS)[number];
-export const LONG_REST_HEALINGS = ['full', 'none', 'slow'] as const;
+export const LONG_REST_HEALINGS = ['full', 'slow'] as const;
 export type LongRestHealing = (typeof LONG_REST_HEALINGS)[number];
 export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const;
 export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
@@ -58,6 +60,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   const out: TableRules = { ...TABLE_RULE_DEFAULTS };
   if ((REST_VARIANTS as readonly unknown[]).includes(map.restVariant)) out.restVariant = map.restVariant as RestVariant;
   if ((LONG_REST_HEALINGS as readonly unknown[]).includes(map.longRestHealing)) out.longRestHealing = map.longRestHealing as LongRestHealing;
+  else if (map.longRestHealing === 'none') out.longRestHealing = 'slow';
   if ((LEVEL_UP_HPS as readonly unknown[]).includes(map.levelUpHp)) out.levelUpHp = map.levelUpHp as LevelUpHp;
   if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
@@ -89,7 +92,7 @@ export function durationWords(minutes: number): string {
 /** "A short rest takes 1 hour." */
 export const restTakes = (variant: RestVariant, kind: RestKind): string => `A ${kind} rest takes ${durationWords(restMinutes(variant, kind))}.`;
 
-/** Whether a long rest brings hit points back: only the SRD's does. `none` and `slow` leave them to Hit Dice. */
+/** Whether a long rest brings hit points back: only the SRD's does. Slow natural healing leaves them to Hit Dice. */
 export const longRestHeals = (healing: LongRestHealing): boolean => healing === 'full';
 
 // ---------------------------------------------------------------------------

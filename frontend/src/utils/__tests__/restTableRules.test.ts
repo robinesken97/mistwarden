@@ -19,7 +19,8 @@ describe('a long rest by the table\'s healing rule', () => {
     }
   });
 
-  it.each(['none', 'slow'] as const)('leaves the hit points to Hit Dice under %s, and brings back all the rest as before', (longRestHealing) => {
+  it('leaves the hit points to Hit Dice under slow natural healing, and brings back all the rest as before', () => {
+    const longRestHealing = 'slow' as const;
     const rested = takeRest(hurt(), 'long', undefined, undefined, undefined, undefined, { longRestHealing });
     expect(rested.sheet.hp?.current).toBe(9);
     expect(rested.changes).toContain('Hit points stay as they are: Hit Dice heal');
@@ -32,7 +33,7 @@ describe('a long rest by the table\'s healing rule', () => {
 
   it('says nothing of hit points for a character at full health, and a short rest never heals by the rest', () => {
     const well = { ...hurt(), hp: { current: 30, maximum: 30, temporary: 0 } } as FifthEditionCharacterData;
-    expect(takeRest(well, 'long', undefined, undefined, undefined, undefined, { longRestHealing: 'none' }).changes.join()).not.toMatch(/Hit points/);
+    expect(takeRest(well, 'long', undefined, undefined, undefined, undefined, { longRestHealing: 'slow' }).changes.join()).not.toMatch(/Hit points/);
     expect(takeRest(hurt(), 'short', undefined, undefined, undefined, undefined, { longRestHealing: 'full' }).sheet.hp?.current).toBe(9);
   });
 });

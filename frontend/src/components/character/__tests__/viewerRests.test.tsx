@@ -41,8 +41,8 @@ describe('a rest from the sheet', () => {
   it.each([
     [undefined, 'A long rest takes 8 hours.', ['Uses back: Second Wind (1)', 'Hit points 5 → 20']],
     [{ restVariant: 'gritty' }, 'A long rest takes 7 days.', ['Uses back: Second Wind (1)', 'Hit points 5 → 20']],
-    [{ restVariant: 'epic', longRestHealing: 'none' }, 'A long rest takes 1 hour.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
-    [{ longRestHealing: 'slow' }, 'A long rest takes 8 hours.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
+    [{ restVariant: 'epic', longRestHealing: 'slow' }, 'A long rest takes 1 hour.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
+    [{ longRestHealing: 'none' }, 'A long rest takes 8 hours.', ['Uses back: Second Wind (1)', 'Hit points stay as they are: Hit Dice heal']],
   ])('names the time and the healing a long rest has under %o', async (rules, takes, lines) => {
     const campaign = { id: 'c1', name: 'The Keep', ...(rules && { rules }) } as NonNullable<Character['campaign']>;
     render(<CharacterSheetViewerModal character={{ ...tired, campaign }} membership={undefined as unknown as CampaignMembership} onClose={() => {}} />);

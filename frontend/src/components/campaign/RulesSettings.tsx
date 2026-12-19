@@ -42,11 +42,10 @@ const LEVELING_OPTIONS = [['milestone', 'Milestone'], ['xp', 'XP']] as const;
 
 // The table rules (utils/rules/tableRules.ts): the first choice of each is the SRD 5.1 rule. A one-line explanation of the chosen one sits under each label.
 const REST_OPTIONS = [['normal', 'Normal'], ['gritty', 'Gritty'], ['epic', 'Epic']] as const;
-const HEALING_OPTIONS = [['full', 'All'], ['none', 'None'], ['slow', 'Slow']] as const;
-const HEALING_HINTS: Record<LongRestHealing, string> = {
+const HEALING_OPTIONS = [['full', 'All hit points'], ['slow', 'Slow natural healing']] as const;
+const HEALING_HINTS: Record<'full' | 'slow', string> = {
   full: 'A long rest heals all hit points.',
-  none: 'No healing from the rest. Hit Dice still heal.',
-  slow: 'Hit points come back only through Hit Dice.',
+  slow: 'No hit points from a long rest. Hit Dice may be spent.',
 };
 const LEVEL_UP_HP_OPTIONS = [['choose', 'Choose'], ['average', 'Average'], ['roll', 'Roll'], ['rerollOnes', 'Reroll 1s']] as const;
 const LEVEL_UP_HP_HINTS: Record<LevelUpHp, string> = {

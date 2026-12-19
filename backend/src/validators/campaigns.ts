@@ -40,7 +40,8 @@ export const RulesSchema = z.object({
   freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
   armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
   restVariant: z.enum(REST_VARIANTS, { error: 'restVariant must be normal, gritty or epic' }).optional(),
-  longRestHealing: z.enum(LONG_REST_HEALINGS, { error: 'longRestHealing must be full, none or slow' }).optional(),
+  // `none` is accepted as the earlier name of `slow`.
+  longRestHealing: z.enum([...LONG_REST_HEALINGS, 'none'], { error: 'longRestHealing must be full or slow' }).optional(),
   levelUpHp: z.enum(LEVEL_UP_HPS, { error: 'levelUpHp must be choose, average, roll or rerollOnes' }).optional(),
   freeFeatAtLevel1: z.boolean({ error: 'freeFeatAtLevel1 must be true or false' }).optional(),
   multiclassMinimums: z.boolean({ error: 'multiclassMinimums must be true or false' }).optional(),

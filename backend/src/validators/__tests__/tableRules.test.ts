@@ -13,7 +13,7 @@ describe('the table rules in Campaign.rules', () => {
 
   it('take every choice of each rule', () => {
     for (const restVariant of ['normal', 'gritty', 'epic']) expect(RulesSchema.safeParse({ restVariant }).success).toBe(true);
-    for (const longRestHealing of ['full', 'none', 'slow']) expect(RulesSchema.safeParse({ longRestHealing }).success).toBe(true);
+    for (const longRestHealing of ['full', 'slow', 'none']) expect(RulesSchema.safeParse({ longRestHealing }).success).toBe(true);
     for (const levelUpHp of ['choose', 'average', 'roll', 'rerollOnes']) expect(RulesSchema.safeParse({ levelUpHp }).success).toBe(true);
     for (const encumbrance of ['simple', 'variant']) expect(RulesSchema.safeParse({ encumbrance }).success).toBe(true);
   });

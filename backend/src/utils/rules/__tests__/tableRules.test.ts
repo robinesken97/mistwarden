@@ -26,6 +26,8 @@ describe('the table rules, read', () => {
     expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' }))
       .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant' });
     expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
+    // `none` was the first name of slow natural healing: it still reads.
+    expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
     expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off' })).toEqual(TABLE_RULE_DEFAULTS);
   });
 
@@ -52,7 +54,6 @@ describe('rest variant', () => {
 describe('healing on a long rest', () => {
   it('heals only under the SRD rule', () => {
     expect(longRestHeals('full')).toBe(true);
-    expect(longRestHeals('none')).toBe(false);
     expect(longRestHeals('slow')).toBe(false);
   });
 });

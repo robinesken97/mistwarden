@@ -376,7 +376,7 @@ describe('the table rules', () => {
     await screen.findByText('SRD 5.1');
     expect(within(group('Rest length')).getByRole('radio', { name: 'Normal' })).toBeChecked();
     expect(screen.getByText('Short rest 1 hour, long rest 8 hours.')).toBeInTheDocument();
-    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'All hit points' })).toBeChecked();
     expect(screen.getByText('A long rest heals all hit points.')).toBeInTheDocument();
     expect(within(group('Hit points on level-up')).getByRole('radio', { name: 'Choose' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).not.toBeChecked();
@@ -392,7 +392,7 @@ describe('the table rules', () => {
     await screen.findByText('SRD 5.1');
     expect(within(group('Rest length')).getByRole('radio', { name: 'Gritty' })).toBeChecked();
     expect(screen.getByText('Short rest 8 hours, long rest 7 days.')).toBeInTheDocument();
-    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'Slow' })).toBeChecked();
+    expect(within(group('Healing on a long rest')).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
     expect(within(group('Hit points on level-up')).getByRole('radio', { name: 'Reroll 1s' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).not.toBeChecked();
@@ -408,8 +408,8 @@ describe('the table rules', () => {
     await screen.findByText('SRD 5.1');
     pick('Rest length', 'Epic');
     await saved({ rules: { restVariant: 'epic' } });
-    pick('Healing on a long rest', 'None');
-    await saved({ rules: { longRestHealing: 'none' } });
+    pick('Healing on a long rest', 'Slow natural healing');
+    await saved({ rules: { longRestHealing: 'slow' } });
     pick('Hit points on level-up', 'Average');
     await saved({ rules: { levelUpHp: 'average' } });
     fireEvent.click(screen.getByRole('switch', { name: 'Free feat at level 1' }));
@@ -459,5 +459,13 @@ describe('the table rules', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Rest length' })).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'Encumbrance' })).toBeNull();
     expect(screen.getByRole('switch', { name: 'Track encumbrance' })).toBeInTheDocument();
+  });
+});
+
+describe('long rest healing stored as none', () => {
+  it('reads as slow natural healing', async () => {
+    show([SRD], { rules: { longRestHealing: 'none' } });
+    await screen.findByText('SRD 5.1');
+    expect(within(screen.getByRole('radiogroup', { name: 'Healing on a long rest' })).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
   });
 });
