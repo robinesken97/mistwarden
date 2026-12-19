@@ -32,6 +32,15 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('names the form\'s climbing speed in place of the double cost, and keeps it for the speed the form lacks', () => {
+    fight({ movementFt: 0 });
+    render(<MovementSlot token={ogre} gmView interactive docked={false} formSpeeds={{ climb: 30 }} />);
+    expect(screen.getByText('30 ft')).toBeInTheDocument();
+    expect(screen.getByText('No extra cost')).toBeInTheDocument();
+    expect(screen.queryByText('Double cost without a climbing speed')).toBeNull();
+    expect(screen.getByText('Double cost without a swimming speed')).toBeInTheDocument();
+  });
+
   it('says the feet moved of the speed and what is left in words, and Dash at double it', () => {
     fight({ movementFt: 30 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
