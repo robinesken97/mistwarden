@@ -973,3 +973,19 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     expect(all).not.toMatch(/"hooks"|"sourceSpellDC"/);
   });
 });
+
+/**
+ * The count of turns a combat event's actor had begun when it was made (`actorTurnsBegun`, for pushGrants.ts
+ * casterTurnBegan): stored with the event and the GM's, never a member's, so no player is told when a creature's turn began.
+ */
+describe('the count of turns a combat event\'s actor had begun', () => {
+  const counted = (who: Who) => firstStretch[who].filter(([e, p]) => e === 'combat.event' && (p as { actorTurnsBegun?: number }).actorTurnsBegun !== undefined);
+
+  it('reaches the GM, so its absence below is meaningful', () => {
+    expect(counted('gm').length).toBeGreaterThan(0);
+  });
+
+  it.each(MEMBERS)('%s is sent it on no combat event', (who) => {
+    expect(counted(who)).toEqual([]);
+  });
+});

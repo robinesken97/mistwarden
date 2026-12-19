@@ -4,8 +4,10 @@
  * step into it (Glyph of Warding), then asks the DM (p10).
  *
  * - Fires: a token moves into it (token-moved hook, services/tokenMoved.ts):
- *   its centre was outside where it started and is inside somewhere along
- *   the way (a teleport: where it lands). Objects never set one off; one with
+ *   its centre goes from outside to inside somewhere along the path the move
+ *   took (movedInto; a teleport: where it lands). Objects never set one off;
+ *   a wall's burning side never on entering (areaZones.ts: a Wall of Fire
+ *   deals at a turn's end). One with
  *   `triggerFiresOn: 'kind'` only a creature of its `triggerCreatureType`.
  * - Then: the GM is sent `trigger.fired`, a card with Resolve and Skip
  *   (p10 Q3 a). A once-only trigger is gone at once, so nobody sets it off
@@ -57,7 +59,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { campaignSettings } from './turnEconomy';
-import { frameOf, zoneDamage } from './areaZones';
+import { frameOf, isBurningSide, zoneDamage } from './areaZones';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
 
@@ -152,8 +154,11 @@ export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreature
 }
 
 /**
- * Whether a token moved into the outline: outside where it started, inside
- * somewhere on the way or where it stopped. A teleport only lands.
+ * Whether a token moved into the outline: its centre goes from outside to
+ * inside somewhere along the way, or where it stopped. The way is the path
+ * the move names (the squares it crossed), else the straight line; a move
+ * that starts inside counts only where it leaves and comes back in. A
+ * teleport only lands.
  */
 export function movedInto(
   outline: AreaOutline,
@@ -162,16 +167,23 @@ export function movedInto(
   from: { x: number; y: number },
   to: { x: number; y: number },
   teleport: boolean,
+  path?: ReadonlyArray<{ x: number; y: number }>,
 ): boolean {
-  const start = tokenCentre({ ...token, position: from }, frame);
-  const stop = tokenCentre({ ...token, position: to }, frame);
-  if (pointInArea(outline, start)) return false;
-  if (teleport) return pointInArea(outline, stop);
-  // shortcut: the straight line between the two centres stands in for the path walked (token.move.end sends none); read the path once it does.
-  const steps = Math.max(1, Math.ceil((Math.hypot(stop.x - start.x, stop.y - start.y) / frame.gridSize) * 4));
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    if (pointInArea(outline, { x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t })) return true;
+  const centreAt = (position: { x: number; y: number }) => tokenCentre({ ...token, position }, frame);
+  const start = centreAt(from);
+  let inside = pointInArea(outline, start);
+  if (teleport) return !inside && pointInArea(outline, centreAt(to));
+  // The straight line between the two centres stands in for the path walked where the move names none.
+  const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
+  for (let c = 1; c < corners.length; c++) {
+    const [a, b] = [corners[c - 1], corners[c]];
+    const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const now = pointInArea(outline, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      if (now && !inside) return true;
+      inside = now;
+    }
   }
   return false;
 }
@@ -279,7 +291,7 @@ export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Pro
     const token = tokens.find((t) => t.id === event.tokenId);
     if (!token) return [];
     return triggers
-      .filter((a) => a.triggerOn === 'enter' && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport'))
+      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path))
       .map((area) => ({ area, setter: token }));
   });
 }

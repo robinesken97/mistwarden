@@ -31,7 +31,8 @@
  *   sent such a row as any area row: without its source where they are not
  *   sent the holder's token (effects.ts projectEffects).
  * - Damage: on entering (the moved token only) and at the start of a turn
- *   inside, following `effects` (p04 Q2 a): `manual` says the dice and the
+ *   inside (SRD 5.1, Moonbeam: "enters the spell's area for the first time
+ *   on a turn or starts its turn there"), following `effects` (p04 Q2 a): `manual` says the dice and the
  *   save to the DM; `suggest` rolls both and proposes the damage, which the
  *   DM applies with `token.damage` or `character.hp.update`; `auto` rolls and
  *   applies it. A success on the save halves it, or leaves nothing where the
@@ -39,6 +40,14 @@
  *   Told as `area.damage` to the GM alone. The dice, and a player
  *   character's save, are the table's where every player is sent the
  *   creature; else secret: the GM's and its controlling player's.
+ * - Entering is judged by the path the move took (areaTriggers.ts movedInto):
+ *   a walk through the zone that stops behind it enters it. A zone meets a
+ *   creature on entering at most once per turn (firstEntry): the turn is the
+ *   fight's (its round, whose turn, and that creature's count of turns begun,
+ *   initiativeState.ts turnsBegun); outside a fight, or before its first
+ *   turn, every move is a turn of its own. The record is the server's memory
+ *   alone, never sent; a restart forgets it (at worst a second hit that turn).
+ *   Starting a turn inside is its own hit, apart from it.
  * - When (`damageWhen`, D2): `enter` as above. `moved` (Spike Growth: "2d4
  *   piercing damage for every 5 feet it travels") deals its dice once for
  *   every 5 feet the creature travels inside, counted square by square along
@@ -49,6 +58,16 @@
  *   feet of its anchor's square, and one the area is rammed into as it moves
  *   (services/areaMove.ts). Neither keeps zone rows: they act by their own
  *   rule, not on what stands inside.
+ * - Wall of Fire (SRD 5.1: "deals 5d8 fire damage to each creature that ends
+ *   its turn within 10 feet of that side or inside the wall. A creature takes
+ *   the same damage when it enters the wall for the first time on a turn or
+ *   ends its turn there"): stored as the page places it, a line with the
+ *   spell's dice and a trigger beside it labelled "(burning side)", 10 ft
+ *   deep (frontend map/spellWalls.ts). The wall deals on entering as any zone
+ *   does, but not at a turn's start; at a turn's end a creature inside the
+ *   wall or its burning side takes the dice once (burningTurnEnd). The
+ *   burning side no longer sets off a card as a creature moves in
+ *   (areaTriggers.ts triggersAfterMove); the GM may still fire it by hand.
  * - Clock: `remainingRounds` runs as an effect's does (services/effectClock.ts):
  *   at the followed token's turn, else as the round wraps, and ten a minute
  *   when time passes. At 0 the area ends, and its rows with it; a Wall of
@@ -83,7 +102,9 @@ import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { WallSegment } from '../types/walls';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
-import { getState as getCombatState } from '../websocket/initiativeState';
+import { getState as getCombatState, type CombatState } from '../websocket/initiativeState';
+import { AREA_LIMITS } from '../validators/areaLimits';
+import { movedInto } from './areaTriggers';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
@@ -552,23 +573,71 @@ async function dealAll(io: Server, campaignId: string, mapId: string, token: Tok
 
 // ── The move hook and the clock ──
 
-/** After a token moved: its areas follow it, the zones are worked out again, and a zone with dice it entered meets it. */
+/** After a token moved: its areas follow it, the zones are worked out again, and a zone with dice it entered on its way meets it. */
 export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
   // Most maps hold no area: a move there costs one count, no lock, unless a feature aura may be on it.
   if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0 && !(await mayHoldFeatureAura(event.campaignId, event.mapId))) return;
   const movers = event.group ?? [event.tokenId];
   for (const id of movers) await followToken(event.campaignId, event.mapId, id);
   await bestEffort('area.path', () => pathDamage(io, event));
-  const entered = await syncZones(io, event.campaignId, event.mapId);
-  // The zones are settled for the whole group by the first event's run, so the later ones find nothing new: every mover is met here.
-  const mine = entered.filter((e) => movers.includes(e.via));
-  if (mine.length === 0) return;
-  const map = await prisma.map.findUnique({ where: { id: event.mapId }, select: { tokens: true } });
+  await syncZones(io, event.campaignId, event.mapId);
+  // Each token of a group move has its own event, with its own way: each meets what it entered there.
+  await bestEffort('area.enter', () => enterDamage(io, event));
+}
+
+/**
+ * The turn as the record of who entered what reads it: the fight's round, the creature whose turn it is and the count
+ * of turns that creature has begun (initiativeState.ts turnsBegun, so a GM who passes the turn back still makes a new
+ * one). Null outside a fight and before its first turn: every move is a turn of its own there.
+ */
+export function turnKey(state: Pick<CombatState, 'active' | 'round' | 'currentTokenId' | 'turnsBegun'>): string | null {
+  if (!state.active || !state.currentTokenId) return null;
+  return `${state.round}|${state.currentTokenId}|${state.turnsBegun?.[state.currentTokenId] ?? 0}`;
+}
+
+/** Per campaign, the zones each creature has entered this turn ("area|token"): the server's memory alone, never sent. */
+const enteredThisTurn = new Map<string, { turn: string; entered: Set<string> }>();
+
+/**
+ * Whether entering this zone meets this creature now, and marks it met: once per creature, area and turn. A new turn
+ * forgets the last one's. With no turn (`null`), always.
+ */
+export function firstEntry(campaignId: string, turn: string | null, areaId: string, tokenId: string): boolean {
+  if (turn === null) {
+    enteredThisTurn.delete(campaignId);
+    return true;
+  }
+  let record = enteredThisTurn.get(campaignId);
+  if (record?.turn !== turn) {
+    record = { turn, entered: new Set() };
+    enteredThisTurn.set(campaignId, record);
+  }
+  const key = `${areaId}|${tokenId}`;
+  if (record.entered.has(key)) return false;
+  record.entered.add(key);
+  return true;
+}
+
+/** After a move: each zone with dice on entering that the token moved into on its way meets it, once a turn (firstEntry). */
+async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
+  const areas = await prisma.mapArea.findMany({ where: { mapId: event.mapId, kind: 'area', damage: { not: null }, damageWhen: 'enter' } });
+  if (areas.length === 0) return;
+  const map = await prisma.map.findFirst({ where: { id: event.mapId, campaignId: event.campaignId }, select: MAP_FRAME });
   const tokens = map ? readTokens(map.tokens) : [];
-  for (const via of new Set(mine.map((e) => e.via))) {
-    const token = tokens.find((t) => t.id === via);
-    if (!token) continue;
-    await dealAll(io, event.campaignId, event.mapId, token, await damageRowsOn(event.campaignId, event.mapId, token, mine.filter((e) => e.via === via).map((e) => e.areaId)), 'enter');
+  const token = tokens.find((t) => t.id === event.tokenId);
+  if (!map || !token) return;
+  const frame = frameOf(map, map.campaign.gameSystem);
+  const turn = turnKey(getCombatState(event.campaignId));
+  const entered = areas.filter((area) => zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId))
+    && movedInto(areaPath(area, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path)
+    && firstEntry(event.campaignId, turn, area.id, token.id));
+  if (entered.length === 0) return;
+  // Its zone row where it stopped inside; where it walked on through, the row it would have had.
+  const rows = await damageRowsOn(event.campaignId, event.mapId, token, entered.map((a) => a.id));
+  for (const area of entered) {
+    const row = rows.find((r) => r.area.id === area.id)?.row
+      ?? { ...(await rowFor(event.campaignId, area, token)), effect: { name: zoneEffect(area, 0)?.name ?? area.label ?? 'Area' } as unknown as Prisma.JsonValue };
+    await bestEffort('area.damage', () => zoneDamage(io, event.campaignId, area, row, token, tokens.find((t) => t.id === area.followTokenId), 'enter'));
   }
 }
 
@@ -612,8 +681,12 @@ export async function onAreaTurn(io: Server, campaignId: string, change: TurnCha
     const map = campaign?.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { id: true, tokens: true } }) : null;
     const ending = map && change.prev ? readTokens(map.tokens).find((t) => t.id === change.prev) : undefined;
     if (map && ending) await turnEndDamage(io, campaignId, map.id, ending);
+    if (map && ending) await burningTurnEnd(io, campaignId, map.id, ending);
     const token = map && change.next ? readTokens(map.tokens).find((t) => t.id === change.next) : undefined;
-    if (map && token) await dealAll(io, campaignId, map.id, token, await damageRowsOn(campaignId, map.id, token), 'turnStart');
+    if (!map || !token) return;
+    // A Wall of Fire deals at a turn's end, not its start.
+    const burning = new Set((await fireWallsOn(map.id)).flatMap((w) => (w.wall ? [w.wall.id] : [])));
+    await dealAll(io, campaignId, map.id, token, (await damageRowsOn(campaignId, map.id, token)).filter((h) => !burning.has(h.area.id)), 'turnStart');
   });
 }
 
@@ -800,6 +873,53 @@ async function turnEndDamage(io: Server, campaignId: string, mapId: string, toke
 /** An area moved into a creature (Flaming Sphere's ram, services/areaMove.ts): its dice and save meet it. */
 export async function ramDamage(io: Server, campaignId: string, area: MapArea, token: Token, follow: Token | undefined): Promise<void> {
   await zoneDamage(io, campaignId, area, await rowFor(campaignId, area, token), token, follow, 'ram');
+}
+
+// ── Wall of Fire: a wall and its burning side ──
+
+/** The label a wall's burning side ends with (frontend map/spellWalls.ts burningSideArea, areaConcentration.ts companions). */
+const BURNING_SIDE = ' (burning side)';
+
+/** Whether an area is a wall's burning side: a trigger the page places beside a Wall of Fire. */
+export const isBurningSide = (area: Pick<MapArea, 'kind' | 'label'>): boolean => area.kind === 'trigger' && !!area.label?.endsWith(BURNING_SIDE);
+
+/**
+ * Each burning side among these areas, with the wall it was placed with: a line of the same map, spell, aim, length and
+ * concentration whose label it carries (cut to fit, as the page cuts it); the nearest where several match. None where
+ * that wall is gone.
+ */
+export function fireWalls(areas: readonly MapArea[]): Array<{ side: MapArea; wall: MapArea | undefined }> {
+  return areas.filter(isBurningSide).map((side) => {
+    const walls = areas.filter((a) => a.kind === 'area' && a.shape === 'line' && a.mapId === side.mapId && a.spellId === side.spellId
+      && a.angle === side.angle && a.sizeFt === side.sizeFt && a.concentrationOf === side.concentrationOf
+      && `${(a.label ?? 'Wall').slice(0, AREA_LIMITS.maxLabelLength - BURNING_SIDE.length)}${BURNING_SIDE}` === side.label);
+    const distance = (a: MapArea) => Math.hypot(a.anchorX - side.anchorX, a.anchorY - side.anchorY);
+    return { side, wall: walls.sort((a, b) => distance(a) - distance(b))[0] };
+  });
+}
+
+/** The burning sides of a map with their walls; one query, none for a map without a burning side. */
+async function fireWallsOn(mapId: string): Promise<ReturnType<typeof fireWalls>> {
+  const sides = await prisma.mapArea.findMany({ where: { mapId, kind: 'trigger', label: { endsWith: BURNING_SIDE } } });
+  if (sides.length === 0) return [];
+  return fireWalls([...sides, ...(await prisma.mapArea.findMany({ where: { mapId, kind: 'area', shape: 'line' } }))]);
+}
+
+/** A creature's turn ended: each Wall of Fire it stands in, or in whose burning side, deals its dice once (the wall's, else the side's). */
+async function burningTurnEnd(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
+  if (token.type === 'object') return;
+  const walls = await fireWallsOn(mapId);
+  if (walls.length === 0) return;
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
+  if (!map) return;
+  const frame = frameOf(map, map.campaign.gameSystem);
+  const at = tokenCentre(token, frame);
+  for (const { side, wall } of walls) {
+    const inside = [side, ...(wall ? [wall] : [])].some((a) => pointInArea(areaPath(a, frame).outline, at));
+    const dealer = wall?.damage ? wall : side;
+    if (!inside || !dealer.damage) continue;
+    await bestEffort('area.damage', async () => zoneDamage(io, campaignId, dealer, await rowFor(campaignId, dealer, token), token, undefined, 'turnEnd'));
+  }
 }
 
 let unhook: (() => void) | null = null;

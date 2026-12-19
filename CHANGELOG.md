@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (spell zones on the map follow SRD 5.1)
+- A zone with dice on entering (Moonbeam, Spirit Guardians) is judged by the path the move took: a creature that walks through it and stops behind it is met once (it was met not at all).
+- Such a zone meets a creature on entering at most once per turn: going in, out and in again on one turn deals once (it dealt twice). Starting a turn inside stays its own hit, and the first entry later that turn deals as before; a creature pushed in on another creature's turn is met once, and again on its own turn. Outside a fight every move counts as a turn of its own, as before.
+- Wall of Fire deals its dice to a creature that ends its turn inside the wall or within 10 ft of its burning side, once, and to one that enters the wall for the first time on a turn; no longer at the start of a turn inside, and moving into the burning side no longer sets off a card. Walls already on a map work this way as they are.
+- A push from a spell (Thunderwave, Gust of Wind, Repelling Blast) holds until its caster's own next turn begins, counted by the turns the caster has begun: a caster the DM sorts ahead of the current creature, or a fight whose current creature leaves the order, no longer loses it early. Events from before keep the old reading.
+
 ### Added (the combat log reads the server's combat events)
 - The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
 - A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.

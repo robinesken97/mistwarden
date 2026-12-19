@@ -533,11 +533,12 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
 });
 
 describe('Wall of Fire, as a wall and its burning side are stored', () => {
-  // A 60 ft wall along row 10, aimed right (x 200 to 800); its burning side the 10 ft below it (rows 11 and 12), as
-  // the page's spellWalls.ts burningSideArea places it.
-  const wall = { shape: 'line', anchorX: 200, anchorY: 525, angle: 0, sizeFt: 60, widthFt: 5, exact: true, element: 'fire', label: 'Wall of Fire', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 30, blocksSight: true };
+  // A 60 ft wall along row 10, aimed right (x 200 to 800); its burning side the 10 ft to the right of its aim (rows 9
+  // and 8; a row's y on the map runs the other way), as the page's spellWalls.ts burningSideArea places it.
+  const wallY = centre(0, 10).y;
+  const wall = { shape: 'line', anchorX: 200, anchorY: wallY, angle: 0, sizeFt: 60, widthFt: 5, exact: true, element: 'fire', label: 'Wall of Fire', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 30, blocksSight: true };
   const side = {
-    kind: 'trigger', shape: 'line', anchorX: 200, anchorY: 600, angle: 0, sizeFt: 60, widthFt: 10, exact: true, element: 'none', label: 'Wall of Fire (burning side)',
+    kind: 'trigger', shape: 'line', anchorX: 200, anchorY: wallY + 75, angle: 0, sizeFt: 60, widthFt: 10, exact: true, element: 'none', label: 'Wall of Fire (burning side)',
     damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 30, triggerFiresOn: 'any', onceOnly: false, hiddenFromPlayers: false,
   };
   const placeWall = async () => {
@@ -559,7 +560,7 @@ describe('Wall of Fire, as a wall and its burning side are stored', () => {
   });
 
   it('deals its dice to a creature that ends its turn within 10 ft of the burning side', async () => {
-    await setGoblin(8, 12);
+    await setGoblin(8, 8);
     await placeWall();
     fightOn(goblin);
     const told = await damageDuring(endTurn);
@@ -567,13 +568,13 @@ describe('Wall of Fire, as a wall and its burning side are stored', () => {
   });
 
   it('deals its dice once to a creature that walks through the wall, and no trigger card for the burning side', async () => {
-    await setGoblin(8, 8);
+    await setGoblin(8, 12);
     await placeWall();
     fightOn(goblin);
     const cards: unknown[] = [];
     const card = (c: unknown) => { cards.push(c); };
     gm.on('trigger.fired', card);
-    const told = await damageDuring(async () => { await move(goblin, 8, 13); await sleep(QUIET_MS); await endTurn(); });
+    const told = await damageDuring(async () => { await move(goblin, 8, 7); await sleep(QUIET_MS); await endTurn(); });
     gm.off('trigger.fired', card);
     expect(onGoblin(told, 'enter')).toHaveLength(1);
     expect(onGoblin(told, 'turnEnd')).toHaveLength(0);
@@ -581,7 +582,7 @@ describe('Wall of Fire, as a wall and its burning side are stored', () => {
   });
 
   it('deals nothing to a creature on its cool side, at the start of its turn or the end', async () => {
-    await setGoblin(8, 9);
+    await setGoblin(8, 11);
     await placeWall();
     fightOn(goblin);
     const told = await damageDuring(async () => {
