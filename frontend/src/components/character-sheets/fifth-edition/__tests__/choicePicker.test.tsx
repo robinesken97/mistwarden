@@ -60,17 +60,37 @@ describe('the picker of a choice', () => {
     const spy = vi.fn();
     render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    await screen.findByText('3 of 3 chosen. Take one back to choose another.');
+    await screen.findByText('3 of 3 chosen. Remove one to choose another.');
     expect(spy).toHaveBeenCalledOnce();
     expect(spy).toHaveBeenCalledWith({ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' });
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
     // Full: every other option is off, with the count as the reason.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
+    expect(within(row('Mire the Mind')).queryByText('No picks left.')).toBeNull();
+  });
+
+  it('a full count turns the other rows off without a text on each row; the count line says it once and describes their buttons', () => {
+    const choice: ChoiceView = {
+      feature: 'f', name: 'Fighting Style', classLevel: 10, count: 1, open: 0, over: 0, picked: [{ option: 'dueling', name: 'Dueling' }],
+      options: [
+        { option: 'archery', name: 'Archery', available: false, unmet: ['taken already'] },
+        { option: 'defense', name: 'Defense', available: false, unmet: [] },
+      ],
+    };
+    render(<ChoicePicker choice={choice} change={async () => choice} onClose={() => {}} />);
+    expect(screen.queryByText('No picks left.')).toBeNull();
+    const defense = screen.getByRole('button', { name: 'Choose Defense' });
+    expect(defense).toBeDisabled();
+    expect(defense).toHaveAccessibleDescription('1 of 1 chosen. Remove one to choose another.');
+    // An option taken by another choice stays off and names its own reason, in red.
+    expect(within(row('Archery')).getByText('Taken already')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose Archery' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Archery' })).not.toHaveAccessibleDescription();
   });
 
   it('takes a pick back, and shows the server\'s refusal where another pick needs it', async () => {
     render(<Harness id="sorcerer" feature={METAMAGIC} />);
-    expect(screen.getByText('2 of 2 chosen. Take one back to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Subtle Spell' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Twinned Spell' }));
     await screen.findByText('1 of 2 chosen');
@@ -78,11 +98,11 @@ describe('the picker of a choice', () => {
   });
 
   it('shows a refusal in the status line and keeps the dialog', async () => {
-    const change = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'Lifedrinker needs level 12, Pact of the Blade' } } }));
+    const change = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'Lifedrinker needs level 12, Pact of the Blade.' } } }));
     const choice = choiceServer(sample('warlock')).list().find((c) => c.feature === INVOCATIONS)!;
     render(<ChoicePicker choice={choice} change={change} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    expect(await screen.findByText('Lifedrinker needs level 12, Pact of the Blade')).toBeInTheDocument();
+    expect(await screen.findByText('Lifedrinker needs level 12, Pact of the Blade.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeEnabled();
   });
 
@@ -96,7 +116,7 @@ describe('the picker of a choice', () => {
     fireEvent.change(text, { target: { value: 'Gnolls, Orcs' } });
     fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }));
-    await screen.findByText('2 of 2 chosen. Take one back to choose another.');
+    await screen.findByText('2 of 2 chosen. Remove one to choose another.');
     expect(screen.queryByLabelText('Which humanoids?')).toBeNull();
   });
 });

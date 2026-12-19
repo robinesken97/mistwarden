@@ -12,10 +12,13 @@
 //   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
 //   /dev/choices?picker=tome                       the Tome's cantrip picker (the shared spell picker): 1 of 3 chosen, cantrips of every class
+//   /dev/choices?picker=invocations&stale          the same picker, but the server's count was filled meanwhile (another device): a pick is refused with the server's own words
+//   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
+//   /dev/choices?picker=second                     the Champion's second Fighting Style: Archery, taken by the class's style, is off with "Taken already"
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
 // ============================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -28,12 +31,14 @@ import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const PICKER = QUERY.get('picker');
 // The Tome's pickers are the tome sample's.
-const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : 'warlock');
+const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : PICKER === 'second' ? 'champion' : 'warlock');
 const READER = QUERY.has('reader');
+/** ?stale: the server fills the choice behind the picker's back once, so the first press is refused as the server words it. */
+const STALE = QUERY.has('stale');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
   metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
-  tome: 'class:warlock:pact boon', swap: 'class:warlock:eldritch invocations',
+  tome: 'class:warlock:pact boon', swap: 'class:warlock:eldritch invocations', second: 'subclass:champion:additional fighting style',
 };
 
 const SERVERS = new Map(CHOICE_SAMPLES.map((s) => [s.id, choiceServer(s.data)]));
@@ -64,8 +69,17 @@ function Sheet({ id }: { id: string }) {
 
 function Picker({ id, feature }: { id: string; feature: string }) {
   const [choice, setChoice] = useState<ChoiceView>(() => SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
+  const filled = useRef(false);
   const change = async (body: Parameters<typeof api.changeCharacterChoice>[1]) => {
-    const answer = await api.changeCharacterChoice(id, body);
+    if (STALE && !filled.current) {
+      filled.current = true;
+      SERVERS.get(id)!.change({ action: 'pick', feature, option: 'Beast Speech' });
+    }
+    // As the sheet's hook does: a refusal means the list drawn is out of date, so it is read again under the refusal.
+    const answer = await api.changeCharacterChoice(id, body).catch((error: unknown) => {
+      setChoice(SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
+      throw error;
+    });
     setChoice(answer.choice);
     return answer.choice;
   };
