@@ -14,6 +14,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Flame Strike and Ice Storm at a higher slot: the request no longer says their extra dice are missing where the library row has them (they were added), and a row whose entries would grow the wrong part is refused.
 - An event made before "Clear history" and applied after it is sent again at the next reload, while its round lasts.
 
+### Added (symbols for the 80 class options)
+- Every SRD option of a class feature's choice has a symbol of its own: Fighting Style, Eldritch Invocations, Pact Boon, Metamagic, Favored Enemy and Natural Explorer in the class's ring (a spell's option in its school's ring), Draconic Ancestry and Dragon Ancestor as the dragon's damage symbol on a disc in its colour. It shows in the picker's rows, the picker head of Pact of the Tome's cantrips, and the sheet's feature rows of picked options. Another name, or another feature's list, keeps the class's symbol (`choiceSymbol(className, feature, option)`, `utils/optionIcons.ts`; `SymbolDisc` also draws a line icon, a damage symbol and a tinted disc). 64 game-icons drawings in `assets/library-icons/choice-*.svg`, credited in `THIRD_PARTY_CREDITS.md`.
+- Dev page: `/dev/choices?picker=ancestry&state=dragonborn`.
+
 ### Changed (the tapped spell area's card on the push card's block)
 - The card that opens when a placed area is tapped (Flaming Sphere, Moonbeam, any template) has the prompt card's look: 16 px padding, the title tile and the serif title (a long name wraps), the ghost X, and one line of parts under the title: the size with its ruler, the area's dice with their damage symbol and type, the look, and "DM only", with short hairlines instead of middle dots.
 - "Covers" is an accent sub-header with its count over one row per token, in a list that scrolls; the card has one width and stays inside the map by its own measured height.
