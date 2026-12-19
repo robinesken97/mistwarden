@@ -472,11 +472,10 @@ export default function GmCharacterOverviewModal({
                     // Temporary hit points on the tile's fact line under the bar (sheetStyle VITAL_NOTE): beside the figures "138 / 144 +12 temp" would wrap onto the bar.
                     foot={tiles ? (
                       // The bar in a slot as high as a fact line's capitals, so HP and the tile beside it (a fact line) have the same lines.
-                      hpKnown && (
-                        <div className="mt-3 flex h-2 w-full items-center justify-center text-xs supports-[height:1cap]:h-[1cap]" role="presentation">
-                          <div className={cn('w-4/5 rounded-full bg-ink/10', tiles === 'c' ? 'h-1' : 'h-2')}><div className={cn('rounded-full bg-success', tiles === 'c' ? 'h-1' : 'h-2')} style={{ width: `${hpShare}%` }} /></div>
-                        </div>
-                      )
+                      <div className="mt-3 flex h-2 w-full items-center justify-center text-xs supports-[height:1cap]:h-[1cap]" role="presentation">
+                        {/* Unknown hit points keep the slot, empty, so the tile is as high as its neighbours. */}
+                        {hpKnown && <div className={cn('w-4/5 rounded-full bg-ink/10', tiles === 'c' ? 'h-1' : 'h-2')}><div className={cn('rounded-full bg-success', tiles === 'c' ? 'h-1' : 'h-2')} style={{ width: `${hpShare}%` }} /></div>}
+                      </div>
                     ) : <>
                       {hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
                       {hpTemp > 0 && <div className={VITAL_NOTE} aria-hidden="true"><span className="text-info-ink">+{hpTemp} temp</span></div>}
