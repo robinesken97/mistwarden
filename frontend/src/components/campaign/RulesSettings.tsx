@@ -164,6 +164,7 @@ export default function RulesSettings() {
   const saveTable = (patch: NonNullable<UpdateCampaignRequest['rules']>, toast: string) => void save({ rules: patch }, 'Could not change the rules.', toast);
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const playersSeeDefenses = shown.playersSeeDefenses ?? campaign.playersSeeDefenses ?? false;
+  const playersSeeTargetNumbers = shown.playersSeeTargetNumbers ?? campaign.playersSeeTargetNumbers ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
   const rules = withDefaults({ ...campaign.rules, ...shown.rules });
   const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
@@ -268,6 +269,10 @@ export default function RulesSettings() {
           <SettingsRow label="Players see creature defenses" hint="creature resistances and immunities">
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
               v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
+          </SettingsRow>
+          <SettingsRow label="Players see AC and DC" hint="A creature's Armor Class and a spell's save DC in combat results.">
+            <OnOff label="Players see AC and DC" checked={playersSeeTargetNumbers} onChange={(v) => void save({ playersSeeTargetNumbers: v }, 'Could not change who sees AC and DC.',
+              v ? 'Players see AC and DC now.' : 'Only you see AC and DC now.')} />
           </SettingsRow>
           {is5e && (
             <SettingsRow label="Kill features on unseen creatures" hint="Dark One's Blessing and the like fire though the player does not see the creature.">

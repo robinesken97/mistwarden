@@ -11,6 +11,9 @@
 //   ?empty     no open invitations
 //   ?practice  a practice campaign, so Delete campaign has its Reset row
 //   ?nooptional  Feats and Multiclassing off, so the rules that need them show disabled
+//   ?unseenoff   Kill features on unseen creatures off (on is the SRD default)
+//   ?pushon      Players may push or pull creatures freely on (off is the SRD default)
+//   ?numberson   Players see AC and DC on (off is the default)
 // Names are neutral.
 // ============================================
 
@@ -30,6 +33,7 @@ const PLAYER = QUERY.has('player');
 const EMPTY = QUERY.has('empty');
 const PRACTICE = QUERY.has('practice');
 const NO_OPTIONAL = QUERY.has('nooptional');
+const TABLE_RULES = { ...(QUERY.has('unseenoff') && { unseenKillFeatures: false }), ...(QUERY.has('pushon') && { playersPushFreely: true }) };
 
 const member = (userId: string, displayName: string, role: string, characterIds: string[] = []) => ({
   id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
@@ -37,7 +41,7 @@ const member = (userId: string, displayName: string, role: string, characterIds:
 const CAMPAIGN = {
   id: 'dev', name: 'The Lantern Road', description: 'A practice campaign for the shared blocks.', gameSystem: 'FIFTH_EDITION',
   chatCooldownEnabled: COOLDOWN, chatCooldownSeconds: 5, playersMayUseAi: AI, aiDraftsPerDay: 10,
-  isPractice: PRACTICE, ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: {}, automation: {}, optionalRules: NO_OPTIONAL ? { feats: false, multiclassing: false } : {},
+  isPractice: PRACTICE, ownerId: 'dm', userRole: PLAYER ? 'PLAYER' : 'GM', rules: TABLE_RULES, playersSeeTargetNumbers: QUERY.has('numberson'), automation: {}, optionalRules: NO_OPTIONAL ? { feats: false, multiclassing: false } : {},
   memberships: [member('dm', 'Arlo', 'GM'), member('p1', 'Ilse', 'PLAYER', ['c1']), member('p2', 'Tomas', 'PLAYER'), member('s1', 'Mara', 'SPECTATOR')],
 };
 const CONTEXT = { campaign: CAMPAIGN, userRole: PLAYER ? 'PLAYER' : 'GM', refreshCampaign: async () => {}, trackEncumbrance: false } as never;

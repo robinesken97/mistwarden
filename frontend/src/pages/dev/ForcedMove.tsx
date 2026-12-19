@@ -4,9 +4,10 @@
 // route (/dev/forced-move, App.tsx, never in a production build). The push
 // cards (PushPrompts.tsx) after Thunderwave, after Thunderwave stopped by a
 // wall, and after Repelling Blast; the Push dialog fixed to a push (?dialog,
-// ?dialog=far for more feet than the push grants); the tapped area's Move
-// (AreaMoveControls.tsx) in its states: Flaming Sphere before Move, armed,
-// a point picked, refused on another turn, and Moonbeam. The real components,
+// ?dialog=far for more feet than the push grants, ?dialog=refused for a push
+// the server refuses, here a push already made);
+// the tapped area's Move (AreaMoveControls.tsx) in its states: Flaming
+// Sphere before Move, armed, a point picked, refused on another turn, and Moonbeam. The real components,
 // fed by hand; the sockets are not asked. ?notice puts the first push card
 // in the table's notice stack as the table shows it. Sample names are SRD 5.1
 // or invented.
@@ -41,6 +42,7 @@ const answering = (result: Omit<PushResult, 'movedFt'> & { movedFt?: number }) =
   { ok: true, moved: !data.preview, result: { ...result, movedFt: result.movedFt ?? data.feet } as PushResult }
 );
 const CLEAR = answering({ to: { x: 4, y: 3 }, path: [], stoppedBy: null });
+const REFUSED = async (): Promise<ForcedMoveAck> => ({ ok: false, error: 'That push is already made.' });
 const WALL = answering({ to: { x: 3, y: 3 }, path: [], movedFt: 5, stoppedBy: 'wall' });
 
 const area = (over: Partial<Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy'>>): Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy' | 'go'> => ({
@@ -79,7 +81,7 @@ export default function ForcedMove() {
     <>
       {QUERY.has('notice') && <><TableNoticeHost /><TableNotice data-push-card><PushCard candidate={grant({})} push={CLEAR} onDone={done} /></TableNotice></>}
       {dialog !== null && (
-        <PushDialog token={GOBLIN} mapId="dev" origins={[ILSE]} push={CLEAR} grant={grant({})} onClose={done} key={dialog} />
+        <PushDialog token={GOBLIN} mapId="dev" origins={[ILSE]} push={dialog === 'refused' ? REFUSED : CLEAR} grant={grant({})} onClose={done} key={dialog} />
       )}
       <main className="min-h-page bg-canvas p-4 text-ink">
         <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
