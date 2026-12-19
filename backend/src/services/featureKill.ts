@@ -12,7 +12,10 @@
  * - The attacker's kill hooks act (utils/rules/effects/kill.ts): temporary hit
  *   points (Dark One's Blessing) taken unless the campaign's `effectClock` is
  *   `manual` (the Table preset), as a feature's turn hooks are
- *   (services/featureTurn.ts); said either way as `effect.hook`.
+ *   (services/featureTurn.ts); said either way as `effect.hook`. The table
+ *   rule `unseenKillFeatures` off (Rules tab), they act only where the
+ *   attacker's owner is sent the creature's token whole, so nothing tells them
+ *   an unseen creature dropped.
  *
  * Never throws: the damage is already dealt.
  */
@@ -28,6 +31,7 @@ import { clockWritesSheets } from './featureTurn';
 import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
 import { seenBy } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { tableRulesOf } from '../utils/rules/tableRules';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -83,6 +87,10 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
       s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? event : { ...event, targetName: (await tokenNamesSentTo(campaignId, [reader], sheet.id, { withHp: true })).get(reader.userId ?? '') ?? UNKNOWN_CREATURE });
     }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
+    if (target.tokenId && !tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).unseenKillFeatures) {
+      const role = (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: attacker.userId }, select: { role: true } }))?.role;
+      if (role !== 'GM' && !(await seenBy(campaignId, [{ userId: attacker.userId, role: role ?? 'PLAYER' }])).get(attacker.userId)?.tokenIds.has(target.tokenId)) return;
+    }
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });
     if (!grants.length) return;
     const auto = await clockWritesSheets(campaignId);

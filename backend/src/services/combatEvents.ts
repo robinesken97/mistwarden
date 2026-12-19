@@ -92,7 +92,6 @@ import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
 import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
-import { tableRulesOf } from '../utils/rules/tableRules';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -805,16 +804,12 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
  * its player is sent: its kill hooks are its own feature (SRD 5.1, Dark One's Blessing: "when you reduce a hostile
  * creature to 0 hit points"), and services/featureKill.ts decides who is told the kill (`creature.reducedToZero` only to
  * a player sent that token or allowed that sheet's hit points). What the attacker's owner still learns: the hook's line
- * and the temporary hit points, which name no creature. The table rule `unseenKillFeatures` off (Rules tab), a kill is
- * credited only where the actor's player is sent the target whole, so neither tells them of an unseen one.
+ * and the temporary hit points, which name no creature; featureKill.ts holds those back under the table rule
+ * `unseenKillFeatures` off.
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const actorCharacterId = event.actor?.characterId ?? undefined;
-  const seenOnly = !!actorCharacterId && !tableRulesOf((await campaignSettings(campaignId)).rules).unseenKillFeatures;
-  const controller = seenOnly && event.actor ? (await tableMap(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === event.actor!.tokenId)?.controlledBy ?? null : null;
-  const seen = controller ? (await seenBy(campaignId, [{ userId: controller, role: 'PLAYER' }])).get(controller) : undefined;
+  const credited = event.actor?.characterId ?? undefined;
   for (const target of event.targets) {
-    const credited = !controller || seen?.tokenIds.has(target.creature.tokenId) ? actorCharacterId : undefined;
     const damage = target.damage;
     // An outcome the server could not decide is the GM's to apply by hand.
     if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
