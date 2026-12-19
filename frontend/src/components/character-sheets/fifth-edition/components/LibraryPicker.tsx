@@ -153,7 +153,12 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 /** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId }: PickerProps<SpellSummary> & { maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string }) {
+/** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
+export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
+  maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string;
+  toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
+  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled'>;
+}) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
@@ -179,9 +184,10 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} /> }))}
+      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) }))}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
+      toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(spells.find((s) => s.id === id)!) }}
     />
   );
 }
