@@ -76,6 +76,21 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent({ ...attack(), byPlayer: true }, player({ controlsActor: true }))).not.toHaveProperty('byPlayer');
   });
 
+  it('tells a GM, and only a GM, that a roll of the event was secret', () => {
+    const secretAttack = (): CombatEvent => ({ ...attack(), roll: { rollId: 'r1', total: 18, face: 12, secret: true } });
+    const secretSave = (): CombatEvent => {
+      const event = save();
+      event.targets[1].roll = { rollId: 'r2', total: 9, face: 7, secret: true };
+      return event;
+    };
+    expect(projectCombatEvent(secretAttack(), { ...player(), isGm: true })!.roll).toEqual({ rollId: 'r1', total: 18, face: 12, secret: true });
+    expect(projectCombatEvent(secretSave(), { ...player(), isGm: true })!.targets[1].roll).toMatchObject({ secret: true });
+    for (const viewer of [player(), player({ controlsActor: true })]) {
+      expect(projectCombatEvent(secretAttack(), viewer)!.roll).toEqual({ rollId: 'r1', total: 18, face: 12 });
+      expect(JSON.stringify(projectCombatEvent(secretSave(), viewer))).not.toMatch(/"secret":true/);
+    }
+  });
+
   it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points once applied', () => {
     const numbers = projectCombatEvent(attack(), player({ seeTargetNumbers: true }))!;
     expect(numbers.targets[0].ac).toBe(37);

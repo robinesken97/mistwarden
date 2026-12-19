@@ -239,6 +239,14 @@ describe('a player\'s attack', () => {
     }
   });
 
+  it('marks the attack roll of a secret event as secret for the GM, and a public one not', async () => {
+    const secret = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc', secret: true });
+    const open = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+    await until(() => !!last('gm', secret.eventId!)?.roll && !!last('gm', open.eventId!)?.roll, 'both events');
+    expect(last('gm', secret.eventId!)!.roll).toMatchObject({ secret: true });
+    expect(last('gm', open.eventId!)!.roll).not.toHaveProperty('secret');
+  });
+
   it('is not sent again to a player who was never sent it: a secret one, one on a creature they do not see', async () => {
     // The open event carl is sent stands for the re-send itself: a request the limiter dropped would pass the rest.
     const { eventId: shown } = await ask('alice', 'combat.request', { ...attack, mapId });

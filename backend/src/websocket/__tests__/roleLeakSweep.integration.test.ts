@@ -543,6 +543,9 @@ describe('a session with playersSeeTargetNumbers off', () => {
     const gm = JSON.stringify(firstStretch.gm);
     for (const forms of [AC_FORMS, DC_FORMS, TRIGGER_DC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(gm, forms)).toEqual(every(forms));
     for (const text of [NPC_NAME, npcId, hiddenSheetId, SECRET_LABEL, TRIGGER_NAME, made.gmSecretRoll, made.aliceSecretRoll]) expect(gm).toContain(text);
+    // A roll stored as secret is marked so for the GM alone: the secret attack's, and the Fireball saves of NPC sheets (the allowlists hold no `roll.secret` path for a player).
+    expect(last('gm', made.secretEvent)!.roll).toMatchObject({ secret: true });
+    expect(last('gm', made.fireball)!.targets.some((t) => t.roll && 'secret' in t.roll && t.roll.secret === true)).toBe(true);
     const events = new Set(firstStretch.gm.map(([e]) => e));
     for (const e of ['trigger.fired', 'trigger.resolved', 'dice.rolled.secret', 'reaction.offer']) expect({ e, got: events.has(e) }).toEqual({ e, got: true });
     expect(combatEvents(firstStretch.gm, made.secretEvent).length).toBeGreaterThan(0);

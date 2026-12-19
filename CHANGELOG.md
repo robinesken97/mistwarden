@@ -12,6 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A target whose damage did not go on takes no effect with it, and one refused target (30 effects) no longer refuses the others.
 - A reaction card still open when the reactor's own turn has begun counts for that attack only: slot spent, the hit turned, no reaction marked and no effect row (SRD 5.1: the reaction comes back then). A reaction the GM marks used by hand closes the open card of that creature.
 - A combat event's target with nothing to tell a player carries no `consequences` field (it was an empty list, which said a drop to 0 waited for the GM).
+- A combat event's roll that was stored as secret carries `secret: true` for the GM alone (the GM's own roll list hides it, so the log can tell); no player is ever sent the field.
 - "Clear history" holds across a reload: an applied event of the round made before it is not sent again.
 
 ### Changed (the dialog's X is a ghost icon button)

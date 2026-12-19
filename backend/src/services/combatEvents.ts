@@ -695,7 +695,7 @@ async function resolveAttack(
   if (!roll) return false;
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
   const target = event.targets[0];
-  event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown) };
+  event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(roll.secret && { secret: true as const }) };
   const base = await armorClassOf(campaignId, token);
   const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
   const ac = base === null ? null : base + (cover?.amount ?? 0);
@@ -772,7 +772,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (!saved) {
     target.outcome = null;
   } else {
-    if (saved.rollId && saved.total !== null) target.roll = { rollId: saved.rollId, total: saved.total, face: saved.face ?? null };
+    if (saved.rollId && saved.total !== null) target.roll = { rollId: saved.rollId, total: saved.total, face: saved.face ?? null, ...(saved.secret && { secret: true as const }) };
     // No total: a condition decided it (rollRowSave's autoFail / autoSuccess).
     target.outcome = saveResult(saved.total, dc, saved.total === null && saved.passed !== null ? (saved.passed ? 'success' : 'fail') : null);
   }
