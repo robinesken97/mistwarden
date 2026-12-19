@@ -14,6 +14,7 @@
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
+import { MoveRight } from 'lucide-react';
 import { useGameStore } from '@/stores/gameStore';
 import { targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
 import type { Token } from '@/types';
@@ -109,6 +110,7 @@ export function PushCard({ candidate, push, onDone }: {
     <>
       <PromptCard
         title={candidate.source}
+        icon={MoveRight}
         aria-label={`${verb} ${name}`}
         lead={candidate.on === 'fail'
           ? <><Who>{name}</Who> fails its save against <What>{candidate.source}</What>.</>
