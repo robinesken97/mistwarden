@@ -117,7 +117,7 @@ export interface CombatRoll {
   combatEventId: string;
   audience: (userId: string | undefined, role: string | undefined) => boolean;
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
-  reroll?: (sides: number, value: number) => string | null;
+  reroll?: (sides: number, value: number, at: { term: number }) => string | null;
 }
 
 /** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
@@ -266,7 +266,7 @@ export async function rollForMember(
   const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   const castReroll = combat?.reroll;
   const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
-    ? (sides, value) => (rerolls.length ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value) ?? null
+    ? (sides, value, at) => (rerolls.length ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   if (rerolled.length) spentText.push(rerollLogText(rerolled));

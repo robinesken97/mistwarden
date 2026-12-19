@@ -4,6 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (combat events: the weapon, an opportunity attack by hand, the grip)
+- An attack request may name its weapon (`weapon.name`): the event stores it and its attack and damage rolls carry it ("Longsword Attack"), so the log can say what the attack is made with. It goes where a spell's name goes: a secret event's weapon to the GMs and the actor's controller only.
+- An opportunity attack taken by hand (`reaction: true`, where the campaign's opportunity attacks are manual and no card is offered) spends the actor's reaction on the server. Refused outside a fight, where the card would spend it, and once the reaction is spent (by a card's `reaction.resolve` too); given back where the attack cannot be rolled.
+
+### Fixed (combat events: critical dice, Great Weapon Fighting, upcast, Clear history)
+- A one-handed melee weapon's critical hit lost Brutal Critical's and Savage Attacks' dice on the event path: `damage.weapon` now marks any melee weapon, and the two-handed grip has its own field (`weaponAttack.twoHanded`, the sheet's hand use). Great Weapon Fighting rerolls the weapon's own dice only, never a rider's (Divine Smite).
+- A thrown Spear or Trident held in both hands no longer counts as a melee weapon attack: the request names the throw's range.
+- Flame Strike and Ice Storm at a higher slot: the request no longer says their extra dice are missing where the library row has them (they were added), and a row whose entries would grow the wrong part is refused.
+- An event made before "Clear history" and applied after it is sent again at the next reload, while its round lasts.
+
 ### Added (the combat log reads the server's combat events)
 - The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
 - A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.
