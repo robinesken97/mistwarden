@@ -126,6 +126,29 @@ describe('token.damage that drops a creature', () => {
     }
   });
 
+  it('acts no kill hook for a token the owner is not sent while the table rule unseenKillFeatures is off; the SRD default acts it', async () => {
+    const setGoblin = async (visible: boolean) => {
+      const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === goblin ? { ...t, visible, hp: { current: 7, max: 7, temp: 0 } } : t))) } });
+    };
+    await setGoblin(false);
+    try {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { unseenKillFeatures: false } } });
+      const quietHook = expectNoEvent(warlock, 'effect.hook', 600);
+      expect(await hit(goblin, 10, warlockChar)).toMatchObject({ ok: true });
+      await quietHook;
+      expect(await tempOf(warlockChar)).toBe(0);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await setGoblin(false);
+      const said = waitForEvent<{ text: string }>(warlock, 'effect.hook');
+      expect(await hit(goblin, 10, warlockChar)).toMatchObject({ ok: true });
+      expect((await said).text).toBe("Dark One's Blessing: gains 8 temporary hit points");
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await setGoblin(true);
+    }
+  });
+
   it('says nothing for damage that leaves hit points, or without an attacker', async () => {
     const none = expectNoEvent(warlock, 'creature.reducedToZero', 600);
     expect(await hit(goblin, 3, warlockChar)).toMatchObject({ ok: true });
