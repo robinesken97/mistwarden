@@ -11,6 +11,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A player's AI session summary could hold a combat roll the dice history keeps from them (another creature's save). It follows the dice history's filters; the GM's own summary holds the GM-only chat lines.
 - Importing an archive with one optional rule (cover, flanking, feats, multiclassing) this version does not know, or a bad value of one, dropped every optional rule. It drops that one alone.
 
+### Changed (the dialog's X is a ghost icon button)
+- The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
+- The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.
+- A title that wraps to two lines no longer gives the head an off-scale margin: the head keeps its 24 px and pulls back what hangs below the title's last baseline, so the picture is the same.
+- Dev page `/dev/modal-x` (dev builds only) shows a dialog without a tile, a long title, a centred title with pills and the confirm dialog.
+
 ### Fixed (zones, pushes and the turn clock together)
 - A zone's, aura's or trigger's dice (entering, a turn's start or end, travelling inside, a ram, a trigger resolved) went to the whole table with the creature's name, also where a player is not sent that creature (a wall, darkness). They are the table's only where every player is sent the creature; else a secret roll, the GM's and the controlling player's, live and in the dice history. A player character's save against that zone follows the same rule.
 - A push's chat line went to every player of a visible token, also one who is not sent it, and named the spell and the caster of a secret combat event. It goes to the players only where every one of them is sent the pushed creature, before the push and after it, else to the GM alone (live and in the chat history); a pusher some player is not sent is "a point" in it, and a secret event's spell and caster are left out.

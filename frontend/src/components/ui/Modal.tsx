@@ -94,8 +94,13 @@ export const DIALOG_ACTIONS = cn(
   'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
 );
 
-/** The X: a soft filled 44 px square (style B), the ring for the keyboard only, so the focus trap's first focus draws no frame. */
-const CLOSE_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-fill hover:bg-fill-on transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand';
+/**
+ * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink and hover fill. The 44 px box is the
+ * hit area and keeps the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing
+ * scrolls sideways), and the icon sits 12 px from the box's right edge, so the glyph's ink (the icon's 3.9 px of margin counted) ends on the
+ * right head line, where the footer's buttons end. The ring is for the keyboard only (focus-visible) and drawn inside the box, so the card's edge never cuts it.
+ */
+export const CLOSE_BUTTON = 'relative left-4 grid size-11 shrink-0 items-center justify-items-end pr-3 rounded-[0.625rem] text-ink-secondary transition-colors duration-200 hover:bg-fill hover:text-ink active:bg-fill-on disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
@@ -258,11 +263,13 @@ export default function Modal({
                     className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                     aria-label="Close dialog"
                   >
-                    <X className="size-[1.125rem] text-ink" aria-hidden="true" />
+                    <X className="size-[1.125rem]" aria-hidden="true" />
                   </button>
                 </div>
               ) : (
-              <div className="flex items-start justify-between gap-u12 mb-u24 shrink-0" style={titleDrop > 0 ? { marginBottom: `calc(1.5rem - ${titleDrop}px)` } : undefined}>
+              // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
+              <div className="mb-u24 shrink-0">
+              <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
                 <div data-modal-head="" className={cn('flex gap-u12 min-w-0', Icon ? 'items-center' : 'items-start')}>
@@ -288,8 +295,9 @@ export default function Modal({
                   className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                   aria-label="Close dialog"
                 >
-                  <X className="size-[1.125rem] text-ink" aria-hidden="true" />
+                  <X className="size-[1.125rem]" aria-hidden="true" />
                 </button>
+              </div>
               </div>
               )}
 
