@@ -76,7 +76,7 @@ describe("Pact of the Tome's cantrips", () => {
     const server = choiceServer(sample('tome'));
     render(<Harness feature={PACT} learn server={server} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Eldritch Blast' }));
-    expect(await screen.findByText('Eldritch Blast is known already')).toBeInTheDocument();
+    expect(await screen.findByText('Eldritch Blast is known already.')).toBeInTheDocument();
     expect(screen.getByText('1 of 3 chosen')).toBeInTheDocument();
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance']);
   });
@@ -90,6 +90,7 @@ describe("Pact of the Tome's cantrips", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mage Hand' }));
     await screen.findByText('3 of 3 chosen. Take one back to choose another.');
     expect(screen.getByRole('button', { name: 'Choose Fire Bolt' })).toBeDisabled();
+    expect(within(screen.getByRole('button', { name: 'Choose Fire Bolt' }).closest('li') as HTMLElement).getByText('All 3 chosen')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Guidance' }));
     await screen.findByText('2 of 3 chosen');
     expect(spy).toHaveBeenLastCalledWith({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });
@@ -172,7 +173,7 @@ describe('Replace one (a swap on a class level)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose Eldritch Sight' }));
-    expect(await screen.findByText('Eldritch Invocations: one replaced already at level 5')).toBeInTheDocument();
+    expect(await screen.findByText('Eldritch Invocations: one replaced already at level 5.')).toBeInTheDocument();
     expect(screen.getByText('Replacing Armor of Shadows. Choose its replacement.')).toBeInTheDocument();
   });
 

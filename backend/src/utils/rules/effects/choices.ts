@@ -286,7 +286,8 @@ export function sheetChoices(data: unknown, rows: readonly MappingRow[]): Choice
 
 export type ChoiceResult = { ok: true; sheet: Record<string, unknown>; view: ChoiceView; learn?: LearnSpells } | { ok: false; error: string };
 
-const refuse = (error: string): ChoiceResult => ({ ok: false, error });
+// A refusal is a sentence the picker shows as it stands (rules §6: it ends with a period).
+const refuse = (error: string): ChoiceResult => ({ ok: false, error: `${error}.` });
 
 /** The sheet's features as an array the editor writes: a typed list becomes entries. */
 const featureList = (sheet: Record<string, unknown>): unknown[] =>

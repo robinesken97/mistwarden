@@ -94,10 +94,10 @@ describe('picking', () => {
 
   it('refuses past the count, an unknown option, a second pick of one option', () => {
     const one = ok(pickChoice(sheet([{ name: 'Fighter', level: 1 }]), NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }));
-    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Dueling' }))).toBe('Fighting Style has all 1 picks');
-    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }))).toBe('Defense is picked already');
-    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Blind Fighting' }))).toBe('Blind Fighting is not an option of Fighting Style');
-    expect(error(pickChoice(one, NO_ROWS, { feature: INVOCATIONS, option: 'Beast Speech' }))).toBe(`The character has no choice ${INVOCATIONS}`);
+    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Dueling' }))).toBe('Fighting Style has all 1 picks.');
+    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }))).toBe('Defense is picked already.');
+    expect(error(pickChoice(one, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Blind Fighting' }))).toBe('Blind Fighting is not an option of Fighting Style.');
+    expect(error(pickChoice(one, NO_ROWS, { feature: INVOCATIONS, option: 'Beast Speech' }))).toBe(`The character has no choice ${INVOCATIONS}.`);
   });
 
   it('a Fighting Style option once only, across the class\'s style and the Champion\'s second one', () => {
@@ -105,7 +105,7 @@ describe('picking', () => {
     const first = ok(pickChoice(base, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Archery' }));
     const second = 'subclass:champion:additional fighting style';
     expect(view(first, second)!.options.find((o) => o.name === 'Archery')).toMatchObject({ available: false, unmet: ['taken already'] });
-    expect(error(pickChoice(first, NO_ROWS, { feature: second, option: 'Archery' }))).toBe('Archery needs taken already');
+    expect(error(pickChoice(first, NO_ROWS, { feature: second, option: 'Archery' }))).toBe('Archery needs taken already.');
     const both = ok(pickChoice(first, NO_ROWS, { feature: second, option: 'Defense' }));
     expect(names(both)).toEqual(['Fighting Style: Archery', 'Fighting Style: Defense']);
     expect((both.featuresAndTraits as unknown[])[1]).toMatchObject({ origin: { kind: 'subclass', owner: 'champion', level: 10 } });
@@ -114,7 +114,7 @@ describe('picking', () => {
 
 describe('prerequisites', () => {
   it('a cantrip known (Agonizing Blast: Eldritch Blast); its damage then gets the Charisma modifier, no other spell\'s', () => {
-    expect(error(pickChoice(warlock(2), NO_ROWS, { feature: INVOCATIONS, option: 'Agonizing Blast' }))).toBe('Agonizing Blast needs Eldritch Blast');
+    expect(error(pickChoice(warlock(2), NO_ROWS, { feature: INVOCATIONS, option: 'Agonizing Blast' }))).toBe('Agonizing Blast needs Eldritch Blast.');
     const data = ok(pickChoice(warlock(2, withBlast), NO_ROWS, { feature: INVOCATIONS, option: 'Agonizing Blast' }));
     const mods = sheetModifiers(data);
     expect(withSpellDamageMods([{ expression: '1d10', type: 'force' }], data, mods, { level: 0, name: 'Eldritch Blast' })[0]).toMatchObject({ expression: '1d10+3', terms: [{ label: 'Agonizing Blast', amount: 3 }] });
@@ -123,17 +123,17 @@ describe('prerequisites', () => {
   });
 
   it('a level in the class (Mire the Mind: 5th), which also gives the once-a-long-rest use', () => {
-    expect(error(pickChoice(warlock(4), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }))).toBe('Mire the Mind needs level 5');
+    expect(error(pickChoice(warlock(4), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }))).toBe('Mire the Mind needs level 5.');
     const data = ok(pickChoice(warlock(5), NO_ROWS, { feature: INVOCATIONS, option: 'Mire the Mind' }));
     expect((data.featuresAndTraits as unknown[])[0]).toMatchObject({ name: 'Mire the Mind', uses: { max: 1, used: 0, recharge: 'long' } });
   });
 
   it('a pact boon picked (Thirsting Blade: Pact of the Blade, 5th); then two attacks; the boon is not taken back under it', () => {
-    expect(error(pickChoice(warlock(5), NO_ROWS, { feature: INVOCATIONS, option: 'Thirsting Blade' }))).toBe('Thirsting Blade needs Pact of the Blade');
+    expect(error(pickChoice(warlock(5), NO_ROWS, { feature: INVOCATIONS, option: 'Thirsting Blade' }))).toBe('Thirsting Blade needs Pact of the Blade.');
     const pact = ok(pickChoice(warlock(5), NO_ROWS, { feature: PACT, option: 'Pact of the Blade' }));
     const data = ok(pickChoice(pact, NO_ROWS, { feature: INVOCATIONS, option: 'Thirsting Blade' }));
     expect(attacksPerActionOf(sheetModifiers(data), data)).toEqual({ count: 2, from: 'Thirsting Blade' });
-    expect(error(unpickChoice(data, NO_ROWS, { feature: PACT, option: 'Pact of the Blade' }))).toBe('Thirsting Blade needs Pact of the Blade: take it back first');
+    expect(error(unpickChoice(data, NO_ROWS, { feature: PACT, option: 'Pact of the Blade' }))).toBe('Thirsting Blade needs Pact of the Blade: take it back first.');
     const without = ok(unpickChoice(data, NO_ROWS, { feature: INVOCATIONS, option: 'Thirsting Blade' }));
     expect(names(without)).toEqual(['Pact of the Blade']);
     expect(attacksPerActionOf(sheetModifiers(without), without)).toBeUndefined();
@@ -180,7 +180,7 @@ describe('mechanics of other options', () => {
     const ranger = sheet([{ name: 'Ranger', level: 6 }]);
     const feature = 'class:ranger:favored enemy';
     const one = ok(pickChoice(ranger, NO_ROWS, { feature, option: 'Beasts' }));
-    expect(error(pickChoice(one, NO_ROWS, { feature, option: 'Humanoids' }))).toBe('Humanoids needs a text');
+    expect(error(pickChoice(one, NO_ROWS, { feature, option: 'Humanoids' }))).toBe('Humanoids needs a text.');
     const two = ok(pickChoice(one, NO_ROWS, { feature, option: 'Humanoids', detail: 'gnolls and orcs (Gnoll)' }));
     expect(names(two)).toEqual(['Favored Enemy (Beasts, Humanoids: gnolls and orcs Gnoll)']);
     expect(readChoicePicks(two.choices)[1]).toEqual({ feature, option: 'humanoids', level: 6, detail: 'gnolls and orcs (Gnoll)' });
@@ -208,24 +208,24 @@ describe('swapping an invocation on a level', () => {
     const swapped = ok(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }));
     expect(names(swapped)).toEqual(['Armor of Shadows', 'Eldritch Sight', 'Mire the Mind']);
     expect(readChoicePicks(swapped.choices)[2]).toEqual({ feature: INVOCATIONS, option: 'mire the mind', level: 6, replaced: 'beast speech' });
-    expect(error(swapChoice(swapped, NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }))).toBe('Eldritch Invocations: one replaced already at level 6');
+    expect(error(swapChoice(swapped, NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }))).toBe('Eldritch Invocations: one replaced already at level 6.');
     // At the next level, another.
     expect(swapChoice(withClassLevel(swapped, 'Warlock', 7), NO_ROWS, { feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Misty Visions' }).ok).toBe(true);
   });
 
   it('refuses a swap called directly at the level every pick was made at (no level gained since), as swapOpen says', () => {
     expect(view(picked(), INVOCATIONS)!.swapOpen).toBe(false);
-    expect(error(swapChoice(picked(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }))).toBe('Eldritch Invocations: none known from before level 5 to replace');
+    expect(error(swapChoice(picked(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }))).toBe('Eldritch Invocations: none known from before level 5 to replace.');
     // An old sheet's pick without a level counts as earlier.
     const unlevelled = { ...picked(), choices: readChoicePicks(picked().choices).map(({ level: _l, ...p }, i) => (i === 0 ? p : { ...p, level: 5 })) };
     expect(swapChoice(unlevelled, NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }).ok).toBe(true);
   });
 
   it('refuses an option not learnable at the level, a choice without swaps, an option not known', () => {
-    expect(error(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Ascendant Step' }))).toBe('Ascendant Step needs level 9');
-    expect(error(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Mask of Many Faces', option: 'Misty Visions' }))).toBe('Mask of Many Faces is not picked for Eldritch Invocations');
+    expect(error(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Beast Speech', option: 'Ascendant Step' }))).toBe('Ascendant Step needs level 9.');
+    expect(error(swapChoice(three(), NO_ROWS, { feature: INVOCATIONS, out: 'Mask of Many Faces', option: 'Misty Visions' }))).toBe('Mask of Many Faces is not picked for Eldritch Invocations.');
     const fighter = ok(pickChoice(sheet([{ name: 'Fighter', level: 2 }]), NO_ROWS, { feature: FIGHTER_STYLE, option: 'Archery' }));
-    expect(error(swapChoice(fighter, NO_ROWS, { feature: FIGHTER_STYLE, out: 'Archery', option: 'Defense' }))).toBe('Fighting Style options are not replaced');
+    expect(error(swapChoice(fighter, NO_ROWS, { feature: FIGHTER_STYLE, out: 'Archery', option: 'Defense' }))).toBe('Fighting Style options are not replaced.');
   });
 });
 
@@ -274,23 +274,23 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
     expect(fifthEditionCharacterDataSchema.pick({ spellcasting: true }).parse({ spellcasting: data.spellcasting }).spellcasting!.spells![0]).toHaveProperty('fromChoice', FROM);
     expect(readChoicePicks(data.choices)[0]).toEqual({ feature: PACT, option: 'pact of the tome', level: 3, spells: ['Guidance', 'Shillelagh', 'Vicious Mockery'] });
     expect(tomeView(data)).toMatchObject({ spells: ['Guidance', 'Shillelagh', 'Vicious Mockery'], open: 0 });
-    expect(error(learn(data, cantrip('Light')))).toBe('Pact of the Tome has all 3 cantrips');
+    expect(error(learn(data, cantrip('Light')))).toBe('Pact of the Tome has all 3 cantrips.');
   });
 
   it('refuses a spell above a cantrip, one known already, one chosen already, an option not picked or without learn', () => {
     const data = ok(learn(tome(), cantrip('Guidance', ['Cleric'])));
-    expect(error(learn(data, { name: 'Magic Missile', level: 1, classes: ['Wizard'] }))).toBe('Magic Missile is not a cantrip');
-    expect(error(learn(data, cantrip('Eldritch Blast', ['Warlock'])))).toBe('Eldritch Blast is known already');
-    expect(error(learn(data, cantrip('guidance', ['Cleric'])))).toBe('guidance is chosen already');
-    expect(error(learnChoiceSpell(warlock(3), NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Light') }))).toBe('Pact of the Tome is not picked for Pact Boon');
+    expect(error(learn(data, { name: 'Magic Missile', level: 1, classes: ['Wizard'] }))).toBe('Magic Missile is not a cantrip.');
+    expect(error(learn(data, cantrip('Eldritch Blast', ['Warlock'])))).toBe('Eldritch Blast is known already.');
+    expect(error(learn(data, cantrip('guidance', ['Cleric'])))).toBe('guidance is chosen already.');
+    expect(error(learnChoiceSpell(warlock(3), NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Light') }))).toBe('Pact of the Tome is not picked for Pact Boon.');
     const blade = ok(pickChoice(warlock(3), NO_ROWS, { feature: PACT, option: 'Pact of the Blade' }));
-    expect(error(learnChoiceSpell(blade, NO_ROWS, { feature: PACT, option: 'Pact of the Blade', spell: cantrip('Light') }))).toBe('Pact of the Blade lets the character pick no spells');
+    expect(error(learnChoiceSpell(blade, NO_ROWS, { feature: PACT, option: 'Pact of the Blade', spell: cantrip('Light') }))).toBe('Pact of the Blade lets the character pick no spells.');
   });
 
   it("a mapping's class list is kept (Bonus Cantrip's druid list, as an instance's option might name one)", () => {
     const rows: MappingRow[] = [{ kind: 'class', owner: '*', name: 'pact of the tome', mapping: { learn: { pick: { count: 1, level: 0, list: 'druid' } } } }];
     const data = ok(pickChoice(warlock(3), rows, { feature: PACT, option: 'Pact of the Tome' }));
-    expect(error(learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Light', ['Wizard']) }))).toBe('Light is not on the druid spell list');
+    expect(error(learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Light', ['Wizard']) }))).toBe('Light is not on the druid spell list.');
     expect(learnChoiceSpell(data, rows, { feature: PACT, option: 'Pact of the Tome', spell: cantrip('Shillelagh', ['Druid']) }).ok).toBe(true);
   });
 
@@ -299,7 +299,7 @@ describe("Pact of the Tome's cantrips (a pick's learn)", () => {
     const one = ok(forgetChoiceSpell(two, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'guidance' }));
     expect(rowNames(one)).toEqual(['Light']);
     expect(tomeView(one)).toMatchObject({ spells: ['Light'], open: 2 });
-    expect(error(forgetChoiceSpell(one, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' }))).toBe('Guidance is not chosen for Pact of the Tome');
+    expect(error(forgetChoiceSpell(one, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' }))).toBe('Guidance is not chosen for Pact of the Tome.');
     const none = ok(forgetChoiceSpell(one, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: 'Light' }));
     expect(readChoicePicks(none.choices)[0]).not.toHaveProperty('spells');
     const back = ok(unpickChoice(two, NO_ROWS, { feature: PACT, option: 'Pact of the Tome' }));
@@ -361,7 +361,7 @@ describe("an instance's own choice and options (FeatureMapping rows)", () => {
   it('lists, counts and checks them as the SRD\'s; an option\'s effects are copied onto its entry and apply', () => {
     const base = sheet([{ name: 'Test Class', level: 1 }]);
     expect(view(base, 'class:test class:rune choice', rows)).toMatchObject({ name: 'Rune Choice', count: 1, open: 1 });
-    expect(error(pickChoice(base, rows, { feature: 'class:test class:rune choice', option: 'Late Rune' }))).toBe('Late Rune needs level 4');
+    expect(error(pickChoice(base, rows, { feature: 'class:test class:rune choice', option: 'Late Rune' }))).toBe('Late Rune needs level 4.');
     const data = ok(pickChoice(base, rows, { feature: 'class:test class:rune choice', option: 'Ward Rune' }));
     expect((data.featuresAndTraits as unknown[])[0]).toMatchObject({ name: 'Ward Rune', effects: [{ name: 'Ward Rune' }], blocksMode: { effects: 'computed' } });
     expect(fifthEditionArmorClassBreakdown(data).terms).toContainEqual({ label: 'Ward Rune', amount: 1 });

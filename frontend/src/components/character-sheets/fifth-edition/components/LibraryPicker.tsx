@@ -157,7 +157,8 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
 export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
   maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; title?: string; action?: string; chosenId?: string;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
-  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled'>;
+  /** `reason`: why the row is off (a full count), one more part after the spell's facts. */
+  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled'> & { reason?: React.ReactNode };
 }) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const [search, setSearch] = useState('');
@@ -184,7 +185,11 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       }
       query={query}
       total={spells.length}
-      rows={shown.map((s) => ({ id: s.id, name: s.name, parts: [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p), group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...rowState?.(s) }))}
+      rows={shown.map((s) => {
+        const { reason, ...state } = rowState?.(s) ?? {};
+        const facts: React.ReactNode[] = [s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
+        return { id: s.id, name: s.name, parts: reason ? [...facts, reason] : facts, group: levelInWords(s.level), symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} />, ...state };
+      })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
       toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(spells.find((s) => s.id === id)!) }}

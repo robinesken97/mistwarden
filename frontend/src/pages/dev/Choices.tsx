@@ -12,10 +12,12 @@
 //   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
 //   /dev/choices?picker=tome                       the Tome's cantrip picker (the shared spell picker): 1 of 3 chosen, cantrips of every class
+//   /dev/choices?picker=invocations&stale          the same picker, but the server's count was filled meanwhile (another device): a pick is refused with the server's own words
+//   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
 // ============================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -30,6 +32,8 @@ const PICKER = QUERY.get('picker');
 // The Tome's pickers are the tome sample's.
 const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : 'warlock');
 const READER = QUERY.has('reader');
+/** ?stale: the server fills the choice behind the picker's back once, so the first press is refused as the server words it. */
+const STALE = QUERY.has('stale');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
   metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
@@ -64,7 +68,12 @@ function Sheet({ id }: { id: string }) {
 
 function Picker({ id, feature }: { id: string; feature: string }) {
   const [choice, setChoice] = useState<ChoiceView>(() => SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
+  const filled = useRef(false);
   const change = async (body: Parameters<typeof api.changeCharacterChoice>[1]) => {
+    if (STALE && !filled.current) {
+      filled.current = true;
+      SERVERS.get(id)!.change({ action: 'pick', feature, option: 'Beast Speech' });
+    }
     const answer = await api.changeCharacterChoice(id, body);
     setChoice(answer.choice);
     return answer.choice;

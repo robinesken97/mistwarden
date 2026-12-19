@@ -66,6 +66,7 @@ describe('the picker of a choice', () => {
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
     // Full: every other option is off, with the count as the reason.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
+    expect(within(row('Mire the Mind')).getByText('All 3 chosen')).toBeInTheDocument();
   });
 
   it('takes a pick back, and shows the server\'s refusal where another pick needs it', async () => {
@@ -78,11 +79,11 @@ describe('the picker of a choice', () => {
   });
 
   it('shows a refusal in the status line and keeps the dialog', async () => {
-    const change = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'Lifedrinker needs level 12, Pact of the Blade' } } }));
+    const change = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'Lifedrinker needs level 12, Pact of the Blade.' } } }));
     const choice = choiceServer(sample('warlock')).list().find((c) => c.feature === INVOCATIONS)!;
     render(<ChoicePicker choice={choice} change={change} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    expect(await screen.findByText('Lifedrinker needs level 12, Pact of the Blade')).toBeInTheDocument();
+    expect(await screen.findByText('Lifedrinker needs level 12, Pact of the Blade.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeEnabled();
   });
 
