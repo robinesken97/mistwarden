@@ -17,6 +17,10 @@
  * - encumbrance: `simple` is the SRD's carrying capacity; `variant` adds the
  *   speed and roll penalties of the optional encumbrance rule. Whether weight
  *   counts at all stays Campaign.trackEncumbrance (off is off, as before).
+ * - unseenKillFeatures: a creature the attacker drops counts for their kill
+ *   features (Dark One's Blessing) though their player does not see it (SRD:
+ *   the feature fires). Off, it counts only for a creature their player sees,
+ *   so the temporary hit points never tell them an unseen one dropped.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -47,10 +51,13 @@ export interface TableRules {
   /** True: a new class asks for its ability scores (SRD). */
   multiclassMinimums: boolean;
   encumbrance: Encumbrance;
+  /** True: kill features fire for a creature the attacker's player does not see (SRD). */
+  unseenKillFeatures: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+  unseenKillFeatures: true,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -65,6 +72,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
+  if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
   return out;
 }
 

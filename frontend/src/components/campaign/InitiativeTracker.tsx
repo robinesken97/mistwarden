@@ -40,6 +40,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { TURN_CARDS_OPEN, type TurnPassAnswer } from '@/services/socket';
 import { useToast } from '@/contexts/ToastContext';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -633,6 +634,9 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   // or no answer in time, gives the button back.
   const [endingTurnId, setEndingTurnId] = useState<string | null>(null);
   const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
+  // A pass the server refused while a reaction card of the turn is open (TURN_CARDS_OPEN): which one, and the turn it named, to
+  // send again with skipCards once the GM confirms. The refused turn, so a turn that passed meanwhile is not the one ended.
+  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'nextRound'; turnId?: string } | null>(null);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -839,10 +843,15 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     setSurprisePick(null);
   }, [socket, surprisePick]);
 
+  /** Ask the GM to skip the turn's open reaction cards where the server refused the pass for them. */
+  const askToSkipCards = useCallback((pass: 'next' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
+    if (answer && !answer.ok && answer.error === TURN_CARDS_OPEN) setSkipCardsFor({ pass, turnId });
+  }, []);
+
   const handleNext = useCallback(() => {
     if (!socket) return;
-    socket.emitInitiativeNext(combatState.turnId);
-  }, [socket, combatState.turnId]);
+    void socket.emitInitiativeNext(combatState.turnId)?.then(askToSkipCards('next', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
 
   // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
   const currentIndex = combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId);
@@ -851,14 +860,22 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const handleNextRound = useCallback(() => {
     if (!socket) return;
     if (turnsLeft > 0) { setShowNextRoundConfirm(true); return; }
-    socket.emitInitiativeNextRound(combatState.turnId);
-  }, [socket, combatState.turnId, turnsLeft]);
+    void socket.emitInitiativeNextRound(combatState.turnId)?.then(askToSkipCards('nextRound', combatState.turnId));
+  }, [socket, combatState.turnId, turnsLeft, askToSkipCards]);
 
   const handleNextRoundConfirmed = useCallback(() => {
     setShowNextRoundConfirm(false);
     if (!socket) return;
-    socket.emitInitiativeNextRound(combatState.turnId);
-  }, [socket, combatState.turnId]);
+    void socket.emitInitiativeNextRound(combatState.turnId)?.then(askToSkipCards('nextRound', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
+
+  const handleSkipCardsConfirmed = useCallback(() => {
+    const refused = skipCardsFor;
+    setSkipCardsFor(null);
+    if (!socket || !refused) return;
+    if (refused.pass === 'next') void socket.emitInitiativeNext(refused.turnId, true);
+    else void socket.emitInitiativeNextRound(refused.turnId, true);
+  }, [socket, skipCardsFor]);
 
   const handleEnd = useCallback(() => {
     if (!socket) return;
@@ -1265,6 +1282,17 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         variant="warning"
         onConfirm={handleNextRoundConfirmed}
         onCancel={() => setShowNextRoundConfirm(false)}
+      />
+
+      {/* A reaction card of the turn is open: the reaction would land in the next turn, so the GM skips it to pass */}
+      <ConfirmDialog
+        isOpen={skipCardsFor !== null}
+        title="Reaction card open"
+        message="A reaction card of this turn is still open. Skip it and pass the turn?"
+        confirmLabel="Skip and pass"
+        variant="warning"
+        onConfirm={handleSkipCardsConfirmed}
+        onCancel={() => setSkipCardsFor(null)}
       />
 
       {/* End combat confirmation */}
