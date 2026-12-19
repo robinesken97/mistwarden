@@ -14,7 +14,7 @@ import { reachWords, type AreaMove } from './useAreaMove';
 export default function AreaMoveControls({ move }: { move: Pick<AreaMove, 'reach' | 'armed' | 'words' | 'ready' | 'busy' | 'go'> }) {
   if (!move.reach) return null;
   return (
-    <div className="space-y-1" data-area-move>
+    <div className="space-y-3" data-area-move>
       <Button type="button" variant={move.armed ? 'soft-accent' : 'soft'} size="sm" className="w-full" onClick={() => { void move.go(); }}
         disabled={!move.ready || move.busy} aria-pressed={move.armed}>
         Move

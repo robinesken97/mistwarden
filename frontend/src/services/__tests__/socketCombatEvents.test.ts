@@ -99,7 +99,7 @@ describe('the combat event methods', () => {
 
   it('counts a request without a connection as not made, and sends nothing', async () => {
     current().connected = false;
-    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server' });
+    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true });
     expect(current().asked).toEqual([]);
   });
 

@@ -348,13 +348,13 @@ describe('Players see creature defenses', () => {
 });
 
 // The house rule for free pushes (P8): Off unless the GM turns it on; the server refuses a player's free push while off.
-describe('Players may push or pull creatures freely', () => {
+describe('Players may push or pull creatures', () => {
   it('is Off for a campaign that never set it, and is saved as soon as it is turned on', async () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
-    expect(pill('Players may push or pull creatures freely')).not.toBeChecked();
-    fireEvent.click(pill('Players may push or pull creatures freely'));
+    expect(pill('Players may push or pull creatures')).not.toBeChecked();
+    fireEvent.click(pill('Players may push or pull creatures'));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: { playersPushFreely: true } }));
   });
 });

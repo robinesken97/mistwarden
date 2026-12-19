@@ -16,7 +16,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { MoveRight } from 'lucide-react';
-import { Button, Field, Hint, Input, Modal, Select } from '@/components/ui';
+import { BlockStack, Button, Field, Hint, Input, Modal, Select } from '@/components/ui';
 import type { Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest, PushResult } from '@/types/movement';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -70,7 +70,8 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
   const [feetText, setFeetText] = useState(String(grant?.feet ?? 10));
   const [source, setSource] = useState(grant?.source ?? 'Thunderwave');
   const [preview, setPreview] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  // A refusal. `shut`: the server itself refused, so the same push would be refused again; one that is only a lost connection or a missing answer leaves Push on, to try again.
+  const [problem, setProblem] = useState<{ text: string; shut: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const asked = useRef(0);
   const feet = /^\d+$/.test(feetText.trim()) ? Number(feetText.trim()) : null;
@@ -83,12 +84,12 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
 
   // Ask the server where it would stop whenever what is asked changes.
   useEffect(() => {
-    if (!ready) { setPreview(null); return; }
+    if (!ready) { setPreview(null); setProblem(null); return; }
     const n = ++asked.current;
     void push(request(true)).then((ack) => {
       if (n !== asked.current) return;
       setPreview(ack.ok ? pushPreview(ack.result, feet!) : null);
-      setProblem(ack.ok ? null : ack.error);
+      setProblem(ack.ok ? null : { text: ack.error, shut: !ack.local });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- request() reads exactly these
   }, [ready, fromTokenId, feet, direction, token.id, mapId, push]);
@@ -99,7 +100,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     setBusy(true);
     const ack = await push(request(false));
     setBusy(false);
-    if (ack.ok) { onPushed?.(); onClose(); } else setProblem(ack.error);
+    if (ack.ok) { onPushed?.(); onClose(); } else setProblem({ text: ack.error, shut: !ack.local });
   };
 
   const pick = (name: string) => {
@@ -108,10 +109,17 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     if (known) { setFeetText(String(known.feet)); setDirection('away'); }
   };
 
+  // A refusal (the preview's or the push's) stands in the hint's slot, as the apply-effect dialog's error does. The server's keeps Push off until the input changes (the preview then clears it); a lost connection does not.
+  // Else the reason Push is off (no number, under 1, over what is allowed), else the preview.
+  const why = feet === null ? 'Enter the feet as a whole number.' : feet < 1 ? 'Enter at least 1 ft.' : feet > most ? (grant ? `${grant.source} pushes at most ${grant.feet} ft.` : `A push is at most ${most} ft.`) : null;
+  const note = (fallback: string | null) => (problem
+    ? <p role="alert" className="hint text-sm text-danger-ink">{problem.text}</p>
+    : <Hint>{why ?? fallback ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>);
+
   const footer = (
     <Fragment>
       <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
-      <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{direction === 'away' ? 'Push' : 'Pull'}</Button>
+      <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy || !!problem?.shut}>{direction === 'away' ? 'Push' : 'Pull'}</Button>
     </Fragment>
   );
 
@@ -122,9 +130,9 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
       <Modal open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
           <Field label="Feet" hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
-            {(control) => <Input {...control} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+            {(control) => <Input {...control} className="w-20!" type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
-          <Hint>{problem ?? (feet !== null && feet > grant.feet ? `${grant.source} pushes at most ${grant.feet} ft.` : preview) ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>
+          {note(preview)}
         </form>
       </Modal>
     );
@@ -133,27 +141,29 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
   return (
     <Modal open onClose={onClose} title={`Push or pull ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
       <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
-        <Seg size="field" label="Direction" caption={null} options={[{ value: 'away', label: 'Push away' }, { value: 'toward', label: 'Pull toward' }]} value={direction} onChange={(v) => v && setDirection(v as 'away' | 'toward')} />
-        <Field label={direction === 'away' ? 'Away from' : 'Toward'}>
-          {(control) => (
-            <Select {...control} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>
-              {origins.length === 0 && <option value="">No creature of yours on the map</option>}
-              {origins.filter((t) => t.id !== token.id).map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
-            </Select>
-          )}
-        </Field>
-        <Field label="Feet">
-          {(control) => <Input {...control} type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
-        </Field>
-        <Field label="By" hint="Named in the chat's line">
-          {(control) => (
-            <Select {...control} value={PUSH_SOURCES.some((s) => s.name === source) ? source : ''} onChange={(e) => pick(e.target.value)}>
-              {PUSH_SOURCES.map((s) => <option key={s.name} value={s.name}>{`${s.name} (${s.feet} ft)`}</option>)}
-              <option value="">Something else</option>
-            </Select>
-          )}
-        </Field>
-        <Hint>{problem ?? preview ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>
+        <BlockStack>
+          <Seg size="field" label="Direction" caption={null} options={[{ value: 'away', label: 'Push away' }, { value: 'toward', label: 'Pull toward' }]} value={direction} onChange={(v) => v && setDirection(v as 'away' | 'toward')} />
+          <Field label={direction === 'away' ? 'Away from' : 'Toward'}>
+            {(control) => (
+              <Select {...control} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>
+                {origins.length === 0 && <option value="">No creature of yours on the map</option>}
+                {origins.filter((t) => t.id !== token.id).map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label="Feet">
+            {(control) => <Input {...control} className="w-24!" type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+          </Field>
+          <Field label="By" hint="The chat's line says what pushed it.">
+            {(control) => (
+              <Select {...control} value={PUSH_SOURCES.some((s) => s.name === source) ? source : ''} onChange={(e) => pick(e.target.value)}>
+                {PUSH_SOURCES.map((s) => <option key={s.name} value={s.name}>{`${s.name} (${s.feet} ft)`}</option>)}
+                <option value="">Something else</option>
+              </Select>
+            )}
+          </Field>
+        </BlockStack>
+        {note(preview)}
       </form>
     </Modal>
   );
