@@ -41,7 +41,7 @@ const GLYPH: MapArea = {
   exact: false, element: 'none', animated: false, label: 'Glyph of Warding', spellId: 'gow',
   followTokenId: null, remainingRounds: null, effect: 'none', damage: '5d8', damageType: 'fire', saveAbility: 'dex', saveDc: 14, blocksSight: false, blocksMovement: false, difficultTerrain: false,
   movementCost: null, damageWhen: 'enter', concentrationOf: null,
-  kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null,
+  kind: 'trigger', triggerFiresOn: 'any', triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: true, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z',
 };
 const STUB_AREAS: MapAreas = { areas: [GLYPH], place: noop, erase: noop, clear: noop, mayErase: () => true };

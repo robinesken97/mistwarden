@@ -8,7 +8,7 @@ import {
 import { openerOf, targetsOf } from '../areaTriggers';
 import { wallSentTo, wallChangeReachesPlayers } from '../../utils/spirit-layer';
 import { WallSegmentSchema } from '../../validators/walls';
-import { NewAreaSchema } from '../../validators/areas';
+import { NewAreaSchema, TRIGGER_STORED_SPELL_REFUSAL } from '../../validators/areas';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { WallSegment } from '../../types/walls';
 import type { Token } from '../../websocket/shared';
@@ -187,5 +187,21 @@ describe('a glyph as area:add takes it', () => {
     expect(NewAreaSchema.safeParse({ ...base, storedSpellName: 'Fireball', storedSpellLevel: 10 }).success).toBe(false);
     expect(NewAreaSchema.safeParse({ ...base, kind: 'area', burstFt: 20 }).success).toBe(false);
     expect(NewAreaSchema.safeParse({ ...base, kind: 'area', triggerOn: 'manual' }).success).toBe(false);
+  });
+
+  // SRD Glyph of Warding: a spell glyph holds a spell of 3rd level or lower; cast with a higher slot, one up to that slot's level.
+  it('refuses a stored spell above 3rd level, unless the glyph is cast with a slot of that level or higher', () => {
+    const refused = NewAreaSchema.safeParse({ ...base, storedSpellName: 'Banishment', storedSpellLevel: 4 });
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.message).toBe(TRIGGER_STORED_SPELL_REFUSAL);
+    expect(NewAreaSchema.parse({ ...base, storedSpellName: 'Banishment', storedSpellLevel: 4, glyphSlotLevel: 4 }))
+      .toMatchObject({ storedSpellLevel: 4, glyphSlotLevel: 4 });
+    expect(NewAreaSchema.safeParse({ ...base, storedSpellName: 'Cone of Cold', storedSpellLevel: 5, glyphSlotLevel: 4 }).success).toBe(false);
+    expect(NewAreaSchema.parse({ ...base, storedSpellName: 'Fireball', storedSpellLevel: 3 })).toMatchObject({ glyphSlotLevel: null });
+    // A slot level below the glyph's own 3rd, above 9th, or with no spell held.
+    expect(NewAreaSchema.safeParse({ ...base, storedSpellName: 'Fireball', storedSpellLevel: 2, glyphSlotLevel: 2 }).success).toBe(false);
+    expect(NewAreaSchema.safeParse({ ...base, storedSpellName: 'Fireball', storedSpellLevel: 3, glyphSlotLevel: 10 }).success).toBe(false);
+    expect(NewAreaSchema.safeParse({ ...base, glyphSlotLevel: 5 }).success).toBe(false);
+    expect(NewAreaSchema.safeParse({ ...base, kind: 'area', glyphSlotLevel: 5 }).success).toBe(false);
   });
 });

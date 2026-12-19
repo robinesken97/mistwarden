@@ -406,11 +406,11 @@ describe('a glyph on a door with nobody on the map', () => {
 
 describe('what a player is sent of a glyph', () => {
   it('once shown, is a trigger without what sets it off, its burst or the spell it holds', async () => {
-    const placed = await place(gm, glyph({ hiddenFromPlayers: false, onceOnly: false, burstFt: 20, triggerOn: 'manual', storedSpellName: 'Hold Person', storedSpellLevel: 3 }));
+    const placed = await place(gm, glyph({ hiddenFromPlayers: false, onceOnly: false, burstFt: 20, triggerOn: 'manual', storedSpellName: 'Banishment', storedSpellLevel: 4, glyphSlotLevel: 4 }));
     const asPlayer = (await areasFor(mapId, 'PLAYER', playerId)).find((a) => a.id === placed.id);
-    expect(asPlayer).toMatchObject({ kind: 'trigger', triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null });
+    expect(asPlayer).toMatchObject({ kind: 'trigger', triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null });
     const asGm = (await areasFor(mapId, 'GM')).find((a) => a.id === placed.id);
-    expect(asGm).toMatchObject({ triggerOn: 'manual', burstFt: 20, storedSpellName: 'Hold Person', storedSpellLevel: 3 });
+    expect(asGm).toMatchObject({ triggerOn: 'manual', burstFt: 20, storedSpellName: 'Banishment', storedSpellLevel: 4, glyphSlotLevel: 4 });
     const shown = waitForEvent<{ areas: Array<{ id: string; burstFt: number | null; storedSpellName: string | null }> }>(player, 'areas:state');
     player.emit('areas:request', { mapId });
     expect((await shown).areas.find((a) => a.id === placed.id)).toMatchObject({ burstFt: null, storedSpellName: null });

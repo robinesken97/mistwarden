@@ -89,9 +89,15 @@ export const AREA_LIMITS = {
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,
   maxMovementCost: 4,
-  /** The spell level a trigger may hold (Glyph of Warding's spell glyph). */
+  /**
+   * The spell level a trigger may hold (Glyph of Warding's spell glyph): 3rd
+   * or lower, or up to the level of a higher slot the glyph is cast with.
+   */
   minStoredSpellLevel: 1,
-  maxStoredSpellLevel: 9,
+  maxStoredSpellLevel: 3,
+  /** The slot a spell glyph is cast with, above the 3rd level it holds a spell of anyway. */
+  minGlyphSlotLevel: 3,
+  maxGlyphSlotLevel: 9,
   /** Characters in the name of the spell a trigger holds. */
   maxStoredSpellNameLength: 60,
 } as const;

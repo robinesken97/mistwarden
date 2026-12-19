@@ -88,6 +88,8 @@ export interface AreaSent {
   storedSpellId: string | null;
   storedSpellName: string | null;
   storedSpellLevel: number | null;
+  /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
+  glyphSlotLevel: number | null;
   createdAt: string;
 }
 
@@ -205,7 +207,7 @@ export function areaForReader<A extends Pick<AreaSent, 'concentrationOf'>>(area:
 
 /** A trigger's glyph fields as anyone but the GM is sent them: as an area's, which never has them. */
 const GLYPH_UNSENT = {
-  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null,
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
 } as const satisfies Partial<AreaSent>;
 
 /** A stored area as it is sent. */
@@ -249,6 +251,7 @@ export function areaSent(row: MapArea): AreaSent {
     storedSpellId: row.storedSpellId,
     storedSpellName: row.storedSpellName,
     storedSpellLevel: row.storedSpellLevel,
+    glyphSlotLevel: row.glyphSlotLevel,
     createdAt: row.createdAt.toISOString(),
   };
 }

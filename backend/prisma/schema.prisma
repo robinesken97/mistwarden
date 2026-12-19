@@ -1007,6 +1007,8 @@ model MapArea {
   storedSpellId       String?
   storedSpellName     String?
   storedSpellLevel    Int?
+  /// The slot a spell glyph is cast with, when above 3rd (SRD At Higher Levels): it holds a spell up to this level; null is 3rd
+  glyphSlotLevel      Int?
   createdAt           DateTime        @default(now())
 
   @@index([mapId])

@@ -42,7 +42,7 @@ export const TRIGGER_KIND_NEEDS_TYPE_REFUSAL = 'A trigger for one kind of creatu
 export const TRIGGER_ON_REFUSAL = `A trigger is set off on one of: ${TRIGGER_ON.join(', ')}`;
 export const TRIGGER_DOOR_REFUSAL = 'A trigger set off by a door names that door';
 export const TRIGGER_BURST_REFUSAL = `A trigger's burst is a whole number of feet from ${AREA_LIMITS.minSizeFt} to ${AREA_LIMITS.maxSizeFt}`;
-export const TRIGGER_STORED_SPELL_REFUSAL = `The spell a trigger holds has a name of at most ${AREA_LIMITS.maxStoredSpellNameLength} characters and a level from ${AREA_LIMITS.minStoredSpellLevel} to ${AREA_LIMITS.maxStoredSpellLevel}`;
+export const TRIGGER_STORED_SPELL_REFUSAL = `The spell a glyph holds has a name of at most ${AREA_LIMITS.maxStoredSpellNameLength} characters and a level from ${AREA_LIMITS.minStoredSpellLevel} to ${AREA_LIMITS.maxStoredSpellLevel}, or up to the glyph's slot level when it is cast with a higher slot (${AREA_LIMITS.minGlyphSlotLevel} to ${AREA_LIMITS.maxGlyphSlotLevel})`;
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
 export const AREA_SHARE_FULL = {
@@ -118,7 +118,11 @@ export const NewAreaSchema = z
         .pipe(z.string().max(AREA_LIMITS.maxStoredSpellNameLength, { error: TRIGGER_STORED_SPELL_REFUSAL }))
         .transform((s) => (s === '' ? null : s)).nullable().default(null),
       storedSpellLevel: z.number({ error: TRIGGER_STORED_SPELL_REFUSAL }).int({ error: TRIGGER_STORED_SPELL_REFUSAL })
-        .min(AREA_LIMITS.minStoredSpellLevel, { error: TRIGGER_STORED_SPELL_REFUSAL }).max(AREA_LIMITS.maxStoredSpellLevel, { error: TRIGGER_STORED_SPELL_REFUSAL })
+        .min(AREA_LIMITS.minStoredSpellLevel, { error: TRIGGER_STORED_SPELL_REFUSAL }).max(AREA_LIMITS.maxGlyphSlotLevel, { error: TRIGGER_STORED_SPELL_REFUSAL })
+        .nullable().default(null),
+      // The slot the glyph is cast with, when above 3rd: a spell glyph then holds a spell up to that level (SRD At Higher Levels).
+      glyphSlotLevel: z.number({ error: TRIGGER_STORED_SPELL_REFUSAL }).int({ error: TRIGGER_STORED_SPELL_REFUSAL })
+        .min(AREA_LIMITS.minGlyphSlotLevel, { error: TRIGGER_STORED_SPELL_REFUSAL }).max(AREA_LIMITS.maxGlyphSlotLevel, { error: TRIGGER_STORED_SPELL_REFUSAL })
         .nullable().default(null),
     },
     { error: 'Invalid area' }
@@ -127,9 +131,11 @@ export const NewAreaSchema = z
   .refine((a) => a.saveDc === null || a.saveAbility !== null, { error: AREA_DC_WITHOUT_SAVE_REFUSAL })
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers
-    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null), { error: TRIGGER_FIELDS_REFUSAL })
+    && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_FIELDS_REFUSAL })
   .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })
-  .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })
+  .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })
+  // 3rd level or lower, or up to the slot the glyph is cast with.
+  .refine((a) => a.storedSpellLevel === null || a.storedSpellLevel <= (a.glyphSlotLevel ?? AREA_LIMITS.maxStoredSpellLevel), { error: TRIGGER_STORED_SPELL_REFUSAL })
   .refine((a) => a.triggerFiresOn !== 'kind' || a.triggerCreatureType !== null, { error: TRIGGER_KIND_NEEDS_TYPE_REFUSAL })
   .refine((a) => a.kind !== 'trigger' || (a.followTokenId === null && !a.blocksSight && !a.blocksMovement && !a.difficultTerrain && a.movementCost === null && a.damageWhen === 'enter' && a.effect === 'none'), { error: TRIGGER_SHAPE_REFUSAL });
 

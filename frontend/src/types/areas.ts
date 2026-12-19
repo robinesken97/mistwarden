@@ -70,6 +70,8 @@ export interface MapArea {
   storedSpellId: string | null;
   storedSpellName: string | null;
   storedSpellLevel: number | null;
+  /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
+  glyphSlotLevel: number | null;
   createdAt: string;
 }
 
@@ -126,6 +128,7 @@ export interface NewArea {
   storedSpellId?: string | null;
   storedSpellName?: string | null;
   storedSpellLevel?: number | null;
+  glyphSlotLevel?: number | null;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
