@@ -15,11 +15,13 @@
  */
 
 import { useId, useState } from 'react';
-import { BookOpen } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
+import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import { apiErrorMessage } from '@/utils/errors';
+import { choiceSymbol } from '@/utils/optionIcons';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import type { ChoiceLearnView, ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
 import { PickerDialog, SpellPicker } from './LibraryPicker';
@@ -50,7 +52,7 @@ export const learnSummary = (learn: ChoiceLearnView): string => countLine(learn.
 
 /** The count line, with a button at its right (Replace one, Cancel): the button keeps its own width, the line wraps beside it. */
 function CountLine({ text, button, id }: { text: string; button?: React.ReactNode; id?: string }) {
-  const line = <p id={id} className="text-sm leading-5 text-ink-muted lining-nums">{text}</p>;
+  const line = <Hint id={id} className="lining-nums">{text}</Hint>;
   return button ? <div className="flex items-center justify-between gap-3">{line}<div className="shrink-0">{button}</div></div> : line;
 }
 
@@ -93,10 +95,11 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const give = (option: ChoiceOptionView, text?: string) => void run(out
     ? { action: 'swap', feature: choice.feature, out: out.name, option: option.name, ...(text && { detail: text }) }
     : { action: 'pick', feature: choice.feature, option: option.name, ...(text && { detail: text }) });
-  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, ...(p.detail && { parts: [p.detail] }) }));
+  // Every row carries its class's symbol (an option's own where one is listed, optionIcons choiceSymbol).
+  const picked = choice.picked.map((p) => ({ id: p.option, name: p.name, symbol: choiceSymbol(choice.className, p.option), ...(p.detail && { parts: [p.detail] }) }));
   // In the replacement step the count is no reason: one goes out as one comes in. The prerequisites stay.
   const full = !replace && choice.open === 0 && choice.picked.length > 0;
-  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
+  const offered = choice.options.map((o) => ({ id: o.option, name: o.name, symbol: choiceSymbol(choice.className, o.option), parts: optionParts(o), disabled: busy || (out ? o.unmet.length > 0 : !o.available), ...(full && o.unmet.length === 0 && { describedBy: countId }) }));
   const all = (replace && !out ? picked.map((r) => ({ ...r, disabled: busy }))
     : replace ? offered
       : [...picked.map((r) => ({ ...r, chosen: true, disabled: busy })), ...offered]).sort((a, b) => a.name.localeCompare(b.name));
@@ -104,12 +107,14 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
   const cancel = <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace(null); setAsking(null); setDetail(''); setProblem(undefined); }}>Cancel</Button>;
   const line = !replace
     ? <CountLine id={countId} text={choiceSummary(choice)} button={choice.swapOpen && <Button type="button" variant="soft" disabled={busy} onClick={() => { setReplace({}); setAsking(null); setProblem(undefined); }}>Replace one</Button>} />
-    : <CountLine text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
+    : <CountLine id={countId} text={out ? `Replacing ${out.name}. Choose its replacement.` : 'Choose one to replace.'} button={!asking && cancel} />;
+  // Complete: no pick is open, or none of the options can be taken (an unmet prerequisite would keep the button off for ever). Judged on the whole choice, never on the rows a search leaves.
+  const complete = choice.open === 0 || !choice.options.some((o) => o.available);
   return (
     <PickerDialog
       title={choice.name}
-      // [C] The Features tab's own icon (FifthEditionCharacterEditor), for a feature's option.
-      icon={BookOpen}
+      // The class's symbol, as its feature rows on the sheet carry it.
+      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
       what="options"
       action={replace && !out ? 'Replace' : 'Choose'}
       search={search}
@@ -129,6 +134,8 @@ export function ChoicePicker({ choice, change, onClose, replacing: startReplacin
       toggles={{
         onUnpick: (id) => void run({ action: 'unpick', feature: choice.feature, option: choice.picked.find((p) => p.option === id)!.name }),
         problem,
+        complete,
+        countId,
         noSearch: choice.picked.length + choice.options.length < SEARCH_FROM,
         summary: (
           <>
@@ -190,6 +197,9 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       action="Choose"
       maxLevel={learn.level}
       classLists={learn.list ? [learn.list] : undefined}
+      // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
+      byClass={!learn.list}
+      icon={<SymbolGlyph src={choiceSymbol(choice.className).src} />}
       onPick={(spell) => { void run({ action: 'learn', feature: choice.feature, option: pick.name, spellId: spell.id }); return ''; }}
       onClose={onClose}
       rowState={(spell) => {
@@ -200,6 +210,9 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
       toggles={{
         onUnpick: (spell) => void run({ action: 'forget', feature: choice.feature, option: pick.name, spell: spell.name }),
         problem,
+        // Off while picks are open; SpellPicker turns it on where the whole library has nothing left to choose.
+        complete: learn.open === 0,
+        countId,
         summary: <CountLine id={countId} text={learnSummary(learn)} />,
       }}
     />

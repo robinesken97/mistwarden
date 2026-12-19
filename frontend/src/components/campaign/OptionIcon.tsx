@@ -40,6 +40,12 @@ const ICONS: Record<string, Icon> = {
 /** The icon for a row, by its kind and name; the kind's generic one for any name that is not an SRD species'. */
 export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
 
+/** A library symbol as a plain 20 px glyph in the surrounding text colour (a title tile's, a sub-header's), its picture used as a mask: one ink with the line icons beside it. */
+export function SymbolGlyph({ src, className = 'size-5' }: { src: string; className?: string }) {
+  const mask = `url("${src}") center / contain no-repeat`;
+  return <span aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
+}
+
 export default function OptionIcon({ kind, name, picture, className = 'size-10', ring = OPTION_RING[kind], icon }: {
   kind: OptionKind; name: string; picture?: string; className?: string;
   /** The ring's colour instead of the tab's (the sheet's features ring by origin). */
