@@ -38,6 +38,8 @@ const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
 const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
+/** The list of a dice log (rules §6, the dice panel and the sheet's roll log alike): 16 px of ink from the hairline to an entry's first words, between all its lines and from its last words to the next hairline. */
+export const LOG_AIR = '[--row-air:1rem] [--row-l2:1rem]';
 /** The total's column: one width for every card of a list (the list sets --roll-total to its longest), the number centred in it, in capitals only. */
 export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
 

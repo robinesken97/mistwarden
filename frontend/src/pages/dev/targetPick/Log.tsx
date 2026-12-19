@@ -25,7 +25,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
-import { KIND_INK, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
+import { KIND_INK, LOG_AIR, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
 import DieBox from '@/components/ui/DieBox';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -427,7 +427,7 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
     : { '--total-col': digits > 2 ? '8rem' : '7rem' };
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.
-    <ul className={cn('row-list [--row-air:1rem] [--row-l2:1rem]', form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--dmg-digits': `${amountDigits}ch`, ...columns } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
+    <ul className={cn('row-list', LOG_AIR, form === 'narrow' && '@container')} style={{ '--roll-total': `${digits}ch`, '--dmg-digits': `${amountDigits}ch`, ...columns } as CSSProperties} aria-label={`Rolls of ${event.spell?.name}`}>
       <CastEntry spell={spell} event={event} sent={sent} form={form} />
       {sent.targets.map((t) => t.outcome === null
         ? <PendingSaveEntry key={(t.creature as CombatCreature).tokenId} spell={spell} tokenId={(t.creature as CombatCreature).tokenId} />

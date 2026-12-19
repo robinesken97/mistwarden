@@ -17,7 +17,7 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
-import DiceResult, { rollColumns } from './DiceResult';
+import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -937,8 +937,8 @@ export default function DiceRoller() {
       {/* Roll list — a running log, oldest first, like the chat beside it.
           It takes the room the controls leave and is the panel's one scroll
           area; on the compact layout the controls keep their own height. */}
-      {/* -mb-3: the last row's own 12 px of air is the log's end, so the controls' hairline stands 16 px of ink under it. */}
-      <div className="relative flex-1 min-h-0 flex flex-col -mb-3">
+      {/* -mb-4: the last row's own 16 px of air (LOG_AIR) is the log's end, so the controls' hairline stands 16 px of ink under it. */}
+      <div className="relative flex-1 min-h-0 flex flex-col -mb-4">
       <div
         ref={rollsContainerRef}
         onScroll={handleRollsScroll}
@@ -961,9 +961,9 @@ export default function DiceRoller() {
           // Oldest at the top, newest at the bottom, like the chat panel beside
           // it. `shownRolls` is newest-first in state, so this reverses a copy
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
-          // list: 12 px of air over and under each, a hairline between, and the
+          // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          <div className="row-list" style={rollColumns(shownRolls)}>
+          <div className={cn('row-list', LOG_AIR)} style={rollColumns(shownRolls)}>
             {[...shownRolls].reverse().map((roll) => (
               <Fragment key={rollKey(roll)}>
               <DiceResult
@@ -974,7 +974,7 @@ export default function DiceRoller() {
                 damageByType={damageByType(roll)}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
-                <div className="flex justify-end pt-u4 pb-u12">
+                <div className="flex justify-end pb-u8">
                   <Button
                     type="button"
                     variant="soft"
