@@ -32,7 +32,7 @@ import { campaignLibrary } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 
 type Refusal = { ok: false; status: 400 | 404; error: string };
-const notHere: Refusal = { ok: false, status: 404, error: 'Character not found' };
+const notHere: Refusal = { ok: false, status: 404, error: 'Character not found.' };
 
 /** The choices of a stored character; with `levelUp`, what taking that class to that level opens. */
 export async function listChoices(characterId: string, levelUp?: { className: string; level: number }): Promise<{ ok: true; choices: ChoiceView[]; levelUp?: LevelUpChoice[] } | Refusal> {
@@ -89,7 +89,7 @@ export async function changeChoice(characterId: string, change: ChoiceChange): P
     else if (change.action === 'forget') result = forgetChoiceSpell(fresh.data, rows, change);
     else {
       const spell = await librarySpell(tx, fresh.campaignId, change.spellId);
-      if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library' };
+      if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' };
       result = learnChoiceSpell(fresh.data, rows, { feature: change.feature, option: change.option, spell });
     }
     if (!result.ok) return { ok: false, status: 400, error: result.error };

@@ -10,6 +10,7 @@
 //   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
 //                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
 //                                           die and bin beside the row's end, else one ... menu)
+//   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
@@ -87,7 +88,7 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
