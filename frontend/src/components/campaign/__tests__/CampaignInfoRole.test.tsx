@@ -46,3 +46,14 @@ it('draws no pill for roleLook plain, and a capital-trimmed pill otherwise', () 
   expect(screen.getByText('Dungeon Master').closest('.rounded-full')).not.toBeNull();
   expect(screen.getByText('Dungeon Master').className).toContain('cap_alphabetic');
 });
+
+it('gives the plain role the same full ink as the values above, and lowers only the pill-baseline pill', () => {
+  context.userRole = CampaignRole.GM;
+  const { rerender } = render(<CampaignInfo onLeft={vi.fn()} roleLook="plain" />);
+  expect(screen.getByText('Dungeon Master').className).toContain('text-ink');
+  expect(screen.getByText('Dungeon Master').className).not.toContain('text-ink-muted');
+  rerender(<CampaignInfo onLeft={vi.fn()} roleLook="pill-baseline" />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')?.className).toContain('translate-y-');
+  rerender(<CampaignInfo onLeft={vi.fn()} />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')?.className).not.toContain('translate-y-');
+});

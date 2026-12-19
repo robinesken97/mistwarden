@@ -26,10 +26,11 @@ interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
   onLeft: (revoked: AccessRevoked) => void;
   /**
-   * The "Your role" row's value (Robin 18.12./19.12., "nicht mehr vertikal zentriert mit your role"), two looks until he picks: 'pill' (today: capitals of the words,
-   * the frame and the label on one middle, rules §3) or 'plain' (no pill, a muted word on the label's line, rules §2).
+   * The "Your role" row's value (Robin 18.12./19.12., "nicht mehr vertikal zentriert mit your role"), three looks until he picks: 'pill' (today: capitals of the words,
+   * the frame and the label on one middle, rules §3), 'plain' (no pill, a word on the label's line like the other values, rules §2) or 'pill-baseline'
+   * (the pill's 12 px word on the label's baseline, the frame moving with it: breaks §3's shared middle on purpose, a picture for Robin's decision).
    */
-  roleLook?: 'pill' | 'plain';
+  roleLook?: 'pill' | 'plain' | 'pill-baseline';
 }
 
 /**
@@ -167,11 +168,12 @@ export default function CampaignInfo({ onLeft, roleLook = 'pill' }: CampaignInfo
             <Row
               title="Your role"
               trailing={roleLook === 'plain' ? (
-                // No pill (rules §2: a role that cannot change has none): a muted word on the label's cap band.
-                <span className="text-base text-ink-muted [text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
+                // No pill (rules §2: a role that cannot change has none): a word in full ink on the label's cap band, like the values above.
+                <span className={`${VALUE} [text-box:trim-both_cap_alphabetic]`}>{CAMPAIGN_ROLE_LABEL[userRole]}</span>
               ) : (
                 <span
-                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${
+                  // pill-baseline: half the difference of the 16 px label's and the 12 px word's capitals (0.727 em: 11.63 - 8.72 = 2.9, half 1.45, rounded to 1.5 so the frame stays on whole device pixels at 2x) lowers the whole pill, so the word stands on the label's baseline.
+                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${roleLook === 'pill-baseline' ? 'translate-y-[1.5px]' : ''} ${
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
