@@ -115,8 +115,9 @@ describe('a sheet at half height', () => {
     const tab = screen.getByRole('button', { name: 'Chat tab' });
     tab.focus();
     rerender(<Sheet open />);
-    await nextFrame();
-    expect(screen.getByRole('heading', { name: 'Chat' })).toHaveFocus();
+    // The sheet mounted closed is hidden until its opening clears that, which
+    // can take more than one frame on a busy machine.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chat' })).toHaveFocus());
 
     rerender(<Sheet open={false} />);
     expect(tab).toHaveFocus();
