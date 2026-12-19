@@ -7,7 +7,7 @@
 // symbols (utils/libraryRowContent.ts, classPicture).
 // ============================================
 
-import type { OptionKind } from '@/utils/libraryRowContent';
+import { classSymbol, type OptionKind } from '@/utils/libraryRowContent';
 
 export const SRD_SPECIES_NAMES = ['dragonborn', 'dwarf', 'elf', 'gnome', 'half-elf', 'half-orc', 'halfling', 'human', 'tiefling'] as const;
 
@@ -21,3 +21,13 @@ export function optionIconKey(kind: OptionKind, name: string): string {
 export const OPTION_RING: Record<OptionKind, string> = {
   species: '#6f9a5a', class: '#8a6fc9', background: '#4f9aa8', feat: '#c9a24f', condition: '#c9605a',
 };
+
+/** The ring of a choice's symbol: the sheet's class rows' (FeatureGroups RING.Class), so a feature's row and its picker's rows are one look. */
+export const CHOICE_RING = 'var(--color-info-ink)';
+
+/** An option's own symbol by its name (lower case), as a picture URL. None yet: Robin picks them from a picture choice; add one here and every picker row shows it. */
+const OPTION_PICTURES: Readonly<Record<string, string>> = {};
+
+/** The symbol of a choice's option: its own where one is listed, else its class's (the generic class symbol where the class has none). An empty option name gives the class's, for the picker's title tile and the sheet's choice row. */
+export const choiceSymbol = (className: string | undefined, option = ''): { src: string; ring: string } =>
+  ({ src: OPTION_PICTURES[option.trim().toLowerCase()] ?? classSymbol({ name: className ?? '' }).src, ring: CHOICE_RING });

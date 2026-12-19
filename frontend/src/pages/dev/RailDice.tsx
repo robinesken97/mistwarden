@@ -19,6 +19,8 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { SAMPLE_VIEWERS, sampleEvents, sampleRolls } from './eventSample';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { PanelHeader } from '@/components/ui';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
@@ -32,6 +34,7 @@ import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { cn } from '@/utils/cn';
 import { withDamageParts } from '@/utils/rules/effects/damageParts';
 import type { DamageType } from '@/utils/rules/effects/model';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 const ME = { id: 'u-me', displayName: 'Mara' };
 const ILSE = { id: 'u-ilse', displayName: 'Ilse' };
@@ -141,6 +144,8 @@ interface State {
   refuse?: string;
   /** A 5E character of mine holding inspiration, so my newest d20 roll offers Reroll (Inspiration). */
   inspiration?: boolean;
+  /** The combat events this viewer was sent (the store the panel reads). */
+  events?: Record<string, CombatEventSent>;
 }
 
 const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS[i % ROLLS.length], id: `many-${i}`, timestamp: new Date(Date.now() - (60 - i) * 60_000).toISOString() }));
@@ -162,6 +167,8 @@ const STATES: Record<string, State> = {
   footer: { role: 'PLAYER', rolls: [], macros: [] },
   types: { role: 'PLAYER', rolls: TYPES, macros: [] },
   dice: { role: 'PLAYER', rolls: DICE, macros: [] },
+  // Combat events between ordinary rolls, as the GM is sent them; events-caster, events-target and events-onlooker: as that player is.
+  ...Object.fromEntries(SAMPLE_VIEWERS.map((viewer): [string, State] => [viewer === 'gm' ? 'events' : `events-${viewer}`, { role: viewer === 'gm' ? 'GM' : 'PLAYER', rolls: sampleRolls(viewer), macros: [], events: sampleEvents(viewer) }])),
 };
 
 const noop = () => undefined;
@@ -238,6 +245,8 @@ export default function RailDice() {
     characters: state.inspiration ? [{ id: 'ch-brann', userId: ME.id, name: 'Brann', gameSystem: 'FIFTH_EDITION' }] : [],
   }) as unknown as Campaign, [state]);
 
+  useState(() => { useCombatEvents.setState({ events: state.events ?? {} }); return null; });
+
   // The api's two reads, answered here; the panel's own tests do the same.
   useMemo(() => {
     (api as unknown as Record<string, unknown>).getDiceRolls = async () => ({ rolls: state.rolls.filter((r) => r.secret && r.userId === ME.id) });
@@ -293,7 +302,7 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} />}
+        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} attackInHead={params.get('attack') === 'head'} />}
       </div>
       {params.get('adv') === 'compare' && <AdvCompare />}
     </div>

@@ -527,9 +527,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               classLists={spellLists}
               onClose={() => setPicking(false)}
               onPick={(s) => {
-                if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
+                if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
                 setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id }]);
-                return `Added ${s.name}`;
+                return `Added ${s.name}.`;
               }}
             />
           )}

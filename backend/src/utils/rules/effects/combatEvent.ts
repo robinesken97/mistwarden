@@ -65,6 +65,8 @@ export interface CombatRoll {
   rollId: string | null;
   total: number;
   face: number | null;
+  /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
+  secret?: true;
 }
 
 /** The damage rolled, by type (rules/effects/damageParts.ts damageByType; one part of type null where the roll had no types). Public: the dice are on the table. */

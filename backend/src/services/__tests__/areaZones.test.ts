@@ -42,6 +42,15 @@ describe('a zone effect', () => {
     expect(zoneEffect(area({ effect: 'slowed' }), 0)?.name).toBe('Slowed');
   });
 
+  it('never gives a condition (a combat event puts those on, so none is doubled), for any area effect', () => {
+    for (const effect of ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection', 'courage', 'light', 'dimLight'] as const) {
+      for (const damage of [null, '5d8']) {
+        const row = zoneEffect(area({ effect, damage }), 2);
+        expect(row?.modifiers.filter((m) => m.kind === 'condition') ?? []).toEqual([]);
+      }
+    }
+  });
+
   it('is a bonus to every save for Aura of Protection', () => {
     expect(zoneEffect(area({ effect: 'protection' }), 3)).toEqual({
       name: 'Aura of Protection', source: { kind: 'area', name: 'Aura of Protection', id: 'a' },
