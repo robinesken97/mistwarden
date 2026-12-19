@@ -29,8 +29,9 @@ interface CampaignInfoProps {
    * The "Your role" row's value (Robin 18.12./19.12., "nicht mehr vertikal zentriert mit your role"), three looks until he picks: 'pill' (today: capitals of the words,
    * the frame and the label on one middle, rules §3), 'plain' (no pill, a word on the label's line like the other values, rules §2) or 'pill-baseline'
    * (the pill's 12 px word on the label's baseline, the frame moving with it: breaks §3's shared middle on purpose, a picture for Robin's decision).
+   * 'pill-up1' / 'pill-up2' (Robin 19.12., "nur höher, 2px oder so"): the pill's frame raised 1 / 2 px above today's place, by its margin in the row's centring.
    */
-  roleLook?: 'pill' | 'plain' | 'pill-baseline';
+  roleLook?: 'pill' | 'plain' | 'pill-baseline' | 'pill-up1' | 'pill-up2';
 }
 
 /**
@@ -173,7 +174,8 @@ export default function CampaignInfo({ onLeft, roleLook = 'pill' }: CampaignInfo
               ) : (
                 <span
                   // pill-baseline: half the difference of the 16 px label's and the 12 px word's capitals (0.727 em: 11.63 - 8.72 = 2.9, half 1.45, rounded to 1.5 so the frame stays on whole device pixels at 2x) lowers the whole pill, so the word stands on the label's baseline.
-                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${roleLook === 'pill-baseline' ? 'translate-y-[1.5px]' : ''} ${
+                  // pill-up1 / pill-up2: a negative top margin of 2 / 4 px takes that much off the pill's margin box above, so the row's centring (align-items: center) puts the frame 1 / 2 px higher; the margin box is smaller than the frame, so the row keeps its height.
+                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${roleLook === 'pill-baseline' ? 'translate-y-[1.5px]' : roleLook === 'pill-up1' ? '-mt-0.5' : roleLook === 'pill-up2' ? '-mt-1' : ''} ${
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
