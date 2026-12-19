@@ -2058,6 +2058,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
       }
     }
 
+    const isGm = req.campaignMembership?.role === 'GM';
     // One row beyond the page: its presence is what says there is more, exactly,
     // where a count of all messages cannot — the count would include the dice
     // rows this endpoint filters out.
@@ -2079,7 +2080,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // The type marks a whisper private and the recipient says who it is
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
-          messagesVisibleTo(userId),
+          messagesVisibleTo(userId, isGm),
           ...(cursor
             ? [
                 {
@@ -2107,7 +2108,6 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const isGm = req.campaignMembership?.role === 'GM';
     const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,

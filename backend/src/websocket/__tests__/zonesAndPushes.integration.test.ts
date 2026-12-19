@@ -5,7 +5,8 @@
  *
  * - A zone's dice (services/areaZones.ts zoneDamage), by every way it meets a creature: the table's where every player is
  *   sent the creature; else the GM's, and the controlling player's, the save beside them too.
- * - A surprised caster does not move its area (services/areaMove.ts).
+ * - A push's chat line (services/forcedMove.ts): the players' only where each is sent the creature pushed, and without the
+ *   spell and the caster of a secret event; the GM's always whole.
  *
  * Every "was sent nothing" is read after barrier(), beside a check that the GM was sent it. Requires PostgreSQL at DATABASE_URL.
  */
@@ -273,5 +274,75 @@ describe('a zone\'s dice on a creature some player is not sent', () => {
     await barrier();
     for (const who of ['alice', 'bob'] as const) expect(await zoneRolls(who)).toEqual(both([]));
     expect(await zoneRolls('gm')).toEqual(both(['damage Unknown creature', 'save Brannoc']));
+  });
+});
+
+describe('the chat line of a push', () => {
+  type Line = { content: string; type?: string; metadata: Record<string, unknown> | null };
+  const push = (who: Who, data: Record<string, unknown>) => ask(who, 'token.push', { mapId, feet: 10, direction: 'away', ...data });
+  const live = (who: Who) => of<Line>(who, 'chat.system').map((m) => m.content);
+  const stored = async (who: Who) => ((await agents[who].get(`/api/campaigns/${campaignId}/messages`).expect(200)).body as { messages: Line[] }).messages;
+  /** What each member reads of it, oldest first, live and in the stored chat alike. */
+  const lines = async (who: Who) => {
+    const kept = (await stored(who)).map((m) => m.content).reverse();
+    expect(kept).toEqual(live(who));
+    return kept;
+  };
+  const thunderwave = async (who: Who, data: Record<string, unknown>) => {
+    const asked = await ask(who, 'combat.request', { kind: 'save', mapId, ability: 'con', dc: 30, spell: { name: 'Thunderwave', slotLevel: 1 }, ...data });
+    expect(asked).toMatchObject({ ok: true });
+    return asked.eventId!;
+  };
+
+  it('a creature one player is not sent: the GM\'s line alone, granted or free', async () => {
+    await wallAt(600, { mage: [8, 8] });
+    const eventId = await thunderwave('gm', { actorTokenId: 'lock', targetTokenIds: ['orc'] });
+    await until(() => of('gm', 'combat.event').some((e) => e.id === eventId && (e.stage === 'resolved' || e.stage === 'applied')), 'the save');
+    expect(await push('alice', { tokenId: 'orc', fromTokenId: 'lock', eventId })).toMatchObject({ ok: true, result: { movedFt: 10 } });
+    expect(await push('gm', { tokenId: 'orc', fromTokenId: 'lock', feet: 5, source: 'Thunderwave' })).toMatchObject({ ok: true, result: { movedFt: 5 } });
+    await barrier();
+    expect(await lines('gm')).toEqual(['Grishnak is pushed 10 ft away from Aldra (Thunderwave).', 'Grishnak is pushed 5 ft away from Aldra (Thunderwave).']);
+    for (const who of ['alice', 'bob'] as const) {
+      expect(of(who, 'chat.system')).toEqual([]);
+      expect(await stored(who)).toEqual([]);
+    }
+    expect((await stored('gm'))[0].metadata).not.toHaveProperty('gmContent');
+  });
+
+  it('a creature every player is sent: one line for all, beside the chat\'s other lines', async () => {
+    // Rows of the kinds the filter must leave alone: no metadata, and metadata without the GM's line.
+    await prisma.message.create({ data: { campaignId, type: 'SYSTEM', content: 'plain', createdAt: new Date(1) } });
+    await prisma.message.create({ data: { campaignId, type: 'SYSTEM', content: 'tagged', metadata: { action: 'x' }, createdAt: new Date(2) } });
+    expect(await push('gm', { tokenId: 'orc', fromTokenId: 'lock', direction: 'toward', feet: 5 })).toMatchObject({ ok: true });
+    expect(await push('gm', { tokenId: 'mage', fromTokenId: 'orc', feet: 10, source: 'Thunderwave' })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) {
+      expect((await stored(who)).map((m) => m.content)).toEqual([
+        'Robed Man is pushed 10 ft away from Grishnak (Thunderwave).', 'Grishnak is not pulled: another creature is in the way.', 'tagged', 'plain',
+      ]);
+      expect(live(who)).toContain('Robed Man is pushed 10 ft away from Grishnak (Thunderwave).');
+    }
+  });
+
+  it('a secret event: the players read the push, not the spell nor who cast it; the GM reads both', async () => {
+    const eventId = await thunderwave('gm', { actorTokenId: 'orc', targetTokenIds: ['mage'], secret: true });
+    await until(() => of('gm', 'combat.event').some((e) => e.id === eventId && (e.stage === 'resolved' || e.stage === 'applied')), 'the save');
+    expect(await push('gm', { tokenId: 'mage', fromTokenId: 'orc', eventId, source: 'Thunderwave' })).toMatchObject({ ok: true, result: { movedFt: 10 } });
+    await barrier();
+    for (const who of ['alice', 'bob'] as const) {
+      expect(of(who, 'combat.event')).toEqual([]);
+      expect(await lines(who)).toEqual(['Robed Man is pushed 10 ft away from a point.']);
+      expect(JSON.stringify([of(who, 'chat.system'), await stored(who)])).not.toMatch(/Thunderwave|Grishnak|gmContent/);
+    }
+    expect(await lines('gm')).toEqual(['Robed Man is pushed 10 ft away from Grishnak (Thunderwave).']);
+  });
+
+  it('a pusher one player is not sent is not named to the players', async () => {
+    // Both characters and the orc stand east of the wall, the mage west of it.
+    await wallAt(600, { lock: [14, 5], orc: [15, 11], mage: [10, 11] });
+    expect(await push('gm', { tokenId: 'orc', fromTokenId: 'mage', feet: 5 })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of ['alice', 'bob'] as const) expect(await lines(who)).toEqual(['Grishnak is pushed 5 ft away from a point.']);
+    expect(await lines('gm')).toEqual(['Grishnak is pushed 5 ft away from Robed Man.']);
   });
 });

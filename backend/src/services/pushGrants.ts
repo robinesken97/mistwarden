@@ -79,6 +79,8 @@ export interface PushGrant extends PushRule {
   tokenId: string;
   /** The event's actor's token: the push goes away from it. */
   fromTokenId: string;
+  /** The event is secret: the players' chat line names neither its spell nor its caster (forcedMove.ts). */
+  secret?: true;
 }
 
 /**
@@ -98,7 +100,7 @@ export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasF
   if (rule.on === 'fail' && target.outcome !== 'fail') return `${rule.source} pushes only a creature that fails its save.`;
   if (rule.on === 'hit' && target.outcome !== 'hit') return `${rule.source} pushes only a creature it hits.`;
   if (rule.feature && !hasFeature(rule.feature)) return `${event.actor.name} has no ${rule.source}.`;
-  return { ...rule, eventId: event.id, tokenId, fromTokenId: event.actor.tokenId };
+  return { ...rule, eventId: event.id, tokenId, fromTokenId: event.actor.tokenId, ...(event.secret && { secret: true as const }) };
 }
 
 /**
