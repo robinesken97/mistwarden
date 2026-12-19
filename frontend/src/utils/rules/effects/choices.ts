@@ -286,7 +286,8 @@ export function sheetChoices(data: unknown, rows: readonly MappingRow[]): Choice
 
 export type ChoiceResult = { ok: true; sheet: Record<string, unknown>; view: ChoiceView; learn?: LearnSpells } | { ok: false; error: string };
 
-const refuse = (error: string): ChoiceResult => ({ ok: false, error });
+// A refusal is a sentence the picker shows as it stands (rules §6: it ends with a period).
+const refuse = (error: string): ChoiceResult => ({ ok: false, error: `${error}.` });
 
 /** The sheet's features as an array the editor writes: a typed list becomes entries. */
 const featureList = (sheet: Record<string, unknown>): unknown[] =>
@@ -344,8 +345,11 @@ function pickRefusal(sheet: Record<string, unknown>, r: Resolved, all: readonly 
   if (view.picked.some((p) => p.option === id)) return `${view.picked.find((p) => p.option === id)!.name} is picked already`;
   const o = view.options.find((x) => x.option === id);
   if (!o) return `${option} is not an option of ${r.choice.name}`;
-  if (o.unmet.length) return `${o.name} needs ${o.unmet.join(', ')}`;
-  if (view.open === 0) return `${r.choice.name} has ${view.count === 0 ? 'no picks at this level' : `all ${view.count} picks`}`;
+  // 'taken already' is no prerequisite: it reads "is taken already", the others "needs ...".
+  const needs = o.unmet.filter((u) => u !== 'taken already');
+  const faults = [needs.length > 0 && `needs ${needs.join(', ')}`, needs.length < o.unmet.length && 'is taken already'].filter(Boolean);
+  if (faults.length) return `${o.name} ${faults.join(' and ')}`;
+  if (view.open === 0) return `${r.choice.name} has ${view.count === 0 ? 'no picks at this level' : 'no picks left'}`;
   if (o.detail === 'required' && !detail?.trim()) return `${o.name} needs a text`;
   return null;
 }
