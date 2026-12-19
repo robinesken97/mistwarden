@@ -4,10 +4,10 @@
 // the target-pick dev page so the live trigger card reads like the save card.
 // ============================================
 
-import { Target } from 'lucide-react';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import AbilityWord from './AbilityWord';
+import ElementIcon from './ElementIcon';
 
 /** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
 export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
@@ -19,13 +19,13 @@ export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[verti
 export const DC_ABILITY_GAP = 'ml-2';
 
 /**
- * "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The concentric target is lucide's.
+ * "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The target is the picked arrow-in-target symbol (ElementIcon dc).
  * With `ability`, the pair "DC 15 [symbol] DEX" as one unit that never breaks inside (a line too short takes it whole).
  */
 export default function DcPart({ dc, ability, className }: { dc: number; ability?: Ability; className?: string }) {
   return (
     <span data-dc="" className={cn('whitespace-nowrap', className)}>
-      <Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
+      <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
       {ability && <AbilityWord ability={ability} className={DC_ABILITY_GAP} />}
     </span>
   );

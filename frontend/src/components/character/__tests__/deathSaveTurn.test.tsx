@@ -48,6 +48,18 @@ describe('useDeathSaves', () => {
     expect(due(down)).toBe(false);
   });
 
+  it('is due off the character’s turn where the order says its save is owed from a turn Next Round passed over', () => {
+    const socket = fakeSocket();
+    const due = (characterId: string, data: typeof down = down) => renderHook(() => useDeathSaves({ socket: socket as never, characterId, data, mayRoll: true })).result.current.due;
+    useGameStore.getState().setCombatState({ ...combat('t9', 'c1'), deathSavesOwed: ['c1', 'c2'] });
+    expect(due('c1')).toBe(true);
+    expect(due('c2')).toBe(true);
+    expect(due('c3')).toBe(false);
+    expect(due('c1', { ...down, hp: { current: 3, maximum: 20 } })).toBe(false);
+    useGameStore.getState().setCombatState({ ...combat('t9', 'c1'), active: false, deathSavesOwed: ['c1'] });
+    expect(due('c1')).toBe(false);
+  });
+
   it('rolls on the server or by hand, and accepts a proposal through deathSave.accept', () => {
     const socket = fakeSocket();
     useGameStore.getState().setCombatState(combat('t1', 'c1'));

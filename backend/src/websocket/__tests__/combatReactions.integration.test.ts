@@ -24,6 +24,8 @@ import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { TURN_ATTACK_OPEN, TURN_CARDS_OPEN } from '../../services/combatEvents';
 
 jest.setTimeout(40000);
 
@@ -67,6 +69,7 @@ const economy = (tokenId: string) => getState(campaignId).combatants.find((c) =>
 const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; eventId?: string }>;
 const last = (who: Who, id: string) => heard[who].filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent).at(-1);
 const offersTo = (who: Who) => heard[who].filter(([e]) => e === 'reaction.offer').map(([, p]) => p as ReactionOffer);
+const offerOpenFor = (who: Who) => offersTo(who).some((o) => !resolvedTo(who).some((r) => r.id === o.id));
 const resolvedTo = (who: Who) => heard[who].filter(([e]) => e === 'reaction.resolved').map(([, p]) => p as { id: string; choice: string; by: string });
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 100; i++) {
@@ -275,6 +278,19 @@ describe('who is asked', () => {
     expect(offersTo('gm')).toEqual([]);
   });
 
+  it('asks no confused creature (SRD 5.1: it can\'t take reactions), and refuses a card taken once it is confused', async () => {
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: wizardId }], sourceTokenId: 'orc', effect: srdSpellEffect('Confusion') })).toMatchObject({ ok: true });
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: false, error: 'Confusion: it cannot take reactions' });
+    expect(economy('pc')?.reaction).not.toBe(true);
+    expect((await sheetOf(wizardId)).spellcasting.slots[1]).toEqual({ total: 2, expended: 0 });
+    heard.alice = [];
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(offersTo('alice')).toEqual([]);
+  });
+
   it('asks no player about a secret attack', async () => {
     const { eventId } = await orcAttack('pc', AC, { secret: true });
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
@@ -369,6 +385,39 @@ describe('a creature in a form', () => {
     expect((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data).toMatchObject({ hp: { current: 300, form: { current: 90 } } });
   });
 
+  it('lets a later ray of a cast begun this turn go on in Wild Shape (SRD 5.1, Wild Shape), never in Polymorph, and still checks its casting options', async () => {
+    const ray = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Scorching Ray', slotLevel: 2 } };
+    const first = await ask('alice', 'combat.request', ray) as { ok: boolean; groupId?: string };
+    expect(first).toMatchObject({ ok: true });
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('alice', 'combat.request', { ...ray, groupId: first.groupId })).toMatchObject({ ok: true, groupId: first.groupId });
+    expect((await ask('alice', 'combat.request', { ...ray, groupId: first.groupId, casting: { metamagic: ['Quickened Spell'] } })).error).not.toBe('A creature in a form cannot cast spells');
+    expect(await ask('alice', 'combat.request', ray)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+    await setSheet(wizardId, formed(wizard(), 'form'));
+    expect(await ask('alice', 'combat.request', { ...ray, groupId: first.groupId })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
+  it('refuses in Wild Shape a ray of a group begun in an earlier turn: no cast goes on from an old group', async () => {
+    const ray = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Scorching Ray', slotLevel: 2 } };
+    const first = await ask('alice', 'combat.request', ray) as { ok: boolean; groupId?: string };
+    expect(first).toMatchObject({ ok: true });
+    // The next turn: the group's turn is over.
+    setState(campaignId, { ...getState(campaignId), currentTokenId: 'pc' });
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('alice', 'combat.request', { ...ray, groupId: first.groupId })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
+  it('lets the bolt of a Call Lightning the druid concentrates on go on in Wild Shape, never without the concentration nor in Polymorph', async () => {
+    const bolt = { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'dex', dc: 13, spell: { name: 'Call Lightning', slotLevel: 3 } };
+    const concentrating = { ...wizard(), concentration: { spell: 'Call Lightning', startedAt: 1 } };
+    await setSheet(wizardId, formed(concentrating, 'own'));
+    expect(await ask('gm', 'combat.request', bolt)).toMatchObject({ ok: true });
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('gm', 'combat.request', bolt)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+    await setSheet(wizardId, formed(concentrating, 'form'));
+    expect(await ask('gm', 'combat.request', bolt)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
   it('refuses a cast by a creature in a form, with or without casting options', async () => {
     for (const mind of ['own', 'form'] as const) {
       await setSheet(wizardId, formed(wizard(), mind));
@@ -378,6 +427,96 @@ describe('a creature in a form', () => {
     }
     await setSheet(wizardId, wizard());
     expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Fire Bolt' } })).toMatchObject({ ok: true });
+  });
+});
+
+describe('a turn with a card open (#434 vs the reaction window)', () => {
+  /** The fight on `tokenId`'s turn, with a turn id as a started fight has. */
+  const turnOf = (tokenId: string, turnId: string) => setState(campaignId, { ...getState(campaignId), currentTokenId: tokenId, turnId });
+
+  it('refuses the GM\'s Next and Next Round while a card of the turn is open; with skipCards the card closes as Skip and the turn passes', async () => {
+    turnOf('orc', 'turn-orc');
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc' })).toEqual({ ok: false, error: TURN_CARDS_OPEN });
+    expect(await ask('gm', 'initiative.nextRound', { turnId: 'turn-orc' })).toEqual({ ok: false, error: TURN_CARDS_OPEN });
+    expect(getState(campaignId).currentTokenId).toBe('orc');
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc', skipCards: true })).toMatchObject({ ok: true, advanced: true });
+    expect(getState(campaignId).currentTokenId).toBe('pc');
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+    expect(economy('pc')?.reaction).not.toBe(true);
+  });
+
+  it('refuses a player\'s End turn while their attack waits for a reaction, naming neither the card nor its creature', async () => {
+    turnOf('pc', 'turn-pc');
+    await ask('alice', 'combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'bob', roll: { expression: '1d1+29' },
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] },
+    });
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    const refused = await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' });
+    expect(refused).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    expect(refused.error).not.toMatch(/Brannoc|Uncanny|reaction|card/i);
+    // A player's skipCards changes nothing.
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc', skipCards: true })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    expect(offerOpenFor('bob')).toBe(true);
+    expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'skip' })).toMatchObject({ ok: true });
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toMatchObject({ ok: true, advanced: true });
+  });
+
+  it('passes Next Round with skipCards: the card closes as Skip and its event goes on before the round turns', async () => {
+    turnOf('orc', 'turn-orc');
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('gm', 'initiative.nextRound', { turnId: 'turn-orc', skipCards: true })).toMatchObject({ ok: true, advanced: true });
+    // Applied before the answer: the skip's event went on in its own turn.
+    expect(last('gm', eventId!)?.stage).toBe('applied');
+    expect(getState(campaignId).round).toBe(2);
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+  });
+
+  it('lets a player\'s End turn pass where their copy masks the reaction window: a refusal would tell them the creature has a reaction', async () => {
+    // A thug with Uncanny Dodge on the GM's own sheet: no member reads it whole, so Aldra's copy says `rolled`.
+    const thugId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Thug', gameSystem: 'FIFTH_EDITION', data: toJson(rogue()) } })).id;
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'thug', name: 'Thug', position: { x: 4, y: 1 }, characterId: thugId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null }]) } });
+      setState(campaignId, { ...getState(campaignId), combatants: [...getState(campaignId).combatants, combatant('thug', 'npc')] });
+      turnOf('pc', 'turn-pc');
+      const { eventId } = await ask('alice', 'combat.request', {
+        kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'thug', roll: { expression: '1d1+29' },
+        damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'slashing' }] },
+      });
+      await until(() => offersTo('gm').length === 1, "the thug's card (the GM's)");
+      expect(last('alice', eventId!)?.stage).toBe('rolled');
+      expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toMatchObject({ ok: true, advanced: true });
+      // The GM's card stays open: it is the GM's to answer.
+      expect(offerOpenFor('gm')).toBe(true);
+    } finally {
+      await prisma.character.deleteMany({ where: { id: thugId } });
+    }
+  });
+
+  it('lets a card of an earlier turn hold no later one', async () => {
+    turnOf('orc', 'turn-orc');
+    await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    turnOf('bob', 'turn-bob');
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-bob' })).toMatchObject({ ok: true, advanced: true });
+  });
+});
+
+describe('a surprised actor (SRD 5.1, Surprise)', () => {
+  it('is refused an attack or a cast on its first turn, and nothing is rolled or stored', async () => {
+    const state = getState(campaignId);
+    state.combatants.find((c) => c.tokenId === 'orc')!.surprised = true;
+    setState(campaignId, state);
+    const before = await prisma.combatEvent.count({ where: { campaignId } });
+    expect(await orcAttack('pc', AC)).toEqual({ ok: false, error: 'Surprised: no move and no action on its first turn' });
+    expect(await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 12 })).toEqual({ ok: false, error: 'Surprised: no move and no action on its first turn' });
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(before);
+    await quiet();
+    expect(heard.gm.some(([e]) => e === 'dice.rolled')).toBe(false);
   });
 });
 
