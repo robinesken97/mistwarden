@@ -15,6 +15,7 @@ const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'cozyvtt-archive-ruleset-'
 process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
 
 import { importCampaign } from '../campaignImporter';
+import { CampaignSettingsSchema } from '../../validators/campaignImport';
 import { prepareCampaignExport } from '../campaignExporter';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
 
@@ -55,4 +56,14 @@ it('keeps the edition, the rule parameters and the content policy through an exp
 
 it('a campaign that never set them is a 2014 campaign, and so is its import', async () => {
   expect(await roundTrip('Ruleset default', {})).toEqual({ edition: '2014', rules: {}, contentPolicy: '2014-only' });
+});
+
+it('an archive of a newer version, with a rule or a value this one does not know, keeps every other rule', async () => {
+  const rules = { surprise: '2024-disadvantage-initiative', restVariant: 'gritty', oneSlotPerTurn: true };
+  expect(CampaignSettingsSchema.parse({ name: 'x', optionalRules: { flanking: true, ruleOfTomorrow: true } }).optionalRules).toEqual({ flanking: true });
+  expect((await roundTrip('Ruleset newer', { rules: { ...rules, ruleOfTomorrow: true, levelUpHp: 'ruleOfTomorrow' } })).rules).toEqual(rules);
+});
+
+it('reads rules that are no object as none', () => {
+  for (const rules of [[], 'gritty', 3, null]) expect(CampaignSettingsSchema.parse({ name: 'x', rules }).rules).toBeUndefined();
 });

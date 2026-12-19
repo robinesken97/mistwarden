@@ -70,11 +70,13 @@ Five things people expect on the socket are not there:
   renamed or deleted. Neither a save nor a switch touches what is playing or
   the mood in force; a period's stored `audio` is never played.
 - **Saving Campaign Settings** is a REST call (`PUT /api/campaigns/{campaignId}`).
-  When the save carries the name, description, game system, chat cooldown or
-  **Players may draw**, changed or not, every connected member is sent
+  When the save carries the name, description, game system, chat cooldown,
+  **Players may draw**, the table rules or **Players see AC and DC**
+  (`playersSeeTargetNumbers`), changed or not, every connected member is sent
   `campaign.settings.updated` with `campaignId`, `name`, `description`,
   `gameSystem`, `chatCooldownEnabled`, `chatCooldownSeconds` and
-  `playersMayDraw` as stored. A refused save sends nothing.
+  `playersMayDraw`, `rules`, `playersSeeTargetNumbers` and the page's other
+  settings as stored. A refused save sends nothing.
 - **Handing the GM's seat to another member** is a REST call
   (`PUT /api/campaigns/{campaignId}/gm`, also answered at `.../dm`, the path
   versions before 1.7.0 gave it). The campaign is then sent

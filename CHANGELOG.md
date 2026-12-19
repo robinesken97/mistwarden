@@ -10,6 +10,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A surprised caster's player could still move its area (`area.move`, Flaming Sphere, Moonbeam) on the turn it may not act: refused as any other action is.
 - A granted push was lost when its event resolved as the round turned (a reaction card skipped after the caster's End turn, a save another player rolled late, the GM's Skip and pass). It holds until the caster's own next turn begins, on the server and in the push cards.
 - Outside a fight, the second beam of an Eldritch Blast ended the push of the first: an event of the same cast (`groupId`) no longer does.
+- A death save owed from a turn Next Round passed over stayed owed after the creature was healed, so a later drop could roll it at once. It lapses as the creature is healed, stable or dead.
+- Importing an archive with one table rule, optional rule or value this version does not know dropped every rule of its kind without a word. It drops that one alone.
+- `campaign.settings.updated` carries `playersSeeTargetNumbers`, and is sent when a save changes only that, so every open page follows the switch.
 
 ### Fixed (the server's secret rolls follow the GM seat; a zone's caster learns the outcome)
 - The server's "GM alone" rolls (a plain creature's save, a hidden zone's or trigger's dice, a recharge) were made as the campaign's owner. After a GM-seat hand-over the owner is a player and was sent them live and in the dice history. They are made as the member who holds the GM seat now (the one seated first if an older version left two, none: left to the GM by hand).

@@ -22,6 +22,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { initiativeForGM } from '../../services/initiative';
+import { notifyCharacterChanged } from '../utils';
 import { clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
@@ -552,6 +553,32 @@ describe('deathSave.prompt', () => {
     owner.emit('deathSave.roll', { characterId, result: 12 });
     expect((await again).message).toBe('A death save is rolled on that character\'s turn');
     expect((await stored()).deathSaves).toEqual({ successes: 1, failures: 0 });
+  });
+
+  it.each([
+    ['healed', async (gm: ClientSocket) => { gm.emit('character.hp.update', { characterId, delta: 5 }); }],
+    ['stable', async () => { await setSheet(0, { successes: 3, failures: 0 }); await notifyCharacterChanged(campaignId, characterId); }],
+    ['dead', async () => { await setSheet(0, { successes: 0, failures: 3 }); await notifyCharacterChanged(campaignId, characterId); }],
+  ])('owes no save once the creature is %s, and the order says so; a later drop owes none from before', async (_how, change) => {
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [{ ...entry('goblin'), characterId: null }, entry('seen')] });
+    const gm = await connect('gm');
+    const sent: Array<{ deathSavesOwed?: string[] }> = [];
+    gm.on('initiative.state', (state: { deathSavesOwed?: string[] }) => sent.push(state));
+    const until = async (check: () => boolean) => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise((r) => setTimeout(r, 50)); };
+    oweDeathSave(campaignId, characterId);
+    // Still down and dying: a change to the sheet keeps the debt.
+    await notifyCharacterChanged(campaignId, characterId);
+    await until(() => sent.some((s) => s.deathSavesOwed?.length === 1));
+    expect(sent.at(-1)?.deathSavesOwed).toEqual([characterId]);
+    await change(gm);
+    await until(() => sent.length > 0 && sent.at(-1)?.deathSavesOwed === undefined);
+    expect(sent.at(-1)?.deathSavesOwed).toBeUndefined();
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    await setSheet(0);
+    const owner = await connect('owner');
+    const refused = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    expect((await refused).message).toBe('A death save is rolled on that character\'s turn');
   });
 
   it('owes a refused roll\'s save again only while the fight runs and before that character\'s own turn', () => {

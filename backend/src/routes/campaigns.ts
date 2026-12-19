@@ -750,6 +750,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 /**
@@ -842,7 +843,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -860,6 +861,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           automation: campaign.automation,
           rules: campaign.rules,
           optionalRules: campaign.optionalRules,
+          playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {

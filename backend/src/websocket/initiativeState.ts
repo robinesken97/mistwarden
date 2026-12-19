@@ -196,7 +196,8 @@ const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`
 /**
  * The characters of each campaign whose death save is owed from a turn the GM's Next Round passed over (services/initiative.ts
  * nextRound): that turn began and ended at once, so its save is made after it, off the character's turn. Taken by the save
- * (markDeathSaveRolled 'owed'), and lapsed as the character's next turn begins (that turn asks its own) or the fight ends.
+ * (markDeathSaveRolled 'owed'), and lapsed as the character's next turn begins (that turn asks its own), as it is healed,
+ * stable or dead (services/deathSavePrompt.ts registerDeathSaveHooks), or the fight ends.
  */
 const deathSavesOwed = new Map<string, Set<string>>();
 
@@ -209,7 +210,7 @@ export function oweDeathSave(campaignId: string, characterId: string): void {
   scheduleWrite(campaignId);
 }
 
-/** The character's own turn has begun: a save owed from an earlier one lapses, the turn asks its own. */
+/** A save owed from an earlier turn lapses: the character's own turn has begun and asks its own, or it makes no death saves any more. */
 export function dropDeathSaveOwed(campaignId: string, characterId: string | null | undefined): void {
   if (!characterId || !deathSavesOwed.get(campaignId)?.delete(characterId)) return;
   bump(campaignId);
