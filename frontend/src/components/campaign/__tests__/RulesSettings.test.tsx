@@ -382,6 +382,7 @@ describe('the table rules', () => {
     expect(screen.getByRole('switch', { name: 'Free feat at level 1' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Multiclass minimums' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Kill features on unseen creatures' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Players see AC and DC' })).not.toBeChecked();
     expect(within(group('Encumbrance')).getByRole('radio', { name: 'Simple' })).toBeChecked();
     for (const name of ['Resting', 'Level-up', 'Carrying']) expect(screen.getByRole('group', { name })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Resting' })).getByRole('radiogroup', { name: 'Rest length' })).toBeInTheDocument();
@@ -405,6 +406,15 @@ describe('the table rules', () => {
     expect(screen.getByText('Short rest 5 minutes, long rest 1 hour.')).toBeInTheDocument();
   });
 
+  it('read Players see AC and DC from the campaign and save it as its own key', async () => {
+    show([SRD], { playersSeeTargetNumbers: true });
+    await screen.findByText('SRD 5.1');
+    const sw = screen.getByRole('switch', { name: 'Players see AC and DC' });
+    expect(sw).toBeChecked();
+    fireEvent.click(sw);
+    await saved({ playersSeeTargetNumbers: false });
+  });
+
   it('save each as its own key and nothing else', async () => {
     show([SRD], { trackEncumbrance: true });
     await screen.findByText('SRD 5.1');
@@ -420,7 +430,7 @@ describe('the table rules', () => {
     await saved({ rules: { multiclassMinimums: false } });
     fireEvent.click(screen.getByRole('switch', { name: 'Kill features on unseen creatures' }));
     await saved({ rules: { unseenKillFeatures: false } });
-    fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures freely' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures' }));
     await saved({ rules: { playersPushFreely: true } });
   });
 

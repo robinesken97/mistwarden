@@ -80,7 +80,8 @@ export interface PushResult {
   stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | 'early' | null;
 }
 
-export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
+/** `local`: no answer from the server (not connected, or none in time), as socket.ts askFor says; the request may be tried again. Without it the server itself refused. */
+export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string; local?: true };
 
 /** `area.move` (backend services/areaMove.ts): its caster moves an area that moves (Flaming Sphere, Moonbeam) toward a point in map pixels. */
 export interface AreaMoveRequest {
