@@ -13,8 +13,8 @@ import { rollDice } from '@/utils/dice-parser';
 import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { FOLD_AT } from '@/components/ui/DiceFold';
 import {
-  MARK_LETTER, combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, mergeEventRolls, rowCreature,
-  saveState, targetRow, withoutEventRolls,
+  combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, mergeEventRolls, rowCreature,
+  saveState, targetRow, type MergedLogItem,
 } from '@/utils/combatEventRows';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
@@ -109,6 +109,13 @@ describe('a masked target', () => {
     expect(rows[0]).toMatchObject({ state: 'decided', outcome: 'hit', critical: true, ac: null, damage: null, roll: null });
   });
 
+  it('waits when it says `pending`, and is the GM\'s call with `outcome: null`, with no token id either way', () => {
+    const e = event('m', { targets: [masked({ pending: true }), masked({ outcome: null })] });
+    const { head, rows } = combatEventRows(e, { viewerIsGm: true });
+    expect(rows.map((r) => [r.key, r.state, r.outcome, r.creature.tokenId])).toEqual([['masked:0', 'waiting', null, null], ['masked:1', 'gmCall', null, null]]);
+    expect(head).toMatchObject({ waiting: 1, gmCalls: 1 });
+  });
+
   it('never crashes on a creature with neither token id nor name, and says nothing happened only for a creature it may know', () => {
     const odd = { creature: { masked: true } as unknown as CombatTargetSent['creature'] };
     expect(rowCreature(odd.creature)).toEqual({ name: UNKNOWN_CREATURE, realName: null, tokenId: null, masked: true });
@@ -128,7 +135,7 @@ describe('the GM\'s copy and a player\'s', () => {
   it('heads the GM\'s with the DC, the level and the rolled damage', () => {
     expect(eventHead(GM_COPY)).toMatchObject({
       eventId: 'fb', kind: 'cast', stage: 'applied', spell: { name: 'Fireball', slotLevel: 3, level: '3rd level' },
-      against: { kind: 'dc', dc: 15, ability: 'dex', abilities: ['dex'] }, damage: { total: 28 }, notApplied: false,
+      against: { kind: 'dc', dc: 15, ability: 'dex', abilities: ['dex'] }, damage: { rollId: 'r-dmg', total: 28 }, notApplied: false,
       actor: { name: 'Aldra', tokenId: 'wizard', masked: false },
     });
   });
@@ -141,10 +148,9 @@ describe('the GM\'s copy and a player\'s', () => {
   it('gives the GM the real name, the save rolls and every amount with its marks', () => {
     const rows = combatEventRows(GM_COPY, { viewerIsGm: true }).rows;
     expect(rows[0].creature).toEqual({ name: 'Orc', realName: 'Grakh the Cruel', tokenId: 'orc', masked: false });
-    expect(rows[0].roll).toEqual({ total: 7, face: 6 });
+    expect(rows[0].roll).toEqual({ rollId: 'r-orc', total: 7, face: 6 });
     expect(rows[0].damage).toEqual({ amount: 28, applied: true, marks: [], rolled: 28, changed: false });
     expect(rows[1].damage).toEqual({ amount: 7, applied: true, marks: ['half', 'resistance'], rolled: 28, changed: true });
-    expect(rows[1].damage?.marks.map((m) => MARK_LETTER[m])).toEqual(['H', 'R']);
     expect(rows[1].ability).toBe('dex');
   });
 
@@ -154,7 +160,7 @@ describe('the GM\'s copy and a player\'s', () => {
     expect(rows[0].creature.realName).toBeNull();
     expect(rows[0].roll).toBeNull();
     expect(rows[0].damage).toEqual({ amount: null, applied: true, marks: [], rolled: 28, changed: false });
-    expect(rows[1].roll).toEqual({ total: 18, face: 15 });
+    expect(rows[1].roll).toEqual({ rollId: 'r-pc', total: 18, face: 15 });
     expect(rows[1].damage?.amount).toBe(7);
     expect(rows[2].state).toBe('gmCall');
   });
@@ -163,7 +169,39 @@ describe('the GM\'s copy and a player\'s', () => {
     const settled = event('s', { stage: 'resolved', targets: [target('a', { outcome: 'success', roll: { rollId: null, total: 20, face: 18 } }), target('b', { pending: true }), target('c', { outcome: null })] });
     expect(combatEventRows(settled, { viewerIsGm: true }).rows.map((r) => r.noEffect)).toEqual([true, false, false]);
     expect(combatEventRows(settled).rows.map((r) => r.noEffect)).toEqual([false, false, false]);
+    expect(combatEventRows({ ...settled, stage: 'applied' }, { viewerIsGm: true }).rows[0].noEffect).toBe(true);
     expect(combatEventRows({ ...settled, stage: 'rolled' }, { viewerIsGm: true }).rows[0].noEffect).toBe(false);
+  });
+
+  it('says no "no effect" while a reaction window is open (`awaitingReaction`): the result may still change', () => {
+    const open = event('s', { kind: 'attack', against: { kind: 'ac' }, stage: 'awaitingReaction', targets: [target('a', { outcome: 'miss' })] });
+    expect(combatEventRows(open, { viewerIsGm: true }).rows[0].noEffect).toBe(false);
+    expect(combatEventRows({ ...open, stage: 'resolved' }, { viewerIsGm: true }).rows[0].noEffect).toBe(true);
+  });
+
+  it('never says "no effect" on a hit whose damage the GM rolls by hand, nor on a failed save with nothing put on', () => {
+    // An attack with no damage request: the event carries the hit alone, the damage comes as its own roll.
+    const byHand = event('a', { kind: 'attack', against: { kind: 'ac' }, stage: 'applied', spell: undefined, roll: { rollId: 'r-hit', total: 19, face: 14 }, targets: [target('orc', { outcome: 'hit' }), target('gob', { outcome: 'miss' })] });
+    expect(combatEventRows(byHand, { viewerIsGm: true }).rows.map((r) => r.noEffect)).toEqual([false, true]);
+    const failed = event('f', { stage: 'applied', targets: [target('orc', { outcome: 'fail', roll: { rollId: null, total: 4, face: 3 } })] });
+    expect(combatEventRows(failed, { viewerIsGm: true }).rows[0].noEffect).toBe(false);
+  });
+
+  it('keeps every roll id for the wiring to reach the dice.rolled entry (the bonus is not total - face under Bless)', () => {
+    const attack = event('a', { kind: 'attack', against: { kind: 'ac' }, roll: { rollId: 'r-hit', total: 19, face: 14 }, damage: { rollId: 'r-dmg', parts: [], total: 9 } });
+    expect(eventHead(attack).roll).toEqual({ rollId: 'r-hit', total: 19, face: 14 });
+    expect(eventHead(attack).damage).toEqual({ rollId: 'r-dmg', total: 9, parts: [] });
+  });
+
+  it('takes the target\'s own pick, else the event\'s ability, but null where the event offers a choice and the pick is not sent', () => {
+    const choice = event('c', { against: { kind: 'dc', dc: 15, ability: 'str', abilities: ['str', 'dex'] } });
+    expect(targetRow(choice, target('a', { outcome: 'success', ability: 'dex' }), 0).ability).toBe('dex');
+    expect(targetRow(choice, target('b', { outcome: 'success' }), 1).ability).toBeNull();
+    expect(targetRow(choice, target('c', { pending: true }), 2).ability).toBeNull();
+    const plain = event('p', { against: { kind: 'dc', ability: 'wis' } });
+    expect(targetRow(plain, target('a', { outcome: 'fail' }), 0).ability).toBe('wis');
+    expect(targetRow(event('x', { against: { kind: 'dc', ability: 'wis', abilities: ['wis'] } }), target('a'), 0).ability).toBe('wis');
+    expect(targetRow(event('x', { kind: 'attack', against: { kind: 'ac' } }), target('a', { outcome: 'hit' }), 0).ability).toBeNull();
   });
 
   it('says once on the head that a resolved event is not applied yet', () => {
@@ -171,14 +209,14 @@ describe('the GM\'s copy and a player\'s', () => {
     expect(eventHead(event('r', { stage: 'rolled' })).notApplied).toBe(false);
   });
 
-  it('gives a resistance and a vulnerability that met (`both`) no mark, as Log.tsx marksOf, each other mark once, and drops consequence kinds it does not know', () => {
+  it('marks a resistance and a vulnerability that met (`both`) as both, each mark once, and drops consequence kinds it does not know', () => {
     const t = target('a', {
       outcome: 'fail',
       damage: { amount: 10, applied: true, defenses: ['both', 'resistance'] },
       consequences: [{ kind: 'condition', condition: 'prone', status: 'applied' }, { kind: 'levitated', status: 'applied' } as never],
     });
     const row = targetRow(event('x', { damage: { rollId: null, parts: [], total: 10 } }), t, 0);
-    expect(row.damage?.marks).toEqual(['resistance']);
+    expect(row.damage?.marks).toEqual(['resistance', 'vulnerability']);
     expect(row.damage?.changed).toBe(false);
     expect(row.consequences.map((c) => c.kind)).toEqual(['condition']);
   });
@@ -194,9 +232,10 @@ describe('an event with no targets, and a secret one', () => {
 
   it('is absent from a player\'s events (the server does not send it): no entry, its rolls stay ordinary if any came', () => {
     const secret = { ...GM_COPY, id: 'sec', secret: true };
-    const gmList = mergeEventRolls([roll('r-s', '2026-12-19T10:00:01.000Z', { combatEventId: 'sec', secret: true })], [secret]);
+    const gmList = mergeEventRolls({ rolls: [roll('r-s', '2026-12-19T10:00:01.000Z', { combatEventId: 'sec', secret: true })], order: 'oldestFirst', events: { sec: secret }, rendered: ['sec'] });
     expect(gmList.map((i) => i.kind)).toEqual(['event']);
-    const playerList = mergeEventRolls([roll('own', '2026-12-19T10:00:02.000Z')], []);
+    // The player's store lacks it: even asked to render 'sec', there is nothing to render.
+    const playerList = mergeEventRolls({ rolls: [roll('own', '2026-12-19T10:00:02.000Z')], order: 'oldestFirst', events: {}, rendered: ['sec'] });
     expect(playerList.map((i) => i.key)).toEqual(['own']);
     expect(playerList.some((i) => i.kind === 'event')).toBe(false);
   });
@@ -225,10 +264,12 @@ describe('the columns (from the copy as sent)', () => {
     expect(combatColumns([event('a', { roll: { rollId: null, total: 1234, face: 20 } }), plain]).digits).toBe(4);
   });
 
-  it('counts the most marks under one amount: two fit the narrow column, three (half and two defenses of two types) do not', () => {
-    const three = event('t', { stage: 'applied', damage: { rollId: null, parts: [], total: 30 }, targets: [target('a', { outcome: 'success', damage: { amount: 7, applied: true, half: true, defenses: ['resistance', 'vulnerability'] } })] });
+  it('counts the most marks under one amount: up to four (half and all three defenses, of different types)', () => {
+    const three = event('t', { stage: 'applied', damage: { rollId: null, parts: [], total: 30 }, targets: [target('a', { outcome: 'success', damage: { amount: 7, applied: true, half: true, defenses: ['both'] } })] });
     expect(combatColumns([three]).maxMarks).toBe(3);
     expect(combatColumns([three]).amountDigits).toBe(1);
+    const four = event('f', { stage: 'applied', damage: { rollId: null, parts: [], total: 30 }, targets: [target('a', { outcome: 'success', damage: { amount: 4, applied: true, half: true, defenses: ['immunity', 'both'] } })] });
+    expect(combatColumns([four]).maxMarks).toBe(4);
   });
 
   it('lists each condition sent once, and none withheld from the viewer', () => {
@@ -257,34 +298,59 @@ describe('the dice log\'s double rolls', () => {
     expect(eventRollIds(GM_COPY).sort()).toEqual(['r-dmg', 'r-orc', 'r-pc']);
   });
 
-  it('hides the rolls of a shown event and keeps the rest in order', () => {
-    expect(withoutEventRolls(rolls, [GM_COPY]).map((r) => r.id)).toEqual(['own-1', 'own-2', 'r-gone']);
-    expect(withoutEventRolls(rolls, { fb: GM_COPY }).map((r) => r.id)).toEqual(['own-1', 'own-2', 'r-gone']);
-  });
+  const keys = <R,>(items: Array<MergedLogItem<R>>) => items.map((i) => i.key);
+  const newest = [...rolls].reverse();
 
-  it('merges them into one entry where the first stood, each roll once', () => {
-    const items = mergeEventRolls(rolls, [GM_COPY]);
-    expect(items.map((i) => i.key)).toEqual(['own-1', 'event:fb', 'own-2', 'r-gone']);
+  it('merges the rendered event\'s rolls into one entry where its first stood, each roll once, in both orders', () => {
+    const items = mergeEventRolls({ rolls, order: 'oldestFirst', events: { fb: GM_COPY }, rendered: ['fb'] });
+    expect(keys(items)).toEqual(['own-1', 'event:fb', 'own-2', 'r-gone']);
     const entry = items[1];
     expect(entry.kind === 'event' && entry.rolls.map((r) => r.id)).toEqual(['r-dmg', 'r-pc', 'r-orc']);
     const shown = items.flatMap((i) => (i.kind === 'roll' ? [i.roll.id] : i.rolls.map((r) => r.id)));
     expect(new Set(shown).size).toBe(shown.length);
     expect(shown.sort()).toEqual(rolls.map((r) => r.id).sort());
+    // The Dice tab's newest-first list: the same entries, the other way round; the event's own rolls still oldest first.
+    const down = mergeEventRolls({ rolls: newest, order: 'newestFirst', events: { fb: GM_COPY }, rendered: ['fb'] });
+    expect(keys(down)).toEqual(['r-gone', 'own-2', 'event:fb', 'own-1']);
+    expect(down[2].kind === 'event' && down[2].rolls.map((r) => r.id)).toEqual(['r-dmg', 'r-pc', 'r-orc']);
   });
 
-  it('places an event none of whose rolls is in the list by its time, and one made after every roll last', () => {
+  it('takes in only the rolls of the events rendered, not every event kept', () => {
+    const items = mergeEventRolls({ rolls, order: 'oldestFirst', events: { fb: GM_COPY }, rendered: [] });
+    expect(keys(items)).toEqual(rolls.map((r) => r.id));
+    expect(items.every((i) => i.kind === 'roll')).toBe(true);
+    // A rendered id the record does not hold renders nothing.
+    expect(keys(mergeEventRolls({ rolls: [], order: 'oldestFirst', events: {}, rendered: ['gone'] }))).toEqual([]);
+  });
+
+  it('places a rendered event none of whose rolls is in the list by its time, in both orders', () => {
     const effect = event('eff', { kind: 'effect', createdAt: '2026-12-19T10:00:00.700Z' });
     const late = event('late', { createdAt: '2026-12-19T11:00:00.000Z' });
     const early = event('early', { createdAt: '2026-12-19T09:00:00.000Z' });
-    const items = mergeEventRolls(rolls, [late, GM_COPY, effect, early]);
-    expect(items.map((i) => i.key)).toEqual(['event:early', 'own-1', 'event:fb', 'event:eff', 'own-2', 'r-gone', 'event:late']);
-    expect(mergeEventRolls([], [late, early]).map((i) => i.key)).toEqual(['event:early', 'event:late']);
+    const events = { late, fb: GM_COPY, eff: effect, early };
+    const rendered = ['late', 'fb', 'eff', 'early'];
+    const up = mergeEventRolls({ rolls, order: 'oldestFirst', events, rendered });
+    expect(keys(up)).toEqual(['event:early', 'own-1', 'event:fb', 'event:eff', 'own-2', 'r-gone', 'event:late']);
+    const down = mergeEventRolls({ rolls: newest, order: 'newestFirst', events, rendered });
+    expect(keys(down)).toEqual([...keys(up)].reverse());
+    expect(keys(mergeEventRolls({ rolls: [], order: 'oldestFirst', events, rendered: ['late', 'early'] }))).toEqual(['event:early', 'event:late']);
+    expect(keys(mergeEventRolls({ rolls: [], order: 'newestFirst', events, rendered: ['late', 'early'] }))).toEqual(['event:late', 'event:early']);
   });
 
-  it('keys a roll with no id (a paused session\'s local roll) by its place', () => {
-    const items = mergeEventRolls([roll(undefined, '2026-12-19T10:00:00.000Z')], []);
+  it('puts an event between the rolls it was made between in a newest-first list ([R3, E, R1], not [E, R3, R1])', () => {
+    const r1 = roll('R1', '2026-12-19T10:00:00.000Z');
+    const r3 = roll('R3', '2026-12-19T10:00:03.000Z');
+    const e = event('E', { kind: 'effect', createdAt: '2026-12-19T10:00:02.000Z' });
+    expect(keys(mergeEventRolls({ rolls: [r3, r1], order: 'newestFirst', events: { E: e }, rendered: ['E'] }))).toEqual(['R3', 'event:E', 'R1']);
+    expect(keys(mergeEventRolls({ rolls: [r1, r3], order: 'oldestFirst', events: { E: e }, rendered: ['E'] }))).toEqual(['R1', 'event:E', 'R3']);
+  });
+
+  it('keys a roll with no id (a paused session\'s local roll) by its place in the list as given', () => {
+    const items = mergeEventRolls({ rolls: [roll(undefined, '2026-12-19T10:00:00.000Z')], order: 'oldestFirst', events: {}, rendered: [] });
     expect(items).toHaveLength(1);
     expect(items[0].key).toBe('roll:0:2026-12-19T10:00:00.000Z');
+    const two = mergeEventRolls({ rolls: [roll(undefined, '2026-12-19T10:00:05.000Z'), roll(undefined, '2026-12-19T10:00:00.000Z')], order: 'newestFirst', events: {}, rendered: [] });
+    expect(keys(two)).toEqual(['roll:0:2026-12-19T10:00:05.000Z', 'roll:1:2026-12-19T10:00:00.000Z']);
   });
 });
 
