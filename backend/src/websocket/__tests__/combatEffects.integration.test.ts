@@ -26,6 +26,7 @@ import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { seenBy } from '../../services/effects';
+import * as damageHandlers from '../handlers/damage';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
 
@@ -317,6 +318,46 @@ describe('putting the effect on', () => {
     const ray = await hit({ spell: { name: 'Ray of Frost' } });
     expect(names(await rows())).toEqual(['Ray of Frost']);
     expect(gmTarget(ray.eventId!).consequences).toEqual([{ kind: 'effect', name: 'Ray of Frost', status: 'applied', effectId: expect.any(String) }]);
+  });
+
+  it('puts Levitate, which gives no condition, on a creature that fails its save: a row of its name, as the effect', async () => {
+    const { eventId } = await save('gm', { ability: 'con', spell: { name: 'Levitate', slotLevel: 2 } });
+    expect(names(await rows())).toEqual(['Levitate', 'Levitate']);
+    expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'effect', name: 'Levitate', status: 'applied', effectId: expect.any(String) }]);
+  });
+
+  it('puts no effect on a target whose damage failed, and leaves it proposed for the GM', async () => {
+    const hurt = jest.spyOn(damageHandlers, 'damageToken').mockRejectedValueOnce(new Error('hit points unavailable'));
+    try {
+      const { eventId } = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
+      expect(hurt).toHaveBeenCalled();
+      expect(await rows()).toHaveLength(0);
+      expect(last('gm', eventId!)!.stage).toBe('applied');
+      expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+    } finally {
+      hurt.mockRestore();
+    }
+  });
+
+  it('puts the effect on the targets that can take it when one is refused (a creature carries at most 30 effects)', async () => {
+    await prisma.activeEffect.createMany({ data: Array.from({ length: 30 }, () => ({ campaignId, targetTokenId: 'orc2', effect: toJson({ name: 'Filler', source: { kind: 'manual', name: 'Filler' }, modifiers: [] }) })) });
+    const { eventId } = await save('gm');
+    expect((await rows()).filter((r) => r.targetTokenId === 'orc').map((r) => (r.effect as { name: string }).name)).toEqual(['Hold Person']);
+    expect(await cond('orc')).toEqual(['Paralyzed']);
+    expect(gmTarget(eventId!, 0).consequences?.[0]).toMatchObject({ status: 'applied', effectId: expect.any(String) });
+    expect(gmTarget(eventId!, 1).consequences).toEqual([{ kind: 'condition', condition: 'paralyzed', status: 'proposed' }]);
+  });
+
+  it('puts only the newest cast of a spell on when the older events are applied after the recast: one concentration, never two', async () => {
+    await automation({ effects: 'suggest' });
+    await sheet(wizardId, { ...easy(), concentration: { spell: 'Hold Person' } });
+    const older = await save('alice', { targetTokenIds: ['orc'] });
+    const newer = await save('alice', { targetTokenIds: ['orc2'] });
+    expect(await ask('gm', 'combat.apply', { eventId: older.eventId })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.apply', { eventId: newer.eventId })).toMatchObject({ ok: true });
+    expect((await rows()).map((r) => r.targetTokenId)).toEqual(['orc2']);
+    expect(gmTarget(older.eventId!).consequences?.[0].status).toBe('proposed');
+    expect(gmTarget(newer.eventId!).consequences?.[0].status).toBe('applied');
   });
 
   it('puts a spell\'s effect on a creature the GM\'s event makes secret as a row only a GM is sent', async () => {

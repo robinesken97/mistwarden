@@ -46,6 +46,16 @@
  *   `reactions`; the creature's other open cards go on as Skip. Halving is offered only where the server rolled the damage. `skip`, the card's timeout, or the GM's `combat.resolve` (every card skipped) close it; once none is
  *   open the event goes on as below.
  *
+ * - A spell's effect on who fails its save or is hit (`automation.effects` not `manual`): `settle` proposes it to each such
+ *   target (a `condition` consequence per condition the creature can have, or one `effect` where the spell gives none),
+ *   and `applyEvent` puts it on in ONE `applyEffect` call as the GM, never pending, for targets without damage too. Only
+ *   what harms its target (`harmsItsTarget`); what belongs to the caster, what the GM judges (`GM_JUDGES`) and the spells
+ *   of variants stay with the Apply effect dialog. A target whose damage did not go on, a refused target, a caster that
+ *   stopped concentrating while a player's event waited, and a spell cast again since (a newer event of the same caster
+ *   holds the concentration) put nothing on: the consequence stays `proposed` on the applied event.
+ * - A reaction card still open when the reactor's own turn has begun is late (services/reactions.ts cardLate): it pays
+ *   with the reaction of before that turn, so no reaction is marked and no effect row goes on.
+ *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), the windows for damage taken and
  * for being targeted by a spell, slot spending on a cast, effects on a failed save.
  */
@@ -871,9 +881,12 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
  */
 export const GM_JUDGES: ReadonlySet<string> = new Set(['heat metal', 'dominate beast', 'dominate person', 'dominate monster']);
 
+/** Effects of no tone and no condition that still belong on an unwilling target: a marker the GM needs to see (Levitate: its Constitution save is the target's). */
+const ON_TARGET: ReadonlySet<string> = new Set(['levitate']);
+
 /** Whether an effect of the spells table harms who it lands on: the table also holds what belongs to the CASTER (a bead, a weapon). Charm Person has no tone, hence its condition. */
 export const harmsItsTarget = (effect: Effect): boolean =>
-  effect.tone ? effect.tone === 'harmful' : effect.modifiers.some((m) => m.kind === 'condition' && m.condition !== 'invisible');
+  ON_TARGET.has(effect.name.toLowerCase()) || (effect.tone ? effect.tone === 'harmful' : effect.modifiers.some((m) => m.kind === 'condition' && m.condition !== 'invisible'));
 
 /** The effect the event's spell leaves on a target that fails (or is hit), as `applyEffect` takes it; null where it leaves none, or the GM judges. */
 async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Effect | null> {
@@ -923,7 +936,8 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
  */
 async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<void> {
   // One token gone would make `applyEffect` refuse them all.
-  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && tokens.some((k) => k.id === t.creature.tokenId));
+  // A target whose damage did not go on waits with it (the event is applied all the same, and a retry would deal the damage twice).
+  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && (!t.damage || t.damage.applied) && tokens.some((k) => k.id === t.creature.tokenId));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   const gm = effect && (await gmRoller(campaignId));
   if (!effect || !gm) return;
@@ -932,9 +946,11 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     const caster = tokens.find((t) => t.id === event.actor?.tokenId);
     const held = caster && (await sheetOf(campaignId, caster));
     if (held && !concentratesOn(held.data, event.spell!)) return;
+    // The spell cast again since: its newer event holds the concentration, so an older one applied after it puts nothing on (one concentration, never two).
+    if (await castAgainSince(campaignId, event)) return;
   }
-  const done = await applyEffect(io, gm, {
-    targets: on.map((t) => ({ tokenId: t.creature.tokenId })), effect,
+  const put = (list: CombatTarget[]) => applyEffect(io, gm, {
+    targets: list.map((t) => ({ tokenId: t.creature.tokenId })), effect,
     // The caster's own token as the clock, also where two tokens share a sheet (as `useReaction` passes it).
     ...(event.actor && { sourceTokenId: event.actor.tokenId, clockTokenId: event.actor.tokenId }),
     ...(event.secret && { hidden: true }),
@@ -961,6 +977,17 @@ async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target:
 async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
   const now = await hitPointsOf(campaignId, token);
   const conditions = [...(Array.isArray(token.conditions) ? token.conditions : []), ...sheetConditions('FIFTH_EDITION', sheet.data)];
+/** Whether the same caster made the same spell again after this event (a newer event of its creature, whatever it caught). Newest 50 only. */
+async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
+  if (!event.actor || !event.spell) return false;
+  const name = event.spell.name.trim().toLowerCase();
+  const newer = await prisma.combatEvent.findMany({ where: { campaignId, createdAt: { gt: new Date(event.createdAt) } }, select: { id: true, data: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+  return newer.some((row) => {
+    const data = row.data as unknown as CombatEvent;
+    return row.id !== event.id && data.actor?.tokenId === event.actor!.tokenId && data.spell?.name.trim().toLowerCase() === name;
+  });
+}
+
   return canReact({ conditions, hp: now?.hp ?? token.hp });
 }
 

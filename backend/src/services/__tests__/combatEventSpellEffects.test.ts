@@ -13,7 +13,7 @@ import { SRD_SPELL_EFFECT_NAMES, spellEffectFor, srdSpellEffect, srdSpellVariant
 /** Spells whose effect on a target a failed save or a hit puts on, by the spell's own name (SRD 5.1): the rule takes them. */
 const PUT_ON = [
   'bane', 'charm person', 'confusion', 'enthrall', 'entangle', 'faerie fire', 'fear', 'flesh to stone', 'hideous laughter', 'hold monster',
-  'hold person', 'hypnotic pattern', 'irresistible dance', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep', 'slow', 'sunburst', 'web', 'weird',
+  'hold person', 'hypnotic pattern', 'irresistible dance', 'levitate', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep', 'slow', 'sunburst', 'web', 'weird',
 ];
 /** Spells that ask a save or an attack and are left to the GM, each with its reason. */
 const LEFT_TO_THE_GM: Record<string, string> = {
@@ -26,7 +26,6 @@ const LEFT_TO_THE_GM: Record<string, string> = {
   'blindness/deafness': 'a spell of variants: the request names none',
   'bestow curse': 'a spell of variants: the request names none',
   'enlarge/reduce': 'a spell of variants: the request names none (an unwilling creature saves against it)',
-  levitate: 'an unwilling creature saves (Constitution), but the table gives the spell no tone and no condition',
 };
 /** Every other spell of the table: no save and no attack against a target (a willing creature, the caster, a place), so nothing for a failed save to put on. */
 const NO_SAVE_OR_ATTACK = [
