@@ -84,7 +84,7 @@ import type { WallSegment } from '../types/walls';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow } from './effects';
+import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, type TurnChange } from './effectClock';
@@ -97,7 +97,7 @@ import { damageToken } from '../websocket/handlers/damage';
 import { cellAt } from '../utils/tokenCentre';
 import { straightPath } from '../utils/movementCost';
 import { withinReach } from './reactions';
-import { everyPlayerSees } from './forcedMove';
+import { playersSeeing, sightAudience } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
@@ -433,12 +433,13 @@ async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): 
  * A player's glyph is always hidden (services/mapAreas.ts playersGlyph), so its caster is told nothing. A creature of
  * theirs own has the roll itself, and a save rolled in public (a player character's) is told to everyone as it is.
  */
-async function tellCaster(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, saved: { passed: boolean; secret?: boolean }): Promise<void> {
+async function tellCaster(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, name: string, saved: { passed: boolean; secret?: boolean }, read?: Map<string, Seen>): Promise<void> {
   const casterId = area.authorId;
   if (row.hidden || !casterId || saved.secret === false) return;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: casterId, campaignId } }, select: { role: true } });
   if (member?.role !== 'PLAYER') return;
-  const seen = (await seenBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
+  // The sight pass zoneDamage made already, where it made one.
+  const seen = (read ?? await seenBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
   const raw = seen?.raw.get(token.id);
   if (!seen || !raw || !seen.tokenIds.has(token.id) || seen.controlled.has(token.id)) return;
   const payload = { effect: name, text: `${name}: ${tokenDisplayName(tokenSentTo(raw, false, false, true))} ${saved.passed ? 'Success' : 'Fail'}`, tokenId: token.id };
@@ -473,17 +474,21 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const gm = await gmRoller(campaignId);
   if (!gm) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   // Dice on a creature some player is not sent would name it to them: secret then, the GMs' and the controlling player's
-  // (the roll is theirs, so the dice history keeps it for them), the save below too. A hidden row or token stays the GMs' alone.
-  const kept = !row.hidden && !(await everyPlayerSees(campaignId, token.id));
+  // (the roll is theirs, so the dice history keeps it for them), the save below too; and the damage roll also goes to each
+  // player who is sent the creature, live and in the dice history, by the ids stored with it (utils/logVisibility.ts).
+  // A hidden row or token stays the GMs' alone.
+  const sight = row.hidden ? null : await playersSeeing(campaignId, token.id);
+  const kept = !!sight && !sight.every;
   const keeper = kept && token.visible !== false ? await playerController(campaignId, token.controlledBy ?? null) : null;
+  const audience = kept && token.visible !== false && sight ? sightAudience(sight) : undefined;
   const rolled = await rollForMember(io, keeper ?? gm, {
     expression: rolls, characterName: token.name, purpose: `${name} damage${type ? ` (${type})` : ''}`, kind: 'damage',
     tokenId: token.id, mapId: area.mapId, ...((row.hidden || kept) && { secret: true }),
-  });
+  }, undefined, undefined, undefined, audience);
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper } : undefined) : null;
-  if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret });
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper, ...(audience && { audience }) } : undefined) : null;
+  if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
   const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
   const amount = onSuccess === 'none' ? 0 : onSuccess === 'half' ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
