@@ -536,12 +536,18 @@ async function damageTarget(campaignId: string, token: Token, target: CombatTarg
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
     ...(hit.unread.length > 0 && { unread: hit.unread }), ...(hit.secret && { secret: true }),
   };
-  const now = await hitPointsOf(campaignId, token);
-  // In a form, only what passes temporary hit points and the form's 0 meets the own hit points (handlers/characters.ts applyHpDelta).
-  const own = now?.form ? formDamage(now.form, Math.max(0, hit.amount - now.hp.temp)).through : hit.amount;
-  const zero = zeroConsequence(now && (now.form ? { ...now.hp, temp: 0 } : now.hp), own, await zeroRuleOf(campaignId, token), knockOut);
+  const zero = await zeroOf(campaignId, token, await hitPointsOf(campaignId, token), hit.amount, knockOut);
   if (zero) target.consequences = [...(target.consequences ?? []), { kind: zero, status: 'proposed' }];
 }
+
+/** What `amount` of damage does at 0 hit points, from the hit points `now`. */
+async function zeroOf(campaignId: string, token: Token, now: Awaited<ReturnType<typeof hitPointsOf>>, amount: number, knockOut: boolean): Promise<'down' | 'killed' | null> {
+  // In a form, only what passes temporary hit points and the form's 0 meets the own hit points (handlers/characters.ts applyHpDelta).
+  const own = now?.form ? formDamage(now.form, Math.max(0, amount - now.hp.temp)).through : amount;
+  return zeroConsequence(now && (now.form ? { ...now.hp, temp: 0 } : now.hp), own, await zeroRuleOf(campaignId, token), knockOut);
+}
+
+const isZero = (c: CombatConsequence) => c.kind === 'down' || c.kind === 'killed';
 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 export async function requestCombat(io: Server, member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<{ eventId: string; groupId: string | null }>> {
@@ -807,10 +813,14 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   const credited = event.actor?.characterId ?? undefined;
+  const tokens = await eventTokens(campaignId, event);
   for (const target of event.targets) {
     const damage = target.damage;
     // An outcome the server could not decide is the GM's to apply by hand.
     if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
+    const token = tokens.find((t) => t.id === target.creature.tokenId);
+    // Its hit points now, not at the roll: a target hurt or healed while the event waited drops, or does not.
+    const before = token && (await hitPointsOf(campaignId, token));
     try {
       if (damage.amount > 0 && target.creature.characterId) {
         const done = await changeCharacterHitPoints(io, campaignId, target.creature.characterId, -damage.amount, undefined, credited, target.critical === true);
@@ -829,7 +839,14 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     } catch (err) {
       logger.warn('combat event damage failed', { err, campaignId, eventId: event.id });
     }
-    if (damage.applied) target.consequences = target.consequences?.map((c) => ({ ...c, status: 'applied' }) as CombatConsequence);
+    if (damage.applied && token) {
+      // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
+      const zero = await zeroOf(campaignId, token, before ?? null, damage.amount, target.consequences?.some((c) => c.kind === 'down') === true);
+      const rest: CombatConsequence[] = (target.consequences ?? []).filter((c) => !isZero(c));
+      if (zero) rest.unshift({ kind: zero, status: 'applied' });
+      if (rest.length > 0) target.consequences = rest;
+      else delete target.consequences;
+    }
     // Never lets the event stay `resolved` after the hit points changed: a retry would apply them twice.
     if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }

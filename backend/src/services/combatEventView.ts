@@ -121,7 +121,9 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
     };
   }
   if (heal) sent.heal = { applied: heal.applied, ...(hp && { amount: heal.amount }) };
-  if (consequences) sent.consequences = consequencesFor(hp, consequences);
+  // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
+  const followed = consequences ? consequencesFor(hp, consequences) : [];
+  if (followed.length > 0) sent.consequences = followed;
   if (reactions) sent.reactions = reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[];
   return sent;
 }

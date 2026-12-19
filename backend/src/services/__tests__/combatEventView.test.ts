@@ -85,15 +85,15 @@ describe('projectCombatEvent', () => {
     expect(defenses.targets[0].damage).toEqual({ applied: false, amount: 8471, defenses: ['resistance'] });
     const hp = projectCombatEvent(applied(), player({ readsHp: (id) => id === 'orc' }))!;
     expect(hp.targets[0].damage?.amount).toBe(8471);
-    // A consequence still waiting for the GM (proposed) is not sent; once applied, it is.
-    expect(hp.targets[0].consequences).toEqual([]);
+    // A consequence still waiting for the GM (proposed) is not sent; once applied, it is. Never an empty list: it would say that something waits.
+    expect(hp.targets[0].consequences).toBeUndefined();
     const accepted = applied();
     accepted.targets[0].consequences = [{ kind: 'killed', status: 'applied' }, { kind: 'condition', condition: 'prone', status: 'proposed' }];
     expect(projectCombatEvent(accepted, player({ readsHp: (id) => id === 'orc' }))!.targets[0].consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
     // Before the GM applies it: no amount, no down / killed, whatever the switches.
     const early = projectCombatEvent(attack(), player({ seeDefenses: true, readsHp: () => true }))!;
     expect(early.targets[0].damage).toEqual({ applied: false, defenses: ['resistance'] });
-    expect(early.targets[0].consequences).toEqual([]);
+    expect(early.targets[0].consequences).toBeUndefined();
   });
 
   it('keeps defenses a GM-only effect gave from everyone else, the switch on or not', () => {
