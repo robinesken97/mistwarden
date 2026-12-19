@@ -1,11 +1,13 @@
 /**
  * useCombatEventsSync with a stand-in server (Mistwarden, 2026-12-19): a full save round through the store as the
- * screens will drive it (request, prompt, save, event resolved, apply), and the refetch after a rejoin.
+ * screens will drive it (request, prompt, save, event resolved, apply), the refetch after a rejoin (asked by
+ * TableTurnPrompts, done here by hand), and a fight's end.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { eventsAwaitingApply, eventsOfRound, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
+import { useGameStore } from '@/stores/gameStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 
 const handlers = new Map<string, (data: never) => void>();
@@ -70,12 +72,14 @@ beforeEach(() => {
   server.requests = 0;
   joinedEpoch = 1;
   store().reset();
+  useGameStore.getState().clearGameState();
 });
 
 describe('a save round', () => {
   it('goes request, prompt, save, resolved, apply through the store', async () => {
     renderHook(() => useCombatEventsSync());
-    expect(server.requests).toBe(1);
+    // The hook does not ask itself: TableTurnPrompts does, once, where the reaction card listeners are.
+    expect(server.requests).toBe(0);
 
     // The GM's Fireball: the player's creature waits.
     await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
@@ -108,8 +112,19 @@ describe('a rejoin', () => {
 
     joinedEpoch = 2;
     rerender();
-    expect(server.requests).toBe(2);
+    expect(pendingSaves(store())).toEqual([]);
+    // TableTurnPrompts' ask on the same rejoin.
+    client.emitReactionsRequestState();
     expect(pendingSaves(store()).map((p) => p.eventId)).toEqual(['e1']);
+    expect(eventsOfRound(store(), 3).map((e) => e.id)).toEqual(['e1']);
+  });
+
+  it('drops a fight\'s applied events when it ends, and keeps what still waits', async () => {
+    renderHook(() => useCombatEventsSync());
+    act(() => useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, active: true, round: 3 }));
+    await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
+    act(() => store().eventArrived({ ...server.event!, id: 'done', stage: 'applied' }));
+    act(() => useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, active: false }));
     expect(eventsOfRound(store(), 3).map((e) => e.id)).toEqual(['e1']);
   });
 

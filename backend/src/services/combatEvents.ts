@@ -1069,17 +1069,29 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
 /**
  * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
  * waiting, reactions open, the GM's apply) and, in a fight, those of its current round.
- * shortcut: reads the newest 50 events only; page through them if a table ever keeps more open at once.
+ * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
+ * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
  */
 export async function openCombatEvents(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatEventSent[]> {
-  const rows = await prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { createdAt: 'desc' }, take: 50, select: { data: true } });
+  const now = Date.now();
+  const select = { id: true, createdAt: true, data: true } as const;
+  const open = prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 24 * 3600_000) }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
+    orderBy: { createdAt: 'desc' }, take: 50, select,
+  });
   const fight = getCombatState(campaignId);
+  const ofRound = fight.active
+    ? prisma.combatEvent.findMany({
+      where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
+      orderBy: { createdAt: 'desc' }, take: 50, select,
+    })
+    : Promise.resolve([]);
+  const rows = new Map([...(await open), ...(await ofRound)].map((r) => [r.id, r]));
   const sent: CombatEventSent[] = [];
-  for (const row of rows.reverse()) {
+  for (const row of [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
     const parsed = CombatEventSchema.safeParse(row.data);
     if (!parsed.success) continue;
     const event = parsed.data;
-    if (event.stage === 'applied' && !(fight.active && event.round === fight.round)) continue;
     const projected = projectCombatEvent(event, (await viewersFor(campaignId, event, [{ userId, role }]))({ userId, role }));
     if (projected) sent.push(projected);
   }

@@ -33,6 +33,8 @@ interface CombatEventsState {
   offerResolved: (id: string) => void;
   /** A (re)join: what was open while away is dropped, `reactions.request_state` sends what is open now. */
   reset: () => void;
+  /** The fight ended: its applied events leave (a next fight counts its rounds from 1 again); what still waits stays. */
+  fightEnded: () => void;
 }
 
 export const promptKey = (eventId: string, tokenId: string) => `${eventId}:${tokenId}`;
@@ -79,6 +81,7 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     return { offers };
   }),
   reset: () => set({ events: {}, prompts: {}, offers: {} }),
+  fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
 }));
 
 type Slice = Pick<CombatEventsState, 'events' | 'prompts' | 'offers'>;
