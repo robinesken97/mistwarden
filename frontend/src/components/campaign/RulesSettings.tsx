@@ -164,7 +164,6 @@ export default function RulesSettings() {
   const saveTable = (patch: NonNullable<UpdateCampaignRequest['rules']>, toast: string) => void save({ rules: patch }, 'Could not change the rules.', toast);
   const playersReadImportedTexts = shown.playersReadImportedTexts ?? campaign.playersReadImportedTexts ?? false;
   const playersSeeDefenses = shown.playersSeeDefenses ?? campaign.playersSeeDefenses ?? false;
-  const playersPushFreely = shown.playersPushFreely ?? campaign.playersPushFreely ?? false;
   const requireLevelUpApproval = shown.requireLevelUpApproval ?? campaign.requireLevelUpApproval ?? false;
   const rules = withDefaults({ ...campaign.rules, ...shown.rules });
   const policy: ContentPolicy = shown.contentPolicy ?? campaign.contentPolicy ?? (edition === '2024' ? '2024-legacy-fallback' : '2014-only');
@@ -270,16 +269,16 @@ export default function RulesSettings() {
             <OnOff label="Players see creature defenses" checked={playersSeeDefenses} onChange={(v) => void save({ playersSeeDefenses: v }, 'Could not change who sees creature defenses.',
               v ? 'Players see creature defenses now.' : 'Only you see creature defenses now.')} />
           </SettingsRow>
-          <SettingsRow label="Players may push or pull creatures freely" hint="House rule. Off, a push comes only from a spell or a shove.">
-            <OnOff label="Players may push or pull creatures freely" checked={playersPushFreely} onChange={(v) => void save({ playersPushFreely: v }, 'Could not change who may push creatures.',
-              v ? 'Players may push or pull creatures freely now.' : 'Players push or pull only when a spell lets them now.')} />
-          </SettingsRow>
           {is5e && (
             <SettingsRow label="Kill features on unseen creatures" hint="Dark One's Blessing and the like fire though the player does not see the creature.">
               <OnOff label="Kill features on unseen creatures" checked={table.unseenKillFeatures} onChange={(v) => saveTable({ unseenKillFeatures: v },
                 v ? 'Kill features count unseen creatures now.' : 'Kill features count only creatures the player sees now.')} />
             </SettingsRow>
           )}
+          <SettingsRow label="Players may push or pull creatures freely" hint="House rule. Off, a push comes only from a spell or a shove.">
+            <OnOff label="Players may push or pull creatures freely" checked={table.playersPushFreely} onChange={(v) => saveTable({ playersPushFreely: v },
+              v ? 'Players may push or pull creatures freely now.' : 'Players push or pull only when a spell lets them now.')} />
+          </SettingsRow>
           {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>

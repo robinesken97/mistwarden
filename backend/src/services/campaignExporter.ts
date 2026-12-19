@@ -461,7 +461,6 @@ export async function prepareCampaignExport(
     playersReadImportedTexts: campaign.playersReadImportedTexts,
     playersSeeDefenses: campaign.playersSeeDefenses,
     playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
-    playersPushFreely: campaign.playersPushFreely,
     requireLevelUpApproval: campaign.requireLevelUpApproval,
     inspirationAsPoints: campaign.inspirationAsPoints,
     inspirationEffect: campaign.inspirationEffect,

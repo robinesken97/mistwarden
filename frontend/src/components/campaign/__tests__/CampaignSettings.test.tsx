@@ -355,7 +355,7 @@ describe('Players may push or pull creatures freely', () => {
     openRules();
     expect(pill('Players may push or pull creatures freely')).not.toBeChecked();
     fireEvent.click(pill('Players may push or pull creatures freely'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { playersPushFreely: true }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: { playersPushFreely: true } }));
   });
 });
 

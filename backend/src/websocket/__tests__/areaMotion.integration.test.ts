@@ -123,7 +123,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
-  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' }, playersPushFreely: false } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' }, rules: {} } });
   await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]), difficultCells: toJson([]) } });
   await setTokens([brann(), tok('cultist', 6, 5), tok('ogre', 15, 15)]);
   await concentrateOn(null);
@@ -152,7 +152,7 @@ afterAll(async () => {
 
 describe('token.push', () => {
   // These walk free pushes: the house rule lets the player push without a spell's grant.
-  beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { playersPushFreely: true } }); });
+  beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { playersPushFreely: true } } }); });
 
   it('pushes a creature 10 ft away from the caster (Thunderwave) and says so in the chat', async () => {
     const done = await push(gm, { tokenId: 'cultist', fromTokenId: 'brann', feet: 10, direction: 'away', source: 'Thunderwave' });
@@ -336,7 +336,7 @@ describe('token.push granted by a combat event (P8)', () => {
     expect(await push(player, free)).toEqual({ ok: false, error: 'Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.' });
     expect(await push(gm, { ...free, preview: true })).toMatchObject({ ok: true, result: { movedFt: 5 } });
     expect(await granted(player, await stored(), { feet: 5, preview: true })).toMatchObject({ ok: true });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { playersPushFreely: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { playersPushFreely: true } } });
     expect(await push(player, free)).toMatchObject({ ok: true, moved: true });
   });
 

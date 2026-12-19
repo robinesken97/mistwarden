@@ -12,7 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A tapped Flaming Sphere or Moonbeam on the map has **Move** for its caster and the GM: tap where it goes, the server previews where it stops, Move sends `area.move`. Moonbeam moves 60 ft, passes over creatures, and costs its caster's action in a fight; the `area.move` answer carries `reach` (`feet`, `cost`).
 - Every refusal of `token.push` and `area.move` ends with a period, the socket handler's own included.
 - A granted push is made in its event's round of the fight (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps its grant.
-- New campaign setting `playersPushFreely` (Rules tab, "Players may push or pull creatures freely"), off by default: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited. New `Campaign` column, additive.
+- New table rule `playersPushFreely` in `Campaign.rules` (Rules tab, "Players may push or pull creatures freely", beside Kill features on unseen creatures), off by default, no migration: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited.
 - `area.move` in a fight: with no token of its concentrating character's or its author's in the fight, only the GM moves it.
 
 ### Added (Glyph of Warding, kept trigger cards, door locks with Arcane Lock and Knock)

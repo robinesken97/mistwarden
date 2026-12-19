@@ -25,7 +25,7 @@
  * - **Who:** the DM any token. A player while the session is live, for a
  *   token they can see, from a creature they control (`fromTokenId`): the
  *   caster or the shover; with a grant (`eventId`) only, unless the campaign's
- *   house rule `playersPushFreely` is on (P8).
+ *   table rule `playersPushFreely` is on (P8).
  * - **Log:** a system message in the chat says who was moved how far, and
  *   what stopped it; none for a token hidden from the players.
  * - **Unseen creature:** a creature that stops it still stops it (it is
@@ -58,6 +58,7 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { afterTokenMoved } from './tokenMoved';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
@@ -214,7 +215,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const gm = actor.role === 'GM';
   const map = await prisma.map.findUnique({
     where: { id: data.mapId },
-    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true, playersPushFreely: true } } },
+    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true, rules: true } } },
   });
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
@@ -226,8 +227,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');
   if (!gm && !(source && canControlToken(actor.role, source.controlledBy, actor.userId))) return refuse('Push or pull from a creature you control');
-  // The house rule (Campaign.playersPushFreely): off, a player pushes only where a spell grants it (SRD: forced movement comes from an effect).
-  if (!gm && !data.eventId && !map.campaign.playersPushFreely) return refuse('Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.');
+  // The table rule playersPushFreely (utils/rules/tableRules.ts): off, a player pushes only where a spell grants it (SRD: forced movement comes from an effect).
+  if (!gm && !data.eventId && !tableRulesOf(map.campaign.rules).playersPushFreely) return refuse('Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.');
   if (source?.id === token.id) return refuse('A creature cannot push itself');
   if (!data.preview && !canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
   let grant: PushGrant | null = null;

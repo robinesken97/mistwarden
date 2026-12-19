@@ -641,8 +641,6 @@ export interface Campaign {
   aiDraftsPerDay?: number;
   /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
   playersSeeDefenses?: boolean;
-  /** House rule: players may push or pull a creature without a spell's push (token.push without eventId). Absent, off. */
-  playersPushFreely?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1501,7 +1499,6 @@ export interface UpdateCampaignRequest {
   /** Drafts a player gets per UTC day. */
   aiDraftsPerDay?: number;
   playersSeeDefenses?: boolean;
-  playersPushFreely?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;

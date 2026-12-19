@@ -208,6 +208,7 @@ import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
 import { useAreaMove } from './map/useAreaMove';
 import AreaMoveControls from './map/AreaMoveControls';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -4312,7 +4313,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     mayTeleport: canMoveToken(token),
     // A player pushes from a creature they control, freely only under the house rule (the server's rule, services/forcedMove.ts);
     // otherwise a spell's push comes as a card (PushPrompts.tsx).
-    mayPush: token.type !== 'object' && (isGM || (campaign?.playersPushFreely === true && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
+    mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
   });
 
