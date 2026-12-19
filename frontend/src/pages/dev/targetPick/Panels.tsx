@@ -202,8 +202,8 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       lead={DC_RIGHT
         ? (
           // Both parts trimmed to their capitals (the lead's own trim stops at a flex box): one cap top, one cap middle (both 16 px); a wrapped
-          // pair as far under the words' baseline as a wrapped 16/20 line (one line minus the capitals; 8 px where `cap` is unknown).
-          <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 supports-[height:1cap]:gap-y-[calc(1lh-1cap)]" data-dc-right="">
+          // pair 8 px (the scale's step) under the words' baseline; a wrapped 16/20 line has 8.5, off the scale.
+          <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2" data-dc-right="">
             <span className={CAP}><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you<span className="sr-only">,</span></span>
             <DcPart dc={dc} ability={ability} className={cn('text-ink-secondary', CAP)} />
           </span>

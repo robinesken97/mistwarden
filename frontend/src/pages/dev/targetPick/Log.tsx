@@ -258,7 +258,7 @@ export function SpellAndLevel({ name, level }: { name: string; level: string }) 
       casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />
       {words.length > 0 && <What>{words.join(' ')} </What>}
       <span className="whitespace-nowrap">
-        <What>{last}</What><span className="sr-only">, </span>
+        <What>{last}</What><span className="sr-only"> </span>
         <span className={LEVEL_PART}>{level}</span>
       </span>
     </span>

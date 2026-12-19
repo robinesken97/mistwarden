@@ -8,12 +8,12 @@ describe('SpellAndLevel', () => {
   it('keeps the last word of the name and the level in one unbreakable piece', () => {
     const { container } = render(<SpellAndLevel name="Meteor Swarm" level="9th level" />);
     const glued = container.querySelector('.whitespace-nowrap');
-    expect(glued?.textContent).toBe('Swarm, 9th level');
-    expect(container.textContent).toBe('casts Meteor Swarm, 9th level');
+    expect(glued?.textContent).toBe('Swarm 9th level');
+    expect(container.textContent).toBe('casts Meteor Swarm 9th level');
   });
 
   it('glues a one-word name whole', () => {
     const { container } = render(<SpellAndLevel name="Fireball" level="3rd level" />);
-    expect(container.querySelector('.whitespace-nowrap')?.textContent).toBe('Fireball, 3rd level');
+    expect(container.querySelector('.whitespace-nowrap')?.textContent).toBe('Fireball 3rd level');
   });
 });
