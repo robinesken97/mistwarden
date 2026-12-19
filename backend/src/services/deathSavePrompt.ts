@@ -19,8 +19,8 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils/rules/hitPoints';
-import { getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
-import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import { dropDeathSaveOwed, getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
+import { bestEffort, campaignSockets, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 
 export interface DeathSavePrompt {
@@ -86,5 +86,15 @@ export async function promptDeathSave(io: Server, campaignId: string, passed = f
       const { role, userId } = s as unknown as AuthenticatedFields;
       if (role === 'GM' || userId === found.ownerId) s.emit('deathSave.prompt', found.prompt);
     }
+  });
+}
+
+let unhook: (() => void) | null = null;
+
+/** A creature healed, stable or dead owes no death save any more (a later drop asks its own). Once per process; the order is sent again by services/movement.ts. */
+export function registerDeathSaveHooks(): void {
+  if (unhook) return;
+  unhook = onCharacterUpdated(({ campaignId, characterId, data }) => {
+    if (!makesDeathSave(data)) dropDeathSaveOwed(campaignId, characterId);
   });
 }

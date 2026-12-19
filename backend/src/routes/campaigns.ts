@@ -750,6 +750,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 /**
@@ -842,7 +843,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -860,6 +861,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           automation: campaign.automation,
           rules: campaign.rules,
           optionalRules: campaign.optionalRules,
+          playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {
@@ -2058,6 +2060,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
       }
     }
 
+    const isGm = req.campaignMembership?.role === 'GM';
     // One row beyond the page: its presence is what says there is more, exactly,
     // where a count of all messages cannot — the count would include the dice
     // rows this endpoint filters out.
@@ -2079,7 +2082,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // The type marks a whisper private and the recipient says who it is
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
-          messagesVisibleTo(userId),
+          messagesVisibleTo(userId, isGm),
           ...(cursor
             ? [
                 {
@@ -2107,7 +2110,6 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const isGm = req.campaignMembership?.role === 'GM';
     const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
