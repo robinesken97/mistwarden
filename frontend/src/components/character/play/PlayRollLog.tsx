@@ -11,7 +11,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, RIGHT_COLUMN, RIGHT_LINE, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, LOG_AIR, RIGHT_COLUMN, rollColumns, type ModeLook, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -35,6 +35,8 @@ interface PlayRollLogProps {
   problem?: string | null;
   /** Empties the log; absent for a campaign's, which the server keeps. */
   onClear?: () => void;
+  /** How an entry marks advantage and disadvantage (DiceResult); the dev page's ?adv= sets it. */
+  modeLook?: ModeLook;
 }
 
 /** What a roll is for in a few words: its kind, then its label ("Save Intelligence"); the expression when it names neither. */
@@ -62,7 +64,7 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 }
 
 /** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
-const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
+const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
 const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 /** The filler of a cast at a level, " (3rd level)": the level alone. */
@@ -143,7 +145,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={RIGHT_COLUMN}><TotalOnLine className={RIGHT_LINE}><span className="sr-only">= </span>{total}</TotalOnLine></span>
+            <span className={RIGHT_COLUMN}><TotalOnLine><span className="sr-only">= </span>{total}</TotalOnLine></span>
           </span>
         )}
       </motion.div>
@@ -151,7 +153,7 @@ function LineCard({ entry }: { entry: LineEntry }) {
   );
 }
 
-export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
+export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear, modeLook }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const newest = entries[entries.length - 1];
@@ -207,11 +209,11 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             {entries.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the longest total sets it. A container, so a phone's narrow list keeps its head lines (RIGHT_COLUMN).
-              <ul className="@container/roll-log flex flex-col gap-2" style={columnsOf(entries)}>
+              // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
+              <ul className={cn('flex flex-col gap-2', LOG_AIR)} style={columnsOf(entries)}>
                 {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
                   <li key={entry.key} className={CARD}>
-                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} />
+                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} modeLook={modeLook} />
                   </li>
                 ))}
               </ul>
