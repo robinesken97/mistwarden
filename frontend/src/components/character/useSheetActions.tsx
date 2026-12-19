@@ -105,6 +105,8 @@ export interface SheetActionProps {
   levelUpHint?: string;
   onUndoLevelUp?: () => void;
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
+  /** Takes in the character a pick of a feature's choice saved (POST /characters/:id/choices); for the owner and the GM, who alone may choose. */
+  onChoicesChanged?: (character: Character) => void;
   onRest?: (kind: RestKind) => void;
   /** Whether the campaign tracks what a character carries; off, the sheet hides the weight and capacity. */
   trackEncumbrance: boolean;
@@ -585,6 +587,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
+    onChoicesChanged: canEdit ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,

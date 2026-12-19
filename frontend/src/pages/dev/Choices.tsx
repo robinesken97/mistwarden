@@ -1,0 +1,77 @@
+// Added for Mistwarden on 2026-12-19.
+// ============================================
+// The sheet's choices (Fighting Style, Invocations, Pact Boon, Metamagic, Favored Enemy, Natural Explorer) with sample sheets, for
+// ui-check at the five widths: a dev-only route (/dev/choices, App.tsx, never in a production build). The real sheet over the real
+// useSheetActions; the server's part is played from memory by the same rules (choicesSample.ts), so every pick runs the sheet's own path.
+//   /dev/choices                                   the warlock's sheet: Choose on its two open choices
+//   /dev/choices?state=fighter                     a Fighting Style no feature row carries: its own row under "Choices"
+//   /dev/choices?state=sorcerer                    Metamagic all chosen: the button reads Change
+//   /dev/choices?state=ranger                      three rows, the humanoids asking for their races
+//   /dev/choices?reader                            any sample read-only (a player who does not own it, a print): no Choose, the rows as every feature row
+//   /dev/choices?picker=invocations                the picker alone, open (a dialog covers the page): 2 of 3 chosen, unmet prerequisites, a search field
+//   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
+// ============================================
+
+import { useState } from 'react';
+import api from '@/services/api';
+import type { Character } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { useSheetActions } from '@/components/character/useSheetActions';
+import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import { ChoicePicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
+import type { ChoiceView } from '@/utils/rules/effects';
+import { CHOICE_SAMPLES, choiceServer } from './choicesSample';
+
+const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+const STATE = QUERY.get('state') ?? 'warlock';
+const PICKER = QUERY.get('picker');
+const READER = QUERY.has('reader');
+const KEYS: Record<string, string> = {
+  invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
+  metamagic: 'class:sorcerer:metamagic', enemy: 'class:ranger:favored enemy', explorer: 'class:ranger:natural explorer',
+};
+
+const SERVERS = new Map(CHOICE_SAMPLES.map((s) => [s.id, choiceServer(s.data)]));
+const STORED = new Map(CHOICE_SAMPLES.map((s) => [s.id, { id: s.id, name: 'Brann', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', data: s.data as unknown as FifthEditionCharacterData } as unknown as Character]));
+const saved = (id: string, sheet: Record<string, unknown>): Character => {
+  const character = { ...STORED.get(id)!, data: sheet, updatedAt: String(Number(STORED.get(id)!.updatedAt) + 1) } as Character;
+  STORED.set(id, character);
+  return character;
+};
+// Dev only: the API answered from memory, so the page needs no server or sign-in.
+Object.assign(api, {
+  getCharacter: async (id: string) => ({ character: STORED.get(id)! }),
+  updateCharacter: async (id: string, { data }: { data: Character['data'] }) => ({ message: 'ok', character: saved(id, data as unknown as Record<string, unknown>) }),
+  getCharacterChoices: async (id: string) => ({ choices: SERVERS.get(id)!.list() }),
+  changeCharacterChoice: async (id: string, change: Parameters<typeof api.changeCharacterChoice>[1]) => {
+    const { sheet, choice } = SERVERS.get(id)!.change(change);
+    return { character: saved(id, sheet), choice };
+  },
+});
+
+function Sheet({ id }: { id: string }) {
+  const [character, setCharacter] = useState(() => STORED.get(id)!);
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !READER, isGm: false });
+  return <><FifthEditionCharacterView character={character} {...sheetProps} />{dialogs}</>;
+}
+
+function Picker({ id, feature }: { id: string; feature: string }) {
+  const [choice, setChoice] = useState<ChoiceView>(() => SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
+  const change = async (body: Parameters<typeof api.changeCharacterChoice>[1]) => {
+    const answer = await api.changeCharacterChoice(id, body);
+    setChoice(answer.choice);
+    return answer.choice;
+  };
+  return <ChoicePicker choice={choice} change={change} onClose={() => {}} />;
+}
+
+export default function Choices() {
+  const sample = CHOICE_SAMPLES.find((s) => s.id === STATE) ?? CHOICE_SAMPLES[0];
+  if (PICKER && KEYS[PICKER]) return <main className="min-h-page bg-canvas"><Picker id={sample.id} feature={KEYS[PICKER]} /></main>;
+  return (
+    <main className="min-h-page bg-canvas p-3 text-ink sm:p-6">
+      <p className="mb-4 text-sm text-ink-muted">{sample.caption}</p>
+      <Sheet id={sample.id} />
+    </main>
+  );
+}
