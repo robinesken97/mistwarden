@@ -16,4 +16,10 @@ describe('SpellAndLevel', () => {
     const { container } = render(<SpellAndLevel name="Fireball" level="3rd level" />);
     expect(container.querySelector('.whitespace-nowrap')?.textContent).toBe('Fireball 3rd level');
   });
+
+  it('with glueVerb "casts" goes with the symbol and the first word, the level with the last', () => {
+    const { container } = render(<SpellAndLevel name="Meteor Swarm" level="9th level" glueVerb />);
+    expect([...container.querySelectorAll('.whitespace-nowrap')].map((e) => e.textContent)).toEqual(['casts Meteor', 'Swarm 9th level']);
+    expect(container.textContent).toBe('casts Meteor Swarm 9th level');
+  });
 });

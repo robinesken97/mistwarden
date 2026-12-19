@@ -89,21 +89,43 @@ describe('Modal on a phone', () => {
     expect(classes(dialog).filter((c) => /vh\]$/.test(c) && !c.includes('dvh'))).toEqual([]);
   });
 
-  it('shares its row between the buttons on a phone and keeps their own width at the right from sm up', () => {
-    const { footer } = show();
+  it('shares its row between the buttons on a phone, and from sm up keeps their own width at the right', () => {
+    const { footer } = show({ size: 'lg' });
     expect(classes(footer)).toEqual(expect.arrayContaining([
       'flex', 'flex-wrap', '*:whitespace-nowrap', '*:grow', '*:basis-[calc(50%-0.375rem)]', 'has-[>:nth-child(3)]:flex-col',
-      'sm:justify-end', 'sm:*:grow-0', 'sm:*:basis-auto', 'sm:*:min-w-24', 'sm:has-[>:nth-child(3)]:flex-row',
+      'sm:not-in-data-[narrow]:justify-end', 'sm:not-in-data-[narrow]:*:grow-0', 'sm:not-in-data-[narrow]:*:basis-auto', 'sm:not-in-data-[narrow]:*:min-w-24',
+      'sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row',
     ]));
+  });
+
+  it('marks the narrow sizes (sm, md), whose footer buttons fill the row at every screen size, and no wide one', () => {
+    const marked = (props: Partial<Parameters<typeof Modal>[0]>) => {
+      const { unmount } = render(<Modal open onClose={vi.fn()} title="Sized" {...props}><p>Body</p></Modal>);
+      const has = screen.getByRole('dialog', { name: 'Sized' }).hasAttribute('data-narrow');
+      unmount();
+      return has;
+    };
+    expect(marked({})).toBe(true);
+    expect(marked({ size: 'sm' })).toBe(true);
+    expect(marked({ size: 'md' })).toBe(true);
+    expect(marked({ size: 'lg' })).toBe(false);
+    expect(marked({ size: 'xl' })).toBe(false);
+    // A panel that sets its own width is judged by that width, which the Modal cannot read: it keeps the wide rule.
+    expect(marked({ panelClassName: 'max-w-6xl p-u16' })).toBe(false);
   });
 
   it('gives its X the ghost icon button look (rules §3): no fill at rest, a 44 px box moved to the edge, the ring for the keyboard only', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
     const c = classes(close);
-    // The box is the hit area at every pointer, so no separate touch area; the fill shows on hover and press only.
-    expect(c).toEqual(expect.arrayContaining(['size-11', 'left-4', 'pr-3', 'hover:bg-fill', 'active:bg-fill-on', 'focus-visible:outline-2']));
+    // The box is the hit area at every pointer, so no separate touch area. The fill (hover, press) and the ring belong to the icon, a 26 px square
+    // centred on the glyph (Robin 19.12.), not to the box, which reaches the card's edge on a phone.
+    expect(c).toEqual(expect.arrayContaining([
+      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:p-1', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
+    ]));
     expect(c).not.toContain('bg-fill');
+    expect(c).not.toContain('hover:bg-fill');
+    expect(c).not.toContain('focus-visible:outline-2');
     expect(c).not.toContain('touch-hit');
     expect(c.some((k) => k.startsWith('border') || k.startsWith('focus:'))).toBe(false);
   });

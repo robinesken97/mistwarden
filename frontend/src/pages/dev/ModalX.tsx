@@ -9,6 +9,8 @@
 //   c=aside    a tile, the title centred between pills, a line below
 //   c=confirm  the shared ConfirmDialog
 //   c=chooser  the New character chooser (its own dialog, the same X)
+//   c=wide     a wide (lg) dialog with two footer buttons: they stay at the right
+//   c=paint    "Your painting was not saved" (PaintLeftoverQuestion: title tile, closeDisabled X)
 //   ?open      starts open (else the "Open dialog" button opens it)
 // ============================================
 
@@ -17,6 +19,7 @@ import { Bell } from 'lucide-react';
 import api from '@/services/api';
 import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
 import Modal from '@/components/ui/Modal';
+import { PaintLeftoverQuestion } from '@/components/campaign/PaintQuestions';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
@@ -37,6 +40,8 @@ export default function ModalX() {
       <Button variant="soft" onClick={() => setOpen(true)}>Open dialog</Button>
       {KIND === 'chooser' ? (
         open && <NewCharacterChooser campaigns={[]} onClose={close} onChoose={close} />
+      ) : KIND === 'paint' ? (
+        <PaintLeftoverQuestion leftover={open ? ({ mapId: 'm1', field: 'background', mapName: 'Harbour of Glass', reason: 'map' } as never) : null} onDownload={close} onDiscard={close} />
       ) : KIND === 'confirm' ? (
         <ConfirmDialog isOpen={open} title="Delete this scene" message="The scene and its tokens are removed. This cannot be undone." confirmLabel="Delete" onConfirm={close} onCancel={close} />
       ) : (
@@ -47,7 +52,8 @@ export default function ModalX() {
           icon={KIND === 'plain' ? undefined : Bell}
           titleAside={KIND === 'aside' ? <StatusPill>Draft</StatusPill> : undefined}
           titleBelow={KIND === 'aside' ? <span className="text-sm text-ink-muted">Saved a minute ago.</span> : undefined}
-          footer={<Button variant="soft" onClick={close}>Done</Button>}
+          size={KIND === 'wide' ? 'lg' : undefined}
+          footer={KIND === 'wide' ? <><Button variant="soft" onClick={close}>Cancel</Button><Button variant="soft-accent" onClick={close}>Save</Button></> : <Button variant="soft" onClick={close}>Done</Button>}
         >
           <p className="text-sm text-ink-muted">Nothing here is saved. The X in the head is the control under test.</p>
         </Modal>

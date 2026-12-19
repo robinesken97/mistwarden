@@ -21,10 +21,7 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 export { default as ConsequenceMark, type MarkKind } from '@/components/ui/ConsequenceMark';
 
-/** A save not yet rolled, worded like OutcomeWord (16 px bold on its capitals) in the muted ink: no pill, no fill, no border (Robin 18.12., step 4). */
-export function WaitingWord() {
-  return <span data-outcome="waiting" className={cn('text-base leading-5 font-bold whitespace-nowrap text-ink-muted', CAP)}>Waiting</span>;
-}
+export { WaitingWord } from '@/components/campaign/combat/EventLog';
 
 /** The save this card asks for, worded like WaitingWord in the warning ink: no pill, no fill, no border (Robin 18.12., the save prompt). */
 export function YourSaveWord() {

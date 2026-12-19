@@ -1,10 +1,8 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The combat events (stores/combatEventsStore.ts) as the rows a log draws: the
-// Dice tab, the sheet's wide log, the target pick's log (row shapes as landed
-// with PR #422: pages/dev/targetPick/Log.tsx DamageOnLine and CastEntry,
-// ui/DieBox.tsx DieRow, ui/DiceFold.tsx, DiceResult's widestTotal,
-// SpellAndLevel, DcPart). Pure: no component,
+// Dice tab, the sheet's wide log, the target pick's log (all drawn by
+// components/campaign/combat/EventLog.tsx). Pure: no component,
 // no store, no token lookup. A screen passes in the events it read from the
 // store and the rolls of its own dice log; nothing here knows the viewer
 // beyond what the server sent them.
@@ -22,10 +20,11 @@
 // ============================================
 
 import type { DiceRolledEvent } from '@/types';
+import type { CombatRoll } from '@/utils/rules/effects/combatEvent';
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
 import { FOLD_AT } from '@/components/ui/DiceFold';
 import { dieForExpression, type DieFace } from '@/utils/rollFormula';
-import { damageTermTypes } from '@/utils/rollKinds';
+import { damageTermTypes, displayExpression } from '@/utils/rollKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { COMBAT_CONSEQUENCE_KINDS } from '@/utils/rules/effects/combatEvent';
 import type {
@@ -149,8 +148,8 @@ export interface RowDamage {
   amount: number | null;
   applied: boolean;
   /**
-   * Half, then each defense, each once (ui/ConsequenceMark): up to four, half and all three defenses where the types differ. A row with an
-   * amount keeps the marks line even when this is empty (Log.tsx DamageOnLine, r14a2 B4).
+   * Half, then each defense, each once (ui/ConsequenceMark): up to four, half and all three defenses where the types differ. An amount with
+   * none stands alone, centred on its row; with them, amount and marks are one group (EventLog.tsx DamageOnLine).
    */
   marks: MarkKind[];
   /** The event's rolled sum; null where none was rolled. */
@@ -272,11 +271,11 @@ export interface CombatColumns {
   digits: number;
   /** The damage column: none sent, an amount alone, or an amount with what changed it (marks) under it. */
   damage: 'none' | 'amount' | 'changed';
-  /** The longest amount sent, in digits, one at least: the list's one amount box (Log.tsx --dmg-digits). */
+  /** The longest amount sent, in digits, one at least: the list's one amount box (EventLog.tsx --dmg-digits). */
   amountDigits: number;
-  /** The most marks under one amount: the narrow damage column is sized for two (H + R); more needs a wider one. */
+  /** The most marks under one amount, up to four (half and all three defenses): the narrow damage column holds three, four need a wider one (EventLog.tsx --dmg-col). */
   maxMarks: number;
-  /** The conditions the list shows, each once, in order: the consequence column's one word box (Log.tsx `words`). */
+  /** The conditions the list shows, each once, in order: the consequence column's one word box (EventLog.tsx). */
   conditions: string[];
 }
 
@@ -284,10 +283,11 @@ const DAMAGE_RANK = { none: 0, amount: 1, changed: 2 } as const;
 
 /**
  * The widths of the events' columns, from what the viewer was sent and nothing else: a total or an amount withheld
- * from them never counts. Pass every event of one list so its rows share one width.
+ * from them never counts. Pass every event of one list so its rows share one width, and the totals of the list's other
+ * entries (`others`: ordinary rolls), whose figures stand in the same column.
  */
-export function combatColumns(events: readonly CombatEventSent[]): CombatColumns {
-  const totals: string[] = [];
+export function combatColumns(events: readonly CombatEventSent[], others: readonly string[] = []): CombatColumns {
+  const totals: string[] = [...others];
   const conditions: string[] = [];
   let damage: CombatColumns['damage'] = 'none';
   let amountDigits = 1;
@@ -329,8 +329,13 @@ export interface DamageDice {
   folded: boolean;
   /** The fold's die symbol: the one die size rolled, null for mixed sizes. */
   foldFace: DieFace | null;
-  /** A folded roll of several types: its sums per type over the total in the right column (Log.tsx CastEntry). */
+  /** A folded roll of several types: its sums per type over the total in the right column. */
   sums: HitPart[];
+  /** The roll's formula as the log prints it (displayExpression) and the type of each of its dice terms (DiceResult Formula). */
+  formula: string;
+  types: Array<DamageType | null> | null;
+  /** The formula has a flat part ("1d8 + 3"), which `lines` leaves out. */
+  flat: boolean;
 }
 
 /**
@@ -363,8 +368,12 @@ export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRoll
   const count = lines.reduce((n, l) => n + l.faces.length, 0);
   const sides = new Set(groups.flatMap((g) => (g.sides !== undefined ? [g.sides] : [])));
   const folded = count > FOLD_AT;
+  const formula = displayExpression(roll.expression, roll.breakdown);
   return {
     lines,
+    formula,
+    types: termTypes,
+    flat: /(?:^|\s)\d+$/.test(formula),
     count,
     folded,
     foldFace: sides.size === 1 ? dieForExpression(`1d${[...sides][0]}`) : null,
@@ -397,6 +406,24 @@ function ownerOf(events: CombatEventSent[]): (roll: EventRoll) => CombatEventSen
   return (roll) => (roll.combatEventId !== undefined ? byId.get(roll.combatEventId) : undefined) ?? (roll.id !== undefined ? byRoll.get(roll.id) : undefined);
 }
 
+/** The kinds a log draws as an entry: the ones a `combat.request` makes. Another kind's rolls stay ordinary rolls. */
+const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'cast']);
+
+/**
+ * The events a log renders as entries (mergeEventRolls `rendered`), of those it may show (the caller leaves out what its viewer has hidden,
+ * such as secret ones). One none of whose rolls is in the log is left out where it has none there because the log dropped them:
+ * - `full`: the log keeps its newest rolls only and is full, so an event from before its oldest roll has scrolled out with them;
+ * - `cleared`: the events kept when the dice history was cleared.
+ */
+export function loggedEvents(events: Readonly<Record<string, CombatEventSent>>, rolls: readonly EventRoll[], { full = false, cleared }: { full?: boolean; cleared?: ReadonlySet<string> } = {}): string[] {
+  const oldest = full ? rolls.reduce((min, r) => (r.timestamp < min ? r.timestamp : min), rolls[0]?.timestamp ?? '') : '';
+  const owned = new Set(rolls.map((r) => r.combatEventId));
+  const ids = new Set(rolls.map((r) => r.id));
+  return Object.values(events)
+    .filter((e) => LOGGED_KINDS.has(e.kind) && (owned.has(e.id) || eventRollIds(e).some((id) => ids.has(id)) || (!cleared?.has(e.id) && e.createdAt >= oldest)))
+    .map((e) => e.id);
+}
+
 export type MergedLogItem<R> =
   | { kind: 'roll'; key: string; roll: R }
   | { kind: 'event'; key: string; event: CombatEventSent; /** The event's own `dice.rolled` entries, oldest first: for a tooltip or the dice boxes. */ rolls: R[] };
@@ -415,10 +442,11 @@ export interface MergeInput<R> {
 /**
  * One list of the dice log's rolls and the rendered events, each roll once: a roll of a rendered event goes into that event's entry, which
  * stands where its first (oldest) roll stood. A rendered event none of whose rolls is in the list (an effect, the history not read that far)
- * stands by its time: after the rolls made before it, before those made after it. The rolls' own order is kept, in `order`'s direction.
+ * stands by its time: after the rolls made before it or at the same moment, before those made after it (two such events of one moment: by id).
+ * The rolls' own order is kept, in `order`'s direction.
  */
 export function mergeEventRolls<R extends EventRoll>({ rolls, order, events, rendered }: MergeInput<R>): Array<MergedLogItem<R>> {
-  const list = [...new Set(rendered)].flatMap((id) => (events[id] ? [events[id]] : [])).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const list = [...new Set(rendered)].flatMap((id) => (events[id] ? [events[id]] : [])).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const owner = ownerOf(list);
   // Worked oldest first; a roll keeps its key from its place in the list as given.
   const indexed = rolls.map((roll, i) => ({ roll, key: roll.id ?? `roll:${i}:${roll.timestamp}` }));
@@ -455,3 +483,6 @@ export function mergeEventRolls<R extends EventRoll>({ rolls, order, events, ren
   for (; next < loose.length; next++) placed.push({ kind: 'event', key: `event:${loose[next].id}`, event: loose[next], rolls: [] });
   return order === 'newestFirst' ? placed.reverse() : placed;
 }
+
+/** A roll the server marks secret (`secret: true`, sent to GMs; #458 adds it to the mirrored CombatRoll type, so it is read off it here). */
+export const markedSecret = (roll: CombatRoll | null | undefined): boolean => (roll as (CombatRoll & { secret?: boolean }) | null | undefined)?.secret === true;

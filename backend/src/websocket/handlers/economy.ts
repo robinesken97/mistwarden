@@ -18,7 +18,7 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
-import { fireReady, openFor, resolveReaction } from '../../services/reactions';
+import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
@@ -56,7 +56,12 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
   /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
-  socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
+  socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, async (d) => {
+    const done = await setEconomy(io, actor(), d);
+    // A reaction marked used by hand leaves no card open for it: once the creature's turn begins a late card would be a second one in the same cycle (a late card has its own, earlier reaction).
+    if (done.ok && d.patch.reaction === true) void skipEventCardsOf(actor().campaignId, d.tokenId, { late: false });
+    return done;
+  }));
 
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));

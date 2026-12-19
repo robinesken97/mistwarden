@@ -13,7 +13,7 @@ import { rollDice } from '@/utils/dice-parser';
 import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { FOLD_AT } from '@/components/ui/DiceFold';
 import {
-  combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, mergeEventRolls, rowCreature,
+  combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, loggedEvents, mergeEventRolls, rowCreature,
   saveState, targetRow, type MergedLogItem,
 } from '@/utils/combatEventRows';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
@@ -257,6 +257,10 @@ describe('the columns (from the copy as sent)', () => {
     expect(combatColumns([player])).toEqual({ totals: ['12'], digits: 2, damage: 'none', amountDigits: 1, maxMarks: 0, conditions: [] });
   });
 
+  it('counts the totals of the list\'s other entries, whose figures stand in the same column', () => {
+    expect(combatColumns([GM_COPY], ['150'])).toMatchObject({ totals: ['150', '28', '7', '18'], digits: 3 });
+  });
+
   it('sizes an amount column without marks as "amount", and takes the widest over a list', () => {
     const plain = event('p', { stage: 'applied', damage: { rollId: null, parts: [], total: 9 }, targets: [target('a', { outcome: 'fail', damage: { amount: 9, applied: true } })] });
     expect(combatColumns([plain]).damage).toBe('amount');
@@ -323,6 +327,34 @@ describe('the dice log\'s double rolls', () => {
     expect(keys(mergeEventRolls({ rolls: [], order: 'oldestFirst', events: {}, rendered: ['gone'] }))).toEqual([]);
   });
 
+  it('keeps a roll whose event is not in the store as an ordinary roll, also where that event is asked for', () => {
+    const own = roll('r-x', '2026-12-19T10:00:00.000Z', { combatEventId: 'gone' });
+    for (const order of ['oldestFirst', 'newestFirst'] as const) {
+      expect(mergeEventRolls({ rolls: [own], order, events: {}, rendered: ['gone'] })).toEqual([{ kind: 'roll', key: 'r-x', roll: own }]);
+    }
+  });
+
+  it('orders events and rolls of one moment the same way each time: the roll first, then the events by id', () => {
+    const at = '2026-12-19T10:00:00.000Z';
+    const [a, b] = [event('a', { createdAt: at }), event('b', { createdAt: at })];
+    for (const [events, rendered] of [[{ a, b }, ['a', 'b']], [{ b, a }, ['b', 'a']]] as const) {
+      expect(keys(mergeEventRolls({ rolls: [roll('R', at)], order: 'oldestFirst', events, rendered }))).toEqual(['R', 'event:a', 'event:b']);
+      expect(keys(mergeEventRolls({ rolls: [roll('R', at)], order: 'newestFirst', events, rendered }))).toEqual(['event:b', 'event:a', 'R']);
+    }
+  });
+
+  it('logs the events a log can draw, less those it dropped the rolls of', () => {
+    const early = event('early', { createdAt: '2026-12-19T09:00:00.000Z' });
+    const events = { early, fb: GM_COPY, dmg: event('dmg', { kind: 'damage' }) };
+    expect(loggedEvents(events, rolls)).toEqual(['early', 'fb']);
+    // A full log's oldest roll is later than it: it scrolled out with its rolls.
+    expect(loggedEvents(events, rolls, { full: true })).toEqual(['fb']);
+    // The DM cleared the dice: gone with them, back once a roll of it comes after.
+    const cleared = new Set(['early', 'fb']);
+    expect(loggedEvents(events, [], { cleared })).toEqual([]);
+    expect(loggedEvents(events, [roll('late', '2026-12-19T10:05:00.000Z', { combatEventId: 'fb' })], { cleared })).toEqual(['fb']);
+  });
+
   it('places a rendered event none of whose rolls is in the list by its time, in both orders', () => {
     const effect = event('eff', { kind: 'effect', createdAt: '2026-12-19T10:00:00.700Z' });
     const late = event('late', { createdAt: '2026-12-19T11:00:00.000Z' });
@@ -370,6 +402,7 @@ describe('the head\'s dice', () => {
     const e = event('fb', { damage: { rollId: 'r-dmg', parts: [{ amount: 28, type: 'fire' }], total: 28 } });
     expect(eventDamageDice(e, [roll('other', '2026-12-19T10:00:00.000Z'), r])).toEqual({
       lines: [{ type: 'fire', expression: '8d6', faces: [6, 2, 5, 3, 4, 4, 1, 3], sum: 28 }], count: 8, folded: false, foldFace: 6, sums: [],
+      formula: '8d6', types: ['fire'], flat: false,
     });
   });
 
@@ -398,6 +431,12 @@ describe('the head\'s dice', () => {
     const dice = eventDamageDice(e, [roll('save', '2026-12-19T10:00:00.000Z', { combatEventId: 'fb', kind: 'save' }), r]);
     expect(dice?.lines).toEqual([{ type: 'force', expression: '10d6+4d8', faces, sum: 50 }]);
     expect(dice).toMatchObject({ count: 14, folded: true, foldFace: null, sums: [] });
+  });
+
+  it('gives a weapon\'s formula whole, its flat bonus and a rider\'s type with it', () => {
+    const r = damageRoll('r-w', [part('1d8+3', 'slashing'), part('1d6', 'radiant')], showing(6, [4, 2]));
+    const e = event('fb', { kind: 'attack', damage: { rollId: 'r-w', parts: [{ amount: 8, type: 'slashing' }, { amount: 2, type: 'radiant' }], total: 10 } });
+    expect(eventDamageDice(e, [r])).toMatchObject({ formula: '1d8 + 1d6 + 3', types: ['slashing', 'radiant'], flat: true });
   });
 
   it('is null with no damage rolled, or its roll not in the list (the head shows its total alone)', () => {

@@ -31,6 +31,7 @@ import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
+import { choiceSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import HeadButton from './HeadButton';
@@ -294,7 +295,7 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
           </div>
           <ul>
             {orphans.map((c) => (
-              <StaticLibraryRow key={c.feature} symbol={<OptionIcon kind="feat" name={c.name} ring={RING.Other} icon={Feather} />} name={c.name} parts={[chosenPart(c)]}
+              <StaticLibraryRow key={c.feature} symbol={<SymbolDisc {...choiceSymbol(c.className)} className="size-10" />} name={c.name} parts={[chosenPart(c)]}
                 slots={[{ width: CHOOSE_SLOT, node: choiceButton(c, choose) }, { width: CHEVRON_SLOT, node: <span aria-hidden="true" className="-my-2 h-11 w-8" /> }]} />
             ))}
           </ul>
