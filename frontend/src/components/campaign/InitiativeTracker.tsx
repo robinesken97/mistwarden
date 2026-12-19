@@ -49,7 +49,7 @@ import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
@@ -177,6 +177,40 @@ const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down' | 'menu';
 
+/** From the hit points this viewer sees, else from what the server says in their place. */
+function combatantDown(entry: CombatantEntry): boolean {
+  return entry.hp ? entry.hp.current <= 0 : entry.down === true;
+}
+
+/**
+ * A combatant's picture, one block for the combat list and the Start Combat dialog: the token's picture in a round frame, else its symbol,
+ * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) stands outside the picture.
+ */
+function CombatantPicture({ entry, token, active = false, down, coarsePointer = false }: {
+  entry: CombatantEntry; token?: Token; active?: boolean; down: boolean; coarsePointer?: boolean;
+}) {
+  return entry.imageUrl ? (
+    // A flex box, so the picture (an inline <img>) leaves no line-height gap under it: the ring is a circle round the picture.
+    <span className={cn('flex rounded-full', active && TURN_RING)}>
+      <FramedPicture
+        src={entry.imageUrl}
+        alt={entry.name}
+        // A picture is a drag of its own to a browser: on a touch screen
+        // only the grip drags.
+        draggable={coarsePointer ? false : undefined}
+        className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 border-moss-green/20${down ? ' opacity-50' : ''}`}
+      />
+    </span>
+  ) : (
+    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
+    <div className="rounded-full border-2 border-transparent">
+      <span className={cn('block rounded-full', active && TURN_RING)}>
+        <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
+      </span>
+    </div>
+  );
+}
+
 interface CombatantRowProps {
   /** The token on screen, for its symbol; absent for a combatant on another map. */
   token?: Token;
@@ -295,7 +329,7 @@ function CombatantRow({
   const name = tokenDisplayName(entry);
   const scrollInPadding = /(^|\s)\S{1,9}$/.test(name);
   // From the hit points this viewer sees, else from what the server says in their place.
-  const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
+  const down = combatantDown(entry);
   // A finger held on the row opens its menu, as a right-click does; the grip
   // and an input being typed in never long-press.
   const longPress = useLongPress((at) => onOpenMenu(entry.tokenId, at.clientX, at.clientY, false));
@@ -453,26 +487,7 @@ function CombatantRow({
         {grip}
         {/* Token image. */}
         <div className="relative shrink-0">
-          {entry.imageUrl ? (
-            // A flex box, so the picture (an inline <img>) leaves no line-height gap under it: the ring is a circle round the picture.
-            <span className={cn('flex rounded-full', isActive && TURN_RING)}>
-              <FramedPicture
-                src={entry.imageUrl}
-                alt={entry.name}
-                // A picture is a drag of its own to a browser: on a touch screen
-                // only the grip drags.
-                draggable={coarsePointer ? false : undefined}
-                className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 border-moss-green/20${down ? ' opacity-50' : ''}`}
-              />
-            </span>
-          ) : (
-            // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
-            <div className="rounded-full border-2 border-transparent">
-              <span className={cn('block rounded-full', isActive && TURN_RING)}>
-                <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
-              </span>
-            </div>
-          )}
+          <CombatantPicture entry={entry} token={token} active={isActive} down={down} coarsePointer={coarsePointer} />
           {/* With a mouse, the GM's Up and Down buttons cover the picture while
               a button in the row has the keyboard's focus, so they take no room
               and nothing moves when they show. A mouse click gives a button no
@@ -1251,12 +1266,15 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
           </>
         )}
       >
-        <Hint>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</Hint>
+        <ModalLead>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</ModalLead>
         <RowGroup as="div">
           {combatState.combatants.map((c) => (
             <Row
               key={c.tokenId}
-              title={tokenDisplayName(c)}
+              // The combat list's picture and masked name; a creature someone else controls (Dominate Person) carries the same badge as there.
+              lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} />}
+              title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
+              pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
               trailing={(
                 <OnOff
                   label={`${tokenDisplayName(c)} surprised`}

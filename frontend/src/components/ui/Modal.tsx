@@ -15,6 +15,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { Hint } from './Block';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -93,6 +94,11 @@ export const DIALOG_ACTIONS = cn(
   'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
   'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
 );
+
+/** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
+export function ModalLead({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return <Hint id={id} className={cn('modal-lead', className)}>{children}</Hint>;
+}
 
 /**
  * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
