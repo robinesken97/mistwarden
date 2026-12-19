@@ -19,6 +19,8 @@ export default defineConfig({
         import.meta.dirname,
         path.resolve(import.meta.dirname, '../nginx'),
         path.resolve(import.meta.dirname, '../docs'),
+        path.resolve(import.meta.dirname, '../backend/src/data'),
+        path.resolve(import.meta.dirname, '../backend/src/services/__tests__/fixtures'),
       ],
     },
   },
