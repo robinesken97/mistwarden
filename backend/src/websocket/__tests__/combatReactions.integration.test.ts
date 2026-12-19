@@ -371,7 +371,7 @@ describe('a creature in a form', () => {
     expect((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data).toMatchObject({ hp: { current: 300, form: { current: 90 } } });
   });
 
-  it('lets a later ray of a cast begun before Wild Shape go on (SRD 5.1, Wild Shape), never in Polymorph, and still checks its casting options', async () => {
+  it('lets a later ray of a cast begun this turn go on in Wild Shape (SRD 5.1, Wild Shape), never in Polymorph, and still checks its casting options', async () => {
     const ray = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Scorching Ray', slotLevel: 2 } };
     const first = await ask('alice', 'combat.request', ray) as { ok: boolean; groupId?: string };
     expect(first).toMatchObject({ ok: true });
@@ -381,6 +381,27 @@ describe('a creature in a form', () => {
     expect(await ask('alice', 'combat.request', ray)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
     await setSheet(wizardId, formed(wizard(), 'form'));
     expect(await ask('alice', 'combat.request', { ...ray, groupId: first.groupId })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
+  it('refuses in Wild Shape a ray of a group begun in an earlier turn: no cast goes on from an old group', async () => {
+    const ray = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Scorching Ray', slotLevel: 2 } };
+    const first = await ask('alice', 'combat.request', ray) as { ok: boolean; groupId?: string };
+    expect(first).toMatchObject({ ok: true });
+    // The next turn: the group's turn is over.
+    setState(campaignId, { ...getState(campaignId), currentTokenId: 'pc' });
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('alice', 'combat.request', { ...ray, groupId: first.groupId })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
+  it('lets the bolt of a Call Lightning the druid concentrates on go on in Wild Shape, never without the concentration nor in Polymorph', async () => {
+    const bolt = { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'dex', dc: 13, spell: { name: 'Call Lightning', slotLevel: 3 } };
+    const concentrating = { ...wizard(), concentration: { spell: 'Call Lightning', startedAt: 1 } };
+    await setSheet(wizardId, formed(concentrating, 'own'));
+    expect(await ask('gm', 'combat.request', bolt)).toMatchObject({ ok: true });
+    await setSheet(wizardId, formed(wizard(), 'own'));
+    expect(await ask('gm', 'combat.request', bolt)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+    await setSheet(wizardId, formed(concentrating, 'form'));
+    expect(await ask('gm', 'combat.request', bolt)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
   });
 
   it('refuses a cast by a creature in a form, with or without casting options', async () => {
@@ -428,6 +449,38 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     expect(offerOpenFor('bob')).toBe(true);
     expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'skip' })).toMatchObject({ ok: true });
     expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toMatchObject({ ok: true, advanced: true });
+  });
+
+  it('passes Next Round with skipCards: the card closes as Skip and its event goes on before the round turns', async () => {
+    turnOf('orc', 'turn-orc');
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('gm', 'initiative.nextRound', { turnId: 'turn-orc', skipCards: true })).toMatchObject({ ok: true, advanced: true });
+    // Applied before the answer: the skip's event went on in its own turn.
+    expect(last('gm', eventId!)?.stage).toBe('applied');
+    expect(getState(campaignId).round).toBe(2);
+    expect(resolvedTo('alice')).toEqual([{ id: offersTo('alice')[0].id, choice: 'skip', by: 'dm' }]);
+  });
+
+  it('lets a player\'s End turn pass where their copy masks the reaction window: a refusal would tell them the creature has a reaction', async () => {
+    // A thug with Uncanny Dodge on the GM's own sheet: no member reads it whole, so Aldra's copy says `rolled`.
+    const thugId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Thug', gameSystem: 'FIFTH_EDITION', data: toJson(rogue()) } })).id;
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'thug', name: 'Thug', position: { x: 4, y: 1 }, characterId: thugId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null }]) } });
+      setState(campaignId, { ...getState(campaignId), combatants: [...getState(campaignId).combatants, combatant('thug', 'npc')] });
+      turnOf('pc', 'turn-pc');
+      const { eventId } = await ask('alice', 'combat.request', {
+        kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'thug', roll: { expression: '1d1+29' },
+        damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'slashing' }] },
+      });
+      await until(() => offersTo('gm').length === 1, "the thug's card (the GM's)");
+      expect(last('alice', eventId!)?.stage).toBe('rolled');
+      expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toMatchObject({ ok: true, advanced: true });
+      // The GM's card stays open: it is the GM's to answer.
+      expect(offerOpenFor('gm')).toBe(true);
+    } finally {
+      await prisma.character.deleteMany({ where: { id: thugId } });
+    }
   });
 
   it('lets a card of an earlier turn hold no later one', async () => {

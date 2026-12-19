@@ -149,7 +149,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     });
     if (!changed.ok) return changed;
     drop(held);
-    skipEventCardsOf(held.campaignId, held.offer.reactorTokenId);
+    void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId);
     await resendInitiativeState(io, held.campaignId);
   }
   drop(held);
@@ -181,11 +181,11 @@ export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[]
  * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no
  * longer take. Not awaited: each closes in its own event's turn (services/combatEvents.ts), never inside another's.
  */
-export function skipEventCardsOf(campaignId: string, tokenId: string, exceptId?: string): void {
-  for (const held of [...offers.values()]) {
-    if (!held.close || held.campaignId !== campaignId || held.offer.reactorTokenId !== tokenId || held.offer.id === exceptId) continue;
-    void finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }));
-  }
+export async function skipEventCardsOf(campaignId: string, tokenId: string, exceptId?: string): Promise<void> {
+  const closing = [...offers.values()]
+    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== exceptId)
+    .map((held) => finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err })));
+  await Promise.all(closing);
 }
 
 /** Close an open card and tell everyone it was offered to (`reaction.resolved`); false where it was closed already. */

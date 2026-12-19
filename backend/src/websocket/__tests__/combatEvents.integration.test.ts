@@ -300,6 +300,25 @@ describe('a player\'s attack', () => {
     expect(JSON.stringify(heard.alice)).not.toMatch(/"Orc"/);
   });
 
+  it('credits no kill of a creature the player does not see while the table rule unseenKillFeatures is off: no hook, no temporary hit points', async () => {
+    const warlock = { ...sheet('Aldra'), classes: [{ name: 'Warlock', level: 5 }], stats: { ...sheet('Aldra').stats, charisma: { score: 16, modifier: 3 } }, featuresAndTraits: [{ name: "Dark One's Blessing" }] };
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson(warlock) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { unseenKillFeatures: false } } });
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, obscured: true, hp: { current: 5, max: 9887, temp: 0 } } : t))) } });
+      const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      await until(() => last('alice', eventId!)?.stage === 'applied', 'Alice\'s applied copy');
+      expect((await tokenOnMap('orc')).hp?.current).toBe(0);
+      await quiet();
+      expect(heard.alice.filter(([e]) => e === 'effect.hook')).toEqual([]);
+      expect(((await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { hp: { temporary: number } }).hp.temporary).toBe(0);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
+
   it('still waits for the GM when the player\'s creature is gone by the time the last save is answered', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
     const { eventId } = await ask('alice', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['bob', 'orc'], ability: 'dex' });
@@ -490,7 +509,7 @@ describe('a save with an area', () => {
     expect(heard.alice.some(([e]) => e === 'dice.rolled' || e === 'dice.rolled.secret')).toBe(false);
   });
 
-  it('sends no player the prompt of a secret save stored waiting from before, and the GM\'s resolve rolls it', async () => {
+  it('sends no player the prompt of a secret save stored waiting from before, refuses their answer to it, and the GM\'s resolve rolls it', async () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39 });
     await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'Alice\'s prompt');
     // As a secret event stored before the server rolled those itself: Alice's creature still waiting.
@@ -503,6 +522,8 @@ describe('a save with an area', () => {
     await gmPrompt;
     await quiet();
     expect(heard.alice.some(([e]) => e === 'combat.save.prompt')).toBe(false);
+    // Her old prompt still in hand: the answer is refused as any save not hers.
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: false, error: 'That save is not yours to answer' });
     expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
   });

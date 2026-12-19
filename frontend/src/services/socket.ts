@@ -9,6 +9,7 @@ import type {
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { FormView } from '@/utils/rules/transform';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
@@ -83,8 +84,7 @@ import type {
   TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
 
-/** The server's refusal of the GM's turn pass while a reaction card of the turn is open (services/combatEvents.ts TURN_CARDS_OPEN): the tracker asks to skip it. */
-export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
+export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
 export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; error: string };
 
