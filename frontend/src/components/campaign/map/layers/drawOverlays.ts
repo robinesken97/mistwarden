@@ -8,11 +8,11 @@
 import type { FogState, WallSegment, WallType } from '@/types/walls';
 import { gridDistanceLabel, gridMeasure } from '@/utils/geometry';
 import { viewportFrame, type Viewport } from './types';
-import { cellCentre } from '@/utils/tokenCentre';
+import { cellCentre, tokenCentre } from '@/utils/tokenCentre';
 import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
 import type { SelectionRect } from '../mapSelection';
-import { drawLabelPlate } from '../namePlates';
+import { drawLabelPlate, NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 
 type Pt = { x: number; y: number };
 
@@ -397,6 +397,19 @@ export interface AoEOverlayState {
   feetPerSquare: number;
   /** The campaign's game system's cone (aoeGeometry.ts). */
   coneRule: ConeRule;
+  /** The tokens on the map: a circle's size plate leaves its top edge for the bottom one where it would cover one (areaPlateY). */
+  avoid?: ReadonlyArray<{ position: { x: number; y: number }; size?: { width: number; height: number } }>;
+}
+
+export interface Box { x: number; y: number; w: number; h: number }
+/**
+ * Where a circle's size plate stands, its middle in map pixels (Robin 18.12., 02a: the middle stays free): on the top edge, or on the
+ * bottom edge where the plate would cover a box (a token and its name plate) or leave the map; on the top edge when both are taken.
+ */
+export function areaPlateY(top: number, bottom: number, plate: Box, avoid: readonly Box[], mapHeight: number): number {
+  const taken = (cy: number) => cy - plate.h / 2 < 0 || cy + plate.h / 2 > mapHeight
+    || avoid.some((b) => plate.x < b.x + b.w && b.x < plate.x + plate.w && cy - plate.h / 2 < b.y + b.h && b.y < cy + plate.h / 2);
+  return taken(top) && !taken(bottom) ? bottom : top;
 }
 
 /**
@@ -451,10 +464,24 @@ export function drawAoEOverlay(
   ctx.fill();
   ctx.stroke();
 
-  // Size label
+  // Size label: a circle's on its edge, else over the area's point.
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
-  drawLabelPlate(ctx, label, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
+  let labelY = oy - fontSize * 1.5;
+  if (outline.kind === 'circle') {
+    ctx.font = plateFont(fontSize);
+    const w = ctx.measureText(label).width + fontSize * 2.45;
+    const h = plateHeight(fontSize);
+    const g = viewport.gridSize;
+    const boxes = (state.avoid ?? []).map((t) => {
+      const c = tokenCentre(t, frame);
+      const tw = (t.size?.width ?? 1) * g;
+      const th = (t.size?.height ?? 1) * g;
+      return { x: c.x - tw / 2, y: c.y - th / 2, w: tw, h: th + NAME_PLATE_HEIGHT / zoom };
+    });
+    labelY = areaPlateY(outline.centre.y - outline.radius, outline.centre.y + outline.radius, { x: outline.centre.x - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g);
+  }
+  drawLabelPlate(ctx, label, outline.kind === 'circle' ? outline.centre.x : ox, labelY, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
 
   ctx.restore();
 }

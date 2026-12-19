@@ -26,3 +26,4 @@ export { FeedLine, Who, What, type FeedLineProps } from './FeedLine';
 // EffectRow is not in this barrel: it pulls in campaign/LibraryRow (react-query), which pages that mock react-query cannot load. Import '@/components/ui/EffectRow'.
 export { default as LibraryField, type LibraryFieldProps } from './LibraryField';
 export { default as PromptCard, type PromptCardProps, type PromptAction } from './PromptCard';
+export { default as TitleTile, type TitleTileProps } from './TitleTile';

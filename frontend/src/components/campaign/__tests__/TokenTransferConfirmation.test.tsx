@@ -47,7 +47,7 @@ describe('TokenTransferConfirmation', () => {
   });
 
   // One two-column grid at every width and in every state, every button 44 px (soft), Cancel soft and Switch Map the one filled.
-  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none quieter than Cancel', () => {
+  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none soft too (a ghost pair floated, no button to see)', () => {
     for (const switching of [false, true]) {
       const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
       const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -60,7 +60,7 @@ describe('TokenTransferConfirmation', () => {
       expect(main.className).toMatch(/bg-accent/);
       const all = screen.getByRole('button', { name: 'Select all' });
       expect(all.className).toMatch(/h-11/);
-      expect(all.className).toMatch(/bg-transparent/);
+      expect(all.className).toMatch(/bg-fill/);
       unmount();
     }
   });

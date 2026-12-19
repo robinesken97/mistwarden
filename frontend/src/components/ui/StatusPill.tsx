@@ -64,7 +64,9 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 export default function StatusPill({ tone = 'muted', icon, size = 'sm', children, className }: StatusPillProps) {
   const md = size === 'md';
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
-  const symbol = Icon ? <Icon className={md ? 'size-3.5 shrink-0' : 'w-3 h-3'} aria-hidden="true" /> : (icon as ReactNode);
+  // md: a lucide icon's 24-grid keyline leaves about 2 px of air left of its ink at 14 px, the word's right bearing about 1: the pair read
+  // 0.5 to 0.75 px right of the pill's centre by ink (measured, WebKit, 4x). Trimming the icon's left edge by 1 px centres them within 0.25 px.
+  const symbol = Icon ? <Icon className={md ? 'size-3.5 shrink-0 -ml-px' : 'w-3 h-3'} aria-hidden="true" /> : (icon as ReactNode);
   return (
     <span
       className={cn(

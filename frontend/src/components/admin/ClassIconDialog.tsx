@@ -9,6 +9,7 @@ import { cn } from '@/utils/cn';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { ClassListRow } from '@/types/classes';
+import { Shapes } from 'lucide-react';
 
 const CELL = 'flex h-[88px] flex-col items-center justify-center gap-2 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 const known = (icon: string | null | undefined) => (icon && (CLASS_ICON_KEYS as readonly string[]).includes(icon) ? icon : null);
@@ -36,6 +37,7 @@ export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassL
 
   return (
     <Modal
+      icon={Shapes}
       open
       onClose={onClose}
       title={`Icon for ${row.name}`}
