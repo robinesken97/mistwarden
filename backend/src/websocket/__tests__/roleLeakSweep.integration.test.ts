@@ -297,7 +297,7 @@ const attack = (actorTokenId: string, targetTokenId: string, total: number, extr
   damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] }, ...extra,
 });
 
-/** The hidden trigger's save on the orc: rolled by services/effectClock.ts rollRowSave (see the last describe). */
+/** The hidden trigger's save on the orc: rolled by services/effectClock.ts rollRowSave, the GM's alone (see the last describe). */
 const isTriggerSave = ([event, payload]: [string, unknown]) =>
   event === 'dice.rolled' && (payload as { kind?: string }).kind === 'save' && !!(payload as { purpose?: string }).purpose?.includes(TRIGGER_NAME);
 
@@ -433,8 +433,8 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
 });
 
-/** What the sentinel checks read: the stretch, without the trigger's save roll (its own describe, at the end). */
-const sweepText = (who: Who) => JSON.stringify(firstStretch[who].filter((e) => !isTriggerSave(e)));
+/** What the sentinel checks read: the whole stretch, the trigger's save roll included (its own describe, at the end). */
+const sweepText = (who: Who) => JSON.stringify(firstStretch[who]);
 /** The part of a capture from the last `authenticated` on: what the reload sent. */
 const afterReload = (list: Array<[string, unknown]>) => list.slice(list.map(([e]) => e).lastIndexOf('authenticated'));
 
@@ -598,10 +598,7 @@ describe('the REST reads a page makes on load', () => {
       expect({ url, status: res.status }).toEqual({ url, status: 200 });
       bodies[name] = res.body;
     }
-    // The trigger's save roll is the last describe's.
-    const rolls = (bodies.dice as { rolls: Array<{ kind: string; purpose: string | null }> }).rolls;
-    expect(rolls.length).toBeGreaterThan(0);
-    bodies.dice = rolls.filter((r) => !(r.kind === 'save' && r.purpose?.includes(TRIGGER_NAME)));
+    expect((bodies.dice as { rolls: unknown[] }).rolls.length).toBeGreaterThan(0);
     const all = JSON.stringify(bodies);
     expect(all).not.toMatch(SAVE_LEAK);
     expect(all).not.toMatch(HP_LEAK);
@@ -664,15 +661,13 @@ describe('the REST reads a page makes on load', () => {
 });
 
 /**
- * LEAK (found by this sweep, 2026-12-19): a GM trigger's or zone's save on a plain creature (a stat block, no sheet) is
- * rolled in the open. services/effectClock.ts saveRoller marks only an NPC sheet's save secret, so rollRowSave sends
- * the orc's roll to every member: its save bonus in the expression ("1d20+23") and the trigger's DC in the label
- * ("Glyph · DC 27"), with `playersSeeTargetNumbers` off. A combat event keeps the same roll to the GM and the creature's
- * controller (services/combatEventView.ts readsSave). Marked `failing` until the service is fixed: it then passes, and
- * Jest fails it, which is the cue to turn it back into a plain `it`.
+ * Found by this sweep (2026-12-19) and fixed in #447: a GM trigger's or zone's save on a plain creature (a stat block, no
+ * sheet) was rolled in the open, its save bonus in the expression ("1d20+23") and the trigger's DC in the label
+ * ("Glyph · DC 27"), with `playersSeeTargetNumbers` off. services/effectClock.ts rollRowSave now makes it secret, the GM's
+ * and the controlling player's, as a combat event keeps the same roll (services/combatEventView.ts readsSave).
  */
 describe('a hidden trigger\'s save on a plain creature', () => {
-  it.failing.each(MEMBERS)('%s is sent neither its roll nor its DC, live or in the dice history', async (who) => {
+  it.each(MEMBERS)('%s is sent neither its roll nor its DC, live or in the dice history', async (who) => {
     const live = firstStretch[who].filter(isTriggerSave);
     expect(firstStretch.gm.filter(isTriggerSave).length).toBeGreaterThan(0);
     expect(live.map(([, p]) => JSON.stringify(p))).toEqual([]);
