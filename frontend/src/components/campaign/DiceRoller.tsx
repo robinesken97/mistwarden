@@ -516,14 +516,13 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   // The log's entries, newest first as the rolls are: an event with its rolls in it, every other roll as it is. A secret event goes with the secret rolls.
   // With the eye off, a target whose roll is one of the secret rolls (an NPC's save) shows its outcome alone, as an onlooker reads it: no die, no total.
   const secretRollIds = new Set(rolls.flatMap((r) => (r.secret && r.id !== undefined ? [r.id] : [])));
-  const isSecretRoll = (roll: { rollId: string | null } | null | undefined) => roll != null && roll.rollId !== null && secretRollIds.has(roll.rollId);
+  const isSecretRoll = (roll: { rollId: string | null; secret?: boolean } | null | undefined) => roll != null && (roll.secret === true || (roll.rollId !== null && secretRollIds.has(roll.rollId)));
   const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret).map(([id, e]): [string, CombatEventSent] => [id, {
     ...e,
     roll: isSecretRoll(e.roll) ? undefined : e.roll,
     targets: e.targets.map((t) => (isSecretRoll(t.roll) ? { ...t, roll: undefined } : t)),
   }]));
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
-  const hasEvents = shown.some((item) => item.kind === 'event');
   const columns = combatColumns(
     shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
@@ -980,7 +979,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
         aria-live={historyIn ? 'polite' : 'off'}
         aria-label="Dice rolls"
         aria-relevant="additions"
-        className="flex-1 overflow-y-auto min-h-0"
+        className={cn('flex-1 overflow-y-auto min-h-0', compact && 'pt-2')} // compact: no panel head above, so the first entry's ink stands 16 px under the sheet's top (8 + the sheet's own 8)
       >
         {rolls.length === 0 && shown.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 h-full text-center p-4">
@@ -997,8 +996,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           // rather than mutating it. The rows are the app's (ui/Row) in a ruled
           // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
           // first and last rows' air given back. One total column for the log.
-          // A list that holds events keeps every total, ordinary rolls' too, on the events' one result line (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
-          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
+          // Every total, ordinary rolls' too, stands on the one result column, with events in the list or without (DiceResult ON_RESULT_COLUMN), so nothing jumps when the first event comes; the list is the container of its 56 rem switch.
+          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), '--roll-result': resultWidth(columns) } as CSSProperties}>
             {[...shown].reverse().map((item) => {
               if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} attackInHead={attackInHead} />;
               const { roll } = item;
@@ -1011,7 +1010,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
                 dense
                 damageByType={damageByType(roll)}
                 lineGrid={lineGrid}
-                onResultColumn={hasEvents}
+                onResultColumn
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pb-u8">

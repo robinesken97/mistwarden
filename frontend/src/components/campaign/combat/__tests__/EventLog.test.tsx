@@ -202,7 +202,7 @@ describe('what a row says (r2)', () => {
     expect(eventIn(log, 'ev-hit').head).not.toHaveTextContent('No damage rolled');
   });
 
-  it('keeps every total of a list that holds events on the result column, and an ordinary list as it was', async () => {
+  it('keeps every total of a list with events on the result column', async () => {
     const withEvents = await liveDiceTab('gm');
     const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')].map((e) => e.className);
     expect(trailing(withEvents).length).toBeGreaterThan(0);
@@ -210,10 +210,13 @@ describe('what a row says (r2)', () => {
     expect(withEvents.firstElementChild).toHaveClass('@container');
   });
 
-  it('leaves an ordinary list flush right', async () => {
+  it('keeps them on the same column with no event in the list, so nothing jumps when the first event comes', async () => {
     const log = await diceTab('gm');
     act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
-    for (const el of log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')) expect(el.className).not.toContain('w-(--roll-result');
+    const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span');
+    expect(cards.length).toBeGreaterThan(0);
+    for (const el of cards) expect(el.className).toContain('w-(--roll-result');
+    expect(log.firstElementChild).toHaveClass('@container');
   });
 
   it('draws the attack\'s d20, total and outcome in the head, the damage in the target\'s row, with attackInHead', () => {
@@ -232,6 +235,14 @@ describe('what a row says (r2)', () => {
     expect(row().querySelector('[data-outcome]')).toBeNull();
     expect(row().querySelector('[data-consequence="damage"]')).toHaveTextContent('8');
     expect(row()).not.toHaveTextContent('1d20');
+  });
+
+  it('leaves the target row of a missed attack out with attackInHead: it would be a bare name', () => {
+    const event = sampleEvents('gm')['ev-miss'];
+    const rolls = sampleRolls('gm').filter((r) => r.combatEventId === 'ev-miss');
+    const { container } = render(<EventEntry event={event} rolls={rolls} columns={combatColumns([event])} viewerIsGm form="narrow" attackInHead />);
+    expect(container.querySelector('[data-log-entry="head"] [data-outcome]')).not.toBeNull();
+    expect(container.querySelector('[data-log-entry="target"]')).toBeNull();
   });
 
   it('centres an amount with no marks alone: no empty marks line under it', async () => {
@@ -259,6 +270,9 @@ describe('the GM\'s eye', () => {
       expect(row.textContent).not.toContain('1d20');
       expect(row.querySelector('.font-extrabold')).toBeNull(); // the total's figure
     }
+    // The bare die-face box (the d20's face, 9 and 15) is gone with the rest.
+    expect(fire().row('goblin').textContent).not.toMatch(/(^|\D)9(\D|$)/);
+    expect(fire().row('imp').textContent).not.toMatch(/(^|\D)15(\D|$)/);
     // A player character's save is no secret roll: it stays.
     expect(fire().row('odo')).toHaveTextContent('17');
     // The row's total no longer widens a column either: the list's totals are what it still shows.
@@ -275,6 +289,33 @@ describe('the sheet\'s log', () => {
   it('names the newest event on the closed bar, with its damage', () => {
     show(sampleRolls('gm').filter((r) => r.combatEventId === 'ev-fire'), sampleEvents('gm')['ev-fire'], true);
     expect(screen.getByRole('button', { name: /roll log/i })).toHaveTextContent('casts Fireball28');
+  });
+
+  const openLog = () => fireEvent.click(screen.getByRole('button', { name: /roll log/i }));
+  const rowOf = (key: string) => document.querySelector<HTMLElement>(`[data-log-entry="target"][data-target="${key}"]`)!;
+
+  it('leaves a roll of an event that this log does not hold (a secret one) as its outcome alone, on a GM\'s sheet', () => {
+    show([], sampleEvents('gm')['ev-fire'], true);
+    openLog();
+    for (const key of ['goblin', 'imp']) {
+      expect(rowOf(key).querySelector('[data-outcome]')).not.toBeNull();
+      expect(rowOf(key).textContent).not.toContain('1d20');
+    }
+  });
+
+  it('keeps a roll the log holds, and a player\'s public one, whole', () => {
+    const fire = sampleRolls('gm').filter((r) => r.combatEventId === 'ev-fire');
+    show(fire, sampleEvents('gm')['ev-fire'], true);
+    openLog();
+    expect(rowOf('goblin')).toHaveTextContent('1d20 + 2');
+  });
+
+  it('strips a roll the server marks secret, for any viewer, when the log does not hold it', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const marked: CombatEventSent = { ...event, targets: event.targets.map((t) => ('tokenId' in t.creature && t.creature.tokenId === 'odo' && t.roll ? { ...t, roll: { ...t.roll, secret: true } } : t)) };
+    show([], marked, false);
+    openLog();
+    expect(rowOf('odo').textContent).not.toContain('1d20');
   });
 
   it('keeps a secret event off a GM\'s open page as it does the secret rolls, not off its actor\'s', () => {

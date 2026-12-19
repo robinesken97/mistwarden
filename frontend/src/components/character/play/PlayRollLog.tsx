@@ -115,7 +115,7 @@ const NO_EVENTS = {};
  * the thing in bold ink with its symbol where one exists, then the roll's expression in the dice log's mono line; the total,
  * when the text carries one, at the right in the dice log's total style.
  */
-function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn: boolean }) {
+function LineCard({ entry }: { entry: LineEntry }) {
   const p = parts(entry);
   const verb = p?.[1]?.text.trim();
   const what = p?.[2]?.text;
@@ -166,7 +166,7 @@ function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn:
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={cn(RIGHT_COLUMN, onResultColumn && ON_RESULT_COLUMN.column)}><TotalOnLine centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}><span className="sr-only">= </span>{total}</TotalOnLine></span>
+            <span className={cn(RIGHT_COLUMN, ON_RESULT_COLUMN.column)}><TotalOnLine centre className={ON_RESULT_COLUMN.line}><span className="sr-only">= </span>{total}</TotalOnLine></span>
           </span>
         )}
       </motion.div>
@@ -179,7 +179,6 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
   const list = useRef<HTMLDivElement>(null);
   const items = playLogItems(entries, events, viewerIsGm);
   const columns = columnsOf(items);
-  const hasEvents = items.some((item) => item.kind === 'event');
   const newest = items[items.length - 1];
   // An event grows in place as its saves come in.
   const newestEvent = newest?.kind === 'event' ? newest.event : null;
@@ -236,13 +235,13 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
               // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
-              // With events in it, every total stands on the events' one result line (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
-              <ul className={cn('flex flex-col gap-2 @container', LOG_AIR)} style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
-                {items.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} onResultColumn={hasEvents} /> : entry.kind === 'event' ? (
+              // Every total stands on the one result column, with events in the list or without (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
+              <ul className={cn('flex flex-col gap-2 @container', LOG_AIR)} style={{ ...rollColumns([], columns.totals), '--roll-result': resultWidth(columns) } as CSSProperties}>
+                {items.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : entry.kind === 'event' ? (
                   <li key={entry.key} className={CARD}><EventEntry event={entry.event} rolls={entry.rolls} columns={columns} viewerIsGm={viewerIsGm} form="auto" time attackInHead={attackInHead} /></li>
                 ) : (
                   <li key={entry.key} className={CARD}>
-                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} onResultColumn={hasEvents} />
+                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} onResultColumn />
                   </li>
                 ))}
               </ul>

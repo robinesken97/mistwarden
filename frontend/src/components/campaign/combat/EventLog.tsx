@@ -107,7 +107,7 @@ const Marks = ({ marks }: { marks: readonly MarkKind[] }) => <span className="fl
  * the slot left of the list's one amount box, the marks of what changed it (half, a defense) centred under it. No struck sum: the total in the
  * head stands for it, and the rolled sum is the amount's tooltip (a tap on touch). A target the viewer is sent no amount for gets nothing.
  */
-export function DamageOnLine({ damage, type, bold, middle = false, reserveMarks = false }: { damage: RowDamage; /** Null: a roll of several types, or of none read: no symbol. */ type: DamageType | null; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; /** EventEntryProps.amountMiddle. */ middle?: boolean; /** The result card keeps an empty marks line under every amount, so its amounts stand on one line (r14a2, B4). The logs do not: an amount with no marks is centred alone (Robin 19.12.). */ reserveMarks?: boolean }) {
+export function DamageOnLine({ damage, type, bold, middle = false }: { damage: RowDamage; /** Null: a roll of several types, or of none read: no symbol. */ type: DamageType | null; /** The result card's amount is bold before Apply too (it is the proposal). */ bold?: boolean; /** EventEntryProps.amountMiddle. */ middle?: boolean;  }) {
   if (damage.amount === null) return null;
   const figure = <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', bold ?? damage.applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={bold ?? damage.applied ? '' : undefined}>{damage.amount}</span>;
   return (
@@ -118,7 +118,7 @@ export function DamageOnLine({ damage, type, bold, middle = false, reserveMarks 
         {damage.changed ? <Tooltip content={`${damage.rolled} rolled.`} side="bottom" tap>{figure}</Tooltip> : figure}
       </OnLine>
       {/* Robin 19.12.: the amount stands on the row's middle by what is there: alone where it has no marks, with them as one group. */}
-      {damage.marks.length > 0 ? <Marks marks={damage.marks} /> : (reserveMarks || middle) && <span aria-hidden="true" className="h-4" />}
+      {damage.marks.length > 0 ? <Marks marks={damage.marks} /> : middle && <span aria-hidden="true" className="h-4" />}
     </span>
   );
 }
@@ -311,7 +311,8 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
           </>
         ) : (
           <>
-        <div className={cn(SEP, 'col-span-3 flex items-center', onLines && 'items-start')}>{boxes}</div>
+        {/* No hairline beside a cell with nothing in it (a spell with no damage). */}
+        {boxes ? <div className={cn(SEP, 'col-span-3 flex items-center', onLines && 'items-start')}>{boxes}</div> : <div className="col-span-3" aria-hidden="true" />}
         {damage ? (
           <div className={cn(LAST, onLines && 'justify-start')}>
             {sums.map(({ type, amount }, i) => <SumOnLine key={type ?? i} type={type} amount={amount} />)}
@@ -452,7 +453,8 @@ function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, 
   return (
     <div data-row="" data-combat-event={event.id} className={cn(form === 'narrow' && '@container')} style={widths as CSSProperties}>
       <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
-      {rows.map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} />)}
+      {/* With the attack in the head, a row with neither damage nor condition (a miss) would be a bare name: it is left out. */}
+      {rows.filter((row) => !inHead || row.damage?.amount != null || row.consequences.some((c) => c.kind === 'condition')).map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} />)}
     </div>
   );
 }

@@ -147,8 +147,8 @@ export interface RowDamage {
   amount: number | null;
   applied: boolean;
   /**
-   * Half, then each defense, each once (ui/ConsequenceMark): up to four, half and all three defenses where the types differ. A row with an
-   * amount keeps the marks line even when this is empty (EventLog.tsx DamageOnLine, r14a2 B4).
+   * Half, then each defense, each once (ui/ConsequenceMark): up to four, half and all three defenses where the types differ. An amount with
+   * none stands alone, centred on its row; with them, amount and marks are one group (EventLog.tsx DamageOnLine).
    */
   marks: MarkKind[];
   /** The event's rolled sum; null where none was rolled. */

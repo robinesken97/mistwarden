@@ -161,8 +161,11 @@ export function stamp(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts), whole on a wrapped line. */
-const ROLLER = "relative inline-block whitespace-nowrap pl-4 text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+/**
+ * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
+ * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
+ */
+const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -345,14 +348,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
               below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
-            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              <span className="font-semibold text-brand-ink">{subject}</span>
-              {hiddenMark}
-              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
-              {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
-              {showRoller && shownRoller
-                ? <><span className="sr-only"> {attribution}</span><span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span></>
-                : attribution && <span className="sr-only"> {attribution}</span>}
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', showRoller && shownRoller ? 'flex flex-wrap content-start items-center gap-y-(--row-l2) overflow-x-clip' : CAP)}>
+              <span className={cn('min-w-0', CAP, showRoller && shownRoller && 'mr-4')}>
+                <span className="font-semibold text-brand-ink">{subject}</span>
+                {hiddenMark}
+                <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
+                {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
+                {attribution && <span className="sr-only"> {attribution}</span>}
+              </span>
+              {showRoller && shownRoller && <span aria-hidden="true" className={ROLLER}>{shownRoller}</span>}
             </span>
             {secret && (
               <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">

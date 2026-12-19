@@ -13,10 +13,8 @@ import { cn } from '@/utils/cn';
 const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-ink/18 before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
 
 /**
- * "casts [wand] Meteor Swarm | 9th level": the symbol is glued to the name's first word, the level (after the parts' short hairline, rules 2)
- * to its last, so neither stands alone on a line. The name and level are one inline box that is as wide as its content and moves under
- * "casts" as a whole where it does not fit beside it ("Hold Person" never breaks while a line has room for it); only a name longer than
- * the line wraps inside, at its words.
+ * "casts [wand] Meteor Swarm | 9th level": "casts" is glued to the symbol and the name's first word, the level (after the parts' short hairline,
+ * rules 2) to the name's last, so neither the verb, the symbol nor the level stands alone on a line; the name wraps at its words between.
  */
 export default function SpellAndLevel({ name, level }: { name: string; level: string }) {
   const words = name.split(' ');
@@ -26,12 +24,9 @@ export default function SpellAndLevel({ name, level }: { name: string; level: st
   const levelPart = <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
   return (
     <span>
-      casts{' '}
-      <span className="inline-block max-w-full">
-        <span className="whitespace-nowrap">{symbol}<What>{first}</What>{last === undefined && levelPart}</span>
-        {words.length > 0 && <What>{' '}{words.join(' ')}</What>}
-        {last !== undefined && <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
-      </span>
+      <span className="whitespace-nowrap">casts{' '}{symbol}<What>{first}</What>{last === undefined && levelPart}</span>
+      {words.length > 0 && <What>{' '}{words.join(' ')}</What>}
+      {last !== undefined && <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
     </span>
   );
 }

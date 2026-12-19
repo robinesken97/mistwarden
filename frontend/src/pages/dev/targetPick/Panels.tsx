@@ -296,7 +296,7 @@ function Folge({ t, damage, rolled, words, digits }: { t: CombatTarget; damage: 
   const condition = t.consequences?.find((c) => c.kind === 'condition');
   // In the column: the amount on the column's line, its symbol in the slot, the marks under it (the log's DamageOnLine, brief 13b).
   if (damage && digits) {
-    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine damage={damage} type="fire" bold middle={AMOUNT_MIDDLE} reserveMarks /></span>;
+    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine damage={damage} type="fire" bold middle={AMOUNT_MIDDLE} /></span>;
   }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
