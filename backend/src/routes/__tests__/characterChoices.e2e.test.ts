@@ -124,7 +124,7 @@ describe('a change', () => {
 
     const refused = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Mire the Mind' });
     expect(refused.status).toBe(400);
-    expect(refused.body.message).toBe('Mire the Mind needs level 5');
+    expect(refused.body.message).toBe('Mire the Mind needs level 5.');
     expect(await stored()).toEqual(data);
   });
 
@@ -141,7 +141,7 @@ describe('a change', () => {
     await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' });
     // Called directly at the level both were picked at: refused, whatever the client shows.
     const sameLevel = await change(owner, { action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' });
-    expect([sameLevel.status, sameLevel.body.message]).toEqual([400, 'Eldritch Invocations: none known from before level 4 to replace']);
+    expect([sameLevel.status, sameLevel.body.message]).toEqual([400, 'Eldritch Invocations: none known from before level 4 to replace.']);
     expect((await list(owner)).body.choices[0]).toMatchObject({ feature: INVOCATIONS, swapOpen: false });
     // A level gained (warlock 5): now one, and only one.
     await prisma.character.update({ where: { id: warlockId }, data: { data: toJson({ ...(await stored()), classes: [{ name: 'Warlock', level: 5 }], level: 5 }) } });
@@ -190,9 +190,9 @@ describe('a change', () => {
     expect(data.spellcasting).toMatchObject({ cantrips: ['Eldritch Blast'], spells: [{ level: 0, name: 'Testing Glint', librarySpellId: glint.id, fromChoice: { feature: pact, option: 'pact of the tome' } }] });
 
     const above = await change(owner, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: bolt.id });
-    expect([above.status, above.body.message]).toEqual([400, 'Testing Bolt is not a cantrip']);
+    expect([above.status, above.body.message]).toEqual([400, 'Testing Bolt is not a cantrip.']);
     const other = await change(owner, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: foreign.id });
-    expect([other.status, other.body.message]).toEqual([400, 'That spell is not in the library']);
+    expect([other.status, other.body.message]).toEqual([400, 'That spell is not in the library.']);
     expect(await stored()).toEqual(data);
 
     expect((await change(owner, { action: 'forget', feature: pact, option: 'Pact of the Tome', spell: 'Testing Glint' })).status).toBe(200);
@@ -219,7 +219,7 @@ describe('a change', () => {
       const before = await stored();
       for (const who of [owner, gm]) {
         const res = await change(who, { action: 'learn', feature: pact, option: 'Pact of the Tome', spellId: hidden.id });
-        expect([res.status, res.body.message]).toEqual([400, 'That spell is not in the library']);
+        expect([res.status, res.body.message]).toEqual([400, 'That spell is not in the library.']);
       }
       expect(await stored()).toEqual(before);
     } finally {

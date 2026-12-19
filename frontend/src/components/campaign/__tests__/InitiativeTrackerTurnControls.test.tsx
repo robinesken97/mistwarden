@@ -134,7 +134,7 @@ describe("the GM's turn controls", () => {
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('A reaction card of this turn is still open. Skip it and pass the turn?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on.')).toBeInTheDocument();
     // The turn passes while the dialog is open: the skip still names the refused turn, so the server passes nothing.
     act(() => { fight('g', 'turn-8'); });
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Skip and pass' }));
