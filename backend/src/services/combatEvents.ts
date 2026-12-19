@@ -61,7 +61,7 @@ import { areaPath, tokensInArea } from '../utils/areaGeometry';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { extractCharacterHp } from '../utils/characterHp';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { heldEffectsOn } from '../utils/sheetConditions';
+import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { collectModifiers, defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
@@ -84,7 +84,8 @@ import { CombatEventSchema } from '../validators/combatEvent';
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
-import type { AbilityKey } from '../utils/rules/effects/model';
+import type { AbilityKey, Effect } from '../utils/rules/effects/model';
+import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
@@ -144,7 +145,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
-      id: true, name: true, campaignId: true, source: true, saveEffect: true,
+      id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
@@ -797,7 +798,10 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
 /** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts. */
 async function settle(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   event.stage = 'resolved';
-  if (!event.byPlayer && (await campaignEffectsMode(campaignId)) === 'auto') await applyEvent(io, campaignId, event);
+  const mode = await campaignEffectsMode(campaignId);
+  // After the reaction window (every path passes here once), so a hit a Shield turned into a miss gets no effect.
+  if (mode !== 'manual') await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
+  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event);
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }
@@ -851,6 +855,60 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
   }
   event.stage = 'applied';
+}
+
+// ── A spell's effect on who failed its save or was hit ──
+
+/**
+ * Spells whose effect the GM judges, though the table has a row: Heat Metal puts it on who keeps the object, not on who is
+ * hit by the spell's save; a Dominate row must hand over `control` and the request names nobody to hand it to (the
+ * Apply effect dialog asks). A spell with variants (Blindness/Deafness, Bestow Curse) gives `spellEffectFor` nothing: the
+ * request names no variant. Same: no consequence, the Apply effect dialog as before.
+ */
+export const GM_JUDGES: ReadonlySet<string> = new Set(['heat metal', 'dominate beast', 'dominate person', 'dominate monster']);
+
+/** Whether an effect of the spells table harms who it lands on: the table also holds what belongs to the CASTER (a bead, a weapon). Charm Person has no tone, hence its condition. */
+export const harmsItsTarget = (effect: Effect): boolean =>
+  effect.tone ? effect.tone === 'harmful' : effect.modifiers.some((m) => m.kind === 'condition' && m.condition !== 'invisible');
+
+/** The effect the event's spell leaves on a target that fails (or is hit), as `applyEffect` takes it; null where it leaves none, or the GM judges. */
+async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Effect | null> {
+  if (!event.spell || GM_JUDGES.has(event.spell.name.trim().toLowerCase())) return null;
+  const effect = spellEffectFor(event.spell.name, await mappingRows(), event.spell.slotLevel ?? undefined);
+  if (!effect || !harmsItsTarget(effect)) return null;
+  // An attack spell that also asks a save (its row says so): the save decides, not the hit.
+  if (event.against?.kind === 'ac' && (await spellRowOf(campaignId, { name: event.spell.name, ...(event.spell.id && { id: event.spell.id }) }))?.saveAbility) return null;
+  if (event.against?.kind === 'dc') {
+    // The repeat saves use this event's DC: a stat-block caster has no sheet, so `sourceSpellDC` would fall to the GM (effectClock.ts saveDc).
+    const { dc } = event.against;
+    effect.hooks = effect.hooks?.map((h) => ('save' in h.action && h.action.save.dc === 'sourceSpellDC' ? { ...h, action: { ...h.action, save: { ...h.action.save, dc } } } : h));
+  }
+  // `applyEffect` refuses a concentration effect for want of a source: a trap has none.
+  if (!event.actor) delete effect.concentration;
+  return effect;
+}
+
+/**
+ * Propose the spell's effect to each target that failed its save (against a DC) or was hit (against an AC), not killed
+ * by the same event: one `condition` consequence per condition the creature can have, or one `effect` where the spell
+ * gives none (Slow, Ray of Frost). Nothing for an outcome the server could not decide.
+ */
+async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promise<void> {
+  const caught = event.targets.filter((t) => t.outcome === (event.against?.kind === 'dc' ? 'fail' : 'hit') && !t.consequences?.some((c) => c.kind === 'killed'));
+  const effect = caught.length > 0 ? await spellEffectOf(campaignId, event) : null;
+  if (!effect) return;
+  const conditions = [...new Set(effect.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])))];
+  const tokens = await eventTokens(campaignId, event);
+  for (const target of caught) {
+    const token = tokens.find((t) => t.id === target.creature.tokenId);
+    if (!token) continue;
+    const immune = new Set(immuneConditions(conditions, { sheet: (await sheetOf(campaignId, token))?.data, statBlock: token.statBlock, applied: await heldOn(campaignId, token) }).map((i) => i.condition));
+    const left = conditions.filter((c) => !immune.has(c));
+    // Immune to every condition the effect gives: nothing lands (`setEffectConditions` would refuse them anyway).
+    if (conditions.length > 0 && left.length === 0) continue;
+    const added: CombatConsequence[] = conditions.length > 0 ? left.map((condition) => ({ kind: 'condition', condition, status: 'proposed' })) : [{ kind: 'effect', name: effect.name, status: 'proposed' }];
+    target.consequences = [...(target.consequences ?? []), ...added];
+  }
 }
 
 // ── The reaction window ──

@@ -150,6 +150,85 @@ beforeEach(async () => {
   for (const who of WHO) heard[who] = [];
 });
 
+describe('what a spell leaves on who fails its save or is hit', () => {
+  /** What the GM is sent for the target `index` of the event. */
+  const gmTarget = (id: string, index = 0) => last('gm', id)!.targets[index];
+  const paralyzed = [{ kind: 'condition', condition: 'paralyzed', status: 'proposed' }];
+
+  it('proposes the spell\'s condition to each target that fails, and none to one that passes; a player is sent nothing of it', async () => {
+    await automation({ effects: 'suggest' });
+    await sheet(wizardId, easy());
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, savingThrows: { wis: 90 } } } : t)));
+    const { eventId } = await save('alice');
+    expect(last('gm', eventId!)!.targets.map((t) => t.outcome)).toEqual(['success', 'fail']);
+    expect(gmTarget(eventId!, 0).consequences).toBeUndefined();
+    expect(gmTarget(eventId!, 1).consequences).toEqual(paralyzed);
+    expect(await rows()).toHaveLength(0);
+    // The caster is told neither that something waits nor what: no field at all.
+    expect(last('alice', eventId!)!.targets.map((t) => 'consequences' in t)).toEqual([false, false]);
+  });
+
+  it('proposes nothing where the outcome is not decided, or under the manual setting', async () => {
+    await automation({ effects: 'suggest' });
+    // No Armor Class known: the server cannot say hit or miss.
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: {} } : t)));
+    const undecided = await hit({ spell: { name: 'Ray of Frost' } });
+    expect(gmTarget(undecided.eventId!).outcome).toBeNull();
+    expect(gmTarget(undecided.eventId!).consequences).toBeUndefined();
+    await automation({ effects: 'manual' });
+    const manual = await save('gm');
+    expect(gmTarget(manual.eventId!).consequences).toBeUndefined();
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('proposes nothing to a creature immune to the condition, and leaves out only the part it is immune to', async () => {
+    await automation({ effects: 'suggest' });
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, conditionImmunities: 'paralyzed' } } : t.id === 'orc2' ? { ...t, statBlock: { ...block, conditionImmunities: 'blinded' } } : t)));
+    const hold = await save('gm');
+    expect(gmTarget(hold.eventId!, 0).consequences).toBeUndefined();
+    expect(gmTarget(hold.eventId!, 1).consequences).toEqual(paralyzed);
+    // Sunburst blinds and hurts: the one immune to blindness is still hurt, and told nothing of a blindness it cannot have.
+    const sun = await save('gm', { ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
+    expect(gmTarget(sun.eventId!, 0).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+    expect(gmTarget(sun.eventId!, 1).consequences).toBeUndefined();
+    expect(gmTarget(sun.eventId!, 1).damage).toBeDefined();
+  });
+
+  it('proposes an effect of no condition (Ray of Frost) as the effect, on a hit', async () => {
+    await automation({ effects: 'suggest' });
+    const ray = await hit({ spell: { name: 'Ray of Frost' } });
+    expect(gmTarget(ray.eventId!).consequences).toEqual([{ kind: 'effect', name: 'Ray of Frost', status: 'proposed' }]);
+  });
+
+  it('leaves what is the caster\'s, not the target\'s, and what the GM judges, to the GM: nothing proposed', async () => {
+    await automation({ effects: 'suggest' });
+    const blast = await save('gm', { ability: 'dex', spell: { name: 'Delayed Blast Fireball', slotLevel: 7 } });
+    expect(gmTarget(blast.eventId!).consequences).toBeUndefined();
+    const weapon = await hit({ spell: { name: 'Spiritual Weapon' } });
+    expect(gmTarget(weapon.eventId!).consequences).toBeUndefined();
+    for (const name of ['Dominate Person', 'Dominate Beast', 'Dominate Monster', 'Heat Metal']) {
+      const r = await save('gm', { spell: { name, slotLevel: 8 } });
+      expect(gmTarget(r.eventId!).consequences).toBeUndefined();
+    }
+    // A spell with variants gives no one effect: the Apply effect dialog's.
+    const variant = await save('gm', { spell: { name: 'Blindness/Deafness', slotLevel: 2 }, ability: 'con' });
+    expect(gmTarget(variant.eventId!).consequences).toBeUndefined();
+    // An attack spell whose library row also asks a save leaves the effect to the save.
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('puts no condition on a creature the same event kills', async () => {
+    await automation({ effects: 'suggest' });
+    const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
+    await orcHp(99);
+    const alive = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+19' } });
+    expect(gmTarget(alive.eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+    await orcHp(5);
+    const dead = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+19' } });
+    expect(gmTarget(dead.eventId!).consequences).toEqual([{ kind: 'killed', status: 'proposed' }]);
+  });
+});
+
 describe('hit points read again when the event is applied', () => {
   /** Orc hit points, so a hit of 20 takes it to 0 or not. */
   const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
