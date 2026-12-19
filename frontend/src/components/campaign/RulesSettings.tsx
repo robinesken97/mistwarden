@@ -275,6 +275,10 @@ export default function RulesSettings() {
                 v ? 'Kill features count unseen creatures now.' : 'Kill features count only creatures the player sees now.')} />
             </SettingsRow>
           )}
+          <SettingsRow label="Players may push or pull creatures freely" hint="House rule. Off, a push comes only from a spell or a shove.">
+            <OnOff label="Players may push or pull creatures freely" checked={table.playersPushFreely} onChange={(v) => saveTable({ playersPushFreely: v },
+              v ? 'Players may push or pull creatures freely now.' : 'Players push or pull only when a spell lets them now.')} />
+          </SettingsRow>
           {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
