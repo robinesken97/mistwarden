@@ -664,6 +664,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
+  // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
+  overchannelUsed: z.number().int().min(0).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),

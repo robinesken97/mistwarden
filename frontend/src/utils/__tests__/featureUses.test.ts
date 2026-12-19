@@ -137,6 +137,14 @@ describe('takeRest', () => {
     expect(changes).toEqual(['Uses back: Ki (4), Relentless Endurance (1), Dawnstone Charm (1)', 'Hit points 12 → 30', 'Hit dice regained: 3', 'Spell slots back: 1st (3)', 'Exhaustion 2 → 1']);
   });
 
+  it('frees Overchannel again on a long rest only', () => {
+    const used = sheet({ overchannelUsed: 2 });
+    expect(takeRest(used, 'short').sheet.overchannelUsed).toBe(2);
+    const { sheet: s, changes } = takeRest(used, 'long');
+    expect(s.overchannelUsed).toBeUndefined();
+    expect(changes).toContain('Uses back: Overchannel (2)');
+  });
+
   it('gives back at least one hit die, and says nothing changed on a rested sheet', () => {
     const one = sheet({ hitDice: [{ class: 'Monk', die: 'd8', maximum: 1, remaining: 0 }] });
     expect(takeRest(one, 'long').sheet.hitDice?.[0].remaining).toBe(1);
