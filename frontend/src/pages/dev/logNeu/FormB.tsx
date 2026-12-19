@@ -45,8 +45,8 @@ export function EntryB({ act, dice, time }: { act: Act; dice: DiceMode; time: bo
               <FigureOnLine figure={own} before={dice === 'd20' && !open && act.roll ? <RolledBoxes roll={act.roll} kind={act.kind} /> : undefined} />
             ) : own && !act.noTarget ? <FigureOnLine figure={own} /> : <Rolled act={act}>{dice === 'd20' && !open && act.roll && <RolledBoxes roll={act.roll} kind="attack" />}</Rolled>}
           </div>
-          <div className="relative pl-8">
-            {act.rows.length > 0 && <span aria-hidden="true" className="absolute top-2 bottom-1 left-2.5 w-px bg-ink/20" />}
+          <div className="relative ml-5 pl-3">
+            {act.rows.length > 0 && <span aria-hidden="true" className="absolute top-2 bottom-1 -left-2.5 w-px bg-ink/20" />}
             <div className="[&>*]:pt-(--row-l2)">
               {act.head?.against?.kind === 'dc' && <div className={SMALL}><AgainstDc act={act} /></div>}
               {open && act.roll && <div><DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} /></div>}
