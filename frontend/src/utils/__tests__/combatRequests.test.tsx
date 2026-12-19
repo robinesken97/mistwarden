@@ -1,0 +1,350 @@
+// Added for Mistwarden on 2026-12-19.
+/// <reference types="node" />
+/**
+ * utils/combatRequests: the requests carry what the sheet's own roll path rolls. The weapon attack is compared with the
+ * arguments the real attack list hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
+ * sheet, a creature's action with npcRolls' actionRolls. The built requests are kept as JSON beside the backend's tests,
+ * which send them through the server's schema (backend validators/__tests__/combatRequestFixtures.test.ts).
+ */
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { useGameStore } from '@/stores/gameStore';
+import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { attackOptions, sheetModifiers, type AttackOptionOffer, type DerivedAttack } from '@/utils/rules/effects';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { actionRolls } from '@/utils/npcRolls';
+import { applyRollMode } from '@/utils/rollModes';
+import { creatureActionRequest, spellRequests, weaponAttackRequest, type RequestContext, type SpellCastInput } from '@/utils/combatRequests';
+import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
+import type { EffectView } from '@/types/effects';
+import type { SpellSummary } from '@/types/spells';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import fixtures from '../../../../backend/src/__tests__/fixtures/combatRequests.json';
+
+const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+let linkedSpell: unknown = null;
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', () => ({
+  LibraryChangedNotice: () => null,
+  useLibraryReadable: () => true,
+  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
+}));
+
+const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false };
+const gm: RequestContext = { ...ctx, actorTokenId: 'tok-boss', gm: true };
+
+// ---- A weapon attack, against the attack list's own callbacks ----
+
+const stats = { strength: { score: 16 }, dexterity: { score: 18 } };
+const FIST = { name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' };
+const heavySwing = {
+  name: 'Heavy Swing',
+  effects: [{ name: 'Heavy Swing', source: { kind: 'feature', name: 'Heavy Swing' }, modifiers: [{ kind: 'attackOption', on: 'heavyMelee', toHit: -5, damage: 10, proficient: true }] }],
+};
+const fighter = {
+  level: 5, proficiencyBonus: 3, stats, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [heavySwing],
+  inventory: [{ name: 'Greatsword', equipped: true }, { name: 'Longbow', equipped: true }], attacks: [FIST],
+} as unknown as FifthEditionCharacterData;
+
+const markRow = (): EffectView => ({
+  id: 'fx-1', remainingRounds: 600, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-1',
+  effect: { ...srdSpellEffect("Hunter's Mark")!, markTargetId: 'tok-wight' },
+});
+
+function offersOf(attack: DerivedAttack, data: FifthEditionCharacterData, applied?: EffectView[]): AttackOptionOffer[] {
+  return attackOptions({ range: attack.range, properties: attack.properties, ability: attack.ability, proficient: attack.proficient }, sheetAttackModifiers(data, applied));
+}
+
+/** The arguments the real attack list rolls with: a click on To hit, then on the first Damage. */
+async function rolledByList(data: FifthEditionCharacterData, name: string, opts: { applied?: EffectView[]; target?: { tokenId: string }; switchOn?: string } = {}) {
+  const onRollAttack = vi.fn();
+  const onRollDamage = vi.fn();
+  const derived = sheetDerivedAttacks(data, [], { applied: opts.applied, target: opts.target }).filter((a) => a.name === name);
+  render(<AttacksList attacks={[]} derived={derived} mods={sheetAttackModifiers(data, opts.applied)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
+  if (opts.switchOn) await userEvent.click(screen.getByRole('switch', { name: `${opts.switchOn} on ${name}` }));
+  await userEvent.click(screen.getByRole('button', { name: /^To hit / }));
+  await userEvent.click(screen.getByRole('button', { name: /^Damage / }));
+  return { attack: derived[0], roll: onRollAttack.mock.calls[0] as [string, string], damage: onRollDamage.mock.calls[0] as [string, string, Array<{ expression: string; type: string | null }>] };
+}
+
+beforeEach(() => {
+  cleanup();
+  useGameStore.getState().clearGameState();
+});
+
+describe('weaponAttackRequest carries what the attack list rolls', () => {
+  it('a Greatsword: the same bonus, dice and types', async () => {
+    const { attack, roll, damage } = await rolledByList(fighter, 'Greatsword');
+    const built = weaponAttackRequest(ctx, 'tok-orc', attack);
+    expect(built.ok && built.request).toMatchObject({ kind: 'attack', mapId: 'map-1', actorTokenId: 'tok-pc', targetTokenId: 'tok-orc', roll: { expression: roll[0] }, damage: { expression: damage[0], parts: damage[2], weapon: true } });
+    expect(roll[0]).toBe('1d20+6');
+    expect(damage[2]).toEqual([{ expression: '2d6+3', type: 'slashing' }]);
+  });
+
+  it('with an option switched on: the option\'s to-hit and flat damage as the list adds them', async () => {
+    const { attack, roll, damage } = await rolledByList(fighter, 'Greatsword', { switchOn: 'Heavy Swing' });
+    const heavy = offersOf(attack, fighter).filter((o) => o.name === 'Heavy Swing');
+    const built = weaponAttackRequest(ctx, 'tok-orc', attack, { options: heavy });
+    expect(built.ok && built.request.roll.expression).toBe(roll[0]);
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    expect(roll[0]).toBe('1d20+1');
+    expect(damage[0]).toBe('2d6+3+10');
+  });
+
+  it('with a running spell\'s rider: its dice and type, and the one-hit riders to end come back beside the request', async () => {
+    const applied = [markRow()];
+    const { attack, roll, damage } = await rolledByList(fighter, 'Longbow', { applied, target: { tokenId: 'tok-wight' } });
+    const built = weaponAttackRequest(ctx, 'tok-wight', attack);
+    expect(built.ok && built.request.roll.expression).toBe(roll[0]);
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    expect(damage[0]).toBe('1d8+4+1d6');
+    expect(built.ok && built.spent).toEqual([]);
+    // Switched off by the player: the dice are not in the request.
+    const off = weaponAttackRequest(ctx, 'tok-wight', attack, { on: { "Hunter's Mark": false } });
+    expect(off.ok && off.request.damage?.expression).toBe('1d8+4');
+  });
+
+  it('a ranged weapon names its range and properties for the critical hit\'s extra dice; no item, no traits', async () => {
+    const { attack } = await rolledByList(fighter, 'Longbow');
+    const built = weaponAttackRequest(ctx, 'tok-orc', attack);
+    expect(built.ok && built.request.weaponAttack).toMatchObject({ range: 150, ability: 'dex' });
+    expect(built.ok && built.request.traits).toBeUndefined();
+  });
+
+  it('a magic item makes the hit magical; a silvered one silvered', () => {
+    const row = { name: 'Shortsword', attackBonus: 5, damageRoll: '1d6+3', damageType: 'piercing', range: 5, properties: ['finesse'] };
+    expect(weaponAttackRequest(ctx, 't', row, { item: { rarity: 'rare' } })).toMatchObject({ ok: true, request: { traits: { magical: true } } });
+    expect(weaponAttackRequest(ctx, 't', row, { item: { material: 'silvered' } })).toMatchObject({ ok: true, request: { traits: { silvered: true } } });
+  });
+
+  it('a stored row works as a worked-out one, and a row with no damage dice asks for the roll alone', () => {
+    const stored = { name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5 };
+    expect(weaponAttackRequest(ctx, 't', stored)).toMatchObject({ ok: true, request: { roll: { expression: '1d20+4' }, damage: { expression: '1d4+2', parts: [{ expression: '1d4+2', type: 'bludgeoning' }] } } });
+    expect(weaponAttackRequest(ctx, 't', { name: 'Stone', attackBonus: 2 })).toMatchObject({ ok: true, request: { roll: { expression: '1d20+2' } } });
+    expect((weaponAttackRequest(ctx, 't', { name: 'Stone', attackBonus: 2 }) as { request: object }).request).not.toHaveProperty('damage');
+  });
+
+  it('the roll mode, cover, an automatic critical hit and a knock-out as the roll menu worked them out', () => {
+    const club = { name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5 };
+    const adv = weaponAttackRequest(ctx, 't', club, { situation: { mode: 'advantage' } });
+    expect(adv.ok && adv.request.roll.expression).toBe(applyRollMode('1d20+4', '', 'advantage', 'FIFTH_EDITION').expression);
+    expect(adv.ok && adv.request.roll.expression).toBe('2d20kh1+4');
+    expect(weaponAttackRequest(ctx, 't', club, { situation: { mode: 'disadvantage' } })).toMatchObject({ request: { roll: { expression: '2d20kl1+4' } } });
+    expect(weaponAttackRequest(ctx, 't', club, { situation: { cover: 'half', autoCrit: true, knockOut: true } })).toMatchObject({ request: { cover: 'half', autoCrit: true, knockOut: true } });
+    expect(weaponAttackRequest(ctx, 't', club, { situation: { cover: 'threeQuarters' } })).toMatchObject({ request: { cover: 'threeQuarters' } });
+    // Cover a feature ignores, and no cover: nothing sent. Total cover: no attack.
+    expect((weaponAttackRequest(ctx, 't', club, { situation: { cover: 'half', ignoresCover: true } }) as { request: object }).request).not.toHaveProperty('cover');
+    expect((weaponAttackRequest(ctx, 't', club, { situation: { cover: 'none' } }) as { request: object }).request).not.toHaveProperty('cover');
+    expect(weaponAttackRequest(ctx, 't', club, { situation: { cover: 'total' } })).toEqual({ ok: false, reason: 'Total cover: it cannot be targeted' });
+  });
+
+  it('says what it leaves out: dice an effect adds to the roll, a feature\'s rider added from the roll menu', () => {
+    const club = {
+      name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5, toHitDice: [{ label: 'Bless', dice: '+1d4' }],
+      riders: [{ name: 'Sneak Attack', damage: { expression: '+3d6', dice: 3, sides: 6, bonus: 0, label: 'Sneak Attack' }, effectName: 'Sneak Attack', on: false, type: null }],
+    };
+    const built = weaponAttackRequest(ctx, 't', club, { on: { 'Sneak Attack': true } });
+    expect(built.ok && built.notCarried).toEqual(['Bless +1d4 is not added to the roll', 'Sneak Attack is added from the roll menu, which spends its use']);
+    expect(built.ok && built.request.damage?.expression).toBe('1d4+2');
+  });
+});
+
+describe('`secret` is as the table\'s own roll path sends it', () => {
+  const club = { name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5 };
+  const dragon = { name: 'Fire Breath', description: 'The dragon exhales fire in a 60-foot cone. Each creature in that area must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' };
+  const bite = { name: 'Bite', description: 'Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 9 (1d10 + 4) piercing damage.' };
+  const fireBolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10', school: 'Evocation' } as SpellSummary;
+  const cast = (over: Partial<SpellCastInput> = {}): SpellCastInput => ({ spell: { name: 'Fire Bolt', level: 0 }, linked: fireBolt, slotLevel: null, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc'], ...over });
+
+  it('true is in the request; false or absent leaves the key out so the server reads the token', () => {
+    const asked = [
+      (c: RequestContext) => weaponAttackRequest(c, 't', club),
+      (c: RequestContext) => creatureActionRequest({ ...c, gm: true }, bite, ['t']),
+      (c: RequestContext) => creatureActionRequest({ ...c, gm: true }, dragon, ['t']),
+      (c: RequestContext) => spellRequests(c, cast()),
+    ];
+    for (const build of asked) {
+      const requestOf = (c: RequestContext): CombatRequest => {
+        const built = build(c);
+        if (!built.ok) throw new Error(built.reason);
+        return 'requests' in built ? built.requests[0] : built.request;
+      };
+      expect(requestOf({ ...ctx, secret: true }).secret).toBe(true);
+      expect(requestOf({ ...ctx, secret: false })).not.toHaveProperty('secret');
+      expect(requestOf(ctx)).not.toHaveProperty('secret');
+    }
+  });
+});
+
+// ---- A creature's action, against npcRolls ----
+
+describe('creatureActionRequest', () => {
+  const handaxe = { name: 'Handaxe', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft. Hit: 4 (1d6 + 1) slashing damage.' };
+  const dragonBite = { name: 'Bite', description: 'Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 3 (1d6) fire damage.' };
+  const sword = { name: 'Longsword', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) slashing damage, or 7 (1d10 + 2) slashing damage if used with two hands.' };
+  const spider = { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 7 (1d8 + 3) piercing damage, and the target must make a DC 11 Constitution saving throw, taking 9 (2d8) poison damage on a failed save, or half as much damage on a successful one.' };
+  const breath = { name: 'Fire Breath', description: 'The dragon exhales fire in a 60-foot cone. Each creature in that area must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' };
+
+  it('an attack: the bonus and the dice npcRolls offers, with their types', () => {
+    const rolls = actionRolls(handaxe);
+    const built = creatureActionRequest(gm, handaxe, ['tok-pc']);
+    expect(built).toMatchObject({ ok: true, request: { kind: 'attack', roll: { expression: rolls.attack!.expression }, damage: { expression: rolls.damage[0].expression, parts: [{ expression: '1d6+1', type: 'slashing' }] } } });
+    const two = creatureActionRequest(gm, dragonBite, ['tok-pc']);
+    expect(two.ok && two.request).toMatchObject({ roll: { expression: '1d20+10' }, damage: { expression: '2d10+6+1d6', parts: [{ expression: '2d10+6', type: 'piercing' }, { expression: '1d6', type: 'fire' }] } });
+    expect(actionRolls(dragonBite).damage.map((d) => d.expression)).toEqual(['2d10+6', '1d6']);
+  });
+
+  it('takes the first damage of a two-handed alternative and says so', () => {
+    const built = creatureActionRequest(gm, sword, ['tok-pc']);
+    expect(built.ok && built.request).toMatchObject({ damage: { expression: '1d8+2' } });
+    expect(built.ok && built.notCarried).toEqual(['The alternative damage (two hands) is not carried']);
+  });
+
+  it('a save after the hit is not carried', () => {
+    const built = creatureActionRequest(gm, spider, ['tok-pc']);
+    expect(built.ok && built.request).toMatchObject({ kind: 'attack', damage: { expression: '1d8+3' } });
+    expect(built.ok && built.notCarried).toEqual(['A saving throw after the hit (DC 11 Constitution saving throw) is not carried']);
+  });
+
+  it('a save: the DC, the ability, the dice and half on a success, for all targets', () => {
+    const built = creatureActionRequest(gm, breath, ['a', 'b']);
+    expect(built).toEqual({
+      ok: true, notCarried: [],
+      request: { kind: 'save', mapId: 'map-1', actorTokenId: 'tok-boss', targetTokenIds: ['a', 'b'], ability: 'dex', dc: 17, damage: { expression: '16d6', parts: [{ expression: '16d6', type: 'fire' }] }, onSuccess: 'half' },
+    });
+    const stun = creatureActionRequest(gm, { name: 'Gaze', description: 'One creature must succeed on a DC 13 Wisdom saving throw or be frightened until the end of its next turn.' }, ['a']);
+    expect(stun).toMatchObject({ ok: true, request: { ability: 'wis', dc: 13 }, notCarried: ['What a failed save does besides damage (frightened) is not carried'] });
+    expect(stun.ok && stun.request).not.toHaveProperty('damage');
+  });
+
+  it('refuses what it cannot read, a player, a second target for an attack, no target for a save', () => {
+    expect(creatureActionRequest(gm, { name: 'Multiattack', description: 'The creature makes two attacks.' }, ['a'])).toMatchObject({ ok: false });
+    expect(creatureActionRequest({ ...ctx, gm: false }, breath, ['a'])).toMatchObject({ ok: false });
+    expect(creatureActionRequest(gm, handaxe, ['a', 'b'])).toMatchObject({ ok: false });
+    expect(creatureActionRequest(gm, breath, [])).toMatchObject({ ok: false });
+  });
+});
+
+// ---- A spell, against the Spells tab's cast ----
+
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+const wizard = (features: string[]) => ({
+  level: 10, proficiencyBonus: 4, class: 'Wizard', classes: [{ name: 'Wizard', level: 10 }],
+  stats: { strength: stat(8), dexterity: stat(14), constitution: stat(14), intelligence: stat(20), wisdom: stat(10), charisma: stat(10) },
+  featuresAndTraits: features.map((name) => ({ name })),
+  spellcasting: { ability: 'Intelligence', slots: { 3: { total: 3, expended: 0 }, 4: { total: 3, expended: 0 } }, spells: [{ name: 'Fireball', level: 3, prepared: true, librarySpellId: 'f' }] },
+}) as unknown as FifthEditionCharacterData;
+const FIREBALL: SpellSummary = { id: 'f', name: 'Fireball', level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], damage: '8d6 fire', higherLevel: '1d6', saveAbility: 'dexterity' } as SpellSummary;
+
+describe('spellRequests', () => {
+  it('Fireball at the 4th slot with Empowered Evocation: the damage the Spells tab casts, one save for every target', () => {
+    linkedSpell = FIREBALL;
+    const data = wizard(['Empowered Evocation']);
+    const cast = vi.fn();
+    const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpellcastingBlock spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    fireEvent.click(screen.getByRole('radio', { name: '4th' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    const sent = cast.mock.calls[0][0].damage as { expression: string; damageParts: Array<{ expression: string; type: string }> };
+
+    const built = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, sheet: data, mods: sheetModifiers(data), attackBonus: 0, targets: ['a', 'b', 'c'] });
+    expect(built).toEqual({
+      ok: true, notCarried: [],
+      requests: [{
+        kind: 'save', mapId: 'map-1', actorTokenId: 'tok-pc', targetTokenIds: ['a', 'b', 'c'], ability: 'dex',
+        damage: { expression: sent.expression, parts: sent.damageParts }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
+      }],
+    });
+    expect(sent.expression).toBe('9d6+5');
+  });
+
+  it('a player\'s save carries no DC; the GM\'s may', () => {
+    const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['a'], dc: 15 };
+    expect(spellRequests(ctx, input)).toMatchObject({ requests: [expect.not.objectContaining({ dc: 15 })] });
+    expect(spellRequests(gm, input)).toMatchObject({ requests: [expect.objectContaining({ dc: 15 })] });
+    expect(spellRequests(ctx, { ...input, innate: true })).toMatchObject({ ok: false });
+  });
+
+  const scorching: SpellSummary = { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary;
+  const ray = (over: Partial<SpellCastInput> = {}): SpellCastInput => ({ spell: { name: 'Scorching Ray', level: 2 }, linked: scorching, slotLevel: 2, characterLevel: 5, mods: [], attackBonus: 7, targets: ['a', 'a', 'b'], ...over });
+
+  it('Scorching Ray: one attack per ray, each with its own cover and mode; one more ray per slot above', () => {
+    const built = spellRequests(ctx, ray({ situations: { a: { cover: 'half' }, b: { mode: 'disadvantage' } } }));
+    expect(built.ok && built.requests.map((r) => r.kind === 'attack' && [r.targetTokenId, r.roll.expression, r.cover, r.damage?.expression, r.spell?.slotLevel])).toEqual([
+      ['a', '1d20+7', 'half', '2d6', 2], ['a', '1d20+7', 'half', '2d6', 2], ['b', '2d20kl1+7', undefined, '2d6', 2],
+    ]);
+    expect(built.ok && built.requests.some((r) => 'groupId' in r)).toBe(false);
+    expect(spellRequests(ctx, ray({ targets: ['a', 'a', 'b'], slotLevel: 3 }))).toEqual({ ok: false, reason: 'Name a target for each of the 4 attacks' });
+    expect(spellRequests(ctx, ray({ targets: ['a', 'a', 'b', 'b'], slotLevel: 3 })).ok).toBe(true);
+  });
+
+  it('a cantrip sends no slot level, and its dice grow with the character', () => {
+    const bolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' } as SpellSummary;
+    const built = spellRequests(ctx, { spell: { name: 'Fire Bolt', level: 0 }, linked: bolt, slotLevel: null, characterLevel: 11, mods: [], attackBonus: 7, targets: ['a'] });
+    expect(built.ok && built.requests[0]).toMatchObject({ damage: { expression: '3d10', parts: [{ expression: '3d10', type: 'fire' }] }, spell: { id: 'fb', name: 'Fire Bolt' } });
+    expect(built.ok && (built.requests[0] as { spell: object }).spell).not.toHaveProperty('slotLevel');
+  });
+
+  it('casting options go with every request', () => {
+    const casting = { metamagic: ['Empowered Spell' as const] };
+    const built = spellRequests(ctx, ray({ casting }));
+    expect(built.ok && built.requests.every((r) => r.casting === casting)).toBe(true);
+  });
+
+  it('what a request cannot say is a reason, not a guess', () => {
+    const base: SpellCastInput = { spell: { name: 'x', level: 2 }, linked: null, slotLevel: 2, characterLevel: 5, mods: [], attackBonus: 5, targets: ['a'] };
+    const reason = (name: string, linked: Partial<SpellSummary> | null) => {
+      const built = spellRequests(ctx, { ...base, spell: { name, level: 2 }, linked: linked && ({ id: 'x', name, level: 2, ...linked } as SpellSummary) });
+      return built.ok ? null : built.reason;
+    };
+    expect(reason('Blindness/Deafness', { saveAbility: 'constitution' })).toMatch(/several effects/);
+    expect(reason('Magic Missile', { damage: '1d4+1 force', projectiles: 3 })).toMatch(/hit by themselves/);
+    expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid', missEffect: 'half' })).toMatch(/missed/);
+    expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid' })).toMatch(/next turn/);
+    expect(reason('Sleep', { saveAbility: null, hpPool: '5d8' })).toMatch(/pool/);
+    expect(reason('Ice Storm', { saveAbility: 'dexterity', damage: '2d8 bludgeoning; 4d6 cold' })).toMatch(/several damage entries/);
+    expect(reason('Bless', {})).toMatch(/no attack/);
+    expect(reason('Fireball', null)).toMatch(/no library row/);
+    expect(spellRequests(ctx, { ...base, linked: { ...FIREBALL, saveAbility: 'dexterity' }, targets: [] })).toEqual({ ok: false, reason: 'Pick a target first' });
+  });
+});
+
+// ---- The requests the server's schema is tested with ----
+
+describe('the stored requests', () => {
+  const club = { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5, properties: ['versatile (1d10)'], ability: 'str' as const };
+  const built: Record<string, unknown> = {};
+  const keep = (name: string, b: { ok: boolean; request?: CombatRequest; requests?: CombatRequest[] }) => {
+    if (!b.ok) throw new Error(name);
+    built[name] = b.requests ?? b.request;
+  };
+  keep('weaponAttack', weaponAttackRequest(ctx, 'tok-orc', club, { situation: { mode: 'advantage', cover: 'half' }, item: { rarity: 'uncommon' } }));
+  keep('weaponAttackSecret', weaponAttackRequest({ ...ctx, secret: true }, 'tok-orc', club));
+  keep('creatureBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 3 (1d6) fire damage.' }, ['tok-pc']));
+  keep('creatureBreath', creatureActionRequest(gm, { name: 'Fire Breath', description: 'Each creature must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' }, ['tok-pc', 'tok-orc']));
+  keep('spellSave', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc', 'tok-goblin'], casting: { metamagic: ['Heightened Spell'], heightened: 'tok-orc' } }));
+  keep('spellRays', spellRequests(ctx, {
+    spell: { name: 'Scorching Ray', level: 2 }, linked: { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary,
+    slotLevel: 2, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc', 'tok-orc', 'tok-goblin'], situations: { 'tok-goblin': { cover: 'threeQuarters' } },
+  }));
+
+  it('are the ones the builders build now (UPDATE_COMBAT_FIXTURES=1 rewrites the file)', () => {
+    if (process.env.UPDATE_COMBAT_FIXTURES) {
+      writeFileSync(resolve(process.cwd(), '../backend/src/__tests__/fixtures/combatRequests.json'), `${JSON.stringify(built, null, 2)}\n`);
+    }
+    expect(fixtures).toEqual(JSON.parse(JSON.stringify(built)));
+  });
+});

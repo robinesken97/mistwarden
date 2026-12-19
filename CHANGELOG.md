@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (builders of combat requests from the sheet, a stat block and a spell)
+- `frontend/src/utils/combatRequests.ts` builds the server's `combat.request` for a weapon attack (a sheet's attack row, with the options and riders switched on, the roll mode, cover and an automatic critical hit), for a stat block action (an attack, or a save with its DC and half on a success) and for a spell (one save for all its targets, one attack per ray). Each takes its bonus, dice and damage types from the functions the sheet's own roll path calls, sends `secret` only as `true`, and gives a reason instead of a request where the request cannot say what the cast does (a spell of several effects, darts that hit by themselves, several damage entries). Nothing calls them yet. The built requests are kept as JSON and checked against the server's schema.
+
 ### Fixed (an instant spell's area no longer hits again)
 - The area of an instantaneous spell (Fireball, Thunderwave, Cone of Cold) was placed with the spell's dice and save and no clock, so it stayed on the map for good and dealt them again to every creature that walked in or started its turn inside. Placed from the spell (sheet, item, picker), it is now a plain template: Effect Nothing, no dice, no save. Areas of lasting spells (Moonbeam, Spirit Guardians) and ones the DM sets to Damage by hand are unchanged; areas already on a map keep their dice until erased.
 
