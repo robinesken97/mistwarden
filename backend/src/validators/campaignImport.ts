@@ -140,6 +140,10 @@ export const ManifestSchema = z.object({
 const ImportRulesSchema = z.record(z.string(), z.unknown())
   .transform((stored) => RulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => RulesSchema.safeParse({ [key]: value }).success))));
 
+/** The optional rules read key by key, as the table rules are: one this version does not know, or a value it does not, drops only itself. */
+const ImportOptionalRulesSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => OptionalRulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => OptionalRulesSchema.safeParse({ [key]: value }).success))));
+
 export const CampaignSettingsSchema = z.object({
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).nullable().optional(),
@@ -174,7 +178,7 @@ export const CampaignSettingsSchema = z.object({
   edition: EditionSchema.optional().catch(undefined),
   rules: ImportRulesSchema.optional().catch(undefined),
   // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
-  optionalRules: OptionalRulesSchema.optional().catch(undefined),
+  optionalRules: ImportOptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),

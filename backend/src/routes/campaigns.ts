@@ -50,7 +50,7 @@ import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
+import { messagesVisibleTo, rollAsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -2288,30 +2288,33 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
     const shown = (breakdown: unknown, characterName: string | null) => {
       const sheet = sheetOf(breakdown);
-      if (!sheet) return { breakdown, characterName };
-      const { sheet: _kept, ...rest } = breakdown as Record<string, unknown>;
+      if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
+      const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
       const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
       return { breakdown: rest, characterName: whole ? sheet.name : characterName };
     };
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
-      id: roll.id,
-      userId: roll.userId,
-      userName: roll.user?.displayName ?? null,
-      ...shown(roll.breakdown, roll.characterName),
-      expression: roll.expression,
-      result: roll.result,
-      purpose: roll.purpose,
-      kind: roll.kind,
-      label: roll.label,
-      secret: roll.secret,
-      timestamp: roll.rolledAt.toISOString(),
-      // The token's own name behind a placeholder is the GM's alone.
-      ...(isGM ? { realName: roll.realName } : {}),
-      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
-    }));
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
+      const sent = rollAsSentTo(roll, userId, isGM);
+      return {
+        id: roll.id,
+        userId: sent.anonymous ? null : roll.userId,
+        userName: sent.anonymous ? null : roll.user?.displayName ?? null,
+        ...shown(roll.breakdown, sent.characterName),
+        expression: roll.expression,
+        result: roll.result,
+        purpose: roll.purpose,
+        kind: roll.kind,
+        label: roll.label,
+        secret: sent.secret,
+        timestamp: roll.rolledAt.toISOString(),
+        // The token's own name behind a placeholder is the GM's alone.
+        ...(isGM ? { realName: roll.realName } : {}),
+        ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
+      };
+    });
 
     return res.status(200).json({
       rolls: formattedRolls,
