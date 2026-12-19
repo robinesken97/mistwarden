@@ -99,7 +99,7 @@ function Dialog() {
     return <DeleteCharacterModal isOpen character={CHARACTER} campaign={c} onClose={noop} onConfirm={async () => { if (STATE === 'error') throw new Error('The server refused it.'); }} />;
   }
   if (WHICH === 'new') {
-    return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
+    return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} grouped={QUERY.get('variant') === 'grouped'} />;
   }
   if (WHICH === 'import') return <Import />;
   if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;

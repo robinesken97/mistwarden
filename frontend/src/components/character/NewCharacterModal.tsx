@@ -5,7 +5,7 @@
 
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { Block, Hint, Modal, Select } from '@/components/ui';
+import { Block, BlockHeader, BlockStack, Hint, Modal, Select } from '@/components/ui';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { RowGroup } from '@/components/ui/Row';
 import RadioRow, { RadioList } from './RadioRow';
@@ -36,6 +36,11 @@ interface NewCharacterModalProps {
   campaign?: Campaign;
   /** If provided, this game system will be pre-selected and locked */
   preselectedGameSystem?: GameSystem | null;
+  /**
+   * Round 13 variant (Robin 18.12.: "hier hebt sich nichts wirklich ab"): the fields in groups under accent sub-headers with a hairline between
+   * every two (the token card's block-stack-ruled), instead of one plain column. Beside the current look until Robin picks.
+   */
+  grouped?: boolean;
 }
 
 interface TemplateOption {
@@ -91,6 +96,7 @@ export default function NewCharacterModal({
   onSuccess,
   campaign,
   preselectedGameSystem,
+  grouped = false,
 }: NewCharacterModalProps) {
   const [name, setName] = useState('');
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
@@ -293,6 +299,99 @@ export default function NewCharacterModal({
 
   const isFormValid = name.trim().length >= 2;
 
+  const nameField = (
+    <>
+      <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
+      <input
+        type="text"
+        id="characterName"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Aria Moonshadow"
+        disabled={loading}
+        maxLength={SHEET_NAME_MAX}
+        className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
+        data-autofocus
+        required
+      />
+      <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters).</Hint>
+    </>
+  );
+  const campaignField = !campaign && (
+    <Block>
+      <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
+      <Select
+        id="campaign"
+        value={selectedCampaignId || ''}
+        onChange={(e) => chooseCampaign(e.target.value || null)}
+        disabled={loading || loadingCampaigns}
+        className="w-full"
+      >
+        <option value="">Unassigned Character</option>
+        {availableCampaigns.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+            {c.gameSystem && ` (${gameSystemName(c.gameSystem)})`}
+          </option>
+        ))}
+      </Select>
+      <Hint>Assign to a campaign now, or leave unassigned for later.</Hint>
+    </Block>
+  );
+  const systemField = (
+    <Block>
+      <FieldLabel htmlFor="gameSystem">
+        Game System{' '}
+        <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
+      </FieldLabel>
+      <Select
+        id="gameSystem"
+        value={gameSystem || ''}
+        onChange={(e) => {
+          setGameSystem((e.target.value as GameSystem) || null);
+          setSelectedTemplate('blank'); // Reset template when game system changes
+        }}
+        disabled={loading || isGameSystemLocked()}
+        className="w-full"
+      >
+        <option value="">Flexible (No System)</option>
+        {GAME_SYSTEM_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </Select>
+      <Hint>{isGameSystemLocked()
+          ? 'Game system is inherited from the selected campaign.'
+          : 'Select a game system to use pre-built templates.'}</Hint>
+    </Block>
+  );
+  const templateList = (
+    <RadioList label="Character Template">
+      {getTemplateOptions().map((template) => (
+        <RadioRow
+          key={template.value}
+          name="template"
+          value={template.value}
+          checked={selectedTemplate === template.value}
+          onChange={() => setSelectedTemplate(template.value)}
+          disabled={loading}
+          title={template.label}
+          line={template.description}
+          trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
+        />
+      ))}
+    </RadioList>
+  );
+  const note = (
+    <Hint>
+      <strong className="text-brand-ink">Note:</strong> After
+      creation, the character appears in your list. Choose Edit
+      Character from its card&apos;s menu to fill in the rest of
+      its sheet.
+    </Hint>
+  );
+
   return (
     <Modal
       open={isOpen}
@@ -344,102 +443,34 @@ export default function NewCharacterModal({
 
               {/* Form */}
               <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
-                {/* Character Name */}
-                <Block>
-                  <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
-                  <input
-                    type="text"
-                    id="characterName"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Aria Moonshadow"
-                    disabled={loading}
-                    maxLength={SHEET_NAME_MAX}
-                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
-                    data-autofocus
-                    required
-                  />
-                  <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters).</Hint>
-                </Block>
-
-                {/* Campaign Selection (if not from campaign context) */}
-                {!campaign && (
-                  <Block>
-                    <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-                    <Select
-                      id="campaign"
-                      value={selectedCampaignId || ''}
-                      onChange={(e) => chooseCampaign(e.target.value || null)}
-                      disabled={loading || loadingCampaigns}
-                      className="w-full"
-                    >
-                      <option value="">Unassigned Character</option>
-                      {availableCampaigns.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                          {c.gameSystem && ` (${gameSystemName(c.gameSystem)})`}
-                        </option>
-                      ))}
-                    </Select>
-                    <Hint>Assign to a campaign now, or leave unassigned for later.</Hint>
-                  </Block>
+                {grouped ? (
+                <>
+                  <BlockStack className="block-stack-ruled">
+                    <Block><BlockHeader tone="sub">Basics</BlockHeader><div className="flex flex-col gap-3">{nameField}</div></Block>
+                    <Block>
+                      <BlockHeader tone="sub">{campaign ? 'System' : 'Campaign and system'}</BlockHeader>
+                      <div className="flex flex-col gap-6">{campaignField}{systemField}</div>
+                    </Block>
+                    {gameSystem && (
+                      <RowGroup title="Template" note="Templates pre-fill the character sheet with example data.">{templateList}</RowGroup>
+                    )}
+                  </BlockStack>
+                  {note}
+                </>
+                ) : (
+                <>
+                  <Block>{nameField}</Block>
+                  {campaignField}
+                  {systemField}
+                  {/* Template Selection (only if game system is selected) */}
+                  {gameSystem && (
+                    <RowGroup title="Character Template" className="row-group-ruled" note="Templates pre-fill the character sheet with example data.">
+                      {templateList}
+                    </RowGroup>
+                  )}
+                  {note}
+                </>
                 )}
-
-                {/* Game System Selection */}
-                <Block>
-                  <FieldLabel htmlFor="gameSystem">
-                    Game System{' '}
-                    <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
-                  </FieldLabel>
-                  <Select
-                    id="gameSystem"
-                    value={gameSystem || ''}
-                    onChange={(e) => {
-                      setGameSystem((e.target.value as GameSystem) || null);
-                      setSelectedTemplate('blank'); // Reset template when game system changes
-                    }}
-                    disabled={loading || isGameSystemLocked()}
-                    className="w-full"
-                  >
-                    <option value="">Flexible (No System)</option>
-                    {GAME_SYSTEM_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <Hint>{isGameSystemLocked()
-                      ? 'Game system is inherited from the selected campaign.'
-                      : 'Select a game system to use pre-built templates.'}</Hint>
-                </Block>
-
-                {/* Template Selection (only if game system is selected) */}
-                {gameSystem && (
-                  <RowGroup title="Character Template" className="row-group-ruled" note="Templates pre-fill the character sheet with example data">
-                    <RadioList label="Character Template">
-                      {getTemplateOptions().map((template) => (
-                        <RadioRow
-                          key={template.value}
-                          name="template"
-                          value={template.value}
-                          checked={selectedTemplate === template.value}
-                          onChange={() => setSelectedTemplate(template.value)}
-                          disabled={loading}
-                          title={template.label}
-                          line={template.description}
-                          trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
-                        />
-                      ))}
-                    </RadioList>
-                  </RowGroup>
-                )}
-
-                <Hint>
-                  <strong className="text-brand-ink">Note:</strong> After
-                  creation, the character appears in your list. Choose Edit
-                  Character from its card&apos;s menu to fill in the rest of
-                  its sheet.
-                </Hint>
               </form>
     </Modal>
   );

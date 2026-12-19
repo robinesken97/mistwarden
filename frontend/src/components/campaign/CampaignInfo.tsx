@@ -163,13 +163,14 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
               title="Your role"
               trailing={(
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${
+                  className={`inline-flex h-5.5 items-center px-2.5 rounded-full border text-xs font-medium ${
                     userRole === 'GM'
                       ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
                       : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
                   }`}
                 >
-                  {CAMPAIGN_ROLE_LABEL[userRole]}
+                  {/* The words trimmed to their capitals (rules §3) in a fixed 22 px pill: at 3x WebKit this moved them 0.33 px up onto the frame's middle, at 2x and in Chromium no pixel changes. */}
+                  <span className="[text-box:trim-both_cap_alphabetic]">{CAMPAIGN_ROLE_LABEL[userRole]}</span>
                 </span>
               )}
             />
