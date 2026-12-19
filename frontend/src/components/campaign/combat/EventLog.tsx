@@ -166,13 +166,13 @@ const NO_TOTAL = <div aria-hidden="true" className={cn(LAST, 'invisible')}><Tota
 const EMPTY = <div aria-hidden="true" />;
 
 /** A creature by the name the viewer is sent; the GM's own name of one kept from the table in its place, marked as the dice log marks it (DiceResult). */
-const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>}</>;
+const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
 
 /** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw". */
 function Deed({ head }: { head: CombatEventHead }) {
   if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} />;
   if (head.against?.kind !== 'ac') return head.actor ? <>asks for a <What>saving throw</What></> : <What>Saving throw</What>;
-  return <>makes an <Sword aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>attack</What></>;
+  return <>makes an <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>attack</What></span></>;
 }
 
 /** An event in a few words and its number, for a log closed to one line (the sheet's bar). */
