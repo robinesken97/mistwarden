@@ -649,7 +649,8 @@ describe('drawings:request', () => {
     const late = await stored(shownId, ids.p1, { sortKey: 5 });
     const first = await stored(shownId, ids.gm, { sortKey: -3 });
     const secret = await stored(shownId, ids.gm, { audience: 'GM' });
-    const plain = await stored(shownId, ids.p2);
+    // One millisecond after the secret one: two rows made in the same millisecond would fall back to their random ids (DRAWING_ORDER).
+    const plain = await stored(shownId, ids.p2, { createdAt: new Date(secret.createdAt.getTime() + 1) });
     const table = await seat();
     const gmState = waitForEvent<{ mapId: string; drawings: Array<{ id: string }> }>(table.gm, 'drawings:state');
     const playerState = waitForEvent<{ mapId: string; drawings: Array<{ id: string }> }>(table.p1, 'drawings:state');

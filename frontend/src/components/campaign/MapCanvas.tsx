@@ -206,6 +206,9 @@ import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
+import { useAreaMove } from './map/useAreaMove';
+import AreaMoveControls from './map/AreaMoveControls';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -2164,7 +2167,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // and light tools, so it can sit armed while a wall is half-drawn.
       // Esc has to cancel the more transient thing first, or it would
       // quietly close the template instead.
-      for (const tool of [paint.tool, teleport.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
+      for (const tool of [paint.tool, teleport.tool, areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
       if (selecting) {
@@ -2358,8 +2361,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
+  // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
+  const areaMove = useAreaMove({ mapId: currentMap?.id ?? null, areaId: selectedArea?.id ?? null, anchor: selectedArea ? { x: selectedArea.anchorX, y: selectedArea.anchorY } : null, socket });
   // Forced movement (D2): token.push through the socket, for Push or pull...
-  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected' })), [socket]);
+  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.' })), [socket]);
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
   // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.
@@ -3652,7 +3657,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -4306,8 +4311,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     mayTeleport: canMoveToken(token),
-    // A player pushes from a creature they control (the server's rule, services/forcedMove.ts).
-    mayPush: token.type !== 'object' && (isGM || (campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
+    // A player pushes from a creature they control, freely only under the house rule (the server's rule, services/forcedMove.ts);
+    // otherwise a spell's push comes as a card (PushPrompts.tsx).
+    mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
   });
 
@@ -6259,6 +6265,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             ) : (
               <p className="text-xs text-stone-gray">No tokens you can see.</p>
             )}
+            <AreaMoveControls move={areaMove} />
             {mapAreas.mayErase(selectedArea) && (
               <button
                 type="button"

@@ -21,6 +21,10 @@
  *   features (Dark One's Blessing) though their player does not see it (SRD:
  *   the feature fires). Off, it counts only for a creature their player sees,
  *   so the temporary hit points never tell them an unseen one dropped.
+ * - playersPushFreely: a player may push or pull a creature from one they
+ *   control without a spell or a shove that grants it (token.push without
+ *   eventId, services/forcedMove.ts). Off (SRD): forced movement comes from an
+ *   effect, and the GM always may.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -53,11 +57,13 @@ export interface TableRules {
   encumbrance: Encumbrance;
   /** True: kill features fire for a creature the attacker's player does not see (SRD). */
   unseenKillFeatures: boolean;
+  /** True: a player pushes or pulls a creature without a spell's grant (a house rule; off is the SRD). */
+  playersPushFreely: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true,
+  unseenKillFeatures: true, playersPushFreely: false,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -73,6 +79,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
+  if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
   return out;
 }
 

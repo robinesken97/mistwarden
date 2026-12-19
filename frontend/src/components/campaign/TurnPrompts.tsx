@@ -15,6 +15,7 @@
  *   block (the target picks Athletics or Acrobatics), then the result on the
  *   target as chips, Release for a grapple in force, and Done (Close while
  *   it is open: the server drops an unfinished contest without a word).
+ * - a push card after Thunderwave, Gust of Wind or Repelling Blast (PushPrompts.tsx, P8).
  * - the DM's own drop past the speed of the creature whose turn it is
  *   (`token.move.refused`): the token is back where it stood, Place anyway
  *   sends the drop again, uncounted. A player reads the reason as a message.
@@ -40,6 +41,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard from '@/components/ui/PromptCard';
 import ElementIcon from '@/components/ui/ElementIcon';
@@ -377,6 +379,7 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
       {offers.map((o) => <TableNotice key={o.id} data-reaction-card><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}
+      <TablePushPrompts userId={userId} isGm={isGm} socket={socket} />
       {contests.map((c) => (
         <TableNotice key={c.id} data-contest-card>
           <ContestCard contest={c} isGm={isGm} userId={userId} onDone={() => setContests((list) => list.filter((x) => x.id !== c.id))} />
