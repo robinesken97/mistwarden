@@ -2,7 +2,7 @@
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Star } from 'lucide-react';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
@@ -62,7 +62,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
         </Select>
       )}
       {picking && (
-        <PickerDialog title="Choose a feat" what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
+        <PickerDialog title="Choose a feat" icon={Star} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
           rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 px-4 pb-3 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
           onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />

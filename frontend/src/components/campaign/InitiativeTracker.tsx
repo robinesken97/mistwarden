@@ -32,6 +32,7 @@ import {
   ArrowDown,
   Ellipsis,
   ScrollText,
+  UserPlus,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
 import { HitPointsControl } from './tokenCard/HitPointsForm';
@@ -113,7 +114,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
   const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
 
   return (
-    <Modal open={open} onClose={onClose} title="Add Combatant" size="sm">
+    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add Combatant" size="sm">
       <div className="row-list -mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">

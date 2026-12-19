@@ -17,7 +17,7 @@
 // ============================================
 
 import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Package } from 'lucide-react';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
 import { itemSymbol } from '@/utils/libraryRowContent';
@@ -320,6 +320,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
 
   return (
     <Modal
+      icon={Package}
       open
       onClose={onClose}
       closeDisabled={saving}

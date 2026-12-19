@@ -23,11 +23,11 @@ describe('mapImageState', () => {
   });
 
   it('reports a picture that failed to load', () => {
-    expect(mapImageState({ imageUrl: '/api/assets/maps/x' }, false, 'Failed to load map image')).toBe('error');
+    expect(mapImageState({ imageUrl: '/api/assets/maps/x' }, false, 'Failed to load map image.')).toBe('error');
   });
 
   it('reports a new picture that failed to load while the one before it is still drawn', () => {
-    expect(mapImageState({ imageUrl: '/api/assets/maps/y' }, true, 'Failed to load map image')).toBe('kept');
+    expect(mapImageState({ imageUrl: '/api/assets/maps/y' }, true, 'Failed to load map image.')).toBe('kept');
   });
 });
 

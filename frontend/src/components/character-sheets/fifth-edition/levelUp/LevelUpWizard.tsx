@@ -409,6 +409,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   return (
     <Modal
+      icon={ChevronsUp}
       open
       onClose={onClose}
       title="Level up"
@@ -419,9 +420,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       panelClassName="max-w-[58.75rem] border-ink/12 bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
     >
       {blocked ? (
-        <p className="text-sm text-ink-muted">{blocked}</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked}</p>
       ) : listQuery.isLoading ? (
-        <p className="text-sm text-ink-muted">Loading the class library...</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">Loading the class library...</p>
       ) : (
         <>
           <div className="shrink-0 pb-u16">

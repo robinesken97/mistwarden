@@ -48,6 +48,7 @@ const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ri
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
@@ -68,6 +69,7 @@ const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Gm
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Transform')) : null;
+const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -229,6 +231,7 @@ function App() {
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
@@ -248,6 +251,7 @@ function App() {
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {TransformDev && <Route path="/dev/transform" element={<TransformDev />} />}
+          {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
 
           {/* Catch-all redirect */}

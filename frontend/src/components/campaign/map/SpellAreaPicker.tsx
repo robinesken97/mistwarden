@@ -9,7 +9,7 @@
 // ============================================
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Backpack, WandSparkles } from 'lucide-react';
+import { Backpack, WandSparkles, Sparkles } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { Select } from '@/components/ui';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -95,6 +95,7 @@ function SpellDialog({ campaignId, chosenId, anySpell, onPick, onClose }: { camp
     <PickerDialog
       campaignId={campaignId}
       title="Choose a spell"
+      icon={Sparkles}
       what="spells"
       action="Use"
       chosenId={chosenId}

@@ -13,7 +13,7 @@
 // ============================================
 
 import { useId, useMemo, useState } from 'react';
-import { WandSparkles } from 'lucide-react';
+import { WandSparkles, Sparkles } from 'lucide-react';
 import type { Token } from '@/types';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { Select } from '@/components/ui';
@@ -172,6 +172,7 @@ function SpellDialog({ campaignId, chosenName, onPick, onClose }: { campaignId: 
     <PickerDialog
       campaignId={campaignId}
       title="Choose a spell"
+      icon={Sparkles}
       what="spells"
       action="Use"
       chosenId={all.find((s) => s.name === chosenName)?.id}

@@ -9,6 +9,7 @@
 
 import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
+import { themeRgb } from './themeRgb';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
 export type TokenNameMode = (typeof TOKEN_NAME_MODES)[number];
@@ -171,6 +172,8 @@ export interface NamePlateMarks {
   tokenHidden?: boolean;
   /** How high it flies, in feet: wings and the height after the name. */
   elevation?: number;
+  /** It is this token's turn: the plate is filled in the palette's gold, its name in the map's dark. */
+  active?: boolean;
 }
 
 /**
@@ -195,13 +198,13 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
   else ctx.rect(left, 0, w, h);
-  ctx.fillStyle = marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : 'rgba(35, 33, 38, 0.88)';
+  ctx.fillStyle = marks.active ? themeRgb('warning-ink', '232 156 24') : marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : 'rgba(35, 33, 38, 0.88)';
   ctx.fill();
   // The mock's inset edge: a 1 px line just inside the pill.
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left + 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
   else ctx.rect(left + 0.5, 0.5, w - 1, h - 1);
-  ctx.strokeStyle = marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.18)';
+  ctx.strokeStyle = marks.active ? 'rgba(0, 0, 0, 0.18)' : marks.tokenHidden ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.18)';
   ctx.lineWidth = 1;
   ctx.stroke();
   if (marks.nameHidden) {
@@ -224,13 +227,14 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
+  const ink = marks.active ? themeRgb('bg-base', '20 20 19') : PLATE_INK;
+  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
   const nameX = left + PAD_X + mark;
   ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {
     const wingX = nameX + width + WING_GAP + WING / 2;
-    drawStateGlyph(ctx, 'wing', wingX, cy, WING, PLATE_INK);
-    ctx.fillStyle = ELEVATION_INK;
+    drawStateGlyph(ctx, 'wing', wingX, cy, WING, ink);
+    ctx.fillStyle = marks.active ? ink : ELEVATION_INK;
     ctx.fillText(height, wingX + WING / 2 + WING_GAP, cy + capHeight / 2);
   }
   ctx.restore();
