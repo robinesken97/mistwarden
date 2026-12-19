@@ -11,7 +11,9 @@
  *   straight line." Only where the caster's sheet lists the invocation.
  * (Shove pushes through its contest, turnEconomy.ts shovePush.)
  *
- * The event must be of now: in a fight, of its current round; outside one,
+ * The event must be of now: in a fight, until its caster's own next turn
+ * begins (combatEvent.ts casterTurnBegan), as a reaction card or a save may
+ * keep it open past the caster's turn; outside one,
  * made outside a fight, within OUTSIDE_FIGHT_MS and before a later combat
  * event of the campaign is resolved or applied (there are no turns to count).
  * The event must be resolved or applied and not cancelled by a reaction; the
@@ -27,26 +29,25 @@
 import { prisma } from '../config/database';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { CombatEventSchema } from '../validators/combatEvent';
-import type { CombatEvent } from '../utils/rules/effects/combatEvent';
+import { casterTurnBegan, type CombatEvent, type FightOrder } from '../utils/rules/effects/combatEvent';
 import { getState } from '../websocket/initiativeState';
 
 /** Outside a fight, how long after its event a push may still be made: there are no turns to count. */
 export const OUTSIDE_FIGHT_MS = 60_000;
 
-/** The table's clock as a grant is judged: whether a fight runs, its round, and the time now (ms). */
-export interface GrantClock {
+/** The table's clock as a grant is judged: whether a fight runs, its round and order, and the time now (ms). */
+export interface GrantClock extends FightOrder {
   active: boolean;
-  round: number;
   now: number;
   /** Outside a fight: a later combat event of the campaign has been resolved or applied since. */
   laterResolved?: boolean;
 }
 
 /** Why the event is too old to push from now, or null. */
-function tooOld(event: Pick<CombatEvent, 'round' | 'createdAt'>, clock: GrantClock): string | null {
+function tooOld(event: Pick<CombatEvent, 'round' | 'turn' | 'actor' | 'createdAt'>, clock: GrantClock): string | null {
   if (clock.active) {
     if (event.round === null) return 'That push came before the fight: it can no longer be made.';
-    if (event.round !== clock.round) return `That push was for round ${event.round}: it is round ${clock.round} now.`;
+    if (casterTurnBegan({ round: event.round, turnTokenId: event.turn?.tokenId ?? null }, event.actor?.tokenId ?? '', clock)) return 'That push has passed: it holds until its caster\'s next turn begins.';
     return null;
   }
   if (event.round !== null) return 'That push was for a fight that is over.';
@@ -106,7 +107,7 @@ export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasF
 /**
  * Pushes made, by `eventId:tokenId`; the oldest forgotten past MADE_MAX.
  * shortcut: kept in this process's memory only, so a server restart (or a second server instance) offers an unmade
- * push of an event still in its round again; the event itself is not written (services/combatEvents.ts is another
+ * push whose caster's next turn has not begun again; the event itself is not written (services/combatEvents.ts is another
  * package's file). Store a `moved` consequence on the target, and read it here, once that file has a seam for it.
  */
 const made = new Set<string>();
@@ -153,5 +154,5 @@ export async function readGrant(campaignId: string, eventId: string, tokenId: st
     },
     select: { id: true },
   }));
-  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature), { active: fight.active, round: fight.round, now: Date.now(), laterResolved });
+  return grantIn(event, tokenId, mapId, (feature) => !!features?.includes(feature), { ...fight, now: Date.now(), laterResolved });
 }

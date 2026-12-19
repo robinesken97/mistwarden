@@ -19,7 +19,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
 import type { Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest } from '@/types/movement';
-import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { casterTurnBegan, type CombatEventSent, type FightOrder } from '@/utils/rules/effects/combatEvent';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import PushDialog, { pushPreview, type PushGrant } from '@/components/campaign/map/PushDialog';
 import PromptCard from '@/components/ui/PromptCard';
@@ -45,23 +45,25 @@ export interface PushCandidate extends PushGrant {
 /**
  * The pushes this member may be offered: in the events kept, resolved or applied, of a push spell, for each target
  * on the map with a failed save (or a hit); the DM's all, a player's those whose caster's token they control. In a
- * fight only the events of its current round.
+ * fight only until the caster's own next turn begins.
  */
 export function pushCandidates(
   events: readonly CombatEventSent[],
   tokens: Readonly<Record<string, Pick<Token, 'id' | 'controlledBy'>>>,
-  viewer: { userId: string; isGm: boolean; round: number | null },
+  viewer: { userId: string; isGm: boolean; fight: FightOrder | null },
 ): PushCandidate[] {
   const out: PushCandidate[] = [];
   for (const event of events) {
     const rule = event.spell ? PUSH_SPELLS[event.spell.name.trim().toLowerCase()] : undefined;
     if (!rule || (event.stage !== 'resolved' && event.stage !== 'applied')) continue;
-    // The server's age rule (pushGrants.ts): in a fight its own round; outside one an event made outside a fight (the server also gives it 60 seconds, and ends it once a later event is resolved).
-    if (event.round !== viewer.round) continue;
+    // The server's age rule (pushGrants.ts): in a fight until the caster's next turn begins (below); outside one an event made outside a fight (the server also gives it 60 seconds, and ends it once a later event is resolved).
+    if ((event.round === null) !== (viewer.fight === null)) continue;
     if (event.reactions?.some((r) => r.cancels)) continue;
     const actor = event.actor && 'tokenId' in event.actor ? event.actor : null;
     const caster = actor ? tokens[actor.tokenId] : undefined;
     if (!actor || !caster || !(viewer.isGm || caster.controlledBy === viewer.userId)) continue;
+    const turnTokenId = event.turn && 'tokenId' in event.turn ? event.turn.tokenId : null;
+    if (viewer.fight && event.round !== null && casterTurnBegan({ round: event.round, turnTokenId }, actor.tokenId, viewer.fight)) continue;
     for (const target of event.targets) {
       const tokenId = targetTokenId(target);
       if (!tokenId || !tokens[tokenId] || target.outcome !== rule.on) continue;
@@ -139,12 +141,11 @@ export function TablePushPrompts({ userId, isGm, socket }: {
   const tokens = useGameStore((s) => s.tokens);
   const combat = useGameStore((s) => s.combat);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
-  const round = combat.active ? combat.round : null;
   const push = useCallback((data: ForcedMoveRequest): Promise<ForcedMoveAck> => (
     socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.' })
   ), [socket]);
   if (!socket) return null;
-  const cards = pushCandidates(Object.values(events), tokens, { userId, isGm, round }).filter((c) => !done.has(c.key));
+  const cards = pushCandidates(Object.values(events), tokens, { userId, isGm, fight: combat.active ? combat : null }).filter((c) => !done.has(c.key));
   return (
     <>
       {cards.map((c) => (

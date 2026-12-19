@@ -38,8 +38,8 @@
  *   (sendSystemMessage's `gmContent`).
  * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
  *   Gust of Wind or Repelling Blast event. The push must go away from the
- *   event's caster, at most the feet the spell grants, once per target, in
- *   the event's round (services/pushGrants.ts); a player sends it for the
+ *   event's caster, at most the feet the spell grants, once per target, until
+ *   the caster's next turn begins (services/pushGrants.ts); a player sends it for the
  *   caster they control, as above. One that moves no square keeps its grant.
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.

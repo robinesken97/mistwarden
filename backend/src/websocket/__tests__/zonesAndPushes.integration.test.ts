@@ -8,6 +8,8 @@
  * - A push's chat line (services/forcedMove.ts): the players' only where each is sent the creature pushed, and without the
  *   spell and the caster of a secret event; the GM's always whole.
  * - A surprised caster does not move its area (services/areaMove.ts).
+ * - A granted push (services/pushGrants.ts) holds until its caster's own next turn begins, however late its event resolves,
+ *   and is made once.
  *
  * Every "was sent nothing" is read after barrier(), beside a check that the GM was sent it. Requires PostgreSQL at DATABASE_URL.
  */
@@ -370,5 +372,72 @@ describe('a surprised caster and its area', () => {
     const area = await surprised({ surprise: '2024-disadvantage-initiative' });
     expect(await ask('alice', 'area.move', { mapId, areaId: area.id, to: centre(9, 9) })).toMatchObject({ ok: true, moved: true });
     expect(bonus()).toBe(true);
+  });
+});
+
+describe('a granted push and the turns that pass', () => {
+  const OVER = 'That push has passed: it holds until its caster\'s next turn begins.';
+  type Sent = { id: string; stage: string; targets: Array<{ outcome?: string }> };
+  const push = (who: Who, eventId: string, tokenId = 'mage', preview = false) => ask(who, 'token.push', { mapId, tokenId, fromTokenId: 'lock', feet: 10, direction: 'away', eventId, ...(preview && { preview }) });
+  const blast = (data: Record<string, unknown> = {}) => ({
+    kind: 'attack', mapId, actorTokenId: 'lock', targetTokenId: 'mage', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'force' }] }, spell: { name: 'Eldritch Blast' }, ...data,
+  });
+  const last = (who: Who, id: string) => of<Sent>(who, 'combat.event').filter((e) => e.id === id).at(-1);
+  const resolved = (who: Who, id: string) => until(() => ['resolved', 'applied'].includes(last(who, id)?.stage ?? ''), `the event resolved for ${who}`);
+  /** The warlock last in the order: its End turn begins the next round. */
+  const warlockLast = () => fight([entry('mage', 'npc', npcId), entry('bob', 'player', bobPc), entry('lock', 'player', lockId)], 'lock');
+  /** Aldra hits the robed mage, who has Shield: the GM's card is open. */
+  const hitWithCard = async () => {
+    const asked = await ask('alice', 'combat.request', blast());
+    expect(asked).toMatchObject({ ok: true });
+    await until(() => of('gm', 'reaction.offer').length === 1, 'the Shield card');
+    return asked.eventId!;
+  };
+  const skipCard = async () => expect(await ask('gm', 'reaction.resolve', { id: of('gm', 'reaction.offer')[0].id, choice: 'skip' })).toMatchObject({ ok: true });
+  const next = async () => expect(await ask('gm', 'initiative.next', {})).toMatchObject({ ok: true });
+
+  it('is made after the caster\'s End turn began the next round with the card still open, once', async () => {
+    warlockLast();
+    const eventId = await hitWithCard();
+    expect(await push('alice', eventId)).toEqual({ ok: false, error: 'Its rolls are not all in yet.' });
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'lock', turnId: 'turn-lock' })).toMatchObject({ ok: true });
+    await skipCard();
+    await resolved('alice', eventId);
+    expect(getState(campaignId).round).toBe(2);
+    expect(await push('alice', eventId)).toMatchObject({ ok: true, moved: true, result: { movedFt: 10 } });
+    expect(await push('alice', eventId)).toEqual({ ok: false, error: 'That push is already made.' });
+    expect(await push('gm', eventId)).toEqual({ ok: false, error: 'That push is already made.' });
+  });
+
+  it('is made after the GM\'s Next skipped the card and began the next round', async () => {
+    warlockLast();
+    const eventId = await hitWithCard();
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-lock', skipCards: true })).toMatchObject({ ok: true });
+    await resolved('alice', eventId);
+    expect(await push('alice', eventId)).toMatchObject({ ok: true, moved: true });
+  });
+
+  it('is made after a save another player rolled once the turn had passed', async () => {
+    warlockLast();
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'lock', targetTokenIds: ['orc', 'bob'], ability: 'con', dc: 25, spell: { name: 'Thunderwave', slotLevel: 1 } });
+    await until(() => of('bob', 'combat.save.prompt').length === 1, 'Bob\'s save prompt');
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'lock', turnId: 'turn-lock' })).toMatchObject({ ok: true });
+    expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
+    await resolved('alice', eventId!);
+    expect(await push('alice', eventId!, 'orc')).toMatchObject({ ok: true });
+  });
+
+  it('is over as the caster\'s own next turn begins, not a turn sooner', async () => {
+    warlockLast();
+    const eventId = await hitWithCard();
+    await skipCard();
+    await resolved('alice', eventId);
+    await next();
+    await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'bob' });
+    expect(await push('alice', eventId, 'mage', true)).toMatchObject({ ok: true });
+    await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'lock' });
+    for (const who of ['alice', 'gm'] as const) expect(await push(who, eventId)).toEqual({ ok: false, error: OVER });
   });
 });
