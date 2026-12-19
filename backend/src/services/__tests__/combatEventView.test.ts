@@ -76,6 +76,21 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent({ ...attack(), byPlayer: true }, player({ controlsActor: true }))).not.toHaveProperty('byPlayer');
   });
 
+  it('tells a GM, and only a GM, that a roll of the event was secret', () => {
+    const secretAttack = (): CombatEvent => ({ ...attack(), roll: { rollId: 'r1', total: 18, face: 12, secret: true } });
+    const secretSave = (): CombatEvent => {
+      const event = save();
+      event.targets[1].roll = { rollId: 'r2', total: 9, face: 7, secret: true };
+      return event;
+    };
+    expect(projectCombatEvent(secretAttack(), { ...player(), isGm: true })!.roll).toEqual({ rollId: 'r1', total: 18, face: 12, secret: true });
+    expect(projectCombatEvent(secretSave(), { ...player(), isGm: true })!.targets[1].roll).toMatchObject({ secret: true });
+    for (const viewer of [player(), player({ controlsActor: true })]) {
+      expect(projectCombatEvent(secretAttack(), viewer)!.roll).toEqual({ rollId: 'r1', total: 18, face: 12 });
+      expect(JSON.stringify(projectCombatEvent(secretSave(), viewer))).not.toMatch(/"secret":true/);
+    }
+  });
+
   it('turns the numbers on with playersSeeTargetNumbers, the defenses with playersSeeDefenses, the amount with the hit points once applied', () => {
     const numbers = projectCombatEvent(attack(), player({ seeTargetNumbers: true }))!;
     expect(numbers.targets[0].ac).toBe(37);
@@ -85,15 +100,15 @@ describe('projectCombatEvent', () => {
     expect(defenses.targets[0].damage).toEqual({ applied: false, amount: 8471, defenses: ['resistance'] });
     const hp = projectCombatEvent(applied(), player({ readsHp: (id) => id === 'orc' }))!;
     expect(hp.targets[0].damage?.amount).toBe(8471);
-    // A consequence still waiting for the GM (proposed) is not sent; once applied, it is.
-    expect(hp.targets[0].consequences).toEqual([]);
+    // A consequence still waiting for the GM (proposed) is not sent; once applied, it is. Never an empty list: it would say that something waits.
+    expect(hp.targets[0].consequences).toBeUndefined();
     const accepted = applied();
     accepted.targets[0].consequences = [{ kind: 'killed', status: 'applied' }, { kind: 'condition', condition: 'prone', status: 'proposed' }];
     expect(projectCombatEvent(accepted, player({ readsHp: (id) => id === 'orc' }))!.targets[0].consequences).toEqual([{ kind: 'killed', status: 'applied' }]);
     // Before the GM applies it: no amount, no down / killed, whatever the switches.
     const early = projectCombatEvent(attack(), player({ seeDefenses: true, readsHp: () => true }))!;
     expect(early.targets[0].damage).toEqual({ applied: false, defenses: ['resistance'] });
-    expect(early.targets[0].consequences).toEqual([]);
+    expect(early.targets[0].consequences).toBeUndefined();
   });
 
   it('keeps defenses a GM-only effect gave from everyone else, the switch on or not', () => {

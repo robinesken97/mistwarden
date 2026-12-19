@@ -523,6 +523,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     targets: e.targets.map((t) => (isSecretRoll(t.roll) ? { ...t, roll: undefined } : t)),
   }]));
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
+  // Only a list with events has the result column: an ordinary one keeps its width for names (the log's rework settles one layout).
+  const hasEvents = shown.some((item) => item.kind === 'event');
   const columns = combatColumns(
     shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
@@ -997,7 +999,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
           // first and last rows' air given back. One total column for the log.
           // Every total, ordinary rolls' too, stands on the one result column, with events in the list or without (DiceResult ON_RESULT_COLUMN), so nothing jumps when the first event comes; the list is the container of its 56 rem switch.
-          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), '--roll-result': resultWidth(columns) } as CSSProperties}>
+          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
             {[...shown].reverse().map((item) => {
               if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} attackInHead={attackInHead} />;
               const { roll } = item;
@@ -1010,7 +1012,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
                 dense
                 damageByType={damageByType(roll)}
                 lineGrid={lineGrid}
-                onResultColumn
+                onResultColumn={hasEvents}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pb-u8">

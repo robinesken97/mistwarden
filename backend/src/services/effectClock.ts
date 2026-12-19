@@ -63,6 +63,7 @@ import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocke
 import { healToken } from '../websocket/handlers/damage';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
@@ -324,9 +325,11 @@ export async function rollRowSave(
    * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `combat` stores it
    * with its event and sends it as that says, and `disadvantage` names what gives this save disadvantage (Heightened
    * Spell), weighed with the creature's own advantage and disadvantage. `keptTo`: a zone's save of a creature some player
-   * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null.
+   * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
+   * players sent that creature, who read a save that would be public without `keptTo` (a character's own sheet, as its
+   * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
   const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
   if (!roller) return null;
@@ -350,7 +353,8 @@ export async function rollRowSave(
   if (!by) return null;
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
-  const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM') || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
+  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -361,7 +365,7 @@ export async function rollRowSave(
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
-  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat);
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
   if (!rolled.ok) return null;
   return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret };
 }

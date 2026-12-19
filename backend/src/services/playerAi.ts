@@ -12,7 +12,9 @@
 // ============================================
 
 import { prisma } from '../config/database';
-import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
+import { messagesVisibleTo, rollAsSentTo, rollsVisibleTo } from '../utils/logVisibility';
+import { combatRollsKeptFrom } from './combatEvents';
+import { gmLineFor } from '../websocket/utils';
 
 export const BACKSTORY_LENGTHS = { short: 80, medium: 200, long: 400 } as const;
 export type BackstoryLength = keyof typeof BACKSTORY_LENGTHS;
@@ -72,26 +74,28 @@ export async function visibleLog(campaignId: string, userId: string, isGM: boole
         campaignId,
         createdAt: range,
         type: { not: 'DICE_ROLL' },
-        AND: [messagesVisibleTo(userId)],
+        AND: [messagesVisibleTo(userId, isGM)],
       },
-      select: { createdAt: true, type: true, content: true, user: { select: { displayName: true } } },
+      select: { createdAt: true, type: true, content: true, metadata: true, user: { select: { displayName: true } } },
       orderBy: { createdAt: 'desc' },
       take: MAX_LOG_LINES,
     }),
     prisma.diceRoll.findMany({
       where: { campaignId, rolledAt: range, ...rollsVisibleTo(userId, isGM) },
-      select: { rolledAt: true, expression: true, result: true, characterName: true, purpose: true, user: { select: { displayName: true } } },
+      select: { id: true, userId: true, secret: true, breakdown: true, combatEventId: true, rolledAt: true, expression: true, result: true, characterName: true, purpose: true, user: { select: { displayName: true } } },
       orderBy: { rolledAt: 'desc' },
       take: MAX_LOG_LINES,
     }),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }),
   ]);
   const cleared = campaign?.rollHistoryClearedAt;
+  // The dice history's own second filter: a combat event's rolls only for who is sent the event (services/combatEvents.ts).
+  const keptFrom = await combatRollsKeptFrom(campaignId, userId, isGM ? 'GM' : 'PLAYER', rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
   const lines = [
-    ...messages.map((m) => ({ at: m.createdAt, text: `${m.type === 'SYSTEM' ? 'System' : m.user?.displayName ?? 'Someone'}: ${m.content}` })),
-    ...rolls.filter((r) => !cleared || r.rolledAt > cleared).map((r) => ({
+    ...messages.map((m) => ({ at: m.createdAt, text: `${m.type === 'SYSTEM' ? 'System' : m.user?.displayName ?? 'Someone'}: ${gmLineFor(m, isGM).content}` })),
+    ...rolls.filter((r) => (!cleared || r.rolledAt > cleared) && !keptFrom.has(r.id)).map((r) => ({
       at: r.rolledAt,
-      text: `${r.characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${r.purpose ? ` (${r.purpose})` : ''}: ${r.result}`,
+      text: `${rollAsSentTo(r, userId, isGM).characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${r.purpose ? ` (${r.purpose})` : ''}: ${r.result}`,
     })),
   ]
     .sort((a, b) => a.at.getTime() - b.at.getTime())

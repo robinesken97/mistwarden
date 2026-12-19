@@ -101,9 +101,14 @@ describe('Modal on a phone', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
     const c = classes(close);
-    // The box is the hit area at every pointer, so no separate touch area; the fill shows on hover and press only.
-    expect(c).toEqual(expect.arrayContaining(['size-11', 'left-4', 'pr-3', 'hover:bg-fill', 'active:bg-fill-on', 'focus-visible:outline-2']));
+    // The box is the hit area at every pointer, so no separate touch area. The fill (hover, press) and the ring belong to the icon, a 26 px square
+    // centred on the glyph (Robin 19.12.), not to the box, which reaches the card's edge on a phone.
+    expect(c).toEqual(expect.arrayContaining([
+      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:p-1', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
+    ]));
     expect(c).not.toContain('bg-fill');
+    expect(c).not.toContain('hover:bg-fill');
+    expect(c).not.toContain('focus-visible:outline-2');
     expect(c).not.toContain('touch-hit');
     expect(c.some((k) => k.startsWith('border') || k.startsWith('focus:'))).toBe(false);
   });

@@ -172,7 +172,7 @@ export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creatur
 
 /** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw". */
 function Deed({ head, mode }: { head: CombatEventHead; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
-  if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} />;
+  if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} glueVerb />;
   if (head.against?.kind !== 'ac') return head.actor ? <>asks for a <What>saving throw</What></> : <What>Saving throw</What>;
   return <>makes an <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>attack</What>{mode && <>{' '}<ModeMark mode={mode} /></>}</span></>;
 }

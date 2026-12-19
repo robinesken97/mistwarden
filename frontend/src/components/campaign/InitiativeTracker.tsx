@@ -1242,6 +1242,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         open={surprisePick !== null}
         onClose={() => setSurprisePick(null)}
         title="Start Combat"
+        icon={Swords}
         size="sm"
         footer={(
           <>

@@ -33,19 +33,20 @@ describe('TokenDetailsCard', () => {
 
   // It was 32 pixels square, and the card shows only after a finger's or a
   // pen's tap. jsdom cannot show a touch screen's size, so the classes are
-  // what is checked: 40 with a mouse, 44 for a finger, the cross in the middle.
-  it('has a close button big enough for a finger, with its cross in the middle', () => {
+  // what is checked: the modal's ghost X, a 44 px box at every pointer, the
+  // cross in the middle.
+  it('has the modal’s ghost X, big enough for a finger, with its cross in the middle', () => {
     render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Close details' }).className.split(/\s+/))
-      .toEqual(expect.arrayContaining(['pointer-events-auto', 'size-10', 'pointer-coarse:size-11', 'inline-flex', 'items-center', 'justify-center']));
+      .toEqual(expect.arrayContaining(['pointer-events-auto', 'size-11', 'grid', 'items-center', 'hover:[&>svg]:bg-fill']));
   });
 
-  it('keeps the docked card’s close button big enough for a finger', () => {
+  it('gives the docked card the same X', () => {
     render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} docked />);
 
     expect(screen.getByRole('button', { name: 'Close details' }).className.split(/\s+/))
-      .toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
+      .toEqual(expect.arrayContaining(['pointer-events-auto', 'size-11', 'grid', 'items-center', 'hover:[&>svg]:bg-fill']));
   });
 
   // The compact layout's dock places it; elsewhere it is one row in the map's

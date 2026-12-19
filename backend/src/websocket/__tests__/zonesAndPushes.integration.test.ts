@@ -4,7 +4,8 @@
  * chat, GET): what a member is told of a creature they are not sent, and how long a granted push holds.
  *
  * - A zone's dice (services/areaZones.ts zoneDamage), by every way it meets a creature: the table's where every player is
- *   sent the creature; else the GM's, and the controlling player's, the save beside them too.
+ *   sent the creature; else the GM's, the controlling player's and each player's who is sent it (the save beside them
+ *   the GM's and the controlling player's); zoneDiceMembers.integration.test.ts reads that per member.
  * - A push's chat line (services/forcedMove.ts): the players' only where each is sent the creature pushed, and without the
  *   spell and the caster of a secret event; the GM's always whole.
  * - A surprised caster does not move its area (services/areaMove.ts).
@@ -207,13 +208,13 @@ describe('a zone\'s dice on a creature some player is not sent', () => {
     },
   };
 
-  it.each(Object.keys(ways))('%s: the GM\'s alone, live and in the history', async (way) => {
+  it.each(Object.keys(ways))('%s: the dice go to who is sent the creature, live and in the history; the save is the GM\'s', async (way) => {
     await wallAt(600);
     await ways[way]();
     await dealt();
     await barrier();
     expect(await zoneRolls('bob')).toEqual(both([]));
-    expect(await zoneRolls('alice')).toEqual(both([]));
+    expect(await zoneRolls('alice')).toEqual(both(['damage Grishnak']));
     expect(await zoneRolls('gm')).toEqual(both(['damage Grishnak', 'save Grishnak']));
   });
 
@@ -323,6 +324,9 @@ describe('the chat line of a push', () => {
       expect(await visibleLog(campaignId, ids[who], false, new Date(0), new Date())).not.toContain('pushed');
     }
     expect((await stored('gm'))[0].metadata).not.toHaveProperty('gmContent');
+    // The GM's own summary holds the lines only they are sent, in their fuller words.
+    const gmLog = await visibleLog(campaignId, ids.gm, true, new Date(0), new Date());
+    expect(gmLog).toContain('Grishnak is pushed 10 ft away from Aldra (Thunderwave).');
   });
 
   it('a creature pushed into a player\'s sight: the GM\'s line alone, as they were not sent it when the spell met it', async () => {
