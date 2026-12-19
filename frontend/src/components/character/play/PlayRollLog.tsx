@@ -13,6 +13,7 @@ import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult, { Formula, RIGHT_COLUMN, RIGHT_LINE, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
 import { Hint } from '@/components/ui/Block';
+import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -64,6 +65,8 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 py-1 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
 const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+/** The filler of a cast at a level, " (3rd level)": the level alone. */
+const CAST_LEVEL = /^\s*\((\d+(?:st|nd|rd|th) level)\)$/;
 /** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
 const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
 
@@ -101,6 +104,8 @@ function LineCard({ entry }: { entry: LineEntry }) {
   const total = rolled?.total ?? null;
   const expression = rolled?.expression ?? lastWhat;
   const face = expression ? dieForExpression(expression) : null;
+  // A cast at a level ("casts Fireball (3rd level)") as the dice log's cast head: "casts [wand] Fireball | 3rd level" (round 13d).
+  const spellLevel = verb === 'casts' ? filler.match(CAST_LEVEL)?.[1] ?? null : null;
   return (
     <li className={CARD}>
       <motion.div
@@ -124,7 +129,9 @@ function LineCard({ entry }: { entry: LineEntry }) {
             </span>
           </div>
           <div className="row-line [overflow-wrap:anywhere]">
-            {p && verb && what ? (
+            {p && verb && what && spellLevel ? (
+              <SpellAndLevel name={what} level={spellLevel} />
+            ) : p && verb && what ? (
               <>
                 {verb}{' '}
                 {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}

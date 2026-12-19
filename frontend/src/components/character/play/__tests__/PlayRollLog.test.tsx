@@ -59,6 +59,17 @@ it('draws a cast as a card with its total at the right and its expression on its
   expect(card.querySelector('.row-trail')).toHaveTextContent('27');
   expect(card).toHaveTextContent('8d6');
   expect(card).not.toHaveTextContent('8d6 = 27');
+  // The cast head of the dice log (round 13d): the level after the short hairline, glued to the spell's name, no brackets.
+  expect(card.querySelector('.row-line')).toHaveTextContent('casts Fireball 3rd level');
+  expect(card.querySelector('.row-line')).not.toHaveTextContent('(');
+  expect(card.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 3rd level');
+});
+
+it('keeps a cast\'s filler as written when it is not the level alone', async () => {
+  const log = await open([line('c1', lineText('casts', 'Light', null, '1d4 = 3')), line('c2', lineText('casts', 'Detect Magic', 'ritual'))]);
+  const [light, ritual] = log.getAllByRole('listitem');
+  expect(light.querySelector('.row-line')).toHaveTextContent('casts Light');
+  expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual)');
 });
 
 it('gives a line without a roll no total', async () => {
@@ -81,7 +92,8 @@ it('gives a line without a roll one text line and no expression line', async () 
 it('keeps a thing whose name holds an equals sign whole, and takes the total after the dot', async () => {
   const log = await open([line('e1', lineText('casts', 'Rod = Power', '2nd level', '1d6 = 4'))]);
   const card = log.getAllByRole('listitem')[0];
-  expect(card.querySelector('b')).toHaveTextContent('Rod = Power');
+  // The cast head sets a name's words in bold apart from its last word (glued to the level): the whole name reads in one line.
+  expect(card.querySelector('.row-line')).toHaveTextContent('casts Rod = Power 2nd level');
   expect(card.querySelector('.row-trail')).toHaveTextContent('4');
   expect(card).toHaveTextContent('1d6');
 });

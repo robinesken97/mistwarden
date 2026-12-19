@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { SpellAndLevel } from '../Log';
+import SpellAndLevel from '../SpellAndLevel';
 
 // Brief 13b: the level never stands alone on a line; it is glued to the spell name's last word.
 describe('SpellAndLevel', () => {

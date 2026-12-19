@@ -23,14 +23,14 @@ import { ChevronDown, Dices, WandSparkles } from 'lucide-react';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
-import { What } from '@/components/ui/FeedLine';
 import IconButton from '@/components/ui/IconButton';
+import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { KIND_INK, RESULT_COLUMN, OutcomeWord, SumOnLine, SYMBOL_GAP, TotalOnLine } from '@/components/campaign/DiceResult';
 import OnLine from '@/components/ui/OnLine';
 import type { CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, ICON_ON_CAPS_16, Parts, WaitingWord } from './parts';
+import { AbilityWord, CAP, ConsequenceMark, DcPart, ICON_ON_CAPS_14, Parts, WaitingWord } from './parts';
 import { damageLines, FACTS, SPELLS, sentTo, tokenById, type SpellKey, type TableFlags, type Viewer } from './data';
 
 export type LogForm = 'narrow' | 'wide';
@@ -241,24 +241,6 @@ function damageTerms(spell: SpellKey): ReactNode[] {
       <DieIcon face={6} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{line.expression}<DamageTypeIcon type={line.type} size={14} className={cn('ml-1 inline-block', ICON_ON_CAPS_14)} />
     </span>
   ));
-}
-
-/** The level as a part after the short hairline of .library-row-parts (index.css): 16 px in, the 14 px line 7.5 px in, on the capitals (the dice log's ROLLER). */
-const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-ink/18 before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
-/** "casts [wand] Meteor Swarm | 9th level": the level after the parts' short hairline (rules 2), in one unbreakable piece with the name's last word. */
-export function SpellAndLevel({ name, level }: { name: string; level: string }) {
-  const words = name.split(' ');
-  const last = words.pop();
-  return (
-    <span>
-      casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />
-      {words.length > 0 && <What>{words.join(' ')} </What>}
-      <span className="whitespace-nowrap">
-        <What>{last}</What><span className="sr-only"> </span>
-        <span className={LEVEL_PART}>{level}</span>
-      </span>
-    </span>
-  );
 }
 
 /** A cast that rolls no damage: what a fail does, as the spell says it (06c), in both forms. */
