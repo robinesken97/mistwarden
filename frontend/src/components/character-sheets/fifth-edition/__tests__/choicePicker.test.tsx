@@ -122,15 +122,18 @@ describe('the Features & Traits section with choices', () => {
     expect(screen.getByRole('button', { name: 'Change Metamagic' })).toBeInTheDocument();
   });
 
-  it('gives a choice no feature row carries its own row, and takes it away once chosen', async () => {
+  it('gives a choice no feature row carries its own row, which stays as Change once chosen', async () => {
     render(<Section id="fighter" />);
-    expect(screen.getByRole('group', { name: 'Choices to make' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Choices' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Fighting Style' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Archery' }));
     await screen.findByRole('button', { name: 'Take back Archery' });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    // The pick is a feature of the sheet now; the choice stays reachable as Change, under the row it was never listed as.
+    // The pick is a feature of the sheet now; the choice stays reachable, as Change, so a mis-tap can be taken back.
     expect(screen.getByText('Fighting Style: Archery')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change Fighting Style' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Take back Archery' }));
+    await screen.findByRole('button', { name: 'Choose Archery' });
   });
 
   it('opens the picker from the button, and shows the saved pick as a feature after Done', async () => {

@@ -24,6 +24,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
+import Button from '@/components/ui/Button';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
@@ -47,8 +48,8 @@ const RING: Record<OriginKind, string> = {
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
-/** The Choose button's slot: "Choose" at 16 px semibold (a touch screen's control text) with 12 px either side. */
-const CHOOSE_SLOT = 88;
+/** The Choose button's slot, as Active Effects' Dispel and Accept (72). */
+const CHOOSE_SLOT = 72;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
@@ -122,18 +123,10 @@ interface RowProps {
 /** "1 of 2 chosen": the line 2 part of a feature that offers a choice. */
 const chosenPart = (c: ChoiceView) => `${c.picked.length} of ${c.count} chosen`;
 
-/**
- * The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). As the uses pill beside it
- * it is 28 px high with the 44 px touch area around it, so it never sets the row's height (rules §2: a trailing control never changes the row height).
- */
+/** The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). The soft button of the sheet's other row slots (Active Effects' End and Dispel): the row grows around its 44 px frame (rules §2). */
 function ChooseButton({ choice, onChoose }: { choice: ChoiceView; onChoose: (feature: string) => void }) {
   const word = choice.open > 0 ? 'Choose' : 'Change';
-  return (
-    <button type="button" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}
-      className="relative z-10 inline-grid h-7 w-full cursor-pointer place-items-center rounded-full bg-fill text-[13px] pointer-coarse:text-base font-semibold text-ink after:absolute after:inset-x-0 after:-inset-y-2 after:content-[''] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
-      <span className={CAP}>{word}</span>
-    </button>
-  );
+  return <Button type="button" variant="soft" className="w-full px-0!" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}>{word}</Button>;
 }
 
 function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, onChoose }: RowProps) {
@@ -258,8 +251,8 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
 export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<GroupsProps, 'onChoose'> & { onEdit?: () => void }) {
   const [picking, setPicking] = useState<string | null>(null);
   const picked = choices?.list.find((c) => c.feature === picking);
-  // A choice with picks to make that no feature row of the sheet carries (the class feature was never listed): its own row under the section's line.
-  const orphans = useMemo(() => (choices?.list ?? []).filter((c) => c.open > 0 && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c))), [choices, groups]);
+  // A choice, with picks to make or made, that no feature row of the sheet carries (the class feature was never listed): its own row under the section's line, so it stays reachable.
+  const orphans = useMemo(() => (choices?.list ?? []).filter((c) => (c.open > 0 || c.picked.length > 0) && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c))), [choices, groups]);
   return (
     <section>
       <h3 className={SHEET_TITLE}>
@@ -269,9 +262,9 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
         )}
       </h3>
       {orphans.length > 0 && (
-        <div role="group" aria-label="Choices to make">
+        <div role="group" aria-label="Choices">
           <div className="mt-3 flex items-center justify-between gap-3 border-b border-(--sheet-accent)/45 pb-3">
-            <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">Choices to make</BlockHeader>
+            <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">Choices</BlockHeader>
           </div>
           <ul>
             {orphans.map((c) => (

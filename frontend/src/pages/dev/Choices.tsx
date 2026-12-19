@@ -4,7 +4,7 @@
 // ui-check at the five widths: a dev-only route (/dev/choices, App.tsx, never in a production build). The real sheet over the real
 // useSheetActions; the server's part is played from memory by the same rules (choicesSample.ts), so every pick runs the sheet's own path.
 //   /dev/choices                                   the warlock's sheet: Choose on its two open choices
-//   /dev/choices?state=fighter                     a Fighting Style no feature row carries: its own row under "Choices to make"
+//   /dev/choices?state=fighter                     a Fighting Style no feature row carries: its own row under "Choices"
 //   /dev/choices?state=sorcerer                    Metamagic all chosen: the button reads Change
 //   /dev/choices?state=ranger                      three rows, the humanoids asking for their races
 //   /dev/choices?reader                            any sample read-only (a player who does not own it, a print): no Choose, the rows as every feature row
