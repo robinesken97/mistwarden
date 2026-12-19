@@ -1,0 +1,37 @@
+{
+  "_comment": "Payloads the client's socket methods send (services/__tests__/socketCombatEvents.test.ts asserts they are sent byte for byte); backend/src/validators/__tests__/clientPayloads.test.ts runs each through the server's validator.",
+  "combat.request": [
+    {
+      "kind": "attack", "mapId": "map-1", "actorTokenId": "pc", "targetTokenId": "orc",
+      "roll": { "expression": "1d20+5" },
+      "damage": { "expression": "1d8+3", "parts": [{ "expression": "1d8+3", "type": "slashing" }], "weapon": true },
+      "traits": { "magical": false }, "cover": "half", "weaponAttack": { "range": 5, "properties": ["versatile"], "ability": "str" }
+    },
+    {
+      "kind": "attack", "mapId": "map-1", "actorTokenId": "pc", "targetTokenId": "orc",
+      "roll": { "expression": "1d20+7" }, "damage": { "expression": "2d6", "parts": [{ "expression": "2d6", "type": "fire" }] },
+      "spell": { "name": "Scorching Ray", "slotLevel": 2 }, "groupId": "group-1"
+    },
+    {
+      "kind": "save", "mapId": "map-1", "actorTokenId": "pc", "targetTokenIds": ["orc", "bob"], "ability": "dex",
+      "area": { "shape": "sphere", "anchorX": 250, "anchorY": 250, "sizeFt": 20 },
+      "damage": { "expression": "8d6", "parts": [{ "expression": "8d6", "type": "fire" }] },
+      "spell": { "name": "Fireball", "slotLevel": 3 },
+      "casting": { "metamagic": ["Careful Spell"], "careful": ["bob"] }
+    },
+    {
+      "kind": "save", "mapId": "map-1", "actorTokenId": null, "targetTokenIds": ["pc"], "ability": "dex", "dc": 13, "onSuccess": "none"
+    }
+  ],
+  "combat.save": [
+    { "eventId": "event-1", "tokenId": "pc", "choice": "roll", "ability": "dex" },
+    { "eventId": "event-1", "tokenId": "pc", "choice": "face", "face": 14 },
+    { "eventId": "event-1", "tokenId": "pc", "choice": "fail" }
+  ],
+  "combat.resolve": [{ "eventId": "event-1" }],
+  "combat.apply": [{ "eventId": "event-1" }],
+  "reaction.resolve": [
+    { "id": "card-1", "choice": "use", "option": "shield", "slotLevel": 1 },
+    { "id": "card-1", "choice": "skip" }
+  ]
+}

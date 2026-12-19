@@ -76,7 +76,7 @@ import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { reactionEffect, reactionOptions, type ReactionOption } from '../utils/rules/effects/reactions';
 import { slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
 import type {
-  CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
+  CombatAttackRequest, CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
@@ -1064,6 +1064,26 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
     }
   }
   return prompts;
+}
+
+/**
+ * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
+ * waiting, reactions open, the GM's apply) and, in a fight, those of its current round.
+ * shortcut: reads the newest 50 events only; page through them if a table ever keeps more open at once.
+ */
+export async function openCombatEvents(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatEventSent[]> {
+  const rows = await prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { createdAt: 'desc' }, take: 50, select: { data: true } });
+  const fight = getCombatState(campaignId);
+  const sent: CombatEventSent[] = [];
+  for (const row of rows.reverse()) {
+    const parsed = CombatEventSchema.safeParse(row.data);
+    if (!parsed.success) continue;
+    const event = parsed.data;
+    if (event.stage === 'applied' && !(fight.active && event.round === fight.round)) continue;
+    const projected = projectCombatEvent(event, (await viewersFor(campaignId, event, [{ userId, role }]))({ userId, role }));
+    if (projected) sent.push(projected);
+  }
+  return sent;
 }
 
 /**

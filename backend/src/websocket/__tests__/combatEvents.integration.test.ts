@@ -171,6 +171,26 @@ describe('a player\'s attack', () => {
     expect(JSON.stringify(heard.gm)).toMatch(HIDDEN_LEAK);
   });
 
+  it('is sent again after a reload while it waits for the GM, each member their own copy; once applied outside a fight, not', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+    await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    const count = (who: Who) => eventsOf(who, eventId!).length;
+    const before = { gm: count('gm'), carl: count('carl') };
+    sockets.gm.emit('reactions.request_state');
+    sockets.carl.emit('reactions.request_state');
+    await until(() => count('gm') > before.gm && count('carl') > before.carl, 'the event again');
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', targets: [{ ac: 87 }] });
+    expect(last('carl', eventId!)?.targets[0].ac).toBeUndefined();
+    expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
+
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    const applied = count('gm');
+    sockets.gm.emit('reactions.request_state');
+    await quiet();
+    expect(count('gm')).toBe(applied);
+  });
+
   it('shows players the Armor Class once the GM turns playersSeeTargetNumbers on', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
     const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
