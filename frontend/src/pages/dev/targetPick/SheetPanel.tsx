@@ -54,8 +54,8 @@ const noop = () => {};
 const LIVE = { cast: noop, slotsOnCast: 'auto', concentrationMode: 'suggest', markSlot: noop, concentrate: noop, setPrepared: noop, endConcentration: noop } as unknown as SheetLive;
 const click = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.click();
 
-/** `plain` (r14h, ?plain): no spell's block opened, the rail scrolled to the 1st level's head, for the level-head pictures. `spent`: levels whose slots are all used (?spent=3,4). */
-export default function SheetPanel({ spell, opened = false, plain = false, spent = [], levelHead }: { spell: SpellKey; opened?: boolean; plain?: boolean; spent?: number[]; levelHead?: ComponentProps<typeof SpellcastingBlock>['levelHead'] }) {
+/** `plain` (r14h, ?plain): no spell's block opened, for the level-head pictures; `scroll`: the rail scrolled to the 1st level's head (a phone's short rail), else it stays at its top so a checker reads every box in view. `spent`: levels whose slots are all used (?spent=3,4). */
+export default function SheetPanel({ spell, opened = false, plain = false, scroll = false, spent = [], levelHead }: { spell: SpellKey; opened?: boolean; plain?: boolean; scroll?: boolean; spent?: number[]; levelHead?: ComponentProps<typeof SpellcastingBlock>['levelHead'] }) {
   const client = useQueryClient();
   const [ready] = useState(() => {
     client.setQueryData(queryKeys.campaignSpells(SHEET_CAMPAIGN), LIBRARY);
@@ -69,6 +69,7 @@ export default function SheetPanel({ spell, opened = false, plain = false, spent
   }, [spent]);
   useEffect(() => {
     if (plain) {
+      if (!scroll) return;
       const box = document.querySelector<HTMLElement>('[data-scroll=sheet]');
       const head = box && [...box.querySelectorAll<HTMLElement>('*')].find((e) => e.childElementCount === 0 && e.textContent?.trim() === '1st level');
       if (box && head) box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 16;
@@ -94,7 +95,7 @@ export default function SheetPanel({ spell, opened = false, plain = false, spent
       }
       if (button && !opened) Object.assign(button.style, { outline: '2px dashed rgb(232 156 24)', outlineOffset: '3px' });
     }, 120);
-  }, [spell, opened, plain]);
+  }, [spell, opened, plain, scroll]);
   return (
     <div style={sheetAccentVariables(undefined)} className="px-4 pb-4 pt-4">
       {ready && <SpellcastingBlock spellcasting={spellcasting as never} character={SHEET} levelHead={levelHead} campaignId={SHEET_CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
