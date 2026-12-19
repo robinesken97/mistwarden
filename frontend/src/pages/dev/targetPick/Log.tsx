@@ -55,6 +55,9 @@ const NEXT_LINE = 'mt-(--row-l2)';
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
 
+/** ?grid=shared (r14a2, a variant, not a rule yet): a giant cast's typed sums on the text's lines (DiceResult ON_TEXT_LINES). */
+const GRID_SHARED = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('grid') === 'shared';
+
 const isStruck = (t: CombatTargetSent, rolled?: number) => t.damage?.amount !== undefined && rolled !== undefined && rolled !== t.damage.amount;
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
@@ -256,14 +259,14 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
   ) : <TotalOnLine type={totalType} centre className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
-      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, sums.length > 0 && ON_TEXT_LINES)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
+      <li data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
         {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
         <div className="row-text">{lines}</div>
         {/* The head in the rows' grid (06): its dice where the saves' dice stand, across the consequence and outcome columns too (20 dice need it).
             A giant spell folds here too (r14a2: the same DiceFold as the Dice tab), its sums per type over the total in the last column. */}
         <div className={cn(SEP, 'col-span-3 flex items-center')}>{dice}</div>
         {total !== undefined ? (
-          <div className={cn(LAST, sums.length > 0 && 'justify-start')}>
+          <div className={cn(LAST, GRID_SHARED && sums.length > 0 && 'justify-start')}>
             {sums.map(({ type, amount }) => <SumOnLine key={type ?? 'none'} type={type} amount={amount} />)}
             <TotalOnLine type={sums.length ? undefined : totalType} className={sums.length ? AFTER_SUMS : undefined}>{total}</TotalOnLine>
           </div>
@@ -272,7 +275,7 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
     );
   }
   return (
-    <li data-log-entry="cast" className={cn('row row-lead', ENTRY, sums.length > 0 && ON_TEXT_LINES)}>
+    <li data-log-entry="cast" className={cn('row row-lead', ENTRY, GRID_SHARED && sums.length > 0 && ON_TEXT_LINES)}>
       {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
       {/* The boxes under the head's lines, inside the text block: the ring and the total centre on all of it, however many lines the head wraps to (03, 06i). */}
       <div className="row-text">{lines}<div className={NEXT_LINE}>{dice}</div></div>

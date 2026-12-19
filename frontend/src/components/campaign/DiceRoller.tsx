@@ -97,7 +97,8 @@ const SPECIAL_ROLLS = [
 /**
  * Dice roller component with carousel navigation and secret rolls
  */
-export default function DiceRoller() {
+/** `lineGrid`: the dev page's ?grid=shared variant of the log's entries (DiceResult); the app keeps the default. */
+export default function DiceRoller({ lineGrid = false }: { lineGrid?: boolean } = {}) {
   const { socket, joinedEpoch, status } = useWebSocket();
   // Joins after the first; see the history load below.
   const rejoins = Math.max(0, joinedEpoch - 1);
@@ -972,6 +973,7 @@ export default function DiceRoller() {
                 rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
                 dense
                 damageByType={damageByType(roll)}
+                lineGrid={lineGrid}
               />
               {roll.id !== undefined && roll.id === rerollRollId && (
                 <div className="flex justify-end pb-u8">

@@ -117,7 +117,8 @@ export function SumOnLine({ type, amount, centre = false, className }: { type?: 
 export const AFTER_SUMS = 'text-2xl -mt-[calc(1cap/6)]';
 
 /**
- * A row whose right column is several lines (typed sums over the total, Robin 19.12.: "nicht schwebend"): one line grid for both columns.
+ * A variant for the dev pages (?grid=shared, r14a2; not a rule yet): a row whose right column is several lines (typed sums over the total,
+ * Robin 19.12.: "nicht schwebend") on one line grid with the text.
  * Text block and column stand at the row's top, not centred, so the n-th sum stands on the n-th line of the text (both 16 px words, one
  * pitch: their capitals and --row-l2). The text starts as far down as the first sum's symbol overhangs its capitals, so that symbol is the
  * row's first ink, --row-air under the hairline, and the name's capitals and the first sum's share one top. Lines of another height (a row of
@@ -169,6 +170,8 @@ interface DiceResultProps {
    * over the total; one: its symbol beside the total; null, or a roll that is not damage: the total alone. A sum of no type shows no symbol.
    */
   damageByType?: readonly HitPart[] | null;
+  /** The dev pages' ?grid=shared (ON_TEXT_LINES): typed sums on the text's lines. Off: the column centred on the text block, as approved. */
+  lineGrid?: boolean;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
 }
@@ -194,7 +197,7 @@ export function ModeMark({ mode }: { mode: 'advantage' | 'disadvantage' }) {
 /**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, lineGrid = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -316,7 +319,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         transition={{ duration: 0.3, ease: 'easeOut' }}
         data-dice-card
         // The app's one row (index.css ROWS): a ring, the text block and the total; the hairline over a row that follows a row is the rows' own.
-        className={cn('row row-lead', sums.length > 1 && ON_TEXT_LINES)}
+        className={cn('row row-lead', lineGrid && sums.length > 1 && ON_TEXT_LINES)}
       >
         <span aria-hidden="true" className="row-ring">
           <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
