@@ -27,6 +27,7 @@ import { clearState, getState, setState, type CombatantEntry } from '../initiati
 import { clearOffers } from '../../services/reactions';
 import { clearPushesMade } from '../../services/pushGrants';
 import { clearRammed } from '../../services/areaMove';
+import { everyPlayerSees } from '../../services/forcedMove';
 import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(60000);
@@ -270,6 +271,16 @@ describe('a zone\'s dice on a creature some player is not sent', () => {
     expect(await zoneRolls('gm')).toEqual(both(['damage Grishnak', 'save Grishnak']));
   });
 
+  it('a hidden plain creature of a player\'s own: its dice and its save stay the GM\'s', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false, controlledBy: ids.bob } : t))) } });
+    await put(4, 8);
+    await walk('orc', 4, 8);
+    await dealt();
+    await barrier();
+    for (const who of ['alice', 'bob'] as const) expect(await zoneRolls(who)).toEqual(both([]));
+    expect(await zoneRolls('gm')).toEqual(both(['damage Unknown creature', 'save Unknown creature']));
+  });
+
   it('a hidden token of a player\'s own stays the GM\'s: it is not sent to them', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'bob' ? { ...t, visible: false } : t))) } });
     await put(17, 8);
@@ -312,6 +323,18 @@ describe('the chat line of a push', () => {
       expect(await visibleLog(campaignId, ids[who], false, new Date(0), new Date())).not.toContain('pushed');
     }
     expect((await stored('gm'))[0].metadata).not.toHaveProperty('gmContent');
+  });
+
+  it('a creature pushed into a player\'s sight: the GM\'s line alone, as they were not sent it when the spell met it', async () => {
+    // Bob looks past the lower end of the wall: he is sent cell (8, 0), not (8, 2).
+    await wallAt(600, { orc: [8, 2], mage: [8, 4] });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 600, y1: 0, x2: 600, y2: 850, type: 'wall' }]) } });
+    expect(await everyPlayerSees(campaignId, 'orc')).toBe(false);
+    expect(await push('gm', { tokenId: 'orc', fromTokenId: 'mage', source: 'Thunderwave' })).toMatchObject({ ok: true, result: { movedFt: 10 } });
+    expect(await everyPlayerSees(campaignId, 'orc')).toBe(true);
+    await barrier();
+    for (const who of ['alice', 'bob'] as const) expect(await lines(who)).toEqual([]);
+    expect(await lines('gm')).toEqual(['Grishnak is pushed 10 ft away from Robed Man (Thunderwave).']);
   });
 
   it('a creature every player is sent: one line for all, beside the chat\'s other lines', async () => {

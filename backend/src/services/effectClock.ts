@@ -343,7 +343,7 @@ export async function rollRowSave(
   // effect's) stays the GMs' alone: never made as a player's. A combat event sends its rolls itself.
   const keptToController = (!!roller.statBlock || asked?.keptTo !== undefined) && !asked?.combat;
   const controller = keptToController && !asked?.roller && !row.hidden && !roller.secret
-    ? roller.statBlock ? await playerController(campaignId, roller.statBlock.controlledBy) : asked?.keptTo ?? null
+    ? asked?.keptTo !== undefined ? asked.keptTo : await playerController(campaignId, roller.statBlock!.controlledBy)
     : null;
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
