@@ -22,7 +22,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { BlockHeader } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -291,18 +291,18 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       footer={<Button type="button" variant="soft" onClick={onClose}>Done</Button>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
-      <div className="flex shrink-0 flex-col gap-3 pb-4">
+      <div className="flex shrink-0 flex-col gap-3 pb-3">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
         {!toggles?.noSearch && <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
           <Search className="size-4" aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
             className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
           {/* One group says its own count: the hit count is left out then, so no number stands twice. */}
-          {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className="text-[13px] whitespace-nowrap">{hits(found, what)}</span>}
+          {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className="text-sm whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]">{hits(found, what)}</span>}
         </label>}
         {toggles?.summary}
-        {/* The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
-        {filterList.length > 0 && <div className="-mt-2 -mb-3"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
+        {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
+        {filterList.length > 0 && <div className="-mt-2 -mb-2"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
@@ -361,8 +361,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
-      {/* 12 px of ink under the list: the words cap-trimmed, the line keeps its 20 px so a refusal moves nothing. */}
-      <p role="status" className={cn('min-h-5 shrink-0 pt-3 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{(toggles?.problem ?? said) && <span className="block [text-box:trim-both_cap_alphabetic]">{toggles?.problem ?? said}</span>}</p>
+      {/* A refusal or what was done: 12 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
+      <Hint role="status" className={cn('mt-3 shrink-0 empty:mt-0', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{toggles?.problem ?? said}</Hint>
     </Modal>
   );
 }

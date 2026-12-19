@@ -17,6 +17,7 @@
 import { useId, useState } from 'react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
+import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import { apiErrorMessage } from '@/utils/errors';
 import { choiceSymbol } from '@/utils/optionIcons';
@@ -51,7 +52,7 @@ export const learnSummary = (learn: ChoiceLearnView): string => countLine(learn.
 
 /** The count line, with a button at its right (Replace one, Cancel): the button keeps its own width, the line wraps beside it. */
 function CountLine({ text, button, id }: { text: string; button?: React.ReactNode; id?: string }) {
-  const line = <p id={id} className="text-sm leading-5 text-ink-muted lining-nums">{text}</p>;
+  const line = <Hint id={id} className="lining-nums">{text}</Hint>;
   return button ? <div className="flex items-center justify-between gap-3">{line}<div className="shrink-0">{button}</div></div> : line;
 }
 
