@@ -16,6 +16,8 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { getBlankTemplate } from '../../utils/character-templates';
 import { GameSystem } from '../../game-systems';
+import logger from '../../utils/logger';
+import { resetUnversionedWritesForTests } from '../../utils/unversionedWrite';
 
 const app = createTestApp();
 let userId: string;
@@ -89,5 +91,34 @@ describe('PUT /api/characters/:id with the updatedAt it was loaded with', () => 
 
     expect(res.status).toBe(400);
     expect(await storedHp(id)).toBe(20);
+  });
+});
+
+describe('a save without updatedAt (a client from before the check)', () => {
+  const UNVERSIONED = /without updatedAt/;
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is still saved, and logged once per route however many come', async () => {
+    resetUnversionedWritesForTests();
+    const warn = jest.spyOn(logger, 'warn');
+    const { id } = await create();
+
+    expect((await agent.put(`/api/characters/${id}`).send({ data: sheet(12) })).status).toBe(200);
+    expect((await agent.put(`/api/characters/${id}`).send({ data: sheet(11) })).status).toBe(200);
+
+    expect(await storedHp(id)).toBe(11);
+    const said = warn.mock.calls.filter(([message]) => UNVERSIONED.test(String(message)));
+    expect(said).toHaveLength(1);
+    expect((said[0] as unknown[])[1]).toMatchObject({ route: 'PUT /api/characters/:id', userId });
+  });
+
+  it('is not logged when the save names its version', async () => {
+    resetUnversionedWritesForTests();
+    const warn = jest.spyOn(logger, 'warn');
+    const { id, updatedAt } = await create();
+
+    expect((await agent.put(`/api/characters/${id}`).send({ data: sheet(9), updatedAt })).status).toBe(200);
+
+    expect(warn.mock.calls.filter(([message]) => UNVERSIONED.test(String(message)))).toHaveLength(0);
   });
 });
