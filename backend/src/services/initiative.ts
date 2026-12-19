@@ -296,7 +296,7 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign));
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign), deathSavesOwedNow(campaignId));
 }
 
 /** Add a token to the combatant list. */

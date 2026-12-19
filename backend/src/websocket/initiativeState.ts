@@ -239,15 +239,24 @@ export function markDeathSaveRolled(campaignId: string, characterId: string): 'm
     return 'owed';
   }
   if (deathSaveRolledNow(campaignId)) return 'already';
+  // A save owed from a passed turn is taken by this one too (the turn may have come without passTurn: its combatant removed).
+  deathSavesOwed.get(campaignId)?.delete(characterId);
   deathSaveTurns.set(campaignId, turnKey(state));
   bump(campaignId);
   scheduleWrite(campaignId);
   return 'marked';
 }
 
-/** Undoes a mark whose roll was refused, so the turn's save (or the one owed, `characterId`'s) can still be made. */
+/**
+ * Undoes a mark whose roll was refused, so the turn's save (or the one owed, `owedBy`'s) can still be made. An owed one
+ * only while the fight still runs and that character's own turn has not begun meanwhile (that turn asks its own).
+ */
 export function unmarkDeathSaveRolled(campaignId: string, owedBy?: string): void {
-  if (owedBy) { oweDeathSave(campaignId, owedBy); return; }
+  if (owedBy) {
+    const state = campaignStates.get(campaignId);
+    if (state?.active && state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId !== owedBy) oweDeathSave(campaignId, owedBy);
+    return;
+  }
   if (!deathSaveTurns.delete(campaignId)) return;
   bump(campaignId);
   scheduleWrite(campaignId);

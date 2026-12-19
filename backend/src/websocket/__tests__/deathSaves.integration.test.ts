@@ -21,7 +21,8 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, deathSaveRolledNow, deathSavesOwedNow, setState, type CombatantEntry } from '../initiativeState';
+import { initiativeForGM } from '../../services/initiative';
+import { clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -520,10 +521,60 @@ describe('deathSave.prompt', () => {
     gm.emit('initiative.nextRound');
     await wrapped;
     expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    // The GM's order over REST (GET /initiative) says so too.
+    expect((await initiativeForGM(campaignId)).deathSavesOwed).toEqual([characterId]);
     const prompted = waitForEvent(gm, 'deathSave.prompt');
     gm.emit('initiative.next');
     await prompted;
     expect(deathSavesOwedNow(campaignId)).toEqual([]);
+  });
+
+  it('takes a save owed from a passed turn with the save of the character\'s own turn, where that turn came without a pass (the acting combatant removed): one save, not two', async () => {
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [{ ...entry('goblin'), characterId: null }, entry('seen'), { ...entry('goblin2'), characterId: null }] });
+    const gm = await connect('gm');
+    const wrapped = new Promise<void>((resolve) => { gm.on('initiative.state', (state: { round: number }) => { if (state.round === 3) resolve(); }); });
+    gm.emit('initiative.nextRound');
+    await wrapped;
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    // The goblin leaves the order: the downed character's turn begins without passTurn, its save owed still.
+    const prompted = waitForEvent(gm, 'deathSave.prompt');
+    gm.emit('initiative.remove', { tokenId: 'goblin' });
+    await prompted;
+    const owner = await connect('owner');
+    const told = waitForEvent(owner, 'deathSave.result');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    await told;
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    const moved = waitForEvent(gm, 'initiative.state');
+    gm.emit('initiative.next');
+    await moved;
+    const again = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    expect((await again).message).toBe('A death save is rolled on that character\'s turn');
+    expect((await stored()).deathSaves).toEqual({ successes: 1, failures: 0 });
+  });
+
+  it('owes a refused roll\'s save again only while the fight runs and before that character\'s own turn', () => {
+    const order = (currentTokenId: string) => setState(campaignId, { active: true, round: 2, currentTokenId, combatants: [{ ...entry('goblin'), characterId: null }, entry('seen')] });
+    order('goblin');
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    clearState(campaignId);
+    unmarkDeathSaveRolled(campaignId, characterId);
+    order('goblin');
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    order('seen');
+    unmarkDeathSaveRolled(campaignId, characterId);
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    order('goblin');
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('notTurn');
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    unmarkDeathSaveRolled(campaignId, characterId);
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    clearState(campaignId);
   });
 
   it('is sent to nobody for a hidden token', async () => {
