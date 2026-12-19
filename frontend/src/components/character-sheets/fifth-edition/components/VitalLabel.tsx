@@ -18,30 +18,17 @@ export const VITAL_SYMBOLS: Record<'hp' | 'ac' | 'speed' | 'init' | 'prof' | 'hd
 };
 
 /**
- * The words that stand in for a long label where the tile is too narrow for symbol and words on one line (rules §6: tile labels stay on one
- * line). `long` hides the full word, `short` shows the short one, each under the width the symbol and the full word need (measured at the
- * label's tracking: AC 116 px, Prof. 104, Init. 84, the label being as wide as the tile's inside). Written out so Tailwind finds the classes.
- */
-const VITAL_SHORT: Partial<Record<string, { text: string; long: string; short: string }>> = {
-  'Armor Class': { text: 'AC', long: '@max-[7.3rem]/vl:hidden', short: '@max-[7.3rem]/vl:inline' },
-  Proficiency: { text: 'Prof.', long: '@max-[6.6rem]/vl:hidden', short: '@max-[6.6rem]/vl:inline' },
-  Initiative: { text: 'Init.', long: '@max-[5.3rem]/vl:hidden', short: '@max-[5.3rem]/vl:inline' },
-};
-
-/**
  * A vital tile's label (look B, sheetStyle VITAL_*): the element's symbol and its name on one line of capitals, centred. The symbol
  * overhangs the capitals' 8.5 px line, so it never makes the label taller. `children` (after the word) are facts on the same line.
- * The label is its own container (as wide as the tile's inside): a label with a short form (AC) shows that when the full word and the symbol do not fit.
+ * One face per element (rules §5/§6): an element with a standard abbreviation (AC, HP) is written short at every width, the caller passes that word
+ * and puts the full name in the tile's styled tooltip. The other words stay whole: a narrow tile gets less letter-spacing (sheetStyle VITAL_LABEL), and where
+ * even that is too wide the caller stacks the symbol over the word with `className` (the sheet's STACKED, for a whole row at once).
  */
-export function VitalLabel({ icon: Icon, inkY = 0, label, children }: { icon: LucideIcon; inkY?: number; label: string; children?: React.ReactNode }) {
-  const short = VITAL_SHORT[label];
+export function VitalLabel({ icon: Icon, inkY = 0, label, className, children }: { icon: LucideIcon; inkY?: number; label: string; className?: string; children?: React.ReactNode }) {
   return (
-    <div data-tile-label className={cn(VITAL_LABEL, 'flex w-full items-center justify-center gap-1.5 @container/vl')}>
+    <div data-tile-label className={cn(VITAL_LABEL, 'flex w-full items-center justify-center gap-1.5', className)}>
       <Icon viewBox={`0 ${inkY} 24 24`} className="-my-1 size-3.5 shrink-0 text-brand-ink" aria-hidden="true" />
-      <span className={CAP}>
-        <span className={short?.long}>{label}</span>
-        {short && <span className={cn('hidden', short.short)}>{short.text}</span>}
-      </span>
+      <span className={CAP}>{label}</span>
       {children}
     </div>
   );

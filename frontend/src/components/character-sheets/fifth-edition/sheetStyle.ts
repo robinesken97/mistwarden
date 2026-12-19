@@ -168,7 +168,8 @@ export const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.
 export const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
 // The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
 // Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
-export const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
+// Phone tiles (the sheet narrower than 24 rem, 360 wide: 336): the 0.04 em of the tablet's tracking, so "Initiative" keeps its air.
+export const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] @max-[24rem]:tracking-[.04em]`;
 export const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
 export const VITAL_UNIT = 'text-base font-normal text-ink-secondary';

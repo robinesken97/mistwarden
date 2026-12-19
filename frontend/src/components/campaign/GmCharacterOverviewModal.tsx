@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronsUp, Dices, Heart, Loader2, Shield, Users, type LucideIcon } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import Tooltip from '@/components/ui/Tooltip';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
@@ -36,8 +37,6 @@ import { VitalLabel } from '@/components/character-sheets/fifth-edition/componen
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import {
   CAP,
-  VITAL_HP_BAR,
-  VITAL_HP_FILL,
   VITAL_LINE,
   VITAL_NOTE,
   VITAL_TILE,
@@ -76,23 +75,7 @@ export interface GmCharacterOverviewModalProps {
   onClose: () => void;
   /** Optional click handler to inspect a character's full sheet. */
   onOpenCharacter?: (characterId: string) => void;
-  /** Tile layouts to compare (r14c, set only by the dev harness): unset is today's. */
-  tiles?: TileLayout;
 }
-
-export type TileLayout = 'a' | 'b' | 'c' | 'd';
-
-/**
- * How the four vital tiles sit in the card's grid, per layout (whole class names, for Tailwind). `now` is today's 2 x 2.
- * rows: the card's subgrid rows (identity, tile rows, conditions, slots, actions); cols: its columns; span: a full-width row.
- */
-const TILE_LAYOUTS = {
-  now: { rows: 'row-span-6', cols: 'grid-cols-2', hp: 'mt-u12', ac: 'mt-u12', per: 'mt-u8', hit: 'mt-u8' },
-  a: { rows: 'row-span-6', cols: 'grid-cols-2', hp: 'mt-u12', ac: 'mt-u12', per: 'mt-u8', hit: 'mt-u8' },
-  b: { rows: 'row-span-5', cols: 'grid-cols-4', hp: 'mt-u12', ac: 'mt-u12', per: 'mt-u12', hit: 'mt-u12' },
-  c: { rows: 'row-span-6', cols: 'grid-cols-3', hp: 'mt-u12 col-span-3', ac: 'mt-u8', per: 'mt-u8', hit: 'mt-u8' },
-  d: { rows: 'row-span-6', cols: 'grid-cols-6', hp: 'mt-u12 col-span-4', ac: 'mt-u12 col-span-2', per: 'mt-u8 col-span-3', hit: 'mt-u8 col-span-3' },
-} as const;
 
 /** Text trimmed to its cap height, so it centres on what is drawn. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -144,26 +127,29 @@ function readHitDice(data: FifthEditionCharacterData): { remaining: number; maxi
 /**
  * One of the sheet's vital tiles (look B, sheetStyle VITAL_*): the label on its capitals with the element's symbol (ui-design-rules §5),
  * 12 px of ink under it the figures. Pinned to the top, so the tiles of a row are as high as the Hit Points tile with its bar.
+ * `name`: the full word of an abbreviated label (AC, HP), in the styled tooltip (a tap on a touch screen), with `nameNote` under it.
+ * `corner`: a fact in the tile's top right corner on the label's line (the temporary hit points), so no tile gains a line and the label stays centred.
  */
-function VitalTile({ icon: Icon, inkY = 0, label, labelExtra, nowrap = false, said, foot, className, children }: {
+function VitalTile({ icon: Icon, inkY = 0, label, name, nameNote, corner, said, foot, className, children }: {
   icon: LucideIcon;
   /** How far the glyph's ink sits below the middle of its 24-unit box: the box is moved by it, so the ink centres on the capitals (rules §3: the icon's ink box, never a nudge). */
   inkY?: number;
   label: string; said: string; foot?: React.ReactNode; className?: string; children: React.ReactNode;
-  /** A fact beside the label on the same line (r14c variant a: the temporary hit points, so no tile gains a line). */
-  labelExtra?: React.ReactNode;
-  /** The figures stay on their one fixed-height line (r14c variants c and d: the temporary hit points beside them). */
-  nowrap?: boolean;
+  name?: string;
+  nameNote?: string;
+  corner?: React.ReactNode;
 }) {
-  return (
-    <div className={cn(VITAL_TILE, className)} role="group" aria-label={said}>
-      <VitalLabel icon={Icon} inkY={inkY} label={label}>{labelExtra}</VitalLabel>
+  const tile = (
+    <div className={cn(VITAL_TILE, name && 'h-full w-full', !name && className)} role="group" aria-label={said}>
+      <VitalLabel icon={Icon} inkY={inkY} label={label} />
+      {corner && <span className={cn(CAP, 'absolute top-4 right-2 text-xs whitespace-nowrap text-info-ink')} aria-hidden="true">{corner}</span>}
       <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)} aria-hidden="true">
-        <div data-tile-value className={cn(VITAL_VALUE, 'flex items-center justify-center gap-x-1.5', nowrap ? 'flex-nowrap' : 'flex-wrap')}>{children}</div>
+        <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-center justify-center gap-x-1.5')}>{children}</div>
       </div>
       {foot}
     </div>
   );
+  return name ? <Tooltip side="top" tap content={[name, nameNote].filter(Boolean).join('\n')} className={cn('min-w-0', className)}>{tile}</Tooltip> : tile;
 }
 
 /** A state's symbol in its kind's colour, as the map's badges (tokenCard/stateTone): harmful red, beneficial green, neutral blue. */
@@ -187,9 +173,7 @@ export default function GmCharacterOverviewModal({
   inspirationAsPoints = false,
   onClose,
   onOpenCharacter,
-  tiles,
 }: GmCharacterOverviewModalProps) {
-  const layout = TILE_LAYOUTS[tiles ?? 'now'];
   const { socket } = useWebSocket();
   const { showToast } = useToast();
   const characterHpCache = useCharacterHp();
@@ -434,7 +418,7 @@ export default function GmCharacterOverviewModal({
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(PANEL, 'grid grid-rows-subgrid gap-x-u8 gap-y-0 p-u16', layout.rows, layout.cols)}
+                  className={cn(PANEL, 'grid grid-cols-2 grid-rows-subgrid row-span-6 gap-x-u8 gap-y-0 p-u16')}
                 >
                   {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
                   {onOpenCharacter ? (
@@ -453,58 +437,51 @@ export default function GmCharacterOverviewModal({
                   {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar and temp line under the figures), AC, passive Perception and hit dice (the class's die, no "d6" written).
                       They are items of the card's own subgrid, so each tile row is as high as the tallest card's: the pairs line up across siblings (rules §3). */}
                   <VitalTile
-                    className={layout.hp}
+                    className="mt-u12"
                     icon={Heart}
                     // lucide's heart: its point reaches lower than its lobes rise (ink 2.6 to 22.3 of 24), so its ink sits 0.45 units low.
                     inkY={0.45}
                     label="HP"
-                    // Variants a and b: the temporary hit points on the label's line, so the tile has the same lines with and without them.
-                    labelExtra={(tiles === 'a' || tiles === 'b') && hpTemp > 0 ? <span className={cn(CAP, 'ml-1 text-xs normal-case tracking-normal text-info-ink')}>+{hpTemp} temp</span> : undefined}
-                    nowrap={tiles === 'c' || tiles === 'd'}
+                    name="Hit Points"
+                    nameNote={hpTemp > 0 ? `Plus ${hpTemp} temporary hit points.` : undefined}
+                    // The temporary hit points on the label's line, top right, so the tile has the same lines with and without them. "+5 temp" does not fit beside the
+                    // centred label in a 141 px tile (measured at 360 and in three columns: it overlaps by 4 to 9 px), so the word is in the tooltip and the reader's name.
+                    corner={hpTemp > 0 ? `+${hpTemp}` : undefined}
                     said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
-                    // Temporary hit points on the tile's fact line under the bar (sheetStyle VITAL_NOTE): beside the figures "138 / 144 +12 temp" would wrap onto the bar.
-                    foot={tiles ? (
-                      // The bar in a slot as high as a fact line's capitals, so HP and the tile beside it (a fact line) have the same lines.
+                    // The bar in a slot as high as a fact line's capitals, so HP and the tile beside it (a fact line) have the same lines.
+                    foot={(
                       <div className="mt-3 flex h-2 w-full items-center justify-center text-xs supports-[height:1cap]:h-[1cap]" role="presentation">
                         {/* Unknown hit points keep the slot, empty, so the tile is as high as its neighbours. */}
-                        {hpKnown && <div className={cn('w-4/5 rounded-full bg-ink/10', tiles === 'c' ? 'h-1' : 'h-2')}><div className={cn('rounded-full bg-success', tiles === 'c' ? 'h-1' : 'h-2')} style={{ width: `${hpShare}%` }} /></div>}
+                        {hpKnown && <div className="h-2 w-4/5 rounded-full bg-ink/10"><div className="h-2 rounded-full bg-success" style={{ width: `${hpShare}%` }} /></div>}
                       </div>
-                    ) : <>
-                      {hpKnown && <div className={VITAL_HP_BAR} role="presentation"><div className={VITAL_HP_FILL} style={{ width: `${hpShare}%` }} /></div>}
-                      {hpTemp > 0 && <div className={VITAL_NOTE} aria-hidden="true"><span className="text-info-ink">+{hpTemp} temp</span></div>}
-                    </>}
+                    )}
                   >
-                    <span className={cn(CAP, (tiles === 'c' || tiles === 'd') && 'whitespace-nowrap')}>
-                      {hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}
-                      {/* Variants c and d: the temporary hit points in the figures' line, on its baseline as the maximum. */}
-                      {(tiles === 'c' || tiles === 'd') && hpKnown && hpTemp > 0 && <span className={cn(VITAL_UNIT, 'ml-1.5 text-info-ink')}>+{hpTemp} temp</span>}
-                    </span>
+                    <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
                   </VitalTile>
-                  {/* "Armor class" on the fact line under the figures, as the HP tile's "+5 temp" (Robin 18.12.: "unter AC kann ruhig Armor Class stehen"): the tile is as high as HP's with its bar, so it filled with empty air. */}
+                  {/* "Armor class" on the fact line under the figures, as the HP tile's bar (Robin 18.12.: "unter AC kann ruhig Armor Class stehen"): the tile is as high as HP's with its bar, so it filled with empty air. */}
                   <VitalTile
-                    className={layout.ac}
+                    className="mt-u12"
                     icon={Shield}
                     label="AC"
+                    name="Armor Class"
                     said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}
-                    foot={tiles === 'c' ? undefined : <div className={VITAL_NOTE} aria-hidden="true">Armor class</div>}
+                    foot={<div className={VITAL_NOTE} aria-hidden="true">Armor class</div>}
                   >
                     <span className={CAP}>{acValue ?? '—'}</span>
                   </VitalTile>
                   <VitalTile
-                    className={layout.per}
+                    className="mt-u8"
                     icon={SKILL_ICONS.perception}
                     label="Perception"
                     said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}
-                    foot={tiles === 'b' ? <div className={VITAL_NOTE} aria-hidden="true">Passive</div> : undefined}
                   >
-                    <span className={CAP}>{passiveValue ?? '—'}{passiveValue !== null && tiles !== 'b' && <span className={VITAL_UNIT}> passive</span>}</span>
+                    <span className={CAP}>{passiveValue ?? '—'}{passiveValue !== null && <span className={VITAL_UNIT}> passive</span>}</span>
                   </VitalTile>
                   <VitalTile
-                    className={layout.hit}
+                    className="mt-u8"
                     icon={Dices}
                     label="Hit dice"
                     said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
-                    foot={tiles === 'b' ? <div className={VITAL_NOTE} aria-hidden="true">Remaining</div> : undefined}
                   >
                     <span className={CAP}>{hitDice ? <>{hitDice.remaining}<span className={VITAL_UNIT}>/{hitDice.maximum}</span></> : '—'}</span>
                     {hitDice && hitDice.faces.length > 0 && (

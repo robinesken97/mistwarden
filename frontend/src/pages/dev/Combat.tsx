@@ -55,8 +55,6 @@ const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
 const PICS = params.has('pics');
 /** ?sheet: the tracker in the phone's real panel (see Sheet below), not in the dev rail. */
 const SHEET = params.has('sheet');
-/** ?tiles=a|b|c|d: the party overview's vital tiles in one of round 14c's layouts (unset: today's). */
-const TILES = (['a', 'b', 'c', 'd'] as const).find((t) => t === params.get('tiles'));
 const picture = (i: number) => (PICS && i % 2 === 1 ? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${['#7a6a3a', '#3a6a7a', '#6a3a5a', '#4a6a3a'][i % 4]}"/><circle cx="32" cy="26" r="12" fill="#e8dcc0"/><rect x="14" y="42" width="36" height="22" rx="10" fill="#e8dcc0"/></svg>`)}` : '');
 /** With ?n, two 18-letter names: two words, and one word with no place to break. */
 const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
@@ -218,7 +216,7 @@ export default function Combat() {
       <Page title="Combat and session (dev)">
         {which === 'initiative' && (SHEET ? <Sheet /> : <Initiative />)}
         {which === 'tools' && <Tools />}
-        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval inspirationAsPoints={params.has('points')} tiles={TILES} onClose={noop} />}
+        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval inspirationAsPoints={params.has('points')} onClose={noop} />}
         {which === 'session' && <Session session={session} />}
         {which === 'info' && <Info />}
         {which === 'levelup' && <LevelUp />}

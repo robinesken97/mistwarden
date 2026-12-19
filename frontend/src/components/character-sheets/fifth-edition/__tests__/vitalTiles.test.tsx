@@ -6,7 +6,9 @@ import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
+// AC and HP are the words on the tiles (rules §5); the full names are in the tooltip and the accessible name.
+const SHOWN: Record<string, string> = { 'Armor Class': 'AC', 'Hit Points': 'HP' };
+const tile = (label: string) => screen.getByText(SHOWN[label] ?? label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({ level: 5, proficiencyBonus: 3, hitDice: [pool('Fighter', 'd10', 5, 4)], ...over });
 
