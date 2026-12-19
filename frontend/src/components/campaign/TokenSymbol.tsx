@@ -11,6 +11,8 @@ import type { Token } from '@/types';
 import type { SpellTier } from '@/utils/libraryRowContent';
 import type { DamageType } from '@/utils/rules/effects/model';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import SpellMarkIcon from './spellMarkIcons';
+import type { SpellSymbolSpec } from '@/utils/libraryRowContent';
 import { useCharacterIcons } from '@/stores/gameStore';
 import { SYMBOL_DISC_CENTRE, SYMBOL_DISC_EDGE, tokenIcon, tokenIconUrl } from './map/tokenSymbols';
 
@@ -23,15 +25,21 @@ export default function TokenSymbol({ icon, type, disposition, className = 'w-8 
   return <SymbolDisc src={tokenIconUrl(icon)} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className} />;
 }
 
+/** What a spell's symbol draws inside the disc: its `mark` (an existing icon), its `damage` type's symbol, else the glyph file `src`. */
+export function SpellSymbolContent({ src, damage, mark }: { src?: string; damage?: DamageType; mark?: SpellSymbolSpec['mark'] }) {
+  if (mark) return <SpellMarkIcon mark={mark} size={20} />;
+  return damage ? <DamageTypeIcon type={damage} size={20} /> : <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />;
+}
+
 /** Where the three pips of a Mass spell sit, as degrees from the disc's bottom: on the ring's lower arc, inside it. */
 const MASS_PIPS = [-38, 0, 38];
 
 /**
- * The dark disc with a white symbol (`src`, a `damage` type's own symbol, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's,
+ * The dark disc with a white symbol (`src`, a `mark`'s existing icon, a `damage` type's own symbol, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's,
  * or a Library spell's or item's (utils/libraryRowContent.ts). A spell of a family's higher `tier` carries its mark inside the 40 px: Greater a
  * second ring inside the first, Mass three pips on the ring's lower arc (drawn here, not part of the glyph).
  */
-export function SymbolDisc({ src, ring, tier, damage, className = 'w-8 h-8', children }: { src?: string; ring: string; tier?: SpellTier; damage?: DamageType; className?: string; children?: React.ReactNode }) {
+export function SymbolDisc({ src, ring, tier, damage, mark, className = 'w-8 h-8', children }: { src?: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: SpellSymbolSpec['mark']; className?: string; children?: React.ReactNode }) {
   const shadows = [`inset 0 0 0 2px ${ring}`, ...(tier === 'greater' ? [`inset 0 0 0 4px ${SYMBOL_DISC_EDGE}`, `inset 0 0 0 6px ${ring}`] : []), '0 0 0 1px rgb(0 0 0 / 0.5)'];
   return (
     <div
@@ -42,7 +50,7 @@ export function SymbolDisc({ src, ring, tier, damage, className = 'w-8 h-8', chi
         boxShadow: shadows.join(', '),
       }}
     >
-      {children ?? (damage ? <DamageTypeIcon type={damage} size={20} /> : <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />)}
+      {children ?? <SpellSymbolContent src={src} damage={damage} mark={mark} />}
       {tier === 'mass' && MASS_PIPS.map((deg) => (
         <span
           key={deg}

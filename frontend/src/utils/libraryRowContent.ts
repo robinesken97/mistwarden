@@ -19,6 +19,7 @@ import { filledStructure } from '@/utils/rules/effects/itemFields';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
+import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
 
 /** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
@@ -361,19 +362,32 @@ export const SRD_SPELL_GLYPHS: Record<string, string> = {
 const SPELL_TIERS: Record<string, [base: string, SpellTier]> = { 'hold monster': ['hold person', 'greater'] };
 const TIER_PREFIX = /^(mass|greater) (.+)$/;
 
-function spellFamily(key: string): [base: string, tier?: SpellTier] | null {
-  if (SRD_SPELL_GLYPHS[key]) return [key];
-  if (SPELL_TIERS[key]) return SPELL_TIERS[key];
+/** The base spell a name stands for in `table`, with its tier: "Mass Cure Wounds" is Cure Wounds marked Mass, "Greater Restoration" is Lesser Restoration marked Greater. */
+function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof SPELL_TIERS = {}): [base: string, tier?: SpellTier] | null {
+  if (table[key]) return [key];
+  if (tiers[key]) return tiers[key];
   const m = TIER_PREFIX.exec(key);
-  const base = m && [m[2], `lesser ${m[2]}`].find((name) => SRD_SPELL_GLYPHS[name]);
+  const base = m && [m[2], `lesser ${m[2]}`].find((name) => table[name]);
   return base ? [base, m[1] as SpellTier] : null;
 }
+const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** The glyph a spell's name earns, with its tier: "Mass Cure Wounds" is Cure Wounds' glyph marked Mass; "Greater Restoration" is Lesser Restoration's marked Greater. */
+/** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
-  const family = spellFamily((name ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
+  const family = spellFamily(spellKey(name), SRD_SPELL_GLYPHS, SPELL_TIERS);
   const src = family && ICON_URLS[`glyph-${SRD_SPELL_GLYPHS[family[0]]}`];
   return src ? { src, ...(family[1] && { tier: family[1] }) } : null;
+}
+
+/** The existing icon (utils/spellMarks.ts) a spell's name earns, with its tier ("Mass Suggestion" is Suggestion's, marked Mass). A `glyph:` mark is a glyph file: its `src`; any other is a `mark` for the disc to draw. */
+export function spellMarkOf(name: string | null | undefined): { src?: string; mark?: Exclude<SpellMark, `glyph:${string}`>; tier?: SpellTier } | null {
+  const family = spellFamily(spellKey(name), SRD_SPELL_MARKS);
+  const mark = family && SRD_SPELL_MARKS[family[0]];
+  if (!mark) return null;
+  const tier = family[1] && { tier: family[1] };
+  if (!mark.startsWith('glyph:')) return { mark: mark as Exclude<SpellMark, `glyph:${string}`>, ...tier };
+  const src = ICON_URLS[mark.replace(':', '-')];
+  return src ? { src, ...tier } : null;
 }
 
 /** What a spell's mechanics (backend services/spellMechanics.ts) and name give the symbol; a SpellSummary or a sheet's spell row fits. */
@@ -384,30 +398,43 @@ export interface SpellIconInput {
   healing?: string | null;
   element?: string | null;
 }
-/** The disc's content: a glyph file, or (`damage`) the damage type's own symbol, the one the dice log draws. */
-export interface SpellSymbolSpec { src: string; ring: string; tier?: SpellTier; damage?: DamageType }
+/** The disc's content: a glyph file, or (`damage`) the damage type's own symbol, the one the dice log draws, or (`mark`) an existing icon that fits the spell (utils/spellMarks.ts). */
+export interface SpellSymbolSpec { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`> }
+/** What chose a spell's symbol, in the order tried: its own glyph, an existing icon by name, healing, the type of its damage or of its area's element, else its school. */
+export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' | 'school';
 
 const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
 /** The type of a spell's first damage entry ("8d6 fire"), else its area's element; null for neither (a "water" or "none" element has no damage symbol). */
-function damageTypeOf(spell: SpellIconInput): DamageType | null {
-  const word = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t)) ?? (spell.element ?? '').toLowerCase();
-  return DAMAGE_WORDS.includes(word) ? (word as DamageType) : null;
+function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage' | 'area' } | null {
+  const fromDamage = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
+  const word = fromDamage ?? (spell.element ?? '').toLowerCase();
+  return DAMAGE_WORDS.includes(word) ? { type: word as DamageType, rule: fromDamage ? 'damage' : 'area' } : null;
 }
 
-/**
- * A spell's symbol, ringed in its school's colour: its own glyph by SRD name (with its family tier), else by what it does (healing: a cross;
- * damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare school gives the school's, as every caller without
- * a spell at hand (a pick, a grey ring with `null`) does.
- */
-export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
+function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): { spec: SpellSymbolSpec; rule: SpellSymbolRule } {
   const input = typeof spell === 'string' || !spell ? { school: spell } : spell;
   const key = (input.school ?? '').trim().toLowerCase();
   const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
   const own = spellOwnSymbol(input.name);
-  if (own) return { ...school, ...own };
-  if (input.healing) return { ...school, src: ICON_URLS['glyph-hospital-cross'] ?? school.src };
+  if (own) return { spec: { ...school, ...own }, rule: 'glyph' };
+  const icon = spellMarkOf(input.name);
+  if (icon) return { spec: { ...school, ...icon }, rule: 'icon' };
+  if (input.healing) return { spec: { ...school, src: ICON_URLS['glyph-hospital-cross'] ?? school.src }, rule: 'healing' };
   const damage = damageTypeOf(input);
-  return damage ? { ...school, damage } : school;
+  return damage ? { spec: { ...school, damage: damage.type }, rule: damage.rule } : { spec: school, rule: 'school' };
+}
+
+/**
+ * A spell's symbol, ringed in its school's colour: its own glyph by SRD name (with its family tier), else an existing icon that fits it by name
+ * (spellMarks.ts), else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare
+ * school gives the school's, as every caller without a spell at hand (a pick, a grey ring with `null`) does.
+ */
+export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
+  return resolveSpellSymbol(spell).spec;
+}
+/** Which of the rules above chose the spell's symbol (the mapping table and its test read it). */
+export function spellSymbolRule(spell: SpellIconInput | string | null | undefined): SpellSymbolRule {
+  return resolveSpellSymbol(spell).rule;
 }
 
 /** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */

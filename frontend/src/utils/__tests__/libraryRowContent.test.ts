@@ -2,13 +2,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, spellOwnSymbol, SRD_SPELL_GLYPHS, tokenLine,
+  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { ItemSummary } from '@/types/items';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { parseChallengeRating } from '@/utils/rules/fifthEdition';
 import srdSpells from '../../../../backend/src/services/__tests__/fixtures/open5eSrdSpells.json';
+import facts from './fixtures/srdSpellFacts.json';
+import { SRD_SPELL_MARKS } from '../spellMarks';
 
 const creature = (challengeRating: string | null, creatureType: string | null) =>
   ({ challengeRating, creatureType, statBlock: { creatureType } as NpcStatBlock }) as Pick<CreatureTemplate, 'challengeRating' | 'creatureType' | 'statBlock'>;
@@ -217,7 +219,7 @@ describe("a spell's own symbol", () => {
     expect(spellSymbol({ name: 'Frost Thing', school: 'Evocation', damage: '', element: 'cold' }).damage).toBe('cold');
     // Water and none are no damage type; an unknown word neither.
     expect(spellSymbol({ name: 'Tide', school: 'Evocation', element: 'water' })).toEqual(school);
-    expect(spellSymbol({ name: 'Detect Magic', school: 'Divination' })).toEqual(spellSymbol('divination'));
+    expect(spellSymbol({ name: 'Telepathic Bond', school: 'Divination' })).toEqual(spellSymbol('divination'));
     expect(spellSymbol({ name: 'Tome Spell', damage: '1d6 arcane' })).toEqual(spellSymbol(null));
     // Healing comes before damage; an own glyph before both.
     expect(spellSymbol({ name: 'X', healing: '1d4', damage: '1d4 fire' }).damage).toBeUndefined();
@@ -226,6 +228,69 @@ describe("a spell's own symbol", () => {
   it('keeps the grey ring for null and the school form for a bare school', () => {
     expect(spellSymbol(null).ring).toBe(spellSymbol(undefined).ring);
     expect(spellSymbol({ name: 'Fireball' }).ring).toBe(spellSymbol(null).ring);
+  });
+});
+
+describe('every SRD spell has a symbol on purpose', () => {
+  const rows = (facts.rows as [string, number, string, string | null, string | null, string][])
+    .map(([name, level, school, damage, healing, element]) => ({ name, level, school, damage, healing, element }));
+  const rule = (name: string) => spellSymbolRule(rows.find((r) => r.name === name)!);
+  /** The SRD spells nothing plainly fits: the plain school glyph (docs: .claude/work-1218/zielwahl/r14f/zuordnung.md). */
+  const SCHOOL_GLYPH: Record<string, string[]> = {
+    Abjuration: ['Dispel Evil and Good', 'Forbiddance', 'Globe of Invulnerability', 'Magic Circle', 'Protection from Poison', 'Stoneskin'],
+    Conjuration: ['Conjure Celestial', 'Conjure Elemental', 'Conjure Fey', 'Conjure Minor Elementals', 'Find Steed', 'Floating Disk', 'Guardian of Faith', 'Instant Summons', 'Maze', 'Planar Ally', 'Unseen Servant'],
+    Divination: ['Commune', 'Divination', 'Foresight', 'Telepathic Bond'],
+    Enchantment: ['Antipathy/Sympathy', 'Compulsion'],
+    Evocation: ['Contingency', 'Divine Word', 'Faerie Fire', 'Forcecage', 'Resilient Sphere'],
+    Illusion: ["Arcanist's Magic Aura", 'Creation', 'Hallucinatory Terrain', 'Hypnotic Pattern', 'Mirage Arcane', 'Mislead', 'Phantom Steed', 'Programmed Illusion', 'Project Image', 'Seeming'],
+    Necromancy: ['Astral Projection', 'Eyebite', 'Magic Jar'],
+    Transmutation: ['Alter Self', 'Animate Objects', 'Awaken', 'Glibness', 'Prestidigitation', 'Shillelagh', 'Spider Climb', 'Thaumaturgy'],
+  };
+
+  it('has facts for exactly the 319 SRD names', () => {
+    expect(rows.map((r) => r.name).sort()).toEqual([...srdSpells.names].sort());
+  });
+  it('resolves every one through one rule, and only the pinned ones to the school glyph', () => {
+    const school: Record<string, string[]> = {};
+    const counts: Record<string, number> = {};
+    for (const r of rows) {
+      const symbol = spellSymbol(r);
+      expect(symbol.src, r.name).toBeTruthy();
+      const rl = spellSymbolRule(r);
+      counts[rl] = (counts[rl] ?? 0) + 1;
+      if (rl === 'school') (school[r.school] ??= []).push(r.name);
+      else expect(Boolean(symbol.mark || symbol.damage) || symbol.src !== spellSymbol(r.school).src, r.name).toBe(true);
+    }
+    expect(school).toEqual(SCHOOL_GLYPH);
+    expect(counts).toEqual({ glyph: 29, icon: 188, damage: 50, area: 1, healing: 2, school: 49 });
+  });
+  it('maps only SRD names, and no name twice over an own glyph', () => {
+    const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
+    for (const [name, mark] of Object.entries(SRD_SPELL_MARKS)) {
+      expect(srd.has(name), name).toBe(true);
+      expect(SRD_SPELL_GLYPHS[name], name).toBeUndefined();
+      expect(spellMarkOf(name), name).not.toBeNull();
+      if (mark.startsWith('glyph:')) expect(spellMarkOf(name)?.src, name).toBeTruthy();
+    }
+  });
+  it('shows what a spell is where its damage text is incidental', () => {
+    for (const name of ['Web', 'Teleport', 'Dimension Door', 'Wish', 'Meld into Stone', 'Contact Other Plane', 'Geas', 'Dream', 'Prismatic Spray', 'Prismatic Wall', 'Storm of Vengeance', 'Symbol']) {
+      expect(rule(name), name).toBe('icon');
+    }
+    expect(spellSymbol(rows.find((r) => r.name === 'Web')!).mark).toBe('state:restrained');
+    // A spell about its damage keeps the damage type's symbol.
+    expect(rule('Cone of Cold')).toBe('damage');
+    expect(rule('Delayed Blast Fireball')).toBe('area');
+    expect(rule('Prayer of Healing')).toBe('healing');
+  });
+  it('draws a family tier on any kind of symbol: Mass Suggestion is Suggestion marked Mass', () => {
+    expect(spellSymbol({ name: 'Mass Suggestion' })).toEqual({ ...spellSymbol({ name: 'Suggestion' }), tier: 'mass' });
+    expect(spellMarkOf('Suggestion')?.tier).toBeUndefined();
+    // The dice log reads own glyphs only: a mark never reaches it.
+    expect(spellOwnSymbol('Suggestion')).toBeNull();
+    // A glyph file another spell uses is a src, not a mark.
+    expect(spellSymbol({ name: 'Raise Dead' }).src).toBe(spellSymbol({ name: 'Revivify' }).src);
+    expect(spellSymbol({ name: 'Raise Dead' }).mark).toBeUndefined();
   });
 });
 
