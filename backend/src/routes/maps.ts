@@ -24,7 +24,8 @@ import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE } from '../validators/tokens';
+import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, type TokenHpChange } from '../validators/tokens';
+import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
@@ -2384,7 +2385,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2398,6 +2399,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const shapes = validateTokenShapes(updates);
     if (!shapes.ok) {
       return res.status(400).json({ error: 'Validation Error', message: shapes.message });
+    }
+    // A change to the hit points, worked on the ones stored when the write
+    // lands (F13): two people damaging a creature at once both count. `hp`
+    // is the whole replacement, the GM's "set to"; never both at once.
+    let hpChange: TokenHpChange | undefined;
+    if (updates.hpChange !== undefined) {
+      if (updates.hp !== undefined) {
+        return res.status(400).json({ error: 'Validation Error', message: 'Send hp (the hit points as a whole) or hpChange (a change to them), not both' });
+      }
+      const parsedChange = TokenHpChangeSchema.safeParse(updates.hpChange);
+      if (!parsedChange.success) {
+        return res.status(400).json({ error: 'Validation Error', message: `Invalid token hpChange: ${parsedChange.error.issues[0]?.message ?? 'invalid'}` });
+      }
+      hpChange = parsedChange.data;
     }
 
     // Control can only be handed to a player of this campaign: the GM needs
@@ -2503,7 +2518,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions> }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2557,6 +2572,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
 
       tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // The change goes on the hit points as stored now, under the lock.
+      if (hpChange) {
+        if (current.characterId) return { status: 400, error: 'Validation Error', message: 'A character\'s hit points are its sheet\'s: change them on the sheet' };
+        if (!current.hp) return { status: 400, error: 'Validation Error', message: 'That token keeps no hit points' };
+        tokens[index].hp = applyTokenHpChange(current.hp, hpChange);
+      }
+      const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current : null;
       // DM only applies to conditions the token still carries, and never to one bound to a character.
       const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
@@ -2602,14 +2624,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next) } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
       throw err;
     });
     if (!('done' in written)) return sendRefusal(res, written);
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
@@ -2635,8 +2657,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     }
 
     // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
-    const hpNow = (t: Token) => (t.hp && typeof t.hp.current === 'number' ? t.hp.current : null);
-    const [hpBefore, hpAfter] = [hpNow(existingToken), hpNow(updatedToken)];
+    // Judged against the hit points as they were under the lock, not as this route first read them.
+    const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
 
     // Stored and told; a mount's riders move with it, each its own move.
