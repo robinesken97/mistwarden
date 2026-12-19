@@ -1817,6 +1817,8 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
+  combatEventId?: string;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
