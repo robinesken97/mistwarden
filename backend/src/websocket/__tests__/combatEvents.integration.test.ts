@@ -277,7 +277,7 @@ describe('a player\'s attack', () => {
     expect(last('carl', eventId!)).toBeUndefined();
   });
 
-  it('credits a kill of a creature the attacker\'s player sees only masked: Dark One\'s Blessing fires, and the player learns no more than #431 tells', async () => {
+  it('credits a kill of a creature the attacker\'s player sees only masked: Dark One\'s Blessing fires, and the player learns no more than their masked copy says', async () => {
     const warlock = { ...sheet('Aldra'), classes: [{ name: 'Warlock', level: 5 }], stats: { ...sheet('Aldra').stats, charisma: { score: 16, modifier: 3 } }, featuresAndTraits: [{ name: "Dark One's Blessing" }] };
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson(warlock) } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, obscured: true, hp: { current: 5, max: 9887, temp: 0 } } : t))) } });
@@ -291,10 +291,10 @@ describe('a player\'s attack', () => {
     expect(heard.alice.filter(([e]) => e === 'effect.hook').map(([, p]) => p)).toEqual([{ effect: "Dark One's Blessing", text: "Dark One's Blessing: gains 8 temporary hit points", characterId: pcId }]);
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { hp: { temporary: number } }).hp.temporary).toBe(8);
     expect(heard.gm.some(([e, p]) => e === 'creature.reducedToZero' && (p as { targetTokenId?: string }).targetTokenId === 'orc')).toBe(true);
-    // Alice, as #431's featureKill tells a player sent the token (here masked): the kill under the masked name and the
-    // token id her map already has; her copy of the event keeps the orc masked with its outcome only; its name never.
+    // Alice: no kill told (her map has the orc only masked: no `down`, no disposition), her copy of the event keeps it
+    // masked with its outcome only, its name never.
     await quiet();
-    expect(heard.alice.filter(([e]) => e === 'creature.reducedToZero').map(([, p]) => p)).toEqual([{ attackerCharacterId: pcId, targetName: 'Unknown creature', targetTokenId: 'orc', hostile: true }]);
+    expect(heard.alice.filter(([e]) => e === 'creature.reducedToZero')).toEqual([]);
     expect(last('alice', eventId!)?.targets).toEqual([{ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' }]);
     expect(JSON.stringify(heard.alice.filter(([e]) => e === 'combat.event' || e === 'effect.hook'))).not.toMatch(/"orc"|Orc/);
     expect(JSON.stringify(heard.alice)).not.toMatch(/"Orc"/);
@@ -486,6 +486,8 @@ describe('a save with an area', () => {
     await quiet();
     expect(heard.alice.some(([e]) => e === 'combat.save.prompt')).toBe(false);
     expect(eventsOf('alice', eventId!)).toEqual([]);
+    // The GM's secret: the server's roll of Alice's save reaches her in no form.
+    expect(heard.alice.some(([e]) => e === 'dice.rolled' || e === 'dice.rolled.secret')).toBe(false);
   });
 
   it('sends no player the prompt of a secret save stored waiting from before, and the GM\'s resolve rolls it', async () => {
