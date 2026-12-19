@@ -362,7 +362,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         )}
       </div>
       {/* A refusal or what was done: 12 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
-      <Hint role="status" className={cn('mt-3 shrink-0 empty:mt-0', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{toggles?.problem ?? said}</Hint>
+      <Hint role="status" className={cn('mt-3 shrink-0 empty:mt-0', toggles?.problem ? 'text-danger-ink!' : 'text-success-ink!')}>{toggles?.problem ?? said}</Hint>
     </Modal>
   );
 }

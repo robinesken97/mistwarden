@@ -16,6 +16,7 @@
 //   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
 //   /dev/choices?picker=second                     the Champion's second Fighting Style: Archery, taken by the class's style, is off with "Taken already"
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
+//   /dev/choices?picker=levelup                    the level-up's spell step for a Land druid (Bonus Cantrip): the druid's and the wizard's list, cantrips first, a pick answers "Added ..."
 // ============================================
 
 import { useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ChoicePicker, LearnPicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import type { ChoiceView } from '@/utils/rules/effects';
 import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
@@ -88,6 +90,8 @@ function Picker({ id, feature }: { id: string; feature: string }) {
 }
 
 export default function Choices() {
+  // The level-up wizard's own call (LevelUpWizard.tsx, the spell step): the pick's list and the levelled class's, the pick's level first.
+  if (PICKER === 'levelup') return <main className="min-h-page bg-canvas"><SpellPicker campaignId={null} classLists={['druid', 'wizard']} maxLevel={1} initialLevel={0} onClose={() => {}} onPick={(s) => `Added ${s.name}`} /></main>;
   const sample = CHOICE_SAMPLES.find((s) => s.id === STATE) ?? CHOICE_SAMPLES[0];
   if (PICKER && KEYS[PICKER]) return <main className="min-h-page bg-canvas"><Picker id={sample.id} feature={KEYS[PICKER]} /></main>;
   return (
