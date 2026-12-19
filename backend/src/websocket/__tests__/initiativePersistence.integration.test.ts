@@ -12,7 +12,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import {
-  clearAllState, clearState, flushCombatStates, getState, loadCombatStates, markPlayerRolled, playerHasRolled, setState,
+  clearAllState, clearState, deathSavesOwedNow, flushCombatStates, getState, loadCombatStates, markPlayerRolled, oweDeathSave, playerHasRolled, setState,
   WRITE_DELAY_MS, type CombatState,
 } from '../initiativeState';
 
@@ -88,6 +88,19 @@ it('reloads after the memory is dropped, as a restore does', async () => {
   expect(getState(campaignId).active).toBe(false);
   await loadCombatStates();
   expect(getState(campaignId)).toEqual(fight);
+});
+
+it('keeps a death save owed from a passed turn across a restore, and forgets it with the fight', async () => {
+  setState(campaignId, structuredClone(fight));
+  oweDeathSave(campaignId, 'c1');
+  await flushCombatStates();
+  clearAllState();
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
+  await loadCombatStates();
+  expect(deathSavesOwedNow(campaignId)).toEqual(['c1']);
+  expect(getState(campaignId)).toEqual(fight);
+  clearState(campaignId);
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
 });
 
 it('gives a fight stored before turns had ids a turn id, so its player can end the turn', async () => {

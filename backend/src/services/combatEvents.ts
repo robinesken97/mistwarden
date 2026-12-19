@@ -93,7 +93,7 @@ import { rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
@@ -863,11 +863,12 @@ function hitReactions(sheet: unknown, rows: Awaited<ReturnType<typeof mappingRow
   return form ? options.filter((o) => o.source !== 'spell') : options;
 }
 
-/** The reactions a target can take to its hit now: none where it is out of the fight, its reaction is used, it is surprised, incapacitated or at 0 hit points. */
+/** The reactions a target can take to its hit now: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
 async function reactionsOf(campaignId: string, token: Token, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.tokenId === token.id) : undefined;
   if (!entry || economyOf(entry).reaction || surpriseRefusal(entry, rules, 'react') || !canReact(token)) return [];
+  if ((await reactionsBarred(campaignId, [token])).has(token.id)) return [];
   const sheet = await sheetOf(campaignId, token);
   return sheet && (await ableToReact(campaignId, token, sheet)) ? hitReactions(sheet.data, rows) : [];
 }
@@ -986,6 +987,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const surprised = surpriseRefusal(getCombatState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'react');
   if (surprised) return refuse(surprised);
   if (!canReact(token) || !(await ableToReact(campaignId, token, sheet))) return refuse('It cannot react now: incapacitated or at 0 hit points');
+  const barred = (await reactionsBarred(campaignId, [token])).get(token.id);
+  if (barred) return refuse(barred);
   // The reaction first (in memory, at once, so two cards cannot both spend it), then the slot; a slot refused gives it back.
   const marked = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;

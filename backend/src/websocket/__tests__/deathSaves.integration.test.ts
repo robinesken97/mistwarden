@@ -21,7 +21,8 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, deathSaveRolledNow, setState, type CombatantEntry } from '../initiativeState';
+import { initiativeForGM } from '../../services/initiative';
+import { clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -472,6 +473,108 @@ describe('deathSave.prompt', () => {
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
     }
+  });
+
+  it('Next Round still asks the death save of every downed character whose turn it passes over: owed, taken after that turn, several at once', async () => {
+    const secondId = (await prisma.character.create({ data: { userId: ownerId, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet(0)) } })).id;
+    const goblin = { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('second'), characterId: secondId }, goblin]) } });
+    try {
+      setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [{ ...entry('goblin'), characterId: null }, entry('seen'), { ...entry('second'), characterId: secondId }] });
+      const [gm, owner, other] = [await connect('gm'), await connect('owner'), await connect('other')];
+      const prompts: string[] = [];
+      owner.on('deathSave.prompt', (p: { characterId: string }) => prompts.push(p.characterId));
+      type Sent = { round: number; deathSavesOwed?: string[] };
+      const roundThree = (s: ClientSocket) => new Promise<Sent>((resolve) => { s.on('initiative.state', (state: Sent) => { if (state.round === 3) resolve(state); }); });
+      const [toGm, toOwner, toOther] = [roundThree(gm), roundThree(owner), roundThree(other)];
+      gm.emit('initiative.nextRound');
+      expect((await toGm).deathSavesOwed?.sort()).toEqual([characterId, secondId].sort());
+      expect((await toOwner).deathSavesOwed?.sort()).toEqual([characterId, secondId].sort());
+      // Another player is not told whose death save is owed.
+      expect((await toOther).deathSavesOwed).toBeUndefined();
+      expect(prompts.sort()).toEqual([characterId, secondId].sort());
+
+      // The goblin's turn now: both saves are taken by their owner, each once.
+      const told = waitForEvent<{ characterId: string; d20: number }>(owner, 'deathSave.result');
+      owner.emit('deathSave.roll', { characterId, result: 12 });
+      expect(await told).toMatchObject({ characterId, d20: 12 });
+      const second = waitForEvent<{ characterId: string }>(owner, 'deathSave.result');
+      owner.emit('deathSave.roll', { characterId: secondId, result: 4 });
+      expect((await second).characterId).toBe(secondId);
+      expect((await stored()).deathSaves).toEqual({ successes: 1, failures: 0 });
+      expect(((await prisma.character.findUniqueOrThrow({ where: { id: secondId } })).data as { deathSaves: Saves }).deathSaves).toEqual({ successes: 0, failures: 1 });
+      expect(deathSavesOwedNow(campaignId)).toEqual([]);
+      const again = waitForEvent<{ message: string }>(owner, 'error');
+      owner.emit('deathSave.roll', { characterId, result: 12 });
+      expect((await again).message).toBe('A death save is rolled on that character\'s turn');
+    } finally {
+      clearState(campaignId);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
+      await prisma.character.deleteMany({ where: { id: secondId } });
+    }
+  });
+
+  it('lets a death save owed from a passed turn lapse as that character\'s own turn begins: the turn asks its own', async () => {
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [{ ...entry('goblin'), characterId: null }, entry('seen'), { ...entry('goblin2'), characterId: null }] });
+    const gm = await connect('gm');
+    const wrapped = new Promise<void>((resolve) => { gm.on('initiative.state', (state: { round: number }) => { if (state.round === 3) resolve(); }); });
+    gm.emit('initiative.nextRound');
+    await wrapped;
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    // The GM's order over REST (GET /initiative) says so too.
+    expect((await initiativeForGM(campaignId)).deathSavesOwed).toEqual([characterId]);
+    const prompted = waitForEvent(gm, 'deathSave.prompt');
+    gm.emit('initiative.next');
+    await prompted;
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+  });
+
+  it('takes a save owed from a passed turn with the save of the character\'s own turn, where that turn came without a pass (the acting combatant removed): one save, not two', async () => {
+    setState(campaignId, { active: true, round: 2, currentTokenId: 'goblin', combatants: [{ ...entry('goblin'), characterId: null }, entry('seen'), { ...entry('goblin2'), characterId: null }] });
+    const gm = await connect('gm');
+    const wrapped = new Promise<void>((resolve) => { gm.on('initiative.state', (state: { round: number }) => { if (state.round === 3) resolve(); }); });
+    gm.emit('initiative.nextRound');
+    await wrapped;
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    // The goblin leaves the order: the downed character's turn begins without passTurn, its save owed still.
+    const prompted = waitForEvent(gm, 'deathSave.prompt');
+    gm.emit('initiative.remove', { tokenId: 'goblin' });
+    await prompted;
+    const owner = await connect('owner');
+    const told = waitForEvent(owner, 'deathSave.result');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    await told;
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    const moved = waitForEvent(gm, 'initiative.state');
+    gm.emit('initiative.next');
+    await moved;
+    const again = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    expect((await again).message).toBe('A death save is rolled on that character\'s turn');
+    expect((await stored()).deathSaves).toEqual({ successes: 1, failures: 0 });
+  });
+
+  it('owes a refused roll\'s save again only while the fight runs and before that character\'s own turn', () => {
+    const order = (currentTokenId: string) => setState(campaignId, { active: true, round: 2, currentTokenId, combatants: [{ ...entry('goblin'), characterId: null }, entry('seen')] });
+    order('goblin');
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    clearState(campaignId);
+    unmarkDeathSaveRolled(campaignId, characterId);
+    order('goblin');
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    order('seen');
+    unmarkDeathSaveRolled(campaignId, characterId);
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    order('goblin');
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('notTurn');
+    oweDeathSave(campaignId, characterId);
+    expect(markDeathSaveRolled(campaignId, characterId)).toBe('owed');
+    unmarkDeathSaveRolled(campaignId, characterId);
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+    clearState(campaignId);
   });
 
   it('is sent to nobody for a hidden token', async () => {
