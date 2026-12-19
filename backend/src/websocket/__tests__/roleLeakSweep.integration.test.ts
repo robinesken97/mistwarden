@@ -145,6 +145,8 @@ const SHARED: Record<string, string[]> = {
     'targets[].damage.applied', 'targets[].damage.defenses', 'targets[].damage.half', 'targets[].outcome',
     'targets[].pending', 'targets[].roll.face', 'targets[].roll.rollId', 'targets[].roll.total', 'turn.mapId', 'turn.name',
     'turn.tokenId',
+    // A creature the viewer is not sent, as its placeholder (CombatMaskedCreature): `name` is "Unknown creature".
+    'turn.masked',
   ],
   // A refusal the page's own requests may draw.
   error: ['message'],
@@ -340,6 +342,9 @@ beforeAll(async () => {
   sockets.gm.emit('initiative.roll', { tokenId: HIDDEN_TOKEN, mapId });
   sockets.alice.emit('initiative.roll', { tokenId: 'pc', mapId });
   await sleep(500);
+  // The hidden creature's roll was rolled (secret, for a hidden token); its place is set so the orc acts first.
+  sockets.gm.emit('initiative.set', { tokenId: HIDDEN_TOKEN, mapId, value: 3 });
+  await sleep(300);
   expect(await ask('gm', 'initiative.start', {})).toMatchObject({ ok: true });
   await quiet();
 
