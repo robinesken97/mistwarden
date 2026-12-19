@@ -319,7 +319,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         )}
       </div>
       {/* 12 px of ink under the list: the words cap-trimmed, the line keeps its 20 px so a refusal moves nothing. */}
-      <p role="status" className={cn('min-h-5 shrink-0 pt-3 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}><span className="block [text-box:trim-both_cap_alphabetic]">{toggles?.problem ?? said}</span></p>
+      <p role="status" className={cn('min-h-5 shrink-0 pt-3 text-sm', toggles?.problem ? 'text-danger-ink' : 'text-success-ink')}>{(toggles?.problem ?? said) && <span className="block [text-box:trim-both_cap_alphabetic]">{toggles?.problem ?? said}</span>}</p>
     </Modal>
   );
 }
