@@ -179,6 +179,8 @@ export function linkPath(S: { x: number; y: number }, T: { x: number; y: number 
 const RING = { turnGap: 3, turn: 5, selectGap: 2, select: 4 } as const;
 /** Dark edge outside the gold. */
 const TURN_RING_EDGE = 1;
+/** Dark edge outside the lilac selection ring, where nothing else lies outside it. */
+const SELECTION_RING_EDGE = 1;
 const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 
 // ── Pointed-at highlight ────────────────────────────────────────────────────
@@ -288,8 +290,11 @@ function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: str
 /** How far out the selection ring reaches past the token's outline, in map units: the turn and tracker rings start beyond it. */
 const selectionReach = (outer: number, zoom: number) => outer + (RING.selectGap + RING.select) / zoom;
 
-/** The selection ring: the background band, then the accent ring, outside `outer` (the disposition ring's width), in screen pixels at any zoom. */
-function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0): void {
+/**
+ * The selection ring: the background band, then the accent ring, outside `outer` (the disposition ring's width), in screen pixels at any zoom.
+ * `edge` adds the 1 px dark edge the gold ring has, so lilac reads on a light map too; it stays off where the gold ring's dark band lies outside it.
+ */
+function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, zoom: number, geom: TokenGeometry, outer = 0, edge = true): void {
   const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
@@ -301,6 +306,12 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
   ctx.lineWidth = SELECT_RING_WIDTH_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX / 2) / zoom, zoom, geom);
   ctx.stroke();
+  if (edge) {
+    ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
+    ctx.lineWidth = SELECTION_RING_EDGE / zoom;
+    traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX + SELECTION_RING_EDGE / 2) / zoom, zoom, geom);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -690,7 +701,7 @@ export function drawTokens(
     // Selection ring, inside the turn ring, drawn inside the loop for the same
     // reason as the turn ring: only a token this viewer can see is ringed.
     if (selected) {
-      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth);
+      drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth, !active);
     }
 
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;

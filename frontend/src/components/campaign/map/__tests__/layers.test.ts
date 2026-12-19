@@ -841,13 +841,13 @@ describe('the selection ring', () => {
       selectedTokenId: 'b',
     }), viewport3x3);
 
-    expect(count(ctx, 'stroke')).toBe(2); // background band + accent ring
+    expect(count(ctx, 'stroke')).toBe(3); // background band + accent ring + dark edge
     expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
-    // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan.
-    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)']);
-    // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..31.
+    // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan, then the background again as the edge.
+    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)', 'rgb(20, 20, 19)']);
+    // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..31, the edge 31..32.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 29]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);
   });
 
   it("starts past an NPC's disposition ring, so the ring never paints over it", () => {
@@ -857,9 +857,9 @@ describe('the selection ring', () => {
       selectedTokenId: 'a',
     }), viewport3x3);
 
-    // The disposition ring is 3 wide (25..28); the band 28..30, the ring 30..34.
+    // The disposition ring is 3 wide (25..28); the band 28..30, the ring 30..34, the edge 34..35.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 27);
-    expect(ring.map((c) => c.args[2])).toEqual([29, 32]);
+    expect(ring.map((c) => c.args[2])).toEqual([29, 32, 34.5]);
   });
 
   it('draws nothing with no token selected', () => {
@@ -874,7 +874,7 @@ describe('the selection ring', () => {
     drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { visible: false })], selectedTokenId: 'a', isGM: true }), viewport3x3);
 
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25 && (c.args[2] as number) < 40);
-    expect(ring.map((c) => c.args[2])).toEqual([26, 29]);
+    expect(ring.map((c) => c.args[2])).toEqual([26, 29, 31.5]);
   });
 
   it('sits inside the gold turn ring, which moves out past it, so both show at once', () => {
@@ -887,7 +887,7 @@ describe('the selection ring', () => {
       pulsePhase: 1,
     }), viewport3x3);
 
-    expect(count(ctx, 'stroke')).toBe(4);
+    expect(count(ctx, 'stroke')).toBe(4); // no edge on the lilac: the gold's dark band lies outside it
     // Selection ring (band 26, lilac 29) reaches 31; the gold ring starts there (band 35.5, gold 36.5: 3 dark between, 5 gold).
     expect(arcRadii(ctx).filter((r) => r > 25 && r < 40)).toEqual([35.5, 36.5, 26, 29]);
   });
@@ -900,6 +900,16 @@ describe('the selection ring', () => {
     // The gold's dark band is the outermost ink, 9 wide from 25 + 3 (disposition) + 6 (selection): its centre is 38.5, its edge 43.
     expect(arcRadii(ctx).filter((r) => r > 25 && r < 39)).toContain(38.5);
     expect(43 - 25).toBeLessThanOrEqual(TOKEN_RINGS_CLEARANCE);
+  });
+
+  it('keeps the lilac ring inside the clearance with its dark edge, on a hostile token that is only selected', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({
+      tokens: [makeToken('a', { disposition: TokenDisposition.HOSTILE })], selectedTokenId: 'a',
+    }), viewport3x3);
+    // The edge is the outermost ink: 1 wide from 25 + 3 (disposition) + 6 (selection), its centre 34.5, its outer edge 35.
+    expect(Math.max(...arcRadii(ctx).filter((r) => r > 25))).toBe(34.5);
+    expect(35 - 25).toBeLessThanOrEqual(TOKEN_RINGS_CLEARANCE);
   });
 
   it('leaves the token itself the same size: the disc is 25 with and without the rings', () => {
@@ -942,7 +952,7 @@ describe('the selection ring', () => {
     expect(rotations[0]).toBeCloseTo(Math.PI / 2);
     // The ghost stands on the middle square, centre (75, 75), and carries the ring.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 26], [75, 75, 29]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 26], [75, 75, 29], [75, 75, 31.5]]);
   });
 });
 
@@ -1029,8 +1039,8 @@ describe('a held token', () => {
     const arcs = recordArcs(ctx);
     drawTokens(ctx, baseTokenState({ tokens: [held], draggedToken: held, heldDrawnAt: { x: 2, y: 0 }, selectedTokenId: 'a' }), viewport3x3);
 
-    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 26], [125, 125, 29]]);
-    expect(count(ctx, 'stroke')).toBe(2);
+    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);
+    expect(count(ctx, 'stroke')).toBe(3);
   });
 
   it('is drawn once, as the faded copy, and nowhere else', () => {
