@@ -7,7 +7,9 @@
  *
  * - No player controls it: the GM alone; no player, no spectator.
  * - A player controls it: that player (their roll) and the GM (dice.rolled.secret); no other player, no spectator.
- * - A PC (a sheet every member reads) is unchanged: its save goes to the table.
+ * - A hidden trigger's save is the GM's alone, whoever controls the creature, a PC's included.
+ * - The DC is in the label only where the roll reaches the GMs alone, or `playersSeeTargetNumbers` is on.
+ * - A PC (a sheet every member reads) keeps its save the table's.
  *
  * Found by roleLeakSweep.integration.test.ts. Requires PostgreSQL at DATABASE_URL.
  */
@@ -73,6 +75,8 @@ async function until(check: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 const settle = () => new Promise((r) => setTimeout(r, 500));
+const switchTo = (on: boolean) => prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: on } });
+const shownTrigger = (tokenId: string, y: number, name: string) => triggerSave(tokenId, y, name, true);
 
 async function move(tokenId: string, x: number, y: number): Promise<void> {
   const moved = new Promise<void>((resolve) => sockets.gm.once('token.moved', () => resolve()));
@@ -81,11 +85,11 @@ async function move(tokenId: string, x: number, y: number): Promise<void> {
   await moved;
 }
 
-/** A hidden trigger on cell (10, y), crossed by `tokenId` from (8, y) to (12, y), then resolved by the GM. */
-async function triggerSave(tokenId: string, y: number, name: string): Promise<void> {
+/** A trigger on cell (10, y), crossed by `tokenId` from (8, y) to (12, y), then resolved by the GM; hidden from the players unless `shown`. */
+async function triggerSave(tokenId: string, y: number, name: string, shown = false): Promise<void> {
   const { x, y: cy } = centre(10, y);
   const placed = await ask('gm', 'area:add', {
-    mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: cy, exact: false, element: 'fire', label: name, damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 27, hiddenFromPlayers: true },
+    mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: cy, exact: false, element: 'fire', label: name, damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 27, hiddenFromPlayers: !shown },
   });
   expect(placed).toMatchObject({ ok: true });
   await move(tokenId, 8, y);
@@ -165,33 +169,68 @@ describe('a plain creature no player controls', () => {
 });
 
 describe('a plain creature a player controls', () => {
+  afterEach(() => switchTo(false));
+
   it.each([
-    ['a trigger\'s', triggerSave, 4],
+    ['a shown trigger\'s', shownTrigger, 4],
     ['a zone\'s', zoneSave, 4],
-  ] as const)('%s save on it goes to that player and the GM, to no other member, live and in the history', async (_what, roll, y) => {
+  ] as const)('%s save on it goes to that player and the GM, to no other member, live and in the history; no DC in the label', async (_what, roll, y) => {
     const name = `Ward ${randomUUID().slice(0, 6)}`;
     await roll('wolf', y, name);
     await until(() => savesTo('alice', name).length > 0 && savesTo('gm', name, 'dice.rolled.secret').length > 0, 'Alice\'s and the GM\'s copies');
     await settle();
-    // Rolled as Alice's: hers live, the GM's audit copy.
+    // Rolled as Alice's: hers live, the GM's audit copy. playersSeeTargetNumbers is off: the label names no DC.
     expect(savesTo('alice', name)).toEqual([expect.objectContaining({ userId: ids.alice, expression: expect.stringContaining('+17'), secret: true })]);
+    expect(savesTo('alice', name)[0].label).not.toMatch(/DC 27/);
     expect(savesTo('gm', name, 'dice.rolled.secret')).toHaveLength(1);
     for (const who of ['carl', 'spec'] as const) {
       expect(savesTo(who, name)).toEqual([]);
       expect(await historyOf(who, name)).toEqual([]);
     }
-    expect(await historyOf('alice', name)).toHaveLength(1);
+    expect(await historyOf('alice', name)).toEqual([expect.not.objectContaining({ label: expect.stringMatching(/DC 27/) })]);
     expect(await historyOf('gm', name)).toHaveLength(1);
+  });
+
+  it('names the DC in that player\'s label once playersSeeTargetNumbers is on', async () => {
+    await switchTo(true);
+    const name = `Ward ${randomUUID().slice(0, 6)}`;
+    await zoneSave('wolf', 8, name);
+    await until(() => savesTo('alice', name).length > 0, 'Alice\'s copy');
+    expect(savesTo('alice', name)[0].label).toMatch(/DC 27/);
+  });
+
+  it('keeps a hidden trigger\'s save on it the GM\'s alone: that player is sent nothing, not its name nor its DC', async () => {
+    const name = `Glyph ${randomUUID().slice(0, 6)}`;
+    await triggerSave('wolf', 10, name);
+    await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
+    await settle();
+    expect(savesTo('gm', name)).toEqual([expect.objectContaining({ userId: ids.gm, label: expect.stringContaining('DC 27'), secret: true })]);
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(JSON.stringify(heard[who])).not.toContain(name);
+      expect(await historyOf(who, name)).toEqual([]);
+    }
   });
 });
 
 describe('a PC, a sheet every member reads', () => {
-  it('keeps its zone save the table\'s', async () => {
+  it('keeps its zone save the table\'s, without the DC while playersSeeTargetNumbers is off', async () => {
     const name = `Beam ${randomUUID().slice(0, 6)}`;
     await zoneSave('pc', 6, name);
     await until(() => savesTo('carl', name).length > 0, 'Carl\'s copy');
     expect(savesTo('carl', name)[0]).toMatchObject({ secret: false });
+    expect(savesTo('carl', name)[0].label).not.toMatch(/DC 27/);
     expect(savesTo('spec', name)).toHaveLength(1);
     expect(await historyOf('carl', name)).toHaveLength(1);
+  });
+
+  it('keeps a hidden trigger\'s save on it the GM\'s alone', async () => {
+    const name = `Glyph ${randomUUID().slice(0, 6)}`;
+    await triggerSave('pc', 12, name);
+    await until(() => savesTo('gm', name).length > 0, 'the GM\'s copy');
+    await settle();
+    for (const who of ['alice', 'carl', 'spec'] as const) {
+      expect(JSON.stringify(heard[who])).not.toContain(name);
+      expect(await historyOf(who, name)).toEqual([]);
+    }
   });
 });

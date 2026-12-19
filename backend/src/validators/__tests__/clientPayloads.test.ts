@@ -10,6 +10,9 @@ import path from 'path';
 import type { ZodType } from 'zod';
 import { CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
 import { ReactionResolveSchema } from '../economy';
+import { FormCharacterSchema, FormStartSchema } from '../transform';
+import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
+import { AreaMoveSchema } from '../movement';
 
 const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/services/__tests__/fixtures/clientPayloads.json'), 'utf8')) as Record<string, unknown>;
 
@@ -19,6 +22,12 @@ const SCHEMAS: Record<string, ZodType> = {
   'combat.resolve': CombatEventIdSchema,
   'combat.apply': CombatEventIdSchema,
   'reaction.resolve': ReactionResolveSchema,
+  'character.form.start': FormStartSchema,
+  'character.form.revert': FormCharacterSchema,
+  'character.form.view': FormCharacterSchema,
+  'token.creature.get': TokenCreatureGetSchema,
+  'token.creature.update': TokenCreatureUpdateSchema,
+  'area.move': AreaMoveSchema,
 };
 
 describe('the client\'s payloads', () => {
