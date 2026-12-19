@@ -42,7 +42,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeResult } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
@@ -231,7 +231,7 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
  */
-async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey): Promise<SaveRoller | null> {
+async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = []): Promise<SaveRoller | null> {
   const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
     .flatMap((r) => readEffects([r.effect]) ?? []);
   const sel = { kind: 'save' as const, ability };
@@ -248,7 +248,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-      extra: sheetRollReasons(sheet, sel, mods),
+      extra: [...sheetRollReasons(sheet, sel, mods), ...more],
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
     const form = inForm ? await formViewOf(sheet) : null;
@@ -269,7 +269,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
-    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: rollReasons(sel, mods, {}) });
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, {}), ...more] });
     return { bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id };
   }
   return null;
@@ -301,12 +301,13 @@ export async function rollRowSave(
   io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number },
   /**
    * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the campaign's owner (the
-   * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), and `combat` stores it
-   * with its event and sends it as that says.
+   * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `combat` stores it
+   * with its event and sends it as that says, and `disadvantage` names what gives this save disadvantage (Heightened
+   * Spell), weighed with the creature's own advantage and disadvantage.
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null } | null> {
-  const roller = await saveRoller(campaignId, row, ability);
+  const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named };
