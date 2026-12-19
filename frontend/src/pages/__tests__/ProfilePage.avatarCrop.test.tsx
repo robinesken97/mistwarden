@@ -197,7 +197,7 @@ describe('the Crop Avatar window on a small screen', () => {
     const heading = screen.getByRole('heading', { name: 'Crop Avatar' });
     return {
       dialog: dialog.className,
-      header: heading.closest('div.flex')?.parentElement?.className ?? '',
+      header: heading.closest('div.flex')?.parentElement?.parentElement?.className ?? '',
       close: screen.getByRole('button', { name: 'Close dialog' }).className,
       picture: screen.getByLabelText('Picture to crop').className,
       buttons: screen.getByRole('button', { name: 'Cancel' }).parentElement?.className ?? '',

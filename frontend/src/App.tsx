@@ -49,6 +49,7 @@ const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/It
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
 const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
+const ModalXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ModalX')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
 const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ForcedMove')) : null;
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
@@ -233,6 +234,7 @@ function App() {
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
           {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
+          {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}

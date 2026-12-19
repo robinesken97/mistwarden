@@ -4,6 +4,22 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the dialog's X is a ghost icon button)
+- The X in every dialog head (the shared `Modal`, and the New character chooser) has no fill at rest: the soft ghost button's grey ink, the fill on hover and press. Its 44 px box is the hit area, it keeps the head as tall as before, and the glyph ends on the head's right line, where the footer's buttons end.
+- The X's focus ring shows for the keyboard only: after a click or a tap on what opened the dialog, no ring; after the keyboard, a ring drawn inside the box.
+- A title that wraps to two lines no longer gives the head an off-scale margin: the head keeps its 24 px and pulls back what hangs below the title's last baseline, so the picture is the same.
+- Dev page `/dev/modal-x` (dev builds only) shows a dialog without a tile, a long title, a centred title with pills and the confirm dialog.
+
+### Fixed (zones, pushes and the turn clock together)
+- A zone's, aura's or trigger's dice (entering, a turn's start or end, travelling inside, a ram, a trigger resolved) went to the whole table with the creature's name, also where a player is not sent that creature (a wall, darkness). They are the table's only where every player is sent the creature; else a secret roll, the GM's and the controlling player's, live and in the dice history. A player character's save against that zone follows the same rule.
+- A push's chat line went to every player of a visible token, also one who is not sent it, and named the spell and the caster of a secret combat event. It goes to the players only where every one of them is sent the pushed creature, before the push and after it, else to the GM alone (live and in the chat history); a pusher some player is not sent is "a point" in it, and a secret event's spell and caster are left out.
+- A surprised caster's player could still move its area (`area.move`, Flaming Sphere, Moonbeam) on the turn it may not act: refused as any other action is.
+- A granted push was lost when its event resolved as the round turned (a reaction card skipped after the caster's End turn, a save another player rolled late, the GM's Skip and pass). It holds until the caster's own next turn begins, on the server and in the push cards.
+- Outside a fight, the second beam of an Eldritch Blast ended the push of the first: an event of the same cast (`groupId`) no longer does.
+- A death save owed from a turn Next Round passed over stayed owed after the creature was healed, so a later drop could roll it at once. It lapses as the creature is healed, stable or dead.
+- Importing an archive with one table rule, or a value of one, that this version does not know dropped every table rule without a word. It drops that one alone.
+- `campaign.settings.updated` carries `playersSeeTargetNumbers`, and is sent when a save changes only that, so every open page follows the switch.
+
 ### Fixed (an instant spell's area no longer hits again)
 - The area of an instantaneous spell (Fireball, Thunderwave, Cone of Cold) was placed with the spell's dice and save and no clock, so it stayed on the map for good and dealt them again to every creature that walked in or started its turn inside. Placed from the spell (sheet, item, picker), it is now a plain template: Effect Nothing, no dice, no save. Areas of lasting spells (Moonbeam, Spirit Guardians) and ones the DM sets to Damage by hand are unchanged; areas already on a map keep their dice until erased.
 
@@ -18,7 +34,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - After a resolved Thunderwave or Gust of Wind, each creature that failed its save is offered as a push card to the GM and the caster's player; after an Eldritch Blast hit, the same for Repelling Blast where the caster's sheet lists it. Push opens the Push or pull dialog fixed to that push: away from the caster, at most the spell's feet (10, 15, 10). `token.push` takes `eventId`: the server reads the stored event and refuses another creature, more feet, a pull, another origin, an event still rolling or one cancelled by a reaction, and a second push of the same target.
 - A tapped Flaming Sphere or Moonbeam on the map has **Move** for its caster and the GM: tap where it goes, the server previews where it stops, Move sends `area.move`. Moonbeam moves 60 ft, passes over creatures, and costs its caster's action in a fight; the `area.move` answer carries `reach` (`feet`, `cost`).
 - Every refusal of `token.push` and `area.move` ends with a period, the socket handler's own included.
-- A granted push is made in its event's round of the fight (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps its grant.
+- A granted push holds until its caster's own next turn begins (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps its grant.
 - New table rule `playersPushFreely` in `Campaign.rules` (Rules tab, "Players may push or pull creatures", beside Kill features on unseen creatures), off by default, no migration: off, a player's `token.push` needs the event that grants it and the token menu offers players no Push or pull; the GM is never limited.
 - **Upgrading:** existing campaigns read the rule as off, so their players lose the free Push or pull they had (any distance, from a creature they control) until the DM turns "Players may push or pull creatures" on in the Rules tab. Pushes a spell grants, and the GM's own, work as before.
 - The Rules tab has a switch for the table rule "Players see AC and DC" (`playersSeeTargetNumbers`, off by default) beside the other table rules in "At the table". The server already stored it and withheld Armor Class and DC from players unless it is on; only the GM can change it (`PUT /api/campaigns/:id`). The Move button of a tapped area now stands 12 px from the line under it.

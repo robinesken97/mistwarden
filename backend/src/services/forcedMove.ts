@@ -27,7 +27,9 @@
  *   caster or the shover; with a grant (`eventId`) only, unless the campaign's
  *   table rule `playersPushFreely` is on (P8).
  * - **Log:** a system message in the chat says who was moved how far, and
- *   what stopped it; none for a token hidden from the players.
+ *   what stopped it: to the players only where every one of them is sent the
+ *   token before and after it, else to the GM alone. A pusher some player is not sent is "a point"
+ *   to them, and a secret event's spell and caster are left out of their line.
  * - **Unseen creature:** a creature that stops it still stops it (it is
  *   there), but one a player is not sent is neither named nor called a
  *   creature to them: that player's preview and answer say only that it
@@ -36,8 +38,8 @@
  *   (sendSystemMessage's `gmContent`).
  * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
  *   Gust of Wind or Repelling Blast event. The push must go away from the
- *   event's caster, at most the feet the spell grants, once per target, in
- *   the event's round (services/pushGrants.ts); a player sends it for the
+ *   event's caster, at most the feet the spell grants, once per target, until
+ *   the caster's next turn begins (services/pushGrants.ts); a player sends it for the
  *   caster they control, as above. One that moves no square keeps its grant.
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.
@@ -260,6 +262,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     return { ok: true, result: pushSent(walked, sees), moved: false };
   }
 
+  const sentBefore = await everyPlayerSees(actor.campaignId, token.id);
   // Marked before the move, so two pushes of one grant cannot both go; given back if it is refused.
   if (grant && !markPushMade(grant)) return refuse('That push is already made.');
   const written = await withMapsLocked([map.id], async (tx) => {
@@ -292,9 +295,14 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
   }
   const full = pushMessage(token, source, named, walked);
-  if (token.visible !== false) {
-    const shown = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
-    const plain = shown ? full : pushMessage(token, source, named, pushSent(walked, false));
+  // Sent to them where it stood and where it stands: one pushed into their sight was no creature of theirs when the spell met it.
+  const toPlayers = sentBefore && await everyPlayerSees(actor.campaignId, token.id);
+  if (!toPlayers) {
+    await sendSystemMessage(actor.campaignId, null, { action: 'token.push', tokenId: token.id }, full);
+  } else {
+    const seesBlocker = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
+    const from = source && !grant?.secret && await everyPlayerSees(actor.campaignId, source.id) ? source : undefined;
+    const plain = pushMessage(token, from, grant?.secret ? { ...named, source: undefined } : named, pushSent(walked, seesBlocker));
     await sendSystemMessage(actor.campaignId, plain, { action: 'token.push', tokenId: token.id }, plain === full ? undefined : full);
   }
   const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);

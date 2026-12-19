@@ -39,27 +39,42 @@ const thunderwave = (over: Partial<CombatEventSent> = {}): CombatEventSent => ({
 const GRANT: PushCandidate = { key: 'ev1:gob', eventId: 'ev1', mapId: 'm', tokenId: 'gob', fromTokenId: 'ilse', feet: 10, direction: 'away', source: 'Thunderwave', on: 'fail' };
 const walked = (feet: number): ForcedMoveAck => ({ ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: feet, stoppedBy: null } });
 
+/** Round 2, Ilse the caster's turn; the orc acts before her, the goblin after. */
+const FIGHT = { round: 2, currentTokenId: 'ilse' as string | null, combatants: ['orc', 'ilse', 'gob'].map((tokenId) => ({ tokenId })) };
+
 describe('pushCandidates', () => {
   it('offers the DM and the caster\'s player the creature that failed its save, and nobody else', () => {
-    const asGm = pushCandidates([thunderwave()], TOKENS, { userId: 'u-dm', isGm: true, round: 2 });
+    const asGm = pushCandidates([thunderwave()], TOKENS, { userId: 'u-dm', isGm: true, fight: FIGHT });
     expect(asGm).toEqual([GRANT]);
-    expect(pushCandidates([thunderwave()], TOKENS, { userId: 'u-ilse', isGm: false, round: 2 })).toEqual([GRANT]);
-    expect(pushCandidates([thunderwave()], TOKENS, { userId: 'u-other', isGm: false, round: 2 })).toEqual([]);
+    expect(pushCandidates([thunderwave()], TOKENS, { userId: 'u-ilse', isGm: false, fight: FIGHT })).toEqual([GRANT]);
+    expect(pushCandidates([thunderwave()], TOKENS, { userId: 'u-other', isGm: false, fight: FIGHT })).toEqual([]);
   });
 
   it('offers nothing for an event still rolling, of another round, cancelled, or of a spell that pushes nothing', () => {
-    const viewer = { userId: 'u-dm', isGm: true, round: 2 };
+    const viewer = { userId: 'u-dm', isGm: true, fight: FIGHT };
     expect(pushCandidates([thunderwave({ stage: 'rolled' })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ round: 1 })], TOKENS, viewer)).toEqual([]);
     // A fight's event once the fight is over, and one from before the fight.
-    expect(pushCandidates([thunderwave()], TOKENS, { ...viewer, round: null })).toEqual([]);
+    expect(pushCandidates([thunderwave()], TOKENS, { ...viewer, fight: null })).toEqual([]);
     expect(pushCandidates([thunderwave({ round: null })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ reactions: [{ name: 'Counterspell', by: { tokenId: 'x', mapId: 'm', name: 'X' }, cancels: true }] })], TOKENS, viewer)).toEqual([]);
     expect(pushCandidates([thunderwave({ spell: { id: null, name: 'Fireball', slotLevel: 3 } })], TOKENS, viewer)).toEqual([]);
   });
 
+  it('offers it until the caster\'s own next turn begins, also in the next round', () => {
+    const event = thunderwave({ turn: { tokenId: 'ilse', mapId: 'm', name: 'Ilse' } });
+    const at = (round: number, currentTokenId: string | null) => pushCandidates([event], TOKENS, { userId: 'u-ilse', isGm: false, fight: { ...FIGHT, round, currentTokenId } });
+    expect(at(2, 'gob')).toEqual([GRANT]);
+    expect(at(3, 'orc')).toEqual([GRANT]);
+    // A creature the viewer is not sent acts: the server's preview decides.
+    expect(at(3, null)).toEqual([GRANT]);
+    expect(at(3, 'ilse')).toEqual([]);
+    expect(at(3, 'gob')).toEqual([]);
+    expect(at(4, 'orc')).toEqual([]);
+  });
+
   it('offers Repelling Blast on an eldritch blast hit, Gust of Wind 15 ft', () => {
-    const viewer = { userId: 'u-dm', isGm: true, round: null };
+    const viewer = { userId: 'u-dm', isGm: true, fight: null };
     const blast = thunderwave({ round: null, kind: 'attack', against: { kind: 'ac' }, spell: { id: null, name: 'Eldritch Blast', slotLevel: null }, targets: [{ creature: { tokenId: 'gob', mapId: 'm', name: 'Goblin' }, outcome: 'hit' }] });
     expect(pushCandidates([blast], TOKENS, viewer)).toEqual([{ ...GRANT, source: 'Repelling Blast', on: 'hit' }]);
     expect(pushCandidates([thunderwave({ round: null, spell: { id: null, name: 'Gust of Wind', slotLevel: 2 } })], TOKENS, viewer)[0]).toMatchObject({ source: 'Gust of Wind', feet: 15 });
