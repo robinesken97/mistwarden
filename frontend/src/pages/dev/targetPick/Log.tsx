@@ -68,21 +68,23 @@ const DICE_SUMS = typeof window !== 'undefined' && new URLSearchParams(window.lo
 
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure ONE box gap for every symbol (6 px, the plain dice's SYMBOL_GAP), so the
 // symbols of a column share one middle whatever their type (brief 13b; SYMBOL_GAP's 4 px beside a damage symbol moved it 2 px off the dice).
-// Beside a word 8 px (a condition).
+// Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
+// digits, as the dice symbol's 6 px: Robin 18.12., 06b "the same gap on both sides"), which keeps the phone's narrow column at 3.75 rem.
 const SLOT_FIGURE = '1.375rem';
+const SLOT_AMOUNT = '1.25rem';
 const SLOT_WORD = '1.5rem';
 /** A figure's symbol in the slot: the damage type's, else the plain dice (a roll without a solid, as SlotSymbol). Decorative. */
 function FigureSymbol({ type }: { type?: DamageType | null }) {
   return <span className="mr-1.5 flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>;
 }
 /** A total of the right column on its line: the figure centred in the list's one box (--roll-total, in ch: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot (Robin 18.12., 05ck, brief 13b). */
-function TotalOnLine({ type, children }: { type?: DamageType | null; children: ReactNode }) {
-  return <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />}><span className={TOTAL}>{children}</span></OnLine>;
+function TotalOnLine({ type, className, children }: { type?: DamageType | null; className?: string; children: ReactNode }) {
+  return <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={className}><span className={TOTAL}>{children}</span></OnLine>;
 }
 /** A damage amount on its column's line: the figure centred in the list's one box (--dmg-digits, in ch), the type's symbol in the slot. */
 function AmountOnLine({ type, applied, children }: { type: DamageType; applied: boolean; children: ReactNode }) {
   return (
-    <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />}>
+    <OnLine slot={SLOT_AMOUNT} symbol={<span className={cn('flex', SYMBOL_GAP.typed.mr)}><DamageTypeIcon type={type} size={16} /></span>}>
       <span className={cn('min-w-(--dmg-digits) text-center text-base leading-5 lining-nums', applied ? 'font-bold text-ink' : 'text-ink-muted', CAP)} data-applied={applied ? '' : undefined}>{children}</span>
     </OnLine>
   );
@@ -190,6 +192,9 @@ const RING = (children: ReactNode, down = false) => (
   </span>
 );
 const ENTRY = 'group/entry overflow-clip';
+/** The cast's right column in the narrow list: the saves' result column from 21 rem of list; narrower only symbol and figure, at the row's end (no mirrored slot). */
+const CAST_RESULT = '@max-[21rem]:w-auto';
+const CAST_LINE = '@max-[21rem]:grid-cols-[auto_auto_0]';
 /** How far a save is indented under its cast in the wide form (Z1): to the cast's text column, as opened row details (rules 2), from the row tokens. The narrow list keeps its saves on the cast's line. */
 const INDENT = 'pl-[calc(var(--row-ring)+var(--row-lead-gap))]';
 /** The cast's line through its group: down the whole entry (to the ring's middle in the last one), an arm to the save's ring. */
@@ -316,14 +321,14 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       {sums.map(({ type, amount }) => (
         <span key={type ?? 'none'} data-dice-type={type ?? undefined} className="flex h-[1cap] w-full items-center text-base">
           {type && <span className="sr-only">{damageTypeName(type)}</span>}
-          <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} widest={[<span key="t" className={TOTAL}>{total}</span>]}>
+          <OnLine slot={SLOT_FIGURE} symbol={<FigureSymbol type={type} />} className={CAST_LINE} widest={[<span key="t" className={TOTAL}>{total}</span>]}>
             <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
           </OnLine>
         </span>
       ))}
-      <TotalOnLine>{total}</TotalOnLine>
+      <TotalOnLine className={CAST_LINE}>{total}</TotalOnLine>
     </>
-  ) : <TotalOnLine type={totalType}>{total}</TotalOnLine>;
+  ) : <TotalOnLine type={totalType} className={CAST_LINE}>{total}</TotalOnLine>;
   if (wide) {
     return (
       <li data-log-entry="cast" className={cn('row row-lead', ENTRY)} style={{ gridTemplateColumns: wideGrid(false), columnGap: '1rem' }}>
@@ -340,8 +345,9 @@ export function CastEntry({ spell, event, sent, form }: CastProps) {
       {RING(<WandSparkles className="size-5 text-brand-ink" aria-hidden="true" />, sent.targets.length > 0)}
       {/* The boxes under the head's lines, inside the text block: the ring and the total centre on all of it, however many lines the head wraps to (03, 06i). */}
       <div className="row-text">{lines}<div className={NEXT_LINE}>{dice}</div></div>
-      {/* The result column of the saves below (--roll-result): the cast's total on the same line as theirs. */}
-      {totalNode && <span className="row-trail"><span className={RESULT_COLUMN}>{totalNode}</span></span>}
+      {/* From 21 rem of list the result column of the saves below (--roll-result), the cast's total on the same line as theirs. Narrower (a phone's
+          sheet) the column shrinks to symbol and figure at the row's end, as before: the mirrored slot would cost the head 24 px and wrap it. */}
+      {totalNode && <span className="row-trail"><span className={cn(RESULT_COLUMN, CAST_RESULT)}>{totalNode}</span></span>}
     </li>
   );
 }
@@ -451,9 +457,10 @@ export function LogList({ event, spell, form, viewer = 'gm', flags }: { event: C
   // The conditions of the list, for the one word box of the consequence column.
   const words = [...new Set(sent.targets.flatMap((t) => (t.consequences ?? []).flatMap((c) => (c.kind === 'condition' ? [c.condition] : []))))];
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
-  // column also as wide as a struck sum with two marks (28 + H + R, 61 px); a three-digit list widens both.
+  // column also as wide as a struck sum with two marks (28 + H + R, 61 px); a three-digit list widens both. Two digits need 60.9 and 76.4 px:
+  // 3.75 and 4.75 rem keep the phone's lines whole (as before) and move the figure by the rest (0.45 / 0.2 px, OnLine's clamp).
   const columns: Record<string, string> = form === 'narrow'
-    ? { '--dmg-col': amountDigits > 2 ? '4.75rem' : '4.25rem', '--roll-result': digits > 2 ? '6rem' : '5rem' }
+    ? { '--dmg-col': amountDigits > 2 ? '4.5rem' : '3.75rem', '--roll-result': digits > 2 ? '6rem' : '4.75rem' }
     : { '--total-col': digits > 2 ? '8rem' : '7rem' };
   return (
     // Rules R2: 16 px of ink between an entry's lines and to its hairlines.

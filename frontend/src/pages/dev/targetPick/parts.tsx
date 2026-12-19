@@ -8,7 +8,7 @@
 // state symbols (StateIcon).
 // ============================================
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
 import SharedAbilityWord from '@/components/ui/AbilityWord';
@@ -100,9 +100,9 @@ export function DcPart({ dc, ability, className }: { dc: number; ability?: 'dex'
  * every row of a list has its values on one x and its symbols on one x. Numbers size the box themselves (a minimum width in ch); words pass the column's other words as `widest`, laid in the same box unseen. `slot`: the symbol and its gap; the slot never
  * leaves the column, a value too wide to stay centred beside it moves right instead (a long condition, "Incapacitated").
  */
-export function OnLine({ symbol, slot, widest = [], children }: { symbol?: ReactNode; slot: string; widest?: ReactNode[]; children: ReactNode }) {
+export function OnLine({ symbol, slot, widest = [], className, children }: { symbol?: ReactNode; slot: string; widest?: ReactNode[]; /** E.g. a narrow container's own columns. */ className?: string; children: ReactNode }) {
   return (
-    <span className="grid w-full items-center" style={{ gridTemplateColumns: `minmax(${slot},1fr) auto minmax(0,1fr)` }}>
+    <span className={cn('grid w-full grid-cols-(--on-line) items-center', className)} style={{ '--on-line': `minmax(${slot},1fr) auto minmax(0,1fr)` } as CSSProperties}>
       <span aria-hidden="true" className="flex justify-end">{symbol}</span>
       <span className="grid justify-items-center">
         <span className="col-start-1 row-start-1 flex">{children}</span>
