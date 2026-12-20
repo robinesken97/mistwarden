@@ -76,7 +76,7 @@ describe('picking', () => {
     expect(readChoicePicks(data.choices)).toEqual([{ feature: FIGHTER_STYLE, option: 'archery', level: 1 }]);
     expect(data.featuresAndTraits).toEqual([{ name: 'Fighting Style: Archery', description: '', origin: { kind: 'class', owner: 'fighter', level: 1 } }]);
     const [bow] = deriveAttacks(data, collectModifiers({ sheet: data }));
-    expect(bow.toHit.terms).toContainEqual({ label: 'Archery', amount: 2 });
+    expect(bow.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Archery', amount: 2 }));
     expect(view(data, FIGHTER_STYLE)).toMatchObject({ open: 0, picked: [{ option: 'archery', name: 'Archery' }] });
   });
 
@@ -364,7 +364,7 @@ describe("an instance's own choice and options (FeatureMapping rows)", () => {
     expect(error(pickChoice(base, rows, { feature: 'class:test class:rune choice', option: 'Late Rune' }))).toBe('Late Rune needs level 4.');
     const data = ok(pickChoice(base, rows, { feature: 'class:test class:rune choice', option: 'Ward Rune' }));
     expect((data.featuresAndTraits as unknown[])[0]).toMatchObject({ name: 'Ward Rune', effects: [{ name: 'Ward Rune' }], blocksMode: { effects: 'computed' } });
-    expect(fifthEditionArmorClassBreakdown(data).terms).toContainEqual({ label: 'Ward Rune', amount: 1 });
+    expect(fifthEditionArmorClassBreakdown(data).terms).toContainEqual(expect.objectContaining({ label: 'Ward Rune', amount: 1 }));
     expect(view(base, 'class:test class:rune choice')).toBeUndefined();
   });
 

@@ -57,7 +57,7 @@ describe('revival spells', () => {
     const out = reviveSheet(sheet({ deathSaves: { successes: 0, failures: 3 } }), 'Raise Dead', 'p');
     expect(out.hp?.current).toBe(1);
     expect(out.activeEffects).toHaveLength(1);
-    expect(checkTerms(out, 'str', sheetModifiers(out))).toEqual([{ label: 'Returned from death', amount: -4 }]);
+    expect(checkTerms(out, 'str', sheetModifiers(out))).toEqual([{ label: 'Returned from death', amount: -4, kind: 'effect' }]);
     expect(deathSaveBonus(out)).toBe(-4);
     expect(reviveSheet(out, 'Raise Dead', 'q').activeEffects).toHaveLength(1);
   });

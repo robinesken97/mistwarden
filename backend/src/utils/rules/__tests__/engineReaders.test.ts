@@ -93,7 +93,7 @@ describe('passive scores', () => {
     const plain = fifthEditionPassiveBreakdown(sheet(), 'perception');
     const keen = fifthEditionPassiveBreakdown(data, 'perception');
     expect(keen.total).toBe(plain.total + 5);
-    expect(keen.terms).toContainEqual({ label: 'Keen Watcher', amount: 5 });
+    expect(keen.terms).toContainEqual(expect.objectContaining({ label: 'Keen Watcher', amount: 5 }));
     expect(fifthEditionPassiveBreakdown(data, 'investigation').total).toBe(fifthEditionPassiveBreakdown(sheet(), 'investigation').total + 5);
     expect(fifthEditionPassiveBreakdown(data, 'insight').total).toBe(fifthEditionPassiveBreakdown(sheet(), 'insight').total + 2);
     expect(fifthEditionPassiveBreakdown(data, 'perception', 1).total).toBe(keen.total + 1);

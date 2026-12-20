@@ -1,0 +1,64 @@
+// Added for Mistwarden on 2026-12-20.
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import TermParts, { TermName } from '../TermParts';
+import { fifthEditionSkillBreakdown, fifthEditionArmorClassBreakdown, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { breakdownText } from '@/utils/breakdownText';
+
+const sheet = {
+  level: 5, proficiencyBonus: 3,
+  stats: { dexterity: { score: 14, modifier: 2 }, wisdom: { score: 12, modifier: 1 } },
+  skills: { stealth: { proficient: true, expertise: true } },
+};
+
+describe('TermParts', () => {
+  it('draws a skill breakdown as symbol parts and keeps today\'s sentence as its name', () => {
+    const b = fifthEditionSkillBreakdown(sheet, 'stealth');
+    const { container } = render(<TermParts terms={b.terms} />);
+    // The sentence of today, minus the total, is the text a screen reader gets; the parts are hidden from it.
+    expect(container.querySelector('.sr-only')).toHaveTextContent(breakdownText(b).replace(/ = .*/, ''));
+    const parts = container.querySelector('.library-row-parts')!;
+    expect(parts).toHaveAttribute('aria-hidden', 'true');
+    expect(parts.children).toHaveLength(2);
+    expect(parts.querySelector('[data-ability-word="dexterity"]')).toHaveTextContent('DEX');
+    expect(parts.querySelector('[data-term="expertise"] svg')).not.toBeNull();
+    expect([...parts.querySelectorAll('[data-term-amount]')].map((n) => n.textContent)).toEqual(['+2', '+6']);
+  });
+
+  it('keeps what follows an ability name ("Dexterity (max 2)")', () => {
+    render(<TermName term={{ label: 'Dexterity (max 2)', amount: 2, kind: 'ability', key: 'dexterity' }} />);
+    expect(screen.getByText('DEX').closest('[data-term="ability"]')).toHaveTextContent('DEX (max 2)');
+  });
+
+  it('shows a term without a kind, and a spell without a symbol of its own, by its name alone', () => {
+    const terms: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, { label: 'Moonbeam Charm', amount: 1, kind: 'spell' }, { label: 'Poisoned', amount: -2, kind: 'condition' }];
+    const { container } = render(<TermParts terms={terms} />);
+    const [base, spell, poisoned] = [...container.querySelectorAll('.library-row-parts > span')];
+    expect(base).toHaveTextContent('Base 10');
+    expect(base.querySelector('svg')).toBeNull();
+    expect(spell.querySelector('svg')).toBeNull();
+    expect(poisoned.querySelector('svg')).not.toBeNull();
+    expect(container.querySelector('.sr-only')).toHaveTextContent('10 + Moonbeam Charm +1 + Poisoned -2');
+  });
+
+  it('draws a die and a damage type with their symbols, the die without a sign', () => {
+    const terms: BreakdownTerm[] = [{ label: '1d6', amount: 0, kind: 'die', key: '6' }, { label: 'Fire', amount: 0, kind: 'damage', key: 'fire' }];
+    const { container } = render(<TermParts terms={terms} />);
+    const [die, fire] = [...container.querySelectorAll('.library-row-parts > span')];
+    expect(die).toHaveTextContent(/^1d6$/);
+    expect(die.querySelector('svg')).not.toBeNull();
+    expect(fire.querySelector('svg')).not.toBeNull();
+  });
+
+  it('puts the symbols of AC, HP, speed and distance before their names', () => {
+    const terms: BreakdownTerm[] = ['ac', 'hp', 'speed', 'distance'].map((kind) => ({ label: kind, amount: 1, kind: kind as BreakdownTerm['kind'] }));
+    const { container } = render(<TermParts terms={terms} />);
+    container.querySelectorAll('.library-row-parts > span').forEach((part) => expect(part.querySelector('svg')).not.toBeNull());
+  });
+
+  it('draws armor class terms: the armor as an item, Dexterity as an ability', () => {
+    const data = { class: 'Fighter', level: 1, stats: { dexterity: { score: 16, modifier: 3 } }, inventory: [{ name: 'Scale mail', equipped: true, armor: { kind: 'medium', base: 14 } }] };
+    const { terms } = fifthEditionArmorClassBreakdown(data);
+    expect(terms).toEqual([{ label: 'Scale mail', amount: 14, kind: 'item' }, { label: 'Dexterity (max 2)', amount: 2, kind: 'ability', key: 'dexterity' }]);
+  });
+});
