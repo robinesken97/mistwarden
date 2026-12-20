@@ -25,6 +25,7 @@ import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 import { seenBy } from './effects';
 import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
+import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
@@ -361,6 +362,10 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
       if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
       if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
+    } else {
+      // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.
+      const stand = turnEndStand(area, frameOf(map));
+      if (stand) placed = { ...area, anchorX: stand.centre.x, anchorY: stand.centre.y, exact: false };
     }
     if (areaOutsideMap(placed, map)) return { refused: AREA_OUTSIDE_MAP_MESSAGE };
     const audience = actor.role === 'GM' ? area.audience : 'ALL';
