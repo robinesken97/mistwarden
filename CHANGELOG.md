@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (who is in a spell area)
+- A spell area counts every square it covers part of, and a creature when any square it stands on counts, whatever its size; a square that only shares an edge or a corner is left out. A line counts a square by the Rules tab's **Who is in a line**: its middle (the default), a third or a quarter of it covered, or any part touched. Saves, zones, Spike Growth's feet, difficult terrain, glyph bursts and the map's area dots all read it the same way, on hex maps too. The Rules tab's **Who is in an area** set to **Centre** keeps the rule before (the centre of a creature's space); auras always do.
+
 ### Changed (turn state as four fields, the head's X)
 - What a creature still has in its turn (Action, Bonus action, Reaction, Movement) is four equal fields in one row on the sheet's Standard actions, one block (`ui/TurnFields`) in place of the four pills: symbol, name and state ("Ready" or "Used"; Movement "15 / 30 ft" with its bar of the share moved). A tap on one of the first three still marks it by hand. On a phone the names read "Bonus" and "Move". The sword (Action) and the circle with a plus (Bonus action) are placeholder symbols.
 - The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.

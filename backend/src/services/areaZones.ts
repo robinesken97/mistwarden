@@ -96,7 +96,8 @@ import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { currentHpInPlay } from '../utils/characterHp';
-import { areaLights, areaPath, areaWalls, darknessOutlines, pointInArea, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline } from '../utils/areaGeometry';
+import { areaHitFor, areaHitsToken, areaLights, areaPath, areaWalls, darknessOutlines, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type CreatureHit } from '../utils/areaGeometry';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { auraGrantEffect, auraReaches, effectGivesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
@@ -181,8 +182,9 @@ export interface ZoneTarget { areaId: string; characterId?: string; tokenId?: st
 const targetKey = (t: { characterId?: string | null; tokenId?: string | null }) => (t.characterId ? `c:${t.characterId}` : `t:${t.tokenId}`);
 
 /**
- * Who stands in which acting area: each token whose centre is inside, as the
- * row will name it (its character where `characters` holds it, else the token).
+ * Who stands in which acting area: each token it hits (areaHitFor: an aura by
+ * its holder's centre rule, any other by the campaign's), as the row will name
+ * it (its character where `characters` holds it, else the token).
  */
 export function zoneTargets(
   areas: ReadonlyArray<MapArea & { reach?: AuraReach }>,
@@ -194,9 +196,10 @@ export function zoneTargets(
   const out = new Map<string, ZoneTarget>();
   for (const area of areas) {
     const { outline } = areaPath(area, frame);
+    const hit = areaHitFor(area, frame);
     const follow = area.followTokenId ? byId.get(area.followTokenId) : undefined;
     for (const token of tokens) {
-      if (!zoneTouches(area, token, follow) || !pointInArea(outline, tokenCentre(token, frame))) continue;
+      if (!zoneTouches(area, token, follow) || !areaHitsToken(outline, frame, token, hit)) continue;
       const target = token.characterId && characters.has(token.characterId) ? { characterId: token.characterId } : { tokenId: token.id };
       const key = `${area.id}|${targetKey(target)}`;
       if (!out.has(key)) out.set(key, { areaId: area.id, ...target, via: token.id });
@@ -207,17 +210,24 @@ export function zoneTargets(
 
 const MAP_FRAME = {
   campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
-  campaign: { select: { gameSystem: true } },
+  campaign: { select: { gameSystem: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 
 type FramedMap = Prisma.MapGetPayload<{ select: typeof MAP_FRAME }>;
 
-/** The frame an area is worked out in, as the page draws it (MapCanvas areaFrame). */
-export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'feetPerSquare'>, gameSystem?: string | null): AreaFrame {
+/**
+ * The frame an area is worked out in, as the page draws it (MapCanvas areaFrame). With the campaign's `rules` (the stored
+ * value, null included), who is in an area by its table rules `areaHit` and `lineHit` (utils/rules/tableRules.ts, their
+ * defaults where it sets none). Without them, no rule: AreaFrame reads that as `centre`. Every reader of who is in an
+ * area passes the rules; a frame for walls, light, a dispel or an area's own move needs none.
+ */
+export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'feetPerSquare'>, gameSystem?: string | null, rules?: unknown): AreaFrame {
+  const table = rules === undefined ? null : tableRulesOf(rules);
   return {
     width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType, gridOffsetX: map.gridOffsetX, gridOffsetY: map.gridOffsetY,
     feetPerSquare: map.feetPerSquare ?? 5,
     coneRule: gameSystem === 'FANTASY_D20' ? 'quarter-circle' : 'width-equals-distance',
+    ...(table && { areaHit: table.areaHit, lineHit: table.lineHit }),
   };
 }
 
@@ -341,7 +351,7 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     const boundRows = await tx.character.findMany({ where: { id: { in: bound }, campaignId }, select: { id: true, data: true, gameSystem: true } });
     const characters = new Set(boundRows.map((c) => c.id));
     const sheets = new Map(boundRows.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => [c.id, sheetAsRead(c.gameSystem, c.data)]));
-    const frame = frameOf(map, map.campaign.gameSystem);
+    const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
     const applied = await appliedAurasOn(tx, campaignId, [...sheets.keys()], tokens.filter((t) => !t.characterId).map((t) => t.id));
     const zones: AuraArea[] = [...areas, ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
     const byId = new Map(tokens.map((t) => [t.id, t]));
@@ -395,7 +405,7 @@ async function followToken(campaignId: string, mapId: string, tokenId: string): 
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     const token = map && readTokens(map.tokens).find((t) => t.id === tokenId);
     if (!map || !token) return false;
-    const centre = tokenCentre(token, frameOf(map, map.campaign.gameSystem));
+    const centre = tokenCentre(token, frameOf(map, map.campaign.gameSystem, map.campaign.rules));
     await tx.mapArea.updateMany({ where: { id: { in: following.map((a) => a.id) } }, data: { anchorX: centre.x, anchorY: centre.y, exact: true } });
     return true;
   });
@@ -651,16 +661,16 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const tokens = map ? readTokens(map.tokens) : [];
   const token = tokens.find((t) => t.id === event.tokenId);
   if (!map || !token) return;
-  const frame = frameOf(map, map.campaign.gameSystem);
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const turn = turnKey(getCombatState(event.campaignId));
   const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
   const pathKnown = (event.path?.length ?? 0) > 0;
-  const stops = tokenCentre({ ...token, position: event.to }, frame);
   const entered = areas.flatMap((area) => {
     const { outline } = areaPath(area, frame);
+    const hit = areaHitFor(area, frame);
     if (!zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId))) return [];
-    if (!movedInto(outline, frame, token, event.from, event.to, landing, event.path)) return [];
-    const guessed = !landing && !pathKnown && !pointInArea(outline, stops);
+    if (!movedInto(outline, frame, token, event.from, event.to, landing, event.path, hit)) return [];
+    const guessed = !landing && !pathKnown && !areaHitsToken(outline, frame, { ...token, position: event.to }, hit);
     // A guessed crossing does not use the turn's entry up: the GM's Resolve does.
     if (!firstEntry(event.campaignId, turn, area.id, token.id, !guessed)) return [];
     return [{ area, guessed }];
@@ -724,7 +734,7 @@ export async function onAreaTurn(io: Server, campaignId: string, change: TurnCha
     const token = map && change.next ? readTokens(map.tokens).find((t) => t.id === change.next) : undefined;
     if (!map || !token) return;
     // A Wall of Fire deals at a turn's end, not its start.
-    const burning = new Set((await fireWallsOn(map.id, frameOf(map, map.campaign.gameSystem))).flatMap((w) => (w.wall ? [w.wall.id] : [])));
+    const burning = new Set((await fireWallsOn(map.id, frameOf(map, map.campaign.gameSystem, map.campaign.rules))).flatMap((w) => (w.wall ? [w.wall.id] : [])));
     await dealAll(io, campaignId, map.id, token, (await damageRowsOn(campaignId, map.id, token)).filter((h) => !burning.has(h.area.id)), 'turnStart');
   });
 }
@@ -813,6 +823,18 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
 }
 
 /**
+ * The campaign's `areaHit` or `lineHit` changed (routes/campaigns.ts): each of its maps with an area works out its zones
+ * again, so a creature that counts only since the change gets its zone's row and one that no longer counts loses it.
+ * Rows only: no dice on entering and no trigger, for nobody moved. Auras read no table rule and stay as they are.
+ */
+export async function zonesAfterAreaRule(campaignId: string): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId, areas: { some: { kind: 'area' } } }, select: { id: true } });
+  if (maps.length === 0) return;
+  const io = getSocketInstance();
+  for (const map of maps) await syncZones(io, campaignId, map.id);
+}
+
+/**
  * Effects that give an aura were put on or ended (a generic aura from a spell: cast, its concentration broken, its duration run
  * out): the zones of each map with a token of their creatures are worked out again. A no-op for effects that give none.
  */
@@ -840,16 +862,17 @@ export function timesDice(dice: string, times: number): string | null {
 }
 
 /**
- * The feet a token travels inside an area along a path: each step whose
- * square puts its centre inside counts the map's feet per square (a diagonal
- * one square, 5E). `from` is not counted: entering the area is a step into it.
+ * The feet a token travels inside an area along a path: each step to a square
+ * where the area hits it (areaHitsToken by `hit`) counts the map's feet per
+ * square (a diagonal one square, 5E). `from` is not counted: entering the area
+ * is a step into it.
  */
-export function feetInside(token: Token, from: { x: number; y: number }, path: ReadonlyArray<{ x: number; y: number }>, outline: ReturnType<typeof areaPath>['outline'], frame: AreaFrame): number {
+export function feetInside(token: Token, from: { x: number; y: number }, path: ReadonlyArray<{ x: number; y: number }>, outline: AreaOutline, frame: AreaFrame, hit: CreatureHit): number {
   let feet = 0;
   let prev = from;
   for (const cell of path) {
     if (cell.x === prev.x && cell.y === prev.y) continue;
-    if (pointInArea(outline, tokenCentre({ ...token, position: cell }, frame))) feet += frame.feetPerSquare;
+    if (areaHitsToken(outline, frame, { ...token, position: cell }, hit)) feet += frame.feetPerSquare;
     prev = cell;
   }
   return feet;
@@ -874,13 +897,13 @@ async function pathDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const token = tokens.find((t) => t.id === event.tokenId);
   // A rider is carried: its mount travels.
   if (!map || !token || token.mountedOn) return;
-  const frame = frameOf(map, map.campaign.gameSystem);
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const from = { x: Math.round(event.from.x), y: Math.round(event.from.y) };
   const path = event.path && event.path.length > 0 ? event.path.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })) : straightPath(from, event.to);
   for (const area of areas) {
     const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
     if (!zoneTouches(area, token, follow)) continue;
-    const steps = Math.floor(feetInside(token, from, path, areaPath(area, frame).outline, frame) / 5);
+    const steps = Math.floor(feetInside(token, from, path, areaPath(area, frame).outline, frame, areaHitFor(area, frame)) / 5);
     const dice = steps > 0 ? timesDice(area.damage!, steps) : null;
     if (!dice) continue;
     await bestEffort('area.damage', async () => zoneDamage(io, event.campaignId, area, await rowFor(event.campaignId, area, token), token, follow, 'moved', undefined, dice));
@@ -899,7 +922,7 @@ async function turnEndDamage(io: Server, campaignId: string, mapId: string, toke
   if (areas.length === 0) return;
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
   if (!map) return;
-  const frame = frameOf(map, map.campaign.gameSystem);
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const tokens = readTokens(map.tokens);
   for (const area of areas) {
     const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
@@ -969,12 +992,11 @@ async function burningTurnEnd(io: Server, campaignId: string, mapId: string, tok
   if (token.type === 'object') return;
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
   if (!map) return;
-  const frame = frameOf(map, map.campaign.gameSystem);
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const walls = await fireWallsOn(mapId, frame);
   if (walls.length === 0) return;
-  const at = tokenCentre(token, frame);
   for (const { side, wall } of walls) {
-    const inside = [side, ...(wall ? [wall] : [])].some((a) => pointInArea(areaPath(a, frame).outline, at));
+    const inside = [side, ...(wall ? [wall] : [])].some((a) => areaHitsToken(areaPath(a, frame).outline, frame, token, areaHitFor(a, frame)));
     const dealer = wall?.damage ? wall : side;
     if (!inside || !dealer.damage) continue;
     await bestEffort('area.damage', async () => zoneDamage(io, campaignId, dealer, await rowFor(campaignId, dealer, token), token, undefined, 'turnEnd'));
