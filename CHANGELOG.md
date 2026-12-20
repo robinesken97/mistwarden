@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (heads and rows start on the content line)
-- A block header's icon (Inventory, Equipment) and the icons of an action sheet's rows ("More for ..") start with their ink on the content's left line, as the words under them do, where the icon's own air used to push the ink 0.8 to 3.3 px right. The icon's ink box is read from its geometry (`ui/inkInset.ts`) and the box moved by it, so the words, the gap to them and the row's centring stay where they were.
+- A block header's icon (Inventory, Equipment) and the icons of an action sheet's rows ("More for ...") start with their ink on the content's left line, as the words under them do, where the icon's own air used to put the ink 0.8 to 3.3 px right. The icon's ink box is read from its geometry (`ui/inkInset.ts`). In a head the whole head moves left by that inset (2.5 px for the Backpack and the Shield; icon, the 8 px gap and the words stay together); in a sheet row the words stay in their column and the gap from the icon's box to them grows by it (12 px to 12.8 to 15.3 px).
 - The AI help panel's title tile is the title tile every other title has, no darker fill of its own.
 
 ### Fixed (advantage mark)
