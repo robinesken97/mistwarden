@@ -10,10 +10,11 @@
 //   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
 //                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
 //                                           die and bin beside the row's end, else one ... menu)
+//   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
-//   ?c=overview&state=empty|filled|long|error   Party overview dialog
+//   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
-//   ?c=info (?player)                        Campaign info dialog
+//   ?c=info (?player; ?role=x | plain: round 13c variants of the role pill)  Campaign info dialog
 //   ?c=roster&state=empty|filled|long        Tokens, in the Party tab (GM only)
 //   ?sheet                                   (with ?c=initiative) the phone's real panel: the Initiative tab's panel as SessionPanels draws it, in DesktopTable's phone dock (full width, from the top to the 57 px tab row,
 //                                           tall header, finger-controls), whose class strings are copied from DesktopTable (checked 2026-12-16 against dev 60ebee1e), not imported
@@ -40,11 +41,13 @@ import { PanelHeader } from '@/components/ui/PanelHeader';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Info as InfoIcon } from 'lucide-react';
 import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
 const params = new URLSearchParams(window.location.search);
+/** ?role=x | plain: the role pill's round 13c variants. */
+const ROLE_LOOK = params.get('role') === 'x' ? 'x' : params.get('role') === 'plain' ? 'plain' : 'pill';
 /** ?n=24: that many fighters, whatever the state holds. */
 const COUNT = Number(params.get('n')) || 0;
 /** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
@@ -85,7 +88,7 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
@@ -172,8 +175,8 @@ function Tools() {
 
 function Info() {
   return (
-    <Modal open onClose={noop} title="Campaign info" size="sm">
-      <CampaignInfo onLeft={noop} />
+    <Modal icon={InfoIcon} open onClose={noop} title="Campaign info" size="sm">
+      <CampaignInfo onLeft={noop} roleLook={ROLE_LOOK} />
     </Modal>
   );
 }
@@ -200,7 +203,7 @@ function Roster() {
 const INDEX: Array<[string, string]> = [
   ['initiative, filled', '?c=initiative'], ['initiative, empty', '?c=initiative&state=empty'], ['initiative, long', '?c=initiative&state=long'], ['initiative, not started', '?c=initiative&open=prepared'],
   ['initiative, player', '?c=initiative&player'], ['initiative, add dialog', '?c=initiative&open=add'], ['initiative, end combat', '?c=initiative&open=endCombat'],
-  ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'],
+  ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'], ['overview, inspiration as points', '?c=overview&points'],
   ['session, preparation', '?c=session&open=prep'], ['session, running', '?c=session&open=running'], ['session, paused', '?c=session&open=paused'], ['session, end dialog', '?c=session&open=end'],
   ['session, empty history', '?c=session&open=running&state=empty'], ['session, long history', '?c=session&open=running&state=long'], ['session, history error', '?c=session&open=running&state=error'], ['session, player', '?c=session&open=running&player'],
   ['level-up head', '?c=levelup'], ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
@@ -214,7 +217,7 @@ export default function Combat() {
       <Page title="Combat and session (dev)">
         {which === 'initiative' && (SHEET ? <Sheet /> : <Initiative />)}
         {which === 'tools' && <Tools />}
-        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval onClose={noop} />}
+        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval inspirationAsPoints={params.has('points')} onClose={noop} />}
         {which === 'session' && <Session session={session} />}
         {which === 'info' && <Info />}
         {which === 'levelup' && <LevelUp />}

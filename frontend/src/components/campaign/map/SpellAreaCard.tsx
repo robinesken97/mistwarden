@@ -30,7 +30,7 @@ import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
-import { SpellSymbolContent } from '@/components/campaign/TokenSymbol';
+import { DiscContent } from '@/components/campaign/TokenSymbol';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
@@ -600,7 +600,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
           return (
             <EffectRow
               key={area.id}
-              icon={<SpellSymbolContent {...symbol} />}
+              icon={<DiscContent src={symbol.src} icon={symbol.icon} />}
               ring={symbol.ring}
               tier={symbol.tier}
               name={area.label ?? (area.kind === 'trigger' ? 'Trigger' : 'Area')}

@@ -131,6 +131,21 @@ describe('Recharge 5–6, at the start of the creature\'s turn', () => {
     expect(gmStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { legendary: { used: 0, left: 3 }, recharge: [{ key: 'Fire Breath', ready: back }] } });
   });
 
+  it('is rolled by the seated GM, not by an owner who handed the seat over and is a player now', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { ownerId: playerId } });
+    try {
+      await setTokens({}, { creatureState: { spent: ['Fire Breath'], legendaryUsed: 3 } });
+      await start();
+      await until(() => !!saidOf('Fire Breath:'));
+      const roll = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } });
+      expect(roll).toMatchObject({ purpose: 'Recharge: Fire Breath (Recharge 5-6)', secret: true, userId: gmId });
+      // Nothing of it reached the old owner live (the afterEach checks the rest).
+      expect(toPlayer.filter((p) => p.event.startsWith('dice.rolled'))).toEqual([]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { ownerId: gmId } });
+    }
+  });
+
   it('rolls nothing for an entry that is ready', async () => {
     await start();
     await sleep(300);
@@ -159,6 +174,7 @@ describe('Regeneration, the Troll\'s turn-start hook', () => {
     toGm = [];
     await next(); await next(); await next();
     await until(async () => (await tokenOf('troll')).hp?.current === 45);
+    await until(() => !!saidOf('Regeneration:'));
     expect(saidOf('Regeneration:')).toBe('Regeneration: heals 10');
   });
 

@@ -22,7 +22,7 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { Info } from 'lucide-react';
+import { Info, MapPin } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -138,10 +138,12 @@ export default function PreparingBanner() {
   );
   const confirm = (
     <Modal
+      icon={MapPin}
       open={tableSwitch.pending !== null}
       onClose={tableSwitch.cancel}
       title="Bring everyone here"
-      size="sm"
+      // md, not sm: beside the title's tile "Bring everyone here" would wrap in 24 rem (ui-design-rules §7, nothing wraps needlessly).
+      size="md"
       closeDisabled={tableSwitch.switching}
     >
       {tableSwitch.pending && (
@@ -152,6 +154,7 @@ export default function PreparingBanner() {
           onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
           onCancel={tableSwitch.cancel}
           isSwitching={tableSwitch.switching}
+          plain
         />
       )}
     </Modal>

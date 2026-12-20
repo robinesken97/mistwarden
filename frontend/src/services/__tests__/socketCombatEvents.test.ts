@@ -1,5 +1,5 @@
 /**
- * The combat event methods of the socket client (Mistwarden, 2026-12-19): each sends its payload as the server's
+ * The combat event, form, creature and area methods of the socket client (Mistwarden, 2026-12-19): each sends its payload as the server's
  * validator reads it (fixtures/clientPayloads.json, which backend/src/validators/__tests__/clientPayloads.test.ts runs
  * through the validators), waits for the acknowledgement, and says a refusal once through the `error` listeners.
  */
@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import payloads from './fixtures/clientPayloads.json';
 import type { CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
+import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
 class FakeSocket {
@@ -98,16 +99,45 @@ describe('the combat event methods', () => {
 
   it('counts a request without a connection as not made, and sends nothing', async () => {
     current().connected = false;
-    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server' });
+    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true });
     expect(current().asked).toEqual([]);
+  });
+
+  it('sends the form, creature and area requests as the fixture has them', async () => {
+    for (const request of payloads['character.form.start']) await client.startForm(request as FormStartRequest);
+    await client.revertForm('char-1');
+    await client.viewForm('char-1');
+    await client.getCreature('map-1', 'dragon');
+    for (const request of payloads['token.creature.update']) await client.updateCreature(request as CreatureUpdateRequest);
+    await client.moveArea(payloads['area.move'][0]);
+    expect(current().asked).toEqual([
+      ...payloads['character.form.start'].map((data) => ({ event: 'character.form.start', data })),
+      { event: 'character.form.revert', data: payloads['character.form.revert'][0] },
+      { event: 'character.form.view', data: payloads['character.form.view'][0] },
+      { event: 'token.creature.get', data: payloads['token.creature.get'][0] },
+      ...payloads['token.creature.update'].map((data) => ({ event: 'token.creature.update', data })),
+      { event: 'area.move', data: payloads['area.move'][0] },
+    ]);
+  });
+
+  it('says a refused change once, and a refused read not at all', async () => {
+    current().answer = { ok: false, error: 'Only the DM can see a creature\'s legendary actions and recharges' };
+    await client.getCreature('map-1', 'dragon');
+    await client.viewForm('char-1');
+    expect(said).toEqual([]);
+    current().answer = { ok: false, error: 'It has no use of Wild Shape left' };
+    expect(await client.startForm(payloads['character.form.start'][0] as FormStartRequest)).toEqual({ ok: false, error: 'It has no use of Wild Shape left' });
+    expect(said).toEqual(['It has no use of Wild Shape left']);
   });
 
   it('hands combat.event and combat.save.prompt to their listeners', () => {
     const events: unknown[] = [];
     client.onCombatEvent((e) => events.push(e));
     client.onCombatSavePrompt((p) => events.push(p));
+    client.onCreatureState((c) => events.push(c));
     current().fire('combat.event', { id: 'event-1' });
     current().fire('combat.save.prompt', { eventId: 'event-1', tokenId: 'pc' });
-    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', tokenId: 'pc' }]);
+    current().fire('token.creature.state', { mapId: 'map-1', tokenId: 'dragon', creature: {} });
+    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
   });
 });

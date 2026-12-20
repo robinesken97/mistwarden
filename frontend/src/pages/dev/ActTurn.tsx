@@ -5,7 +5,7 @@
 // build). The sheet's Actions section in a fight (the turn card: Bonus
 // action used, Dodge active), the Grapple contest before and after the
 // target's roll, the opportunity attack card, and the Rules tab's
-// Automation with the Time to react row. Names are SRD 5.1 or invented.
+// Automation with the Time to react row. ?choice=a | b: the draft of a reaction card with several reactions (ReactionChoice.tsx). Names are SRD 5.1 or invented.
 // ============================================
 
 import { useState } from 'react';
@@ -18,7 +18,9 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import { ContestCard, ReactionCard, turnSheetKey } from '@/components/campaign/TurnPrompts';
+import ReactionChoice from './ReactionChoice';
+import { ContestCard, ReactionCard } from '@/components/campaign/TurnPrompts';
+import { turnSheetKey } from '@/hooks/useSheetOf';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
 import { SettingsCard } from '@/components/ui/SettingsBlocks';
 import { AUTOMATION_DEFAULTS } from '@/constants/automation';
@@ -75,6 +77,12 @@ const OFFER: ReactionOffer = {
   id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann',
   triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: 'Cult Fanatic leaves your reach.', mode: 'auto', expiresAt: null,
 };
+/** ?event: a combat event hits the reactor, one reaction to take. */
+const HIT_OFFER: ReactionOffer = {
+  ...OFFER, id: 'r2', kind: 'event', eventId: 'ev-1', text: "Cult Fanatic's attack hits you.", options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+};
+
+const CHOICE = new URLSearchParams(window.location.search).get('choice');
 
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 
@@ -110,7 +118,8 @@ export default function ActTurn() {
           <div className="flex flex-col gap-6">
             <div data-act="contest-before"><ContestCard contest={BEFORE} isGm userId="gm" onDone={() => {}} /></div>
             <div data-act="contest-after"><ContestCard contest={AFTER} isGm userId="gm" onDone={() => {}} /></div>
-            <div data-act="reaction"><ReactionCard offer={OFFER} isGm={false} /></div>
+            {(CHOICE === 'a' || CHOICE === 'b') && <div data-act="reaction-choice"><ReactionChoice variant={CHOICE} /></div>}
+            <div data-act="reaction"><ReactionCard offer={new URLSearchParams(window.location.search).has('event') ? HIT_OFFER : OFFER} isGm={false} /></div>
           </div>
           <div data-act="automation" className="min-[820px]:col-span-2 min-[1440px]:col-span-1">
             <SettingsCard title="Automation" note="What the table does for you, and what stays with the players and the DM. A number can always be typed over, for real dice.">

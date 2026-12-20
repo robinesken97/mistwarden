@@ -1,16 +1,19 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, EyeOff, PartyPopper, Skull, Target, User } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Dices, EyeOff, PartyPopper, Skull, Target, User } from 'lucide-react';
+import Tooltip from '@/components/ui/Tooltip';
 import { StatusPill } from '@/components/ui';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What } from '@/components/ui/FeedLine';
 import { dieForExpression } from '@/utils/rollFormula';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DieBox, { DieRow } from '@/components/ui/DieBox';
+import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
+import OnLine from '@/components/ui/OnLine';
 import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects';
-import { damageByType } from '@/utils/rules/effects/damageParts';
 import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, damageTermTypes, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
@@ -25,52 +28,128 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// Smaller words in a 16 px line, placed by eye (Robin 15.12., variant C): the small words on the middle of the label's capitals,
-// then the label and the pill 1 px (--row-lift) up, and the lowercase time .25 px over the name's middle.
-const MID_12 = '[vertical-align:.119em]';
+// The lowercase time beside a name, placed by eye (Robin 15.12., variant C): .25 px over the name's middle.
 /** The lowercase time beside a name, .25 px over its middle; the sheet's roll log sets its cards' time the same way. */
 export const TIME_LINE = '[vertical-align:.069em]';
-// The small word is centred on the label's capitals (its 12 px capitals hang .119 em under the label's 16 px ones) and stands --row-lift under that
-// centre: the label and the pill are 1 px over it. The label itself sits where its capitals are --row-l2 under the name.
-const SMALL_DROP = '[vertical-align:calc(.119em-var(--row-lift))]';
-// One word of the kind or damage column of an entry's label line.
-const SMALL_WORD = 'text-xs leading-4 font-bold uppercase tracking-[.05em] whitespace-nowrap';
+// One word of the kind or damage column of an entry's label line: 14 px capitals on the label's baseline (rules §6, Robin 16.12. "D", 18.12. R4).
+const SMALL_WORD = 'text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap';
 // Every gap between two lines of an entry, and between a wrapped part and the part before it: --row-l2 of ink.
 const LINE_GAP = 'mt-(--row-l2)';
-/** The total's column: one width for every card of a list (the list sets --roll-total to its longest), the number centred in it, in capitals only. */
-export const TOTAL = cn('min-w-[var(--roll-total,2ch)] text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
+/**
+ * The list of a dice log (rules §6, the dice panel and the sheet's roll log alike): 16 px of ink from the hairline to an entry's first words,
+ * between all its lines and from its last words to the next hairline. A text that wraps keeps the same 16 px between its own lines (Robin
+ * 19.12., "Meteor / Swarm" stood 8.5 apart): every line of an entry is one pitch, its capitals and --row-l2 (--row-l2-lh, which the rows'
+ * second lines use; the titles take it here). Only where text-box trims the capitals: without it a line box keeps its 20 px.
+ */
+export const LOG_AIR = '[--row-air:1rem] [--row-l2:1rem] supports-[text-box:trim-both_cap_alphabetic]:[--row-l2-lh:calc(1cap+var(--row-l2))] [&_.row-title]:leading-(--row-l2-lh)';
+/** A total: 24 px extrabold, on its capitals. Its box is as wide as the list's widest total (WIDEST, laid in it unseen by OnLine). */
+export const TOTAL = cn('text-center text-2xl leading-8 font-extrabold lining-nums text-ink', CAP);
+/** The list's totals (--roll-widest, set by widestTotal), a line each in an empty TOTAL span's ::after: OnLine lays it unseen in every figure box of the list, so every box is as wide as the widest of them by its own advance. */
+const WIDEST = <span className={cn(TOTAL, 'after:whitespace-pre after:content-(--roll-widest)')} />;
 
 /**
- * The right column of an entry, the same width for every entry of a list so every total is centred on one line: the area the total
- * and the groups of a typed sum (symbol and sum) are centred in (--roll-total, or the widest group, --roll-group), and, where an entry
- * has one type, the slot (--roll-slot, 0 or 1) left of it that holds the symbol beside the total. 24 px type, so ch is the total's.
+ * The right column of an entry (rules §2, Robin 19.12., A4 "flush on the right edge"): the list's one figure box, as wide as its widest total
+ * (WIDEST), flush on the row's right line, the symbol's slot (SLOT_FIGURE) left of it, so every figure of the list is centred on one line and
+ * every symbol stands on one x, and the widest figure ends on the card's content line. A typed sum sits in the total's box (SumOnLine).
  */
-export const RIGHT_COLUMN = 'flex min-w-[calc(max(var(--roll-total,2ch),1.5rem+var(--roll-group,0)*1ch)+var(--roll-slot,1)*1.5rem)] flex-col items-stretch gap-y-(--row-l2) pl-[calc(var(--roll-slot,1)*1.5rem)] text-2xl';
+export const RIGHT_COLUMN = 'flex flex-col items-stretch gap-y-(--row-l2) text-2xl font-extrabold';
 
-/**
- * The style a list of rolls sets: one total column as wide as the longest total (`extra`: totals of other cards in the list, as
- * text), as wide as the widest group of symbol and sum of a roll with several types (in the total's own ch: a 16 px sum is 2/3 of
- * it), and with the slot for the symbol of a roll with one type.
- */
+/** The style a list of rolls sets: --roll-widest, its totals (`extra`: totals of other cards in the list, as text), for the one figure box (WIDEST). */
 export function rollColumns(rolls: readonly DiceRolledEvent[], extra: readonly string[] = []): CSSProperties {
-  const digits = Math.max(2, ...rolls.map((r) => String(r.result).length), ...extra.map((t) => t.length));
-  const typed = rolls.map((r) => (damageByType(r) ?? []).filter((sum) => sum.type));
-  const group = Math.max(0, ...typed.filter((sums) => sums.length > 1).map((sums) => (2 / 3) * Math.max(...sums.map((sum) => String(sum.amount).length))));
-  return { '--roll-total': `${digits}ch`, '--roll-group': group, '--roll-slot': 1 } as CSSProperties;
+  return widestTotal([...rolls.map((r) => String(r.result)), ...extra]);
 }
 
-/** The symbol of a number of the right column, in the 24 px slot left of it: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative. */
-export function SlotSymbol({ type }: { type?: DamageType | null }) {
+/** --roll-widest for a list's totals as text (rollColumns, the target-pick dev log): every distinct one, a line each (CSS "\A"), as one CSS string. */
+export function widestTotal(totals: readonly string[]): CSSProperties {
+  const lines = [...new Set(totals.filter(Boolean))];
+  return (lines.length ? { '--roll-widest': `"${lines.join('\\A ')}"` } : {}) as CSSProperties;
+}
+
+/**
+ * The box gap between a symbol and its number, one token for the result column and the damage column (Robin 18.12., 06b: the same gap
+ * on both sides). Measured in ink, not in boxes: a damage symbol's drawing carries 2.5 px of air in its 16 px box and the plain dice
+ * symbol's 1 px, so 4 px beside the damage symbol and 6 px beside the dice are both about 7.3 px between the drawn symbol and the digits.
+ */
+export const SYMBOL_GAP = { typed: { gap: 'gap-1', mr: 'mr-1' }, plain: { gap: 'gap-1.5', mr: 'mr-1.5' } } as const;
+
+/**
+ * The slot of a figure's symbol in a value column (OnLine): the 16 px symbol and ONE box gap for every symbol (6 px, the plain dice's
+ * SYMBOL_GAP), so the symbols of a column share one middle whatever their type (round 13b; SYMBOL_GAP's 4 px beside a damage symbol moved it
+ * 2 px off the dice).
+ */
+export const SLOT_FIGURE = '1.375rem';
+
+/** A figure's symbol in the slot: the damage type's, else the plain dice (a roll without a solid, as the ring's). Decorative (OnLine hides its slot). */
+export function FigureSymbol({ type }: { type?: DamageType | null }) {
+  return <span className="mr-1.5 flex">{type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}</span>;
+}
+
+/**
+ * A total of the right column on the column's own line (Robin 18.12., 05ck, round 13b): the figure centred in the list's one box
+ * (WIDEST: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot left of it.
+ */
+export function TotalOnLine({ type, centre = false, bare = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; /** No symbol: the row's ring already says it is a roll (the GM's cards). The slot stays, so the figure keeps its place. */ bare?: boolean; className?: string; children: ReactNode }) {
+  return <OnLine slot={SLOT_FIGURE} end={!centre} symbol={bare ? undefined : <FigureSymbol type={type} />} className={className} widest={[WIDEST]}><span className={TOTAL}>{children}</span></OnLine>;
+}
+
+/**
+ * A typed sum over the total (a roll of several damage types): the 16 px sum in the total's box (WIDEST, laid in it unseen, no height), so
+ * its figure stands on the total's line and its symbol in the total's slot. The line is as tall as the sum's capitals.
+ */
+export function SumOnLine({ type, amount, centre = false, className }: { type?: DamageType | null; amount: number; centre?: boolean; className?: string }) {
+  // The first line gives its symbol's overhang back above it ((16 px - the 16 px capitals) / 2), so the column's box starts at the symbol's top
+  // and the row's air is measured to it (rules §6: 16 px from the hairline to the first ink, r14a2, Meteor Swarm).
   return (
-    <span aria-hidden="true" className="absolute inset-y-0 right-full mr-u8 flex items-center">
-      {type ? <DamageTypeIcon type={type} size={16} /> : <Dices className="size-4 text-ink-secondary" />}
+    <span data-dice-type={type ?? undefined} data-dice-sum="" className="flex h-[1cap] w-full items-center text-base first:mt-[calc((1rem-1cap)/2)]">
+      {type && <span className="sr-only">{damageTypeName(type)}</span>}
+      <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}>
+        <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
+      </OnLine>
     </span>
   );
 }
 
-/** A number of the right column with its symbol in the slot, centred in the number column. */
-export function TotalLine({ type, children }: { type?: DamageType | null; children: ReactNode }) {
-  return <span className="relative flex justify-center"><SlotSymbol type={type} />{children}</span>;
+/**
+ * The total under typed sums (rules §6: stacked symbols one even step apart, the total's included): its line pulled up by half the
+ * difference of the two cap heights (the total's 24 px capitals against the sums' 16 px ones: 1cap / 6 at 24 px), so its symbol is one
+ * sum step under the last sum's. The ink between the last sum and the total is that much under --row-l2.
+ */
+export const AFTER_SUMS = 'text-2xl -mt-[calc(1cap/6)]';
+
+/**
+ * A variant for the dev pages (?grid=shared, r14a2; not a rule yet): a row whose right column is several lines (typed sums over the total,
+ * Robin 19.12.: "nicht schwebend") on one line grid with the text.
+ * Text block and column stand at the row's top, not centred, so the n-th sum stands on the n-th line of the text (both 16 px words, one
+ * pitch: their capitals and --row-l2). The text starts as far down as the first sum's symbol overhangs its capitals, so that symbol is the
+ * row's first ink, --row-air under the hairline, and the name's capitals and the first sum's share one top. Lines of another height (a row of
+ * dice boxes, the fold) keep their own 16 px; from there the sums keep their even step instead (rules §6).
+ */
+export const ON_TEXT_LINES = '[&>.row-text]:self-start [&>.row-text]:text-base [&>.row-text]:pt-[calc((1rem-1cap)/2)] [&>.row-trail]:self-start';
+
+/**
+ * The outcome column of a roll against a number (Robin 18.12., 03/03b/06b/06g): one fixed width for every entry of a list
+ * (--roll-result), the outcome word, the total above it or a status pill centred on its one middle line, with or without a number.
+ */
+export const RESULT_COLUMN = 'flex w-[var(--roll-result,6rem)] shrink-0 flex-col items-center justify-center gap-y-(--row-l2)';
+
+/**
+ * An ordinary entry in a list that holds combat events (rules §2: every figure of a value column on ONE line, Robin's repeated rule): its
+ * column is the events' result column (--roll-result, set by the list) and its total stands on that column's middle with the symbol's slot
+ * mirrored, the line the outcome words of the events' rows are centred on. From 56 rem of list the events' wide form takes over, whose totals
+ * stand flush on the card's content line: so do these (the list is the container, @container).
+ */
+export const ON_RESULT_COLUMN = { column: 'w-(--roll-result,4.75rem) @min-[56rem]:w-auto', line: '@min-[56rem]:grid-cols-[minmax(1.375rem,1fr)_auto_0]' };
+
+/**
+ * The outcome of a roll against a number, as the log words it (rules: Hit / Miss, Critical written out, Success / Fail): 16 px bold in its
+ * colour, on its capitals. `critical`: "Critical" over its word, in the word's colour, the two centred on each other.
+ */
+export function OutcomeWord({ outcome, critical = false }: { outcome: 'success' | 'fail' | 'hit' | 'miss' | 'critical' | null | undefined; critical?: boolean }) {
+  if (!outcome) return null;
+  const good = outcome === 'success' || outcome === 'hit' || outcome === 'critical';
+  const word = cn('text-base leading-5 font-bold whitespace-nowrap capitalize', good ? 'text-success-ink' : 'text-danger-ink', CAP);
+  if (!critical) return <span data-outcome={outcome} className={word}>{outcome}</span>;
+  return <span data-outcome={outcome} data-critical="" className="flex flex-col items-center gap-y-(--row-l2)"><span className={word}>Critical</span><span className={word}>{outcome}</span></span>;
 }
 
 /** How long ago, as the dice log words it: "just now", "30s ago", "5m ago", then the time of day from an hour. */
@@ -82,8 +161,11 @@ export function stamp(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts), whole on a wrapped line. */
-const ROLLER = "relative inline-block whitespace-nowrap pl-4 text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+/**
+ * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
+ * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
+ */
+const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -104,14 +186,36 @@ interface DiceResultProps {
    * over the total; one: its symbol beside the total; null, or a roll that is not damage: the total alone. A sum of no type shows no symbol.
    */
   damageByType?: readonly HitPart[] | null;
+  /** The dev pages' ?grid=shared (ON_TEXT_LINES): typed sums on the text's lines. Off: the column centred on the text block, as approved. */
+  lineGrid?: boolean;
+  /** The list holds combat events: the total stands on the events' result column (ON_RESULT_COLUMN). Off: flush right, as before. */
+  onResultColumn?: boolean;
   /** Names who pressed the button, muted after the time ("28m ago | Tomas", the DM short label), where it is not the viewer; the dice panel leaves it for screen readers only. */
   showRoller?: boolean;
 }
 
 /**
+ * Advantage and disadvantage in an entry's label line (Robin 19.12., B21 decided "B": the arrow alone, no word, at every width; rules 5: the
+ * big arrows, rules 6: a state in its colour, never a pill): the arrow in the state's colour, its name in a tooltip (a tap on touch) and
+ * for a screen reader. Placed straight in the label's 16 px line, so its middle is the label's capitals' middle: the wrapper (an inline
+ * flex box, whose baseline is its bottom edge) is raised by half the label's cap height less half the 14 px arrow.
+ */
+const ON_LABEL_CAPS = '[vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+export function ModeMark({ mode }: { mode: 'advantage' | 'disadvantage' }) {
+  const adv = mode === 'advantage';
+  const Arrow = adv ? ArrowBigUp : ArrowBigDown;
+  const word = adv ? 'Advantage' : 'Disadvantage';
+  return (
+    <span data-dice-mode={mode} className={cn('inline-flex', ON_LABEL_CAPS, adv ? 'text-success-ink' : 'text-danger-ink')}>
+      <Tooltip content={`${word}.`} tap><Arrow aria-label={word} role="img" strokeWidth={2} className="block size-3.5" /></Tooltip>
+    </span>
+  );
+}
+
+/**
  * Display a single dice roll result with breakdown and animations
  */
-export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false }: DiceResultProps) {
+export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, lineGrid = false, onResultColumn = false }: DiceResultProps) {
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -186,7 +290,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
   // players, when you are the GM, who has no GM to see it), and the one you
   // are reading as GM is somebody else's.
   const secretTitle = isCurrentUser
-    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it'
+    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it.'
     : 'A player rolled this secretly; you see it as DM';
   const secretWhose = isCurrentUser ? '' : ' (DM view)';
 
@@ -221,12 +325,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     // The die the roll is made of, in the leading ring: its first group of dice (a flat amount, or a d100, has no solid, so the plain dice).
     const firstDice = detail.find((r) => r.type === 'dice' && r.sides !== undefined);
     const face = firstDice?.sides !== undefined ? dieForExpression(`1d${firstDice.sides}`) : null;
-    const total = (
-      <span className={TOTAL}>
-        <span className="sr-only">= </span>
-        {result}
-      </span>
-    );
+    const total = <><span className="sr-only">= </span>{result}</>;
+    // A giant roll (more than FOLD_AT dice) folds to "[die] 40 dice" and a chevron (Robin 19.12., B4); its sums per type are the right column's.
+    const diceCount = detail.reduce((n, group) => n + (group.type === 'dice' ? group.results?.length ?? 0 : 0), 0);
+    const sides = new Set(detail.flatMap((group) => (group.type === 'dice' && group.sides !== undefined ? [group.sides] : [])));
+    const foldDice = (boxes: ReactNode) => (diceCount > FOLD_AT ? <DiceFold count={diceCount} face={sides.size === 1 ? face : null}>{boxes}</DiceFold> : boxes);
     return (
       <motion.div
         initial={{ opacity: 0, y: -10, scale: 0.95 }}
@@ -234,7 +337,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         transition={{ duration: 0.3, ease: 'easeOut' }}
         data-dice-card
         // The app's one row (index.css ROWS): a ring, the text block and the total; the hairline over a row that follows a row is the rows' own.
-        className="row row-lead"
+        className={cn('row row-lead', lineGrid && sums.length > 1 && ON_TEXT_LINES)}
       >
         <span aria-hidden="true" className="row-ring">
           <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted">
@@ -245,14 +348,15 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           {/* Line 1: who in the accent, semibold; the time muted after it. The Secret pill overhangs the capitals by 4 px above and
               below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
-            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              <span className="font-semibold text-brand-ink">{subject}</span>
-              {hiddenMark}
-              <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
-              {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
-              {showRoller && shownRoller
-                ? <><span className="sr-only"> {attribution}</span><span aria-hidden="true" className={cn(ROLLER, TIME_LINE)}>{shownRoller}</span></>
-                : attribution && <span className="sr-only"> {attribution}</span>}
+            <span className={cn('min-w-0 [overflow-wrap:anywhere]', showRoller && shownRoller ? 'flex flex-wrap content-start items-center gap-y-(--row-l2) overflow-x-clip' : CAP)}>
+              <span className={cn('min-w-0', CAP, showRoller && shownRoller && 'mr-4')}>
+                <span className="font-semibold text-brand-ink">{subject}</span>
+                {hiddenMark}
+                <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>
+                {/* Who pressed the button (another user than the viewer): only the name, muted after the time behind the rows' short hairline; the sentence stays for screen readers. */}
+                {attribution && <span className="sr-only"> {attribution}</span>}
+              </span>
+              {showRoller && shownRoller && <span aria-hidden="true" className={ROLLER}>{shownRoller}</span>}
             </span>
             {secret && (
               <span title={secretTitle} className="flex h-[1cap] shrink-0 items-center">
@@ -264,12 +368,11 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             )}
           </div>
           {/* Line 2: the kind word or the damage types, the label and the mode, in parts. A part that does not fit goes whole under the
-              one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The small words stand on the
-              middle of the label's capitals, 1 px (--row-lift) under it (the label and the pill stand that much over them); the label's
-              capitals are --row-l2 under the name. */}
+              one before it, --row-l2 of ink below (a label that wraps as one text keeps its 20 px lines). The 14 px words stand on the
+              label's baseline (rules §6); the label's capitals are --row-l2 under the name. */}
           <div
             data-dice-line="what"
-            className={cn(LINE_GAP, 'text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}
+            className={cn(LINE_GAP, 'text-base leading-(--row-l2-lh) text-ink-muted [overflow-wrap:anywhere]', CAP)}
           >
             {/* A typed damage roll names its type with its symbol ("PIERCING"), on the cap band of the 12 px word; a hit with riders names each type, 8 px apart. */}
             {typesInLine
@@ -277,61 +380,32 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 // The space between two types (4 px of the line's own font) and 4 px of margin make the 8 px of the rules.
                 <Fragment key={type}>
                   {i > 0 && ' '}
-                <span className={cn(SMALL_WORD, SMALL_DROP, i > 0 && 'ml-1', kindInk)}>
+                <span className={cn(SMALL_WORD, i > 0 && 'ml-1', kindInk)}>
                   <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
                 </Fragment>
               ))
-              : <span className={cn(SMALL_WORD, SMALL_DROP, kindInk)}>{kindWord}</span>}
+              : <span className={cn(SMALL_WORD, kindInk)}>{kindWord}</span>}
             {' '}
-            {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). */}
+            {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). "2nd level" never breaks, so "level" never stands alone (r14a2). */}
             {label && (
               <span>
-                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
+                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at.replace(/ level$/, '\u00a0level')}`}</span>}{what.reason && <span>{` · ${what.reason}`}</span>}
                 {mode && (
                   <>
                     {' '}
-                    <span data-dice-mode className={cn('-my-1 inline-flex text-xs', MID_12)}>
-                      <StatusPill tone={mode === 'advantage' ? 'ok' : 'danger'}>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</StatusPill>
-                    </span>
+                    <ModeMark mode={mode} />
                   </>
                 )}
               </span>
             )}
           </div>
-          {/* The dice, as the numbers they rolled, and the formula after them (14/20 muted), wrapping whole under them. */}
+          {/* The dice, as the numbers they rolled, and the formula after them (16/20 muted like the title, rules §6), wrapping whole under them. */}
           {(hasChips || formulaLine) && (
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
-            <div className="flex flex-wrap items-center gap-u4 empty:hidden">
-              {detail.flatMap((group, g) => {
-                if (group.type !== 'dice') return [];
-                const kept = keptMarks(group);
-                return (group.results ?? []).map((face, i) => {
-                  const isCrit = crit !== null && kept[i] && face === crit.face;
-                  // cn does not merge classes, so the plain border colour is left
-                  // off a marked die: the stylesheet order would decide otherwise.
-                  const marked = isCrit || (mode !== null && kept[i]);
-                  return (
-                    <span
-                      key={`${g}-${i}`}
-                      className={cn(
-                        'inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-fill px-u4 font-mono text-sm lining-nums text-ink',
-                        !marked && 'border border-ink/20',
-                        mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
-                        !kept[i] && 'text-ink-muted line-through',
-                        isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
-                        isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
-                      )}
-                    >
-                      {face}
-                      {!kept[i] && <span className="sr-only"> dropped</span>}
-                    </span>
-                  );
-                });
-              })}
-            </div>
-            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
+            {foldDice(<RolledBoxes roll={roll} kind={kind} />)}
+            {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
@@ -350,29 +424,23 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             </div>
           )}
         </div>
-        {/* The right column: the total, one column wide for every row of the log (the list sets --roll-total to its longest), so the
-            numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
+        {/* The right column: the total, one column wide for every row of the log (the list sets --roll-widest to its widest), flush on
+            the row's right line, so the numbers line up. A damage roll with its types: a line per type (symbol, sum) over the total, or the one type's symbol beside it. */}
         <span data-dice-right className="row-trail">
-          <span className={RIGHT_COLUMN}>
+          <span className={cn(RIGHT_COLUMN, onResultColumn && ON_RESULT_COLUMN.column)}>
             {sums.length > 1 ? (
               <>
-                {sums.map(({ type, amount }, i) => (
-                  // Every symbol stands in the slot at the column's left (one x in every line and entry), every number is centred in the
-                  // number column like the total. The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it.
-                  <span key={i} data-dice-type={type ?? undefined} className="relative flex h-[1cap] items-center justify-center text-base">
-                    {type && <span className="sr-only">{damageTypeName(type)}</span>}
-                    <SlotSymbol type={type} />
-                    <span className={cn('text-base leading-5 font-semibold lining-nums text-ink-secondary', CAP)}>{amount}</span>
-                  </span>
-                ))}
-                <TotalLine>{total}</TotalLine>
+                {/* Every symbol in the slot left of the figure box (one x in every line and entry), every sum on the total's line, in its box.
+                    The line is as tall as the sum's capitals, so the ink of every number stands 12 px from the next; the symbol hangs over it. */}
+                {sums.map(({ type, amount }, i) => <SumOnLine key={i} type={type} amount={amount} centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined} />)}
+                <TotalOnLine centre={onResultColumn} className={cn(AFTER_SUMS, onResultColumn && ON_RESULT_COLUMN.line)}>{total}</TotalOnLine>
               </>
             ) : sums.length === 1 && sums[0].type ? (
               <span data-dice-type={sums[0].type} className="contents">
                 <span className="sr-only">{damageTypeName(sums[0].type)}</span>
-                <TotalLine type={sums[0].type}>{total}</TotalLine>
+                <TotalOnLine type={sums[0].type} centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}>{total}</TotalOnLine>
               </span>
-            ) : <TotalLine>{total}</TotalLine>}
+            ) : <TotalOnLine centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}>{total}</TotalOnLine>}
           </span>
         </span>
       </motion.div>
@@ -531,6 +599,42 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </motion.div>
       )}
     </motion.div>
+  );
+}
+
+/** A roll's dice as boxes, as the log draws them: the kept die of advantage and disadvantage in the state's colour, a dropped one struck through, a critical's marked. `kind`: the roll's, as rollKindLabel reads it. */
+export function RolledBoxes({ roll: { breakdown }, kind }: { roll: Pick<DiceRolledEvent, 'breakdown'>; kind: RollKind | null }) {
+  const detail = Array.isArray(breakdown?.rolls) ? breakdown.rolls : [];
+  const mode = rollMode(breakdown);
+  const crit = critText(kind, breakdown);
+  return (
+    <DieRow className="empty:hidden">
+      {detail.flatMap((group, g) => {
+        if (group.type !== 'dice') return [];
+        const kept = keptMarks(group);
+        return (group.results ?? []).map((face, i) => {
+          const isCrit = crit !== null && kept[i] && face === crit.face;
+          // cn does not merge classes, so the plain border colour is left
+          // off a marked die: the stylesheet order would decide otherwise.
+          const marked = isCrit || (mode !== null && kept[i]);
+          return (
+            <DieBox
+              key={`${g}-${i}`}
+              className={cn(
+                !marked && 'border border-ink/20',
+                mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
+                !kept[i] && 'text-ink-muted line-through',
+                isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
+                isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
+              )}
+            >
+              {face}
+              {!kept[i] && <span className="sr-only"> dropped</span>}
+            </DieBox>
+          );
+        });
+      })}
+    </DieRow>
   );
 }
 

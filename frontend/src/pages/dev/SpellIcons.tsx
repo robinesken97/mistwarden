@@ -19,7 +19,7 @@ import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import { SettingsCard } from '@/components/ui';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
-import { spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { spellLine, spellSource, spellSymbol, spellSymbolPick, spellType } from '@/utils/libraryRowContent';
 import facts from '@/utils/__tests__/fixtures/srdSpellFacts.json';
 
 const CAMPAIGN = 'dev-spell-icons';
@@ -126,8 +126,7 @@ function LibraryList({ today }: { today: boolean }) {
 
 /** `?all&nolines`: the look decision without the lucide line icons (only glyphs, condition pictograms, damage and area symbols): a spell whose mark is a line icon has its school's glyph. */
 function symbolOf(r: { name: string; school: string; damage: string | null; healing: string | null; element: string }, noLines: boolean) {
-  const s = spellSymbol(r);
-  return noLines && s.mark?.startsWith('lucide:') ? spellSymbol(r.school) : s;
+  return noLines && spellSymbolPick(r).mark?.startsWith('lucide:') ? spellSymbol(r.school) : spellSymbol(r);
 }
 
 /** Every SRD spell at 1x (?all): the contact sheet of the symbol mapping, as the library draws each (name only, as the sheet's unlinked rows have it, plus the library's mechanics). */

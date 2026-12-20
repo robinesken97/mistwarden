@@ -14,6 +14,22 @@ function show(isSwitching = false, list: Token[] = tokens) {
 }
 
 describe('TokenTransferConfirmation', () => {
+  it("gives each token its ring and its name in the title's line, the spirit tag after the name's last word", () => {
+    show();
+    const rows = Array.from(document.querySelectorAll('.row'));
+    const wisp = rows.find((r) => r.textContent?.includes('Wisp'))!;
+    expect(wisp.querySelector('.row-ring')).not.toBeNull();
+    expect(wisp.querySelector('.row-title .row-pill')).toHaveTextContent('spirit');
+    expect(rows.find((r) => r.textContent?.includes('Ogre'))!.querySelector('.row-pill')).toBeNull();
+  });
+
+  it('names a downed token on its second line, as Start Combat does', () => {
+    show(false, [{ id: 'a', name: 'Ogre', layer: 'token', hp: { current: 0, max: 9, temp: 0 } }, { id: 'b', name: 'Wisp', layer: 'token' }] as unknown as Token[]);
+    const rows = Array.from(document.querySelectorAll('.row'));
+    expect(rows.find((r) => r.textContent?.includes('Ogre'))).toHaveTextContent('Down');
+    expect(rows.find((r) => r.textContent?.includes('Wisp'))).not.toHaveTextContent('Down');
+  });
+
   it('chooses several tokens, takes one back, and sends the ones left chosen', () => {
     const { onConfirm } = show(false, three);
     const group = screen.getByRole('group', { name: 'Tokens to bring' });
@@ -47,7 +63,7 @@ describe('TokenTransferConfirmation', () => {
   });
 
   // One two-column grid at every width and in every state, every button 44 px (soft), Cancel soft and Switch Map the one filled.
-  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none quieter than Cancel', () => {
+  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none soft too (a ghost pair floated, no button to see)', () => {
     for (const switching of [false, true]) {
       const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
       const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -60,7 +76,7 @@ describe('TokenTransferConfirmation', () => {
       expect(main.className).toMatch(/bg-accent/);
       const all = screen.getByRole('button', { name: 'Select all' });
       expect(all.className).toMatch(/h-11/);
-      expect(all.className).toMatch(/bg-transparent/);
+      expect(all.className).toMatch(/bg-fill/);
       unmount();
     }
   });

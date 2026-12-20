@@ -20,6 +20,8 @@ import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
+import { damageDiscIcon, spellMarkDiscIcon } from '@/components/campaign/spellMarkIcons';
+import type { DiscSymbol } from '@/utils/optionIcons';
 
 /** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
 export interface RowSource {
@@ -398,8 +400,10 @@ export interface SpellIconInput {
   healing?: string | null;
   element?: string | null;
 }
-/** The disc's content: a glyph file, or (`damage`) the damage type's own symbol, the one the dice log draws, or (`mark`) an existing icon that fits the spell (utils/spellMarks.ts). */
-export interface SpellSymbolSpec { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`> }
+/** What chose a spell's symbol, before it is drawn: a glyph file `src`, or (`damage`) the damage type's own symbol, or (`mark`) an existing icon that fits the spell (utils/spellMarks.ts). */
+export interface SpellSymbolPick { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`> }
+/** What a spell's disc is given (components/campaign/TokenSymbol SymbolDisc): the same `DiscSymbol` a choice's option has, with its family `tier`; a mark or damage type arrives as `icon`. */
+export type SpellSymbolSpec = DiscSymbol & { tier?: SpellTier };
 /** What chose a spell's symbol, in the order tried: its own glyph, an existing icon by name, healing, the type of its damage or of its area's element, else its school. */
 export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' | 'school';
 
@@ -411,7 +415,7 @@ function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage'
   return DAMAGE_WORDS.includes(word) ? { type: word as DamageType, rule: fromDamage ? 'damage' : 'area' } : null;
 }
 
-function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): { spec: SpellSymbolSpec; rule: SpellSymbolRule } {
+function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): { spec: SpellSymbolPick; rule: SpellSymbolRule } {
   const input = typeof spell === 'string' || !spell ? { school: spell } : spell;
   const key = (input.school ?? '').trim().toLowerCase();
   const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
@@ -425,13 +429,21 @@ function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): 
 }
 
 /**
- * A spell's symbol, ringed in its school's colour: its own glyph by SRD name (with its family tier), else an existing icon that fits it by name
+ * What chose a spell's symbol, in the order tried: its own glyph by SRD name (with its family tier), else an existing icon that fits it by name
  * (spellMarks.ts), else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare
  * school gives the school's, as every caller without a spell at hand (a pick, a grey ring with `null`) does.
  */
-export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
+export function spellSymbolPick(spell: SpellIconInput | string | null | undefined): SpellSymbolPick {
   return resolveSpellSymbol(spell).spec;
 }
+
+/** A spell's symbol for the disc, ringed in its school's colour (`spellSymbolPick`'s choice, a mark or damage type turned into the disc's `icon`). */
+export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
+  const { mark, damage, ...rest } = spellSymbolPick(spell);
+  const icon = mark ? spellMarkDiscIcon(mark) : damage ? damageDiscIcon(damage) : undefined;
+  return icon ? { ...rest, icon } : rest;
+}
+
 /** Which of the rules above chose the spell's symbol (the mapping table and its test read it). */
 export function spellSymbolRule(spell: SpellIconInput | string | null | undefined): SpellSymbolRule {
   return resolveSpellSymbol(spell).rule;

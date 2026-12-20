@@ -121,7 +121,7 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   // light of a creature that made its save. The cube itself only marks where it was cast.
   'faerie fire': { effect: 'none', damage: null, tokenLight: { effect: 'dimLight', sizeFt: 10 } },
   // Walls: a line, the DM's, which blocks what the spell's wall blocks. Width 5 ft, the least a line has.
-  // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (here: what enters it).
+  // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (backend areaZones.ts fireWalls).
   'wall of fire': { area: line(60), element: 'fire', wall: { blocksSight: true, blocksMovement: false, burningSide: { depthFt: 10, damage: '5d8', damageType: 'fire', saveAbility: 'dex' } } },
   // Ten 10-foot panels in a row.
   'wall of stone': { area: line(100), effect: 'none', damage: null, wall: { blocksSight: true, blocksMovement: true } },
@@ -137,7 +137,7 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'blade barrier': { area: line(100), difficult: true, wall: { blocksSight: false, blocksMovement: false } },
   'prismatic wall': { area: line(90), effect: 'none', damage: null, wall: { blocksSight: true, blocksMovement: true } },
   // The caster moves it 30 ft as a bonus action (backend services/areaMove.ts); its dice meet a creature that ends its
-  // turn within 5 ft of it, or that it rams. The 5 ft is its reach from its square, drawn as a 5 ft radius.
+  // turn within 5 ft of it, or that it rams. The 5 ft is its reach from its square: the sphere is drawn in the square, its 3 x 3 reach round it.
   'flaming sphere': { area: sphere(5), element: 'fire', damageWhen: 'turnEnd', damage: { dice: '2d6', type: 'fire', save: 'dex' } },
   // Areas around the caster, or of a set size, the seed's reading leaves out.
   'holy aura': { area: sphere(30) },

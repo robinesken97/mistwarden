@@ -21,7 +21,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ScrollText } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { preferNonSrd } from '@/utils/preferNonSrd';
@@ -232,7 +232,7 @@ function OptionsLibraryContent() {
 
   return (
     <>
-      <SlideOverHeader title="Character Options" count={shown.length} countLabel={`${shown.length} ${shown.length === 1 ? singular : noun}`} />
+      <SlideOverHeader icon={ScrollText} title="Character Options" count={shown.length} countLabel={`${shown.length} ${shown.length === 1 ? singular : noun}`} />
 
       <LibrarySearchRow noun={noun} value={search} onChange={setSearch} />
 

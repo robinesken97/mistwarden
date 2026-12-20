@@ -8,11 +8,11 @@
 import type { FogState, WallSegment, WallType } from '@/types/walls';
 import { gridDistanceLabel, gridMeasure } from '@/utils/geometry';
 import { viewportFrame, type Viewport } from './types';
-import { cellCentre } from '@/utils/tokenCentre';
+import { cellCentre, tokenCentre } from '@/utils/tokenCentre';
 import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
 import type { SelectionRect } from '../mapSelection';
-import { drawLabelPlate } from '../namePlates';
+import { drawLabelPlate, NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 
 type Pt = { x: number; y: number };
 
@@ -348,7 +348,7 @@ export function drawRuler(
   ctx.restore();
 }
 
-import { aimAngle, areaPath, traceArea, type AreaSpec, type ConeRule } from '../aoeGeometry';
+import { aimAngle, areaBounds, placedAreaPath, traceArea, type AreaOutline, type AreaSpec, type ConeRule } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -397,6 +397,21 @@ export interface AoEOverlayState {
   feetPerSquare: number;
   /** The campaign's game system's cone (aoeGeometry.ts). */
   coneRule: ConeRule;
+  /** The area being placed is a `turnEnd` one (Flaming Sphere): it stands in a square and shows its reach (aoeGeometry.ts turnEndStand). */
+  turnEnd?: boolean;
+  /** The tokens on the map: a circle's size plate leaves its top edge for the bottom one where it would cover one (areaPlateY). */
+  avoid?: ReadonlyArray<{ position: { x: number; y: number }; size?: { width: number; height: number } }>;
+}
+
+export interface Box { x: number; y: number; w: number; h: number }
+/**
+ * Where a circle's size plate stands, its middle in map pixels (Robin 18.12., 02a: the middle stays free): on the top edge, or on the
+ * bottom edge where the plate would cover a box (a token and its name plate) or leave the map; on the top edge when both are taken.
+ */
+export function areaPlateY(top: number, bottom: number, plate: Box, avoid: readonly Box[], mapHeight: number): number {
+  const taken = (cy: number) => cy - plate.h / 2 < 0 || cy + plate.h / 2 > mapHeight
+    || avoid.some((b) => plate.x < b.x + b.w && b.x < plate.x + plate.w && cy - plate.h / 2 < b.y + b.h && b.y < cy + plate.h / 2);
+  return taken(top) && !taken(bottom) ? bottom : top;
 }
 
 /**
@@ -425,6 +440,17 @@ export function aoePreviewSpec(state: AoEOverlayState, frame: GridFrame): AreaSp
   };
 }
 
+/** What a `turnEnd` area's dice meet (Flaming Sphere's 3 x 3 squares): the area's own stroke, quieter and thinner, solid so it never reads as GM-only or a move target. */
+export function drawReach(ctx: CanvasRenderingContext2D, reach: AreaOutline, stroke: string, zoom: number): void {
+  ctx.save();
+  traceArea(ctx, reach);
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1 / zoom;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** The size label an area is drawn with: `20 ft`, or a line's `60 ft × 5 ft`. */
 export function areaSizeLabel(spec: Pick<AreaSpec, 'shape' | 'sizeFt' | 'widthFt'>): string {
   return spec.shape === 'line' ? `${spec.sizeFt} ft × ${spec.widthFt ?? 5} ft` : `${spec.sizeFt} ft`;
@@ -440,7 +466,7 @@ export function drawAoEOverlay(
   const spec = aoePreviewSpec(state, frame);
   if (!spec) return;
   const { zoom } = viewport;
-  const { outline, origin } = areaPath(spec, { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule });
+  const { outline, origin, reach } = placedAreaPath({ ...spec, damageWhen: state.turnEnd ? 'turnEnd' : null }, { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule });
   const { x: ox, y: oy } = origin;
 
   ctx.save();
@@ -450,11 +476,29 @@ export function drawAoEOverlay(
   traceArea(ctx, outline);
   ctx.fill();
   ctx.stroke();
+  if (reach) drawReach(ctx, reach, 'rgba(147, 51, 234, 0.8)', zoom);
 
-  // Size label
+  // Size label: a circle's on its edge, else over the area's point.
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
-  drawLabelPlate(ctx, label, ox, oy - fontSize * 1.5, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
+  let labelY = oy - fontSize * 1.5;
+  if (outline.kind === 'circle') {
+    ctx.font = plateFont(fontSize);
+    const w = ctx.measureText(label).width + fontSize * 2.45;
+    const h = plateHeight(fontSize);
+    const g = viewport.gridSize;
+    const boxes = (state.avoid ?? []).map((t) => {
+      const c = tokenCentre(t, frame);
+      const tw = (t.size?.width ?? 1) * g;
+      const th = (t.size?.height ?? 1) * g;
+      return { x: c.x - tw / 2, y: c.y - th / 2, w: tw, h: th + NAME_PLATE_HEIGHT / zoom };
+    });
+    const edge = reach ? areaBounds(reach) : null;
+    // A turnEnd area's plate stands just outside its reach.
+    const off = edge ? h / 2 + 8 / zoom : 0;
+    labelY = areaPlateY(edge ? edge.minY - off : outline.centre.y - outline.radius, edge ? edge.maxY + off : outline.centre.y + outline.radius, { x: outline.centre.x - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g);
+  }
+  drawLabelPlate(ctx, label, outline.kind === 'circle' ? outline.centre.x : ox, labelY, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
 
   ctx.restore();
 }

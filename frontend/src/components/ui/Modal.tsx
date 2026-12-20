@@ -7,13 +7,15 @@
 // hardcoded parchment rgba() that broke non-default themes.
 // ============================================
 
-import { useId } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
+import TitleTile from './TitleTile';
+import { Hint } from './Block';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -26,8 +28,10 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
-  /** Optional lucide icon shown beside the title in a soft brand chip. */
-  icon?: LucideIcon;
+  /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.); or a drawn 20 px element (a class's symbol, SymbolGlyph). */
+  icon?: LucideIcon | ReactElement;
+  /** The tile icon's ink class (brand ink by default). */
+  iconInk?: string;
   /**
    * A small icon inside the title, before its first line and centred on it
    * (ConfirmDialog's variant mark, in the variant's colour). Hidden from
@@ -78,21 +82,49 @@ export interface ModalProps {
 
 /**
  * A dialog's row of buttons, the one rule for every footer (Modal's `footer`,
- * and a row a dialog draws in its body). From 640 px wide (sm) the buttons
- * keep their own width, at least 96 px, at the right, the primary last in the
- * DOM, so it is rightmost and last in the focus order. Below that they share
- * the row at equal width; a label too long for half a row, or a third
- * button, stacks them full width. Nothing is cut short.
+ * and a row a dialog draws in its body). In a narrow dialog (size sm or md,
+ * whose panel carries `data-narrow`) the buttons share the row at every
+ * screen size: one fills it, two take a half each, and a label too long for
+ * half a row, or a third button, stacks them full width (Robin 19.12.: the
+ * button the whole width of the bar). A label fits its half as long as 8 px
+ * stay on either side of it (the button's own 16 would stack "Leave
+ * Campaign" at 360). In a wide dialog they keep their own
+ * width, at least 96 px, at the right from 640 px (sm), the primary last in
+ * the DOM, so it is rightmost and last in the focus order. Nothing is cut short.
  */
 export const DIALOG_ACTIONS = cn(
   // A label stays on one line, so one too long for half a row wraps the row, not the label;
   // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
   'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
-  'sm:justify-end sm:*:grow-0 sm:*:basis-auto sm:*:min-w-24 sm:has-[>:nth-child(3)]:flex-row'
+  'max-sm:*:px-u8 in-data-[narrow]:*:px-u8',
+  'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
 
-/** The X: a soft filled 44 px square (style B), the ring for the keyboard only, so the focus trap's first focus draws no frame. */
-const CLOSE_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[0.625rem] bg-fill hover:bg-fill-on transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-brand';
+/** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
+export function ModalLead({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return <Hint id={id} className={cn('modal-lead', className)}>{children}</Hint>;
+}
+
+/**
+ * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
+ * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
+ * the glyph's ink (the icon's 3.9 px of margin counted) ends on the right head line, where the footer's buttons end. The hover fill and the
+ * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
+ * the svg is a 26 px square (4 px of padding round the 18 px icon, the 8 px right padding pulls the glyph back to where it was), so both stand
+ * centred on the glyph and 9 px from the card's edge on a phone, whatever the box's own position.
+ */
+const CLOSE_BASE = cn(
+  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+  '[&>svg]:box-content [&>svg]:p-1 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
+  'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
+);
+export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
+
+/**
+ * The same X in a flex row with a control before it (a card's Pin, a tour's Fold): the box is pulled 16 px into the card's padding by a
+ * negative margin instead of being shifted, so the control before it moves with it and stands 44 px from the X's box, not 60.
+ */
+export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
@@ -106,6 +138,7 @@ export default function Modal({
   onClose,
   title,
   icon: Icon,
+  iconInk,
   titleIcon,
   size = 'md',
   footer,
@@ -122,10 +155,58 @@ export default function Modal({
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
+  // An element passed as the icon is new on every render; the head measures again only when a tile appears or goes.
+  const hasIcon = !!Icon;
 
   const handleClose = () => {
     if (!closeDisabled) onClose();
   };
+
+  // A title of two lines or more is taller than its tile, so the head ends at the title's last baseline, not at the tile: the body's 24 px
+  // are measured from there. `titleDrop` is what hangs below that baseline (its line's descent and the box's padding); in layout px (the rects are divided by the
+  // dialog's opening scale). Zero for a one-line title, where the tile is the lowest ink.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const baselineRef = useRef<HTMLSpanElement>(null);
+  const [titleDrop, setTitleDrop] = useState(0);
+  useLayoutEffect(() => {
+    const h2 = titleRef.current;
+    const probe = baselineRef.current;
+    if (!open || !h2 || !probe || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const tile = h2.previousElementSibling as HTMLElement | null;
+      const box = h2.getBoundingClientRect();
+      const scale = h2.offsetHeight > 0 ? box.height / h2.offsetHeight : 1;
+      const drop = tile && h2.offsetHeight > tile.offsetHeight + 1 ? (box.bottom - probe.getBoundingClientRect().bottom) / scale : 0;
+      // The head's 24 px must stay >= 0: a drop outside 0..24 means the probe is not on the last line, so no trim.
+      setTitleDrop(drop > 0 && drop <= 24 ? drop : 0);
+    };
+    measure();
+    // A resize is measured in the next animation frame, not in the observer's callback: the new margin can change the dialog's height and
+    // so its scrollbar and the h2's width, and a layout change made inside the callback is a second resize in the same frame, which the
+    // browser reports as "ResizeObserver loop completed with undelivered notifications". The frame's callback runs before that frame's
+    // layout and paint, and flushSync commits the margin there, so the margin lags the resize by one frame at most (it never shows a stale
+    // margin for longer). Several resizes before the frame are one measure. The web font arrives later and moves the baseline without
+    // resizing the h2.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        flushSync(measure);
+      });
+    });
+    observer.observe(h2);
+    let live = true;
+    const remeasure = () => { if (live) measure(); };
+    void document.fonts?.ready.then(remeasure);
+    document.fonts?.addEventListener?.('loadingdone', remeasure);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', remeasure);
+    };
+  }, [open, title, hasIcon]);
 
   const handle = phoneSheet && phoneSheetHandle;
   /** Only a head with a line below and no grab handle (the Party overview) stands between the left edge and the X; every other head stays on the dialog's middle. */
@@ -165,6 +246,8 @@ export default function Modal({
               ref={modalRef}
               role="dialog"
               aria-modal="true"
+              // Its footer's buttons fill the row at every screen size (DIALOG_ACTIONS). A panel that sets its own width is judged by that: the wide rule.
+              data-narrow={!panelClassName && (size === 'sm' || size === 'md') ? '' : undefined}
               aria-labelledby={titleId}
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -181,7 +264,7 @@ export default function Modal({
               {handle && <span className="mx-auto mb-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />}
               {/* Header */}
               {/* Top-aligned, so a title that wraps keeps the X level with
-                  its first line: a line is 32 px, the icon chip 40, and the
+                  its first line: a line is 32 px, the icon tile 40, and the
                   X's 36-px box is centred on whichever the first line is
                   centred on. Its icon ends on the right padding edge, where
                   the footer's buttons end, as the title starts on the left
@@ -189,55 +272,60 @@ export default function Modal({
               {titleAside != null || titleBelow != null ? (
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
                 // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
-                <div className={cn('flex items-center mb-u16 shrink-0', !between && 'gap-u8 sm:gap-u12')}>
+                // With a tile and a line below, the X stays on the title's row (the tile's middle, as in the plain head), not on the middle of both lines.
+                <div data-modal-head-box="" className={cn('flex mb-u24 shrink-0', Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
                   {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
+                      {/* The tile 12 px from the title, as in the plain head: the row's gap (8, 10 from sm) and the rest as its margin. */}
+                      {Icon && <TitleTile icon={Icon} ink={iconInk} className="mr-u4 sm:mr-0.5" />}
                       <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
-                    {titleBelow != null && <div className={cn('mt-u8 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
+                    {titleBelow != null && <div className={cn('mt-u12 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
                   </div>
                   <button
                     type="button"
                     onClick={handleClose}
                     disabled={closeDisabled}
-                    className={CLOSE_BUTTON}
+                    className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                     aria-label="Close dialog"
                   >
-                    <X className="size-[1.125rem] text-ink" aria-hidden="true" />
+                    <X className="size-[1.125rem]" aria-hidden="true" />
                   </button>
                 </div>
               ) : (
-              <div className="flex items-start justify-between gap-u12 mb-u16 shrink-0">
-                <div data-modal-head="" className="flex items-start gap-u12 min-w-0">
-                  {/* The decorative chip is left out below sm: the title has the room, and wraps without a chip beside it. */}
-                  {Icon && (
-                    <div data-modal-chip="" className="p-2 rounded-lg bg-fill shrink-0 max-sm:hidden" aria-hidden="true">
-                      <Icon className="w-6 h-6 text-brand-ink" />
-                    </div>
-                  )}
-                  <h2 data-modal-title="" id={titleId} className={cn('min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'mt-2 sm:mt-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
+              // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
+              <div data-modal-head-box="" className="mb-u24 shrink-0">
+              <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
+                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
+                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
+                <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
+                  {Icon && <TitleTile icon={Icon} ink={iconInk} />}
+                  <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>
                       {/* As tall as the title's first line, so the icon sits on its middle. */}
                       <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
                       <span className="min-w-0">{title}</span>
                     </>) : title}
+                    {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
+                    <span ref={baselineRef} aria-hidden="true" className="inline-block size-0" />
                   </h2>
                 </div>
 
-                {/* 44 px for every pointer, its middle on the title's first line: below sm a 28 px line 8 px down, with no chip; from sm up the icon chip's
-                    middle or the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
+                {/* 44 px for every pointer, its middle on the title's first line: with a tile the tile's middle (-2 px), else below sm a 28 px line
+                    8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
                   data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && 'sm:-my-0.5')}
+                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                   aria-label="Close dialog"
                 >
-                  <X className="size-[1.125rem] text-ink" aria-hidden="true" />
+                  <X className="size-[1.125rem]" aria-hidden="true" />
                 </button>
+              </div>
               </div>
               )}
 

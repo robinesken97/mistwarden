@@ -313,7 +313,47 @@ describe('as the DM', () => {
       expect(within(dialog).queryByText("Someone else's")).toBeNull();
       expect(within(dialog).queryByText('Town map')).toBeNull();
       fireEvent.click(within(within(dialog).getByText('Global handbook').closest('li') as HTMLElement).getByRole('button', { name: 'Add' }));
+      // Nothing is added before Done (Robin 19.12.).
+      expect(api.linkCampaignDocument).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
       await waitFor(() => expect(api.linkCampaignDocument).toHaveBeenCalledWith('c1', 'd8'));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add from library' })).toBeNull());
+    });
+
+    it('keeps a refusal inside the dialog, naming the document, and keeps it chosen', async () => {
+      m(api.listAssets).mockResolvedValue({ assets: [asset('d8', 'Global handbook', { scope: AssetScope.GLOBAL, uploadedById: 'admin' })], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } });
+      m(api.linkCampaignDocument).mockRejectedValue(new Error('No.'));
+      renderPanel(true);
+      await screen.findByText('Town map');
+      fireEvent.click(within(plus()).getByRole('menuitem', { name: 'Add from library' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add from library' });
+      fireEvent.click(within((await within(dialog).findByText('Global handbook')).closest('li') as HTMLElement).getByRole('button', { name: 'Add' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('Global handbook'));
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Done' })).not.toBeDisabled());
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('Global handbook');
+      expect(within(dialog).getByRole('button', { name: 'Take back Global handbook' })).toBeInTheDocument();
+    });
+
+    it('drops what was chosen on Cancel and on the X, and takes a choice back', async () => {
+      m(api.listAssets).mockResolvedValue({ assets: [asset('d8', 'Global handbook', { scope: AssetScope.GLOBAL, uploadedById: 'admin' })], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } });
+      m(api.linkCampaignDocument).mockResolvedValue({ link: { id: 'x' } });
+      renderPanel(true);
+      await screen.findByText('Town map');
+      for (const way of ['Cancel', 'Close dialog']) {
+        fireEvent.click(within(plus()).getByRole('menuitem', { name: 'Add from library' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add from library' });
+        fireEvent.click(within((await within(dialog).findByText('Global handbook')).closest('li') as HTMLElement).getByRole('button', { name: 'Add' }));
+        fireEvent.click(within(dialog).getByRole('button', { name: way }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add from library' })).toBeNull());
+      }
+      fireEvent.click(within(plus()).getByRole('menuitem', { name: 'Add from library' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add from library' });
+      fireEvent.click(within((await within(dialog).findByText('Global handbook')).closest('li') as HTMLElement).getByRole('button', { name: 'Add' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Global handbook' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add from library' })).toBeNull());
+      expect(api.linkCampaignDocument).not.toHaveBeenCalled();
     });
   });
 

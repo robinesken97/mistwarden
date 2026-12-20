@@ -5,9 +5,10 @@
  * glyph's bounding box in the middle of its badge. Drawn with a 1.75 px
  * stroke whatever the size (map/stateBadges.ts).
  */
-/** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `w`: a stroke in the glyph's own units, so it thins with the size. Both only where ui/GlyphIcon draws it, not on the map. */
-export interface StateIconPart { d: string; fill?: true; dash?: number[]; solid?: true; w?: number }
-export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[] }
+/** `solid`: a filled shape without a stroke, its holes cut out (even-odd); `edge`: a stroke of that many px added round a solid shape (it keeps its width at any size), to thicken a thin outline; `w`: a stroke in the glyph's own units, so it thins with the size. Both only where ui/GlyphIcon draws it, not on the map. */
+export interface StateIconPart { d: string; fill?: true; dash?: number[]; solid?: true; edge?: number; w?: number }
+/** `ink`: the drawing's left and right edge in the path's own coordinates (stroke included), for a caller that sets the symbol beside a word and wants the box as wide as the ink (GlyphIcon `trim`). */
+export interface StateIconGlyph { x: number; y: number; parts: StateIconPart[]; ink?: readonly [number, number] }
 
 export const STATE_ICON_GLYPHS = {
   poisoned: { x: 0, y: -0.5, parts: [{ d: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z' }, { d: 'M9 14A1.2 1.2 0 1 0 11.4 14A1.2 1.2 0 1 0 9 14Z' }, { d: 'M13.2 16.5A0.8 0.8 0 1 0 14.8 16.5A0.8 0.8 0 1 0 13.2 16.5Z' }] },
@@ -17,7 +18,7 @@ export const STATE_ICON_GLYPHS = {
   concentrating: { x: 0, y: 0, parts: [{ d: 'M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z' }, { d: 'M7.5 12A4.5 4.5 0 1 0 16.5 12A4.5 4.5 0 1 0 7.5 12Z' }, { d: 'M12 12h.01' }] },
   blinded: { x: 0, y: 0, parts: [{ d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z' }, { d: 'M9.5 12A2.5 2.5 0 1 0 14.5 12A2.5 2.5 0 1 0 9.5 12Z' }, { d: 'M4 4l16 16' }] },
   stunned: { x: 0, y: 0, parts: [{ d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18' }, { d: 'M10.5 12A1.5 1.5 0 1 0 13.5 12A1.5 1.5 0 1 0 10.5 12Z' }] },
-  paralyzed: { x: -0.5, y: 0, parts: [{ d: 'M13 2L5 14h6l-1 8 8-12h-6l1-8z' }] },
+  paralyzed: { x: -0.5, y: 0, parts: [{ d: 'M13 2L5 14h6l-1 8 8-12h-6l1-8z' }], ink: [2.8, 19.2] },
   restrained: { x: 0, y: 0, parts: [{ d: 'M6 8.5H10A3.5 3.5 0 0 1 13.5 12V12A3.5 3.5 0 0 1 10 15.5H6A3.5 3.5 0 0 1 2.5 12V12A3.5 3.5 0 0 1 6 8.5Z' }, { d: 'M14 8.5H18A3.5 3.5 0 0 1 21.5 12V12A3.5 3.5 0 0 1 18 15.5H14A3.5 3.5 0 0 1 10.5 12V12A3.5 3.5 0 0 1 14 8.5Z' }] },
   grappled: { x: -2.06, y: 0.25, parts: [{ d: 'M8 12V6.5a1.5 1.5 0 0 1 3 0V11M11 10.5V5a1.5 1.5 0 0 1 3 0v5.5M14 10V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-3-4.5a1.5 1.5 0 0 1 2.4-1.7L8 14' }] },
   invisible: { x: 0, y: 0, parts: [{ d: 'M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z', dash: [3.2, 3.2] }] },

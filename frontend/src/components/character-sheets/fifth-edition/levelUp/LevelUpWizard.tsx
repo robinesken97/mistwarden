@@ -247,7 +247,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
   const [stepIndex, setStepIndex] = useState(0);
-  const [picking, setPicking] = useState(false);
+  /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
+  const [spellsBefore, setSpellsBefore] = useState<typeof spells | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -409,6 +410,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
 
   return (
     <Modal
+      icon={ChevronsUp}
       open
       onClose={onClose}
       title="Level up"
@@ -419,9 +421,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       panelClassName="max-w-[58.75rem] border-ink/12 bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
     >
       {blocked ? (
-        <p className="text-sm text-ink-muted">{blocked}</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked}</p>
       ) : listQuery.isLoading ? (
-        <p className="text-sm text-ink-muted">Loading the class library...</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">Loading the class library...</p>
       ) : (
         <>
           <div className="shrink-0 pb-u16">
@@ -483,7 +485,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 preview={preview}
                 spells={spells}
                 onChange={setSpells}
-                onPick={() => setPicking(true)}
+                onPick={() => setSpellsBefore(spells)}
                 maxLevel={spellLevelLimit}
                 offers={picks.map((o) => offerLine(o.feature, o.pick!))}
               />
@@ -518,17 +520,18 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             )}
           </footer>
 
-          {picking && campaignId && (
+          {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
               maxLevel={spellLevelLimit}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               classLists={spellLists}
-              onClose={() => setPicking(false)}
+              onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
+              onDone={() => setSpellsBefore(null)}
               onPick={(s) => {
-                if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
+                if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
                 setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id }]);
-                return `Added ${s.name}`;
+                return `Added ${s.name}.`;
               }}
             />
           )}

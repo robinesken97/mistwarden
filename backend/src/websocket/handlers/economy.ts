@@ -18,11 +18,11 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
-import { fireReady, openFor, resolveReaction } from '../../services/reactions';
+import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validators/movement';
-import { forceMove } from '../../services/forcedMove';
+import { asSentence, forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
 import { ackFrom, refuseRequest } from '../ack';
@@ -32,9 +32,10 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   const actor = (): EconomyActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
 
   /** One acknowledged request: checked, parsed, run, answered. */
-  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>): Promise<void> {
+  async function handle<T>(event: CeilingEvent, schema: ZodType<T>, data: unknown, ackArg: unknown, run: (data: T) => Promise<Outcome<object>>, sentences = false): Promise<void> {
     const ack = ackFrom(ackArg);
-    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    // token.push and area.move (P8) answer every refusal as a sentence, ending with a period.
+    const refuse = (message: string) => refuseRequest(socket, ack, sentences ? asSentence(message) : message);
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, event, ack)) return;
@@ -55,7 +56,12 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
   /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), climbing or swimming, or (the GM) mark it surprised (EconomySetSchema); answered with the new economy. */
-  socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, (d) => setEconomy(io, actor(), d)));
+  socket.on('economy.set', (data: unknown, ack?: unknown) => handle('economy.set', EconomySetSchema, data, ack, async (d) => {
+    const done = await setEconomy(io, actor(), d);
+    // A reaction marked used by hand leaves no card open for it: once the creature's turn begins a late card would be a second one in the same cycle (a late card has its own, earlier reaction).
+    if (done.ok && d.patch.reaction === true) void skipEventCardsOf(actor().campaignId, d.tokenId, { late: false });
+    return done;
+  }));
 
   /** ECONOMY.EQUIP — change equipment, at the cost the campaign's rules set; the server reads the cost (EconomyEquipSchema); answered with the economy, the cost, whether a slot was marked, and a warning. */
   socket.on('economy.equip', (data: unknown, ack?: unknown) => handle('economy.equip', EconomyEquipSchema, data, ack, (d) => equipItem(io, actor(), d)));
@@ -78,11 +84,11 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** TOKEN.TELEPORT — move a token by a spell, with no path between (TeleportSchema, services/teleport.ts); answered with the check, or refused with its reason. */
   socket.on('token.teleport', (data: unknown, ack?: unknown) => handle('token.teleport', TeleportSchema, data, ack, (d) => teleportToken(io, actor(), d)));
 
-  /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. */
-  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d)));
+  /** TOKEN.PUSH — forced movement: push or pull a token N feet from a creature or a point (ForcedMoveSchema, services/forcedMove.ts); answered with where it stopped and why. `eventId` names the resolved combat event that grants it (services/pushGrants.ts: Thunderwave 10 ft, Gust of Wind 15 ft on a failed save, Repelling Blast 10 ft on an Eldritch Blast hit where the sheet lists it): away from its caster, at most those feet, once per target, in the event's round (outside a fight within a minute, and before a later combat event is resolved or applied); a push that moves no square keeps it. A player pushes without `eventId` only where the campaign's table rule `rules.playersPushFreely` is on; the GM always may. Every refusal ends with a period. */
+  socket.on('token.push', (data: unknown, ack?: unknown) => handle('token.push', ForcedMoveSchema, data, ack, (d) => forceMove(io, actor(), d), true));
 
-  /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped and whom it rammed. */
-  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d)));
+  /** AREA.MOVE — its caster moves an area that moves (Flaming Sphere 30 ft as a bonus action, rams; Moonbeam 60 ft as an action, passes over creatures) along a straight line (AreaMoveSchema, services/areaMove.ts); answered with where it stopped, whom it rammed and `reach` (`feet`, `cost`). In a fight a player moves it only on its caster's combatant's turn (the concentrating character's token, else a token of its author's); with neither in the fight, only the GM. Every refusal ends with a period. */
+  socket.on('area.move', (data: unknown, ack?: unknown) => handle('area.move', AreaMoveSchema, data, ack, (d) => moveArea(io, actor(), d), true));
 
   /** REACTIONS.REQUEST_STATE — the open reaction cards, contests, save prompts and combat events (open, or of the fight's round; services/combatEvents.ts) of this member, sent again after a reload. */
   socket.on('reactions.request_state', async () => {

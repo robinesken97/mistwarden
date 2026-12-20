@@ -71,3 +71,26 @@ describe('a request holding U+0000', () => {
     expect(campaign.description).toBe('Written as \\u0000');
   });
 });
+
+describe('a request holding a lone surrogate (half of a UTF-16 pair), which the database cannot store either', () => {
+  const SURROGATE = { error: 'Validation Error', message: 'Text cannot contain half of a surrogate pair (U+D800 to U+DFFF alone).' };
+  // As a client sends it: JSON's own escape, which JSON.parse reads as the lone half.
+  const raw = (body: string) => agent.post('/api/campaigns').set('Content-Type', 'application/json').send(body);
+
+  it('is refused with a plain 400 in a value and in a key, and nothing is stored', async () => {
+    const before = await prisma.campaign.count({ where: { ownerId: userId } });
+    for (const body of ['{"name":"Long\\ud800sword"}', '{"name":"Nul","settings":{"\\udc00":1}}']) {
+      const res = await raw(body);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(SURROGATE);
+    }
+    expect(await prisma.campaign.count({ where: { ownerId: userId } })).toBe(before);
+  });
+
+  it('is still refused as U+0000 where both stand in one request, and a whole pair is stored', async () => {
+    expect((await raw('{"name":"\\u0000","description":"\\ud800"}')).body).toEqual(REFUSED);
+    const res = await raw('{"name":"Blade \\ud83d\\udde1"}');
+    expect(res.status).toBe(201);
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: res.body.campaign.id } })).name).toBe('Blade \u{1F5E1}');
+  });
+});

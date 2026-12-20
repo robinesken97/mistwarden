@@ -24,11 +24,17 @@ import type { AreaDamageEvent, TriggerFiredEvent } from '@/types/areas';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { Bomb } from 'lucide-react';
 import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import DcPart from '@/components/ui/DcPart';
+import { DieIcon } from '@/components/ui/DieButton';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import { cn } from '@/utils/cn';
 import StatusPill from '@/components/ui/StatusPill';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { triggerParts } from './areaWords';
@@ -43,25 +49,31 @@ export interface TriggerCardState {
   outcome: AreaDamageEvent | null;
 }
 
-/** The save as the log says it: "DEX save 9 against DC 14 fails", or the one to roll. */
-function saveWords(save: AreaDamageEvent['save']): string | null {
-  if (!save) return null;
-  const ability = save.ability.toUpperCase();
-  const against = save.dc !== null ? ` against DC ${save.dc}` : '';
-  if (save.total === undefined || save.total === null) return `${ability} save${against}`;
-  return `${ability} save ${save.total}${against} ${save.passed ? 'succeeds' : 'fails'}`;
+/**
+ * The save as a line of parts, as the cast's second line in the log (Robin 18.12., trap card: "format it properly"): "[target] DC 14 [DEX]"
+ * (or the ability alone), "[d20] 9", the outcome word in its colour (rules 6: no pill). The rows' line of parts (index.css .library-row-parts):
+ * a short hairline between two, whole parts wrap.
+ */
+function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
+  const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(save.ability)];
+  const rolled = save.total !== undefined && save.total !== null;
+  const parts = [
+    save.dc !== null ? <DcPart dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
+    rolled && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
+    rolled && <span className={cn('font-bold', save.passed ? 'text-success-ink' : 'text-danger-ink')}>{save.passed ? 'Success' : 'Fail'}</span>,
+  ].filter(Boolean);
+  return <span className="library-row-parts" data-save-parts="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 }
 
-/** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. */
+/** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
   const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
-  const save = saveWords(outcome.save);
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
-    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>{save ? `, ${save}` : ''}.</>;
+    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
   }
   return (
     <>
-      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>{save ? `, ${save}` : ''}.
+      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>.
     </>
   );
 }
@@ -112,9 +124,11 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     return (
       <PromptCard
         title="Trigger"
+      icon={Bomb}
         aria-label={`Trigger ${fired.name}, resolved`}
         lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</>}
-        note={gone}
+        // The save's line first, then the once-only sentence 12 px of ink under it (the line's own spacing).
+        note={outcome?.save ? <><SaveParts save={outcome.save} />{gone && <span className="mt-(--row-l2) block [text-box:trim-both_cap_alphabetic]">{gone}</span>}</> : gone}
         primary={toApply !== null ? { label: 'Apply', onClick: apply } : { label: 'Done', onClick: onClose }}
         secondary={toApply !== null ? { label: 'Skip', onClick: onClose } : undefined}
       >
@@ -132,6 +146,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   return (
     <PromptCard
       title="Trigger"
+      icon={Bomb}
       aria-label={`Trigger ${fired.name}`}
       lead={<FiredLine fired={fired} />}
       row={(
@@ -146,11 +161,11 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       {fired.tokenId === null
-        ? <Hint>Nobody to deal it to. Resolve and Skip only close it</Hint>
+        ? <Hint>Nobody to deal it to. Resolve and Skip only close it.</Hint>
         : fired.storedSpell
-        ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card`}</Hint>
-        : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it</Hint>}
-      <Hint>Skip lets it pass. You can also roll by hand from the dice tray</Hint>
+        ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card.`}</Hint>
+        : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+      <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );
 }

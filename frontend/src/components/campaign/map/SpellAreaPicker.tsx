@@ -9,9 +9,9 @@
 // ============================================
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Backpack, WandSparkles } from 'lucide-react';
+import { Backpack, WandSparkles, Sparkles } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
-import { Select } from '@/components/ui';
+import { FilterSelect } from '@/components/campaign/LibraryRow';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import LibraryField from '@/components/ui/LibraryField';
@@ -95,21 +95,22 @@ function SpellDialog({ campaignId, chosenId, anySpell, onPick, onClose }: { camp
     <PickerDialog
       campaignId={campaignId}
       title="Choose a spell"
+      icon={Sparkles}
       what="spells"
       action="Use"
       chosenId={chosenId}
       search={search}
       onSearch={setSearch}
-      filters={<>
-        <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(e.target.value)}>
+      filters={[
+        <FilterSelect key="level" aria-label="Spell level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
           <option value="">All levels</option>
           {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-        </Select>
-        <Select aria-label="Area" value={areaOnly ? 'area' : ''} onChange={(e) => setAreaOnly(e.target.value === 'area')}>
+        </FilterSelect>,
+        <FilterSelect key="area" aria-label="Area" widest={['Area only', 'Any spell']} short={areaOnly ? 'Area only' : 'Any spell'} value={areaOnly ? 'area' : ''} onChange={(e) => setAreaOnly(e.target.value === 'area')}>
           <option value="area">Area only</option>
           <option value="">Any spell</option>
-        </Select>
-      </>}
+        </FilterSelect>,
+      ]}
       query={spells}
       total={all.length}
       rows={shown.map((s) => ({

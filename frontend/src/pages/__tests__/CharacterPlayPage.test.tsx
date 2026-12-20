@@ -6,7 +6,7 @@
  * Only 5E characters are played here.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   rollDice: vi.fn(),
   sendChatMessage: vi.fn(),
   ws: { current: undefined as unknown },
+  eventsSync: vi.fn(),
 }));
 vi.mock('@/services/character.service', () => ({ default: { getCharacter: mocks.getCharacter } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaign: mocks.getCampaign } }));
@@ -42,8 +43,11 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
 vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
+vi.mock('@/hooks/useCombatEventsSync', () => ({ useCombatEventsSync: mocks.eventsSync }));
 
 import CharacterPlayPage from '../CharacterPlayPage';
+import { sampleEvents } from '../dev/eventSample';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
   hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }],
@@ -92,6 +96,13 @@ beforeEach(() => {
 });
 
 describe('a character without a campaign', () => {
+  it('asks no table for combat events', async () => {
+    server(sheet() as Character);
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(mocks.eventsSync).not.toHaveBeenCalled();
+  });
+
   it('rolls on the page into its own log, and the log survives a reload', async () => {
     server(sheet());
     const user = userEvent.setup();
@@ -193,6 +204,35 @@ describe('a character in a campaign', () => {
   const inCampaign = () => ({ ...sheet(), campaignId: 'camp-1' }) as Character;
   const socket = () => ({
     rollDice: mocks.rollDice, sendChatMessage: mocks.sendChatMessage, on: vi.fn(), off: vi.fn(), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
+    emitReactionsRequestState: vi.fn(),
+  });
+
+  it('listens for the table\'s combat events, asks for the open ones on each join, and logs them', async () => {
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const sock = socket();
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(mocks.eventsSync).toHaveBeenCalledWith('camp-1');
+    expect(sock.emitReactionsRequestState).toHaveBeenCalledTimes(1);
+    act(() => useCombatEvents.setState({ events: sampleEvents('target') }));
+    expect(screen.getByRole('button', { name: /^Roll log/ })).toHaveTextContent('casts Hold Person');
+    act(() => useCombatEvents.getState().reset());
+  });
+
+  it('asks for a save of a combat event and sends the answer', async () => {
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const sock = { ...socket(), answerSave: vi.fn().mockResolvedValue({ ok: true }) };
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 't1', mapId: 'm1', name: 'Aldra', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Saving throw' })).getByRole('button', { name: 'Roll save' }));
+    expect(sock.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 't1', choice: 'roll' });
+    expect(screen.queryByRole('region', { name: 'Saving throw' })).toBeNull();
+    act(() => useCombatEvents.getState().reset());
   });
 
   it('rolls at the table and says a cast in its chat, as well as in the log', async () => {

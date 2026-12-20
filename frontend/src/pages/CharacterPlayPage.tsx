@@ -15,8 +15,12 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
+import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { CombatSavePrompts } from '@/components/campaign/combat/CombatPrompts';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
 import { canEditCharacterIn, canRollAsCharacter, characterEditRefusal } from '@/services/permissions';
@@ -64,13 +68,19 @@ export default function CharacterPlayPage() {
   const view = <PlayView initial={loaded.character} campaign={loaded.campaign} />;
   // The page joins the campaign's table to roll at it and to hear the GM's changes; the provider reads the campaign from the route otherwise.
   // It follows the initiative order too, for the death save prompt on the character's turn.
-  return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}><InitiativeMirror />{view}</WebSocketProvider> : view;
+  return loaded.character.campaignId ? <WebSocketProvider campaignId={loaded.character.campaignId}><TableMirror campaignId={loaded.character.campaignId} />{view}</WebSocketProvider> : view;
 }
 
-/** The initiative order and the table's effects mirrored into the game store, as the table page does (useInitiativeSync, useEffectsSync). */
-function InitiativeMirror() {
+/** The initiative order, the table's effects and its combat events mirrored into the stores, as the table page does. */
+function TableMirror({ campaignId }: { campaignId: string }) {
   useInitiativeSync();
   useEffectsSync();
+  useCombatEventsSync(campaignId);
+  // After each join the events still open and the round's, for the roll log (the table page asks in TableTurnPrompts, which is not on this page).
+  const ws = useOptionalWebSocket();
+  const socket = ws?.socket;
+  const joinedEpoch = ws?.joinedEpoch;
+  useEffect(() => { if (joinedEpoch) socket?.emitReactionsRequestState(); }, [socket, joinedEpoch]);
   return null;
 }
 
@@ -111,6 +121,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
 
+  const events = useCombatEvents((s) => s.events);
   const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused });
 
   // What the GM or a second tab changed meanwhile: read again when the page is shown again and when the campaign says so. A version not newer than the one held is ignored.
@@ -199,7 +210,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
         <BackLink className="-ml-3" />
         {!canEdit && <p className="text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
       </div>
-      <PlayRollLog entries={rolls.entries} userId={me.id} gmUserIds={gmUserIds} where={where} problem={actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
+      <PlayRollLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={role === 'GM'} userId={me.id} gmUserIds={gmUserIds} where={where} problem={actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
       {/* The sheet's breakpoints are container queries on its own width: the dialog's width and padding, so it lays out as it does there. */}
       <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <InstanceLibraryContext.Provider value={!campaignId}>
@@ -218,6 +229,13 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           </CharacterSheetErrorBoundary>
         </InstanceLibraryContext.Provider>
       </div>
+      {/* A save the table asks of this player's creature (a Fireball): the table page's card. A GM is sent every one and answers at the table. */}
+      {role === 'PLAYER' && socket && joined && (
+        <>
+          <TableNoticeHost />
+          <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
+        </>
+      )}
       {actions.dialogs}
     </main>
   );

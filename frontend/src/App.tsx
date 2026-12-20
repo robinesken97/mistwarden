@@ -48,7 +48,13 @@ const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ri
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
+const DialogAirDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DialogAir')) : null;
+const HeadsXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HeadsX')) : null;
+const ModalXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ModalX')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
+const SphereSquare     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SphereSquare')) : null;
+const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ForcedMove')) : null;
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
@@ -68,6 +74,9 @@ const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Gm
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellIcons')) : null;
+const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
+const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
+const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -228,7 +237,13 @@ function App() {
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
+          {DialogAirDev && <Route path="/dev/dialog-air" element={<DialogAirDev />} />}
+          {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
+          {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
+          {SphereSquare && <Route path="/dev/sphere-square" element={<SphereSquare />} />}
+          {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
@@ -247,6 +262,9 @@ function App() {
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {SpellIcons && <Route path="/dev/spell-icons" element={<SpellIcons />} />}
+          {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
+          {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
+          {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
