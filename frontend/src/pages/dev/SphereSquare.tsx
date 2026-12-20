@@ -110,7 +110,7 @@ function Stage({ state }: { state: State }) {
         ctx.arc(c.x, c.y, CELL * 0.34, 0, Math.PI * 2);
         ctx.fillStyle = d.friendly ? themeRgb('info', '108 157 226') : themeRgb('danger', '218 134 128');
         ctx.fill();
-        ctx.fillStyle = themeRgb('bg-base', '20 20 19');
+        ctx.fillStyle = themeRgb('bg-base', '3 3 2');
         ctx.font = `700 ${15}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
