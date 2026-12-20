@@ -20,7 +20,7 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollText, Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
-import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import { bloodiedShown } from '@/utils/rules/hitPoints';
 import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
 import TokenSymbol from './TokenSymbol';
@@ -176,10 +176,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     />
   );
   // From the hit points this viewer sees, else from what the server says in their place.
-  // In a form (Wild Shape, Polymorph) its hit points are the ones in play (utils/characterHp.ts hpInPlay).
-  const down = hp ? (hp.form ?? hp).current <= 0 : token.down === true;
+  const down = hp ? hp.current <= 0 : token.down === true;
   // The campaign's Bloodied marker (rules.bloodied): at half its hit points or fewer, above 0.
-  const bloodied = !down && bloodiedShown(tableCampaign?.rules, hp && hpInPlay(hp));
+  const bloodied = !down && bloodiedShown(tableCampaign?.rules, hp);
   const bloodiedPill = (
     <span data-bloodied className="whitespace-nowrap px-1.5 py-0.5 rounded-ui bg-warning/10 border border-warning/30 text-xs font-semibold text-warning-ink">
       Bloodied
@@ -222,7 +221,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
-                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
+                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
                   {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                 </span>
               )}
@@ -277,7 +276,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               {hp && (
                 <Row label="HP">
                   <span className="font-mono">
-                    {(hp.form ?? hp).current}/{(hp.form ?? hp).max}
+                    {hp.current}/{hp.max}
                     {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                   </span>
                 </Row>

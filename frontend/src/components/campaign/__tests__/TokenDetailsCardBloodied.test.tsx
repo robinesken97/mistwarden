@@ -34,22 +34,3 @@ describe('the Bloodied marker', () => {
     expect(screen.queryByText('Bloodied')).toBeNull();
   });
 });
-
-// Added for Mistwarden on 2026-12-20.
-describe('a character in a form (Wild Shape, Polymorph) on the token card', () => {
-  afterEach(() => cleanup());
-  const inForm = { current: 0, max: 40, temp: 2, form: { current: 5, max: 12 } };
-
-  it('shows the form\'s hit points, the ones in play, and is not down while the form stands', () => {
-    for (const docked of [false, true]) {
-      render(<TokenDetailsCard token={wolf} square={wolf.position} hp={inForm} mayMove docked={docked} />);
-      expect(document.body).toHaveTextContent(docked ? '5/12 +2' : '5 / 12 +2');
-      expect(document.body).not.toHaveTextContent('0 / 40');
-      expect(document.body).not.toHaveTextContent('0/40');
-      expect(screen.queryByText('Down')).toBeNull();
-      // 5 of 12: Bloodied by the form's.
-      expect(screen.getByText('Bloodied')).toBeInTheDocument();
-      cleanup();
-    }
-  });
-});
