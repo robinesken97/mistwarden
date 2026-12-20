@@ -111,6 +111,19 @@ describe('the Apply effect dialog', () => {
     }));
   });
 
+  it('the target picker: Done keeps the targets added, Cancel takes them back', async () => {
+    render(<ApplyEffectDialog source={ilse} onClose={() => {}} initialSpell={DOMINATE} initialTargetIds={[]} />);
+    const picker = async () => { await userEvent.click(screen.getByRole('button', { name: 'Add target' })); return within(screen.getByRole('dialog', { name: 'Add targets' })); };
+    let dialog = await picker();
+    await userEvent.click(dialog.getByRole('button', { name: 'Add Bandit Captain' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Apply Dominate Person to 1 creature' })).toBeInTheDocument();
+    dialog = await picker();
+    await userEvent.click(dialog.getByRole('button', { name: 'Add Ilse' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Apply Dominate Person to 1 creature' })).toBeInTheDocument();
+  });
+
   it('says a refusal and stays open', async () => {
     io.emitEffectApply.mockResolvedValue({ ok: false, error: 'That creature is already controlled' });
     const onClose = vi.fn();
