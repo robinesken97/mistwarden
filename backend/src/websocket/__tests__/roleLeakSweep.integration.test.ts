@@ -1135,8 +1135,11 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
  */
 describe('a creature a member is not sent attacks with a named weapon', () => {
   const WEAPON = `Hooked glaive ${runId}`;
+  /** Two characters: under the three a roll's text is cleaned of (withoutNames), so its rolls say "Attack" and the event alone names it. Written nowhere else in the sweep. */
+  const SHORT = 'Ǯǂ';
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; combatEventId?: string };
   let eventId = '';
+  let shortId = '';
   let lateId = '';
   let from = new Date();
   const seen = {} as Record<Who, Array<[string, unknown]>>;
@@ -1164,6 +1167,10 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
     expect(asked).toMatchObject({ ok: true });
     eventId = asked.eventId!;
     await until(() => of('gm', 'dice.rolled').filter((p) => (p as Roll).combatEventId === eventId).length >= 2, 'the attack and damage rolls');
+    const short = await ask('gm', 'combat.request', attack('orc', 'pc', 110, { weapon: { name: SHORT } }));
+    expect(short).toMatchObject({ ok: true });
+    shortId = short.eventId!;
+    await until(() => of('gm', 'dice.rolled').filter((p) => (p as Roll).combatEventId === shortId).length >= 2, 'the short weapon\'s rolls');
     await barrier();
     for (const who of WHO) seen[who] = [...heard[who]];
     lateId = (await createTestUser({ email: email('late'), displayName: 'Sweep late' })).id;
@@ -1186,15 +1193,27 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
   });
 
   it.each(MEMBERS)('%s reads the weapon\'s name nowhere: live, in the dice history, the re-send after a reload, the AI summary', async (who) => {
-    expect(JSON.stringify(seen[who])).not.toContain(WEAPON);
-    expect(JSON.stringify(await historyOf(email(who)))).not.toContain(WEAPON);
-    expect(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))).not.toContain(WEAPON);
-    expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain(WEAPON);
+    for (const name of [WEAPON, SHORT]) {
+      expect(JSON.stringify(seen[who])).not.toContain(name);
+      expect(JSON.stringify(await historyOf(email(who)))).not.toContain(name);
+      expect(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))).not.toContain(name);
+      expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain(name);
+    }
+  });
+
+  it('labels a two-character weapon\'s rolls "Attack" for everybody, the GM included; the GM\'s event alone names it', async () => {
+    expect(last('gm', shortId)?.weapon).toEqual({ name: SHORT });
+    const rolled = (await prisma.diceRoll.findMany({ where: { combatEventId: shortId }, select: { label: true, purpose: true } }));
+    expect(rolled.map((r) => r.label)).toEqual(['Attack', 'Attack']);
+    expect(JSON.stringify(rolled)).not.toContain(SHORT);
+    expect(last('alice', shortId)?.actor).toMatchObject({ masked: true });
   });
 
   it('a member who joins afterwards reads it nowhere either: the history, the re-send, the AI summary', async () => {
-    expect(JSON.stringify(await historyOf(email('late')))).not.toContain(WEAPON);
-    expect(JSON.stringify(await openCombatEvents(campaignId, 'PLAYER', lateId))).not.toContain(WEAPON);
-    expect(await visibleLog(campaignId, lateId, false, from, new Date())).not.toContain(WEAPON);
+    for (const name of [WEAPON, SHORT]) {
+      expect(JSON.stringify(await historyOf(email('late')))).not.toContain(name);
+      expect(JSON.stringify(await openCombatEvents(campaignId, 'PLAYER', lateId))).not.toContain(name);
+      expect(await visibleLog(campaignId, lateId, false, from, new Date())).not.toContain(name);
+    }
   });
 });

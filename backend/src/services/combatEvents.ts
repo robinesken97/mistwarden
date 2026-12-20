@@ -741,9 +741,11 @@ async function resolveAttack(
   const campaignId = asked.member.campaignId;
   // Named by its spell, else its weapon, as the sheet's own roll path names the roll. A reader not sent the actor by name
   // reads the weapon's as "Unknown creature" too (asked.alsoNames), as the event's copy leaves it out.
-  const name = request.spell?.name ?? request.weapon?.name ?? 'Attack';
+  // A name under three characters is not taken out of a roll's text (logVisibility.ts withoutNames): the event alone carries it.
+  const weaponName = request.weapon && [...request.weapon.name].length >= 3 ? request.weapon.name : undefined;
+  const name = request.spell?.name ?? weaponName ?? 'Attack';
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: request.roll.expression, kind: 'attack', purpose: request.spell || request.weapon ? `${name} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: request.roll.expression, kind: 'attack', purpose: request.spell || weaponName ? `${name} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
