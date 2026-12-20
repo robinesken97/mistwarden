@@ -244,6 +244,41 @@ describe('the GM\'s cards', () => {
     expect(button('Apply 14 damage')).toBeInTheDocument();
   });
 
+  describe('an attack\'s card', () => {
+    const attack = (over: Partial<CombatEventSent> = {}) => {
+      const r = resolved();
+      return { ...r, kind: 'attack', spell: undefined, against: { kind: 'ac' }, roll: { rollId: null, total: 20, face: 14 }, targets: [{ ...r.targets[0], ac: 15, outcome: 'hit' }], ...over } as unknown as CombatEventSent;
+    };
+
+    it('names the weapon only where the server sent it', () => {
+      store().eventArrived(attack({ weapon: { name: 'Longsword' } }));
+      gm();
+      expect(screen.getByRole('region', { name: 'Attack, result' })).toHaveTextContent('Maren attacks Grak with Longsword');
+    });
+
+    it('says "Attack" without a weapon where none was sent, a masked actor\'s included', () => {
+      store().eventArrived(attack({ actor: { masked: true, name: 'Unknown creature' } } as Partial<CombatEventSent>));
+      gm();
+      const card = screen.getByRole('region', { name: 'Attack, result' });
+      expect(card).toHaveTextContent('attacks Grak');
+      expect(card).not.toHaveTextContent(' with ');
+    });
+
+    it('shows the d20 box and its bonus like a save does, and the mode arrow the event carries', () => {
+      store().eventArrived(attack({ roll: { rollId: null, total: 20, face: 14, mode: 'advantage' } }));
+      gm();
+      expect(document.querySelector('[data-bonus]')).toHaveTextContent('+ 6');
+      expect(screen.getByRole('img', { name: 'Advantage' })).toBeInTheDocument();
+    });
+
+    it('shows no arrow for a plain roll', () => {
+      store().eventArrived(attack());
+      gm();
+      expect(screen.queryByRole('img', { name: /advantage/i })).toBeNull();
+      expect(document.querySelector('[data-bonus]')).toHaveTextContent('+ 6');
+    });
+  });
+
   it('leaves a target the server could not decide to the GM', () => {
     const r = resolved();
     store().eventArrived({ ...r, targets: [{ creature: creature('orc', 'Grak'), outcome: null }, r.targets[1]] });

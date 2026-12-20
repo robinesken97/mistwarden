@@ -105,6 +105,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
     <PromptCard
       title="Saving throw"
       icon={ShieldCheck}
+      leadAir
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
       note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
       row={(
@@ -148,12 +149,12 @@ const eventIcon = (event: CombatEventSent) => (event.spell ? WandSparkles : even
 
 /** Who does what, with the DC once (Robin 18.12., 05: no row repeats it). An attack's Armor Class stands in the note. */
 function EventLead({ event }: { event: CombatEventSent }) {
-  const { actor, against } = eventHead(event);
+  const { actor, against, weapon } = eventHead(event);
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
     : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
-      : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>;
+      : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;
   return <LeadWithDc dc={save ? against.dc : null} ability={save && against.abilities.length === 1 ? against.ability : null}>{words}</LeadWithDc>;
 }
 

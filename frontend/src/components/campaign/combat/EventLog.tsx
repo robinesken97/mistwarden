@@ -361,7 +361,7 @@ function Outcome({ row }: { row: CombatTargetRow }) {
   return <OutcomeWord outcome={row.outcome} critical={row.critical} />;
 }
 
-type D20 = { rollId: string | null; total: number; face: number | null };
+type D20 = { rollId: string | null; total: number; face: number | null; /** The roll's mode where no `dice.rolled` entry is at hand (a card): the event carries it. */ mode?: 'advantage' | 'disadvantage' };
 
 /** A roll against a number as the log draws it: its mode (advantage, disadvantage) and its line, "[boxes] [d20] 1d20 + 3". The box's frame on the text column's left line, the formula a fixed gap after it (Robin 19.12.: "linksbündig"). */
 function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'attack' | 'save') {
@@ -375,7 +375,7 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
       {roll && <span className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(roll.expression, roll.breakdown)} /></span>}
     </div>
   ) : null;
-  return { mode: rollMode(roll?.breakdown), dice };
+  return { mode: rollMode(roll?.breakdown) ?? d20?.mode ?? null, dice };
 }
 
 interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
@@ -392,7 +392,8 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
   const amount = row.damage?.amount != null ? row.damage : null;
   const name = <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>;
   // "SAVE [symbol] DEX": the kind word in its ink and the ability, inline on one baseline. No DC or Armor Class: it stands once, in the head.
-  const said = loose && (head.against?.kind !== 'dc' || head.against.abilities.length === 1);
+  // An attack's mode arrow has no other place in a card: the kind word's line stays for it.
+  const said = loose && !mode && (head.against?.kind !== 'dc' || head.against.abilities.length === 1);
   const what = head.against && !inHead && !said && (
     <div className="row-line text-base text-ink-secondary">
       <span className={cn(KIND_WORD, KIND_INK[kind]?.text)}>{kind}</span>

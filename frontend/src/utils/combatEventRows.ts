@@ -84,7 +84,7 @@ export interface CombatEventHead {
    */
   against: { kind: 'ac' } | { kind: 'dc'; dc: number | null; ability: AbilityKey; abilities: AbilityKey[] } | null;
   /** An attack's d20 (or a lone check's). `rollId`: its `dice.rolled` entry (the bonus is not total - face: Bless and Bane add dice). */
-  roll: { rollId: string | null; total: number; face: number | null } | null;
+  roll: { rollId: string | null; total: number; face: number | null; mode?: 'advantage' | 'disadvantage' } | null;
   /** The damage rolled: public, the dice are on the table. `rollId`: its `dice.rolled` entry. */
   damage: { rollId: string | null; total: number; parts: HitPart[] } | null;
   options: string[];
@@ -115,7 +115,7 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     against: a === null ? null
       : a.kind === 'ac' ? { kind: 'ac' }
         : { kind: 'dc', dc: a.dc ?? null, ability: a.ability, abilities: a.abilities ?? [a.ability] },
-    roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face } : null,
+    roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face, ...(event.roll.mode && { mode: event.roll.mode }) } : null,
     damage: event.damage ? { rollId: event.damage.rollId, total: event.damage.total, parts: event.damage.parts } : null,
     options: event.options ?? [],
     notApplied: event.stage === 'resolved',
