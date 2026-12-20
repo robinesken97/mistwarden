@@ -17,9 +17,10 @@ import AbilityIcon from './AbilityIcon';
 /** Lifts a 14 px symbol's middle onto the middle of the capitals (Safari 17 has no `cap` unit: 0.35 em is the capitals' middle there). */
 export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
 
-export default function AbilityWord({ ability, className }: { ability: Ability; className?: string }) {
+/** `inherit`: the size of the line it stands in (a 12 px line of parts), not its own 14 px: words of two sizes would need the capitals' middles lined up, one size shares the baseline. */
+export default function AbilityWord({ ability, className, inherit }: { ability: Ability; className?: string; inherit?: boolean }) {
   return (
-    <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn('text-sm whitespace-nowrap text-ink-secondary', className)}>
+    <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn(!inherit && 'text-sm', 'whitespace-nowrap text-ink-secondary', className)}>
       <AbilityIcon ability={ability} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />
       <span data-ability-text="" className="font-bold uppercase tracking-[.05em]">{abilityCode(ability)}</span>
     </span>

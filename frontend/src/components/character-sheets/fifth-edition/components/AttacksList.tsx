@@ -294,10 +294,11 @@ const AttackEntry: React.FC<{
         onRoll={onRollDamage ? rollIt : undefined}
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
+        {/* Inline, not a flex row: the roll entry trims its second line to its capitals, which a flex row's words escape (they stood 4 px low). */}
         {(label || types.length > 0) && (
-          <span className="flex flex-wrap gap-x-2">
-            {label && <span>{label}</span>}
-            {types.map((t) => <TypeName key={t} type={t} />)}
+          <span>
+            {label && <><span className="mr-1">{label}</span>{' '}</>}
+            {types.map((t, i) => <React.Fragment key={t}><span className={i < types.length - 1 ? 'mr-1' : undefined}><TypeName type={t} /></span>{i < types.length - 1 && ' '}</React.Fragment>)}
           </span>
         )}
       </RollEntry>

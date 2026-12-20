@@ -66,4 +66,21 @@ describe('TermParts', () => {
     const { terms } = fifthEditionArmorClassBreakdown(data);
     expect(terms).toEqual([{ label: 'Scale mail', amount: 14, kind: 'item' }, { label: 'Dexterity (max 2)', amount: 2, kind: 'ability', key: 'dexterity' }]);
   });
+
+  it('centred, marks the part that opens a line (no hairline starts a line)', () => {
+    const terms: BreakdownTerm[] = [{ label: 'Base', amount: 8 }, { label: 'Proficiency', amount: 3, kind: 'proficiency' }];
+    const { container } = render(<TermParts terms={terms} center />);
+    expect(container.querySelector('p')).toHaveClass('parts-center');
+    // jsdom has no layout: every part is at offsetTop 0, so only the first one opens a line.
+    const parts = [...container.querySelectorAll('.library-row-parts > span')];
+    expect(parts[0]).toHaveAttribute('data-line-start');
+    expect(parts[1]).not.toHaveAttribute('data-line-start');
+  });
+
+  it('draws Proficiency with circle-check-big and Expertise with check-check', () => {
+    const { container } = render(<TermParts terms={[{ label: 'Proficiency', amount: 3, kind: 'proficiency' }, { label: 'Expertise', amount: 6, kind: 'expertise' }]} />);
+    const [proficiency, expertise] = [...container.querySelectorAll('.library-row-parts svg')];
+    expect(proficiency).toHaveClass('lucide-circle-check-big');
+    expect(expertise).toHaveClass('lucide-check-check');
+  });
 });

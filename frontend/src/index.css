@@ -1371,6 +1371,12 @@ select:not([multiple], [size]) {
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
 }
+/* A line of parts centred under a figure (TermParts `center`, the spell tiles): no strip to clip, each part 8 px of air on both sides with its hairline on the left edge, so the line is centred by its words;
+   the part that opens a line (marked by TermParts as the line wraps) has no hairline: none starts a line, none ends one. */
+.parts-center > .library-row-parts { justify-content: center; margin-left: 0; width: 100%; clip-path: none; }
+.parts-center > .library-row-parts > * { padding-inline: .5rem; text-align: center; }
+.parts-center > .library-row-parts > *::before { left: 0; }
+.parts-center > .library-row-parts > [data-line-start]::before { display: none; }
 
 /* A static library row (StaticLibraryRow: members and invitations in the campaign settings): the same grid, symbol,
    name and line 2 as .library-row, but a div with controls in fixed slots instead of one button. After the name: the role

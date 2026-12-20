@@ -660,7 +660,8 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
-  const magicTerm: BreakdownTerm[] = b.magic ? [{ label: itemDisplayName(b.name), amount: b.magic, kind: 'item' }] : [];
+  // Named for what it is, not for the weapon ("Longsword +1 +1" read like a slip): the attack's own name stands beside it.
+  const magicTerm: BreakdownTerm[] = b.magic ? [{ label: 'Magic weapon', amount: b.magic, kind: 'item' }] : [];
   const toHit = breakdown([
     abilityTerm(data, b.ability),
     ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' as const }] : []),

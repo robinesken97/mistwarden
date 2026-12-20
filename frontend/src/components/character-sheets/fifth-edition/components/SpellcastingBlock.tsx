@@ -406,17 +406,19 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       })}
     </div>
   );
-  // "SAVE [symbol] DEX" over "[target] DC 15", on the two lines of the roll beside it (24 and 20 px), as the Dice tab names a save.
+  // "SAVE [symbol] DEX" over "[target] DC 15", on the two lines of the roll beside it (RollEntry: the formula's capitals, 12 px, the second line's capitals;
+  // the 44 px of the die between them), each line a box as tall as those capitals so the middles line up, as the Dice tab names a save.
   const saveFacts = save && (
-    <div data-spell-save role="group" className="flex shrink-0 flex-col text-sm" aria-label={`${save.ability} save${save.dc !== undefined ? `, DC ${save.dc}` : ''}`}>
-      <span className="flex h-6 items-center justify-end gap-1.5 whitespace-nowrap">
-        <span className={cn('font-bold uppercase tracking-[.05em]', CAP, KIND_INK.save?.text)}>Save</span><AbilityWord ability={save.ability} />
-      </span>
-      {save.dc !== undefined && (
-        <span className="flex h-5 items-center justify-end whitespace-nowrap text-ink-secondary">
-          <ElementIcon name="dc" size={14} className="mr-1" /><span className={CAP}>DC {save.dc}</span>
+    <div data-spell-save role="group" className="flex h-11 shrink-0 flex-col justify-center text-sm" aria-label={`${save.ability} save${save.dc !== undefined ? `, DC ${save.dc}` : ''}`}>
+      <span className="flex h-[.72em] items-center justify-end text-xl supports-[height:1cap]:h-[1cap]">
+        <span className="flex items-center justify-end gap-1.5 text-sm whitespace-nowrap">
+          <span className={cn('font-bold uppercase tracking-[.05em]', CAP, KIND_INK.save?.text)}>Save</span><AbilityWord ability={save.ability} />
         </span>
-      )}
+      </span>
+      {/* Without a DC the second line stays as an empty box, so the first one keeps the formula's place. */}
+      <span aria-hidden={save.dc === undefined || undefined} className="mt-3 flex h-[.72em] items-center justify-end whitespace-nowrap text-ink-secondary supports-[height:1cap]:h-[1cap]">
+        {save.dc !== undefined && <><ElementIcon name="dc" size={14} className="mr-1" /><span className={CAP}>DC {save.dc}</span></>}
+      </span>
     </div>
   );
   const top = (rolls || save) && <div className="flex items-start justify-between gap-4">{rolls ? entries : <span />}{saveFacts}</div>;

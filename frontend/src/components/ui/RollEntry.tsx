@@ -3,7 +3,7 @@
 // RollEntry: one roll as the approved roll block draws it (heal-chip mock
 // `.rhero`, SheetRollPopup): the die that rolls it (DieButton, 44 px) left of
 // the formula in 20/24 bold, a muted word after it ("at 2nd level"), a 14/20
-// line under it. A formula without dice (a flat heal, "70") has no die: its slot
+// line under it, 12 px of ink below the formula's baseline. A formula without dice (a flat heal, "70") has no die: its slot
 // stays empty and the text keeps its column. Without `onRoll` the die only shows.
 // ============================================
 
@@ -37,11 +37,12 @@ export interface RollEntryProps {
 export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol }: RollEntryProps) {
   const text = (
     <div className="min-w-0">
-      {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps; the line keeps its 24 px. */}
-      <div className="flex h-6 items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
+      {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps, so the line is as tall as the capitals. */}
+      <div className="flex items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
         <span className={CAP}>{headline}</span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
       </div>
-      {children && <div className="text-sm leading-5 text-ink-secondary">{children}</div>}
+      {/* The line under it starts 12 px of ink below the formula's baseline and ends on its last baseline (rules 1, describing text); a block of parts inside trims itself, a flex row would not. */}
+      {children && <div className={cn('mt-3 text-sm leading-5 text-ink-secondary', CAP)}>{children}</div>}
     </div>
   );
   if (symbol) {

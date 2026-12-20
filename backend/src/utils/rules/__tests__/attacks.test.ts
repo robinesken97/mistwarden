@@ -76,7 +76,7 @@ describe('deriveAttacks', () => {
   it('a magic bonus in the name adds to hit and damage', () => {
     const [row] = derive(sheet([equipped('+1 Longsword')]));
     expect(row).toMatchObject({ attackBonus: 7, damageRoll: '1d8+4' });
-    expect(row.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Longsword +1', amount: 1 }));
+    expect(row.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Magic weapon', amount: 1 }));
   });
 
   it('a ranged magic weapon: "+2 Shortbow" adds 2 to hit and damage', () => {
@@ -238,7 +238,7 @@ describe('deriveAttacks', () => {
       const off = derive(weak).find((r) => r.name.endsWith('(Off-hand)'))!;
       expect(off.damageRoll).toBe('1d4');
       expect(off.attackBonus).toBe(3);
-      expect(off.damage.terms).toEqual([expect.objectContaining({ label: 'Strength', amount: -1 }), expect.objectContaining({ label: 'Sickle (Off-hand) +1', amount: 1 })]);
+      expect(off.damage.terms).toEqual([expect.objectContaining({ label: 'Strength', amount: -1 }), expect.objectContaining({ label: 'Magic weapon', amount: 1 })]);
       const frail = sheet([equipped('Club'), equipped('Sickle')], { stats: scores(8, 8) });
       expect(derive(frail)[2].damageRoll).toBe('1d4-1');
     });
