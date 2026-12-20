@@ -95,6 +95,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
+import { currentHpInPlay } from '../utils/characterHp';
 import { areaHitFor, areaHitsToken, areaLights, areaPath, areaWalls, darknessOutlines, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type CreatureHit } from '../utils/areaGeometry';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
@@ -249,7 +250,9 @@ const AURA_PREFIX = 'aura:';
 /** Whether a 5E sheet's character is conscious: above 0 hit points (where it keeps them) and not unconscious. */
 export function auraHolderConscious(sheet: unknown): boolean {
   const s = (sheet ?? {}) as { hp?: { current?: unknown; maximum?: unknown }; conditions?: unknown };
-  if (typeof s.hp?.maximum === 'number' && typeof s.hp.current === 'number' && s.hp.current <= 0) return false;
+  // In a form its hit points are the ones in play (utils/characterHp.ts).
+  const current = currentHpInPlay(s.hp);
+  if (typeof s.hp?.maximum === 'number' && current !== null && current <= 0) return false;
   return !sheetConditions('FIFTH_EDITION', s).some((c) => c.toLowerCase() === 'unconscious');
 }
 

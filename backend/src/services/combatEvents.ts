@@ -1090,7 +1090,9 @@ async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target:
 async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
   const now = await hitPointsOf(campaignId, token);
   const conditions = [...(Array.isArray(token.conditions) ? token.conditions : []), ...sheetConditions('FIFTH_EDITION', sheet.data)];
-  return canReact({ conditions, hp: now?.hp ?? token.hp });
+  // In a form its hit points are the ones in play (utils/characterHp.ts): it reacts while the form stands, its own at 0 or not.
+  const inPlay = now?.form ? { ...now.hp, current: now.form.current, max: now.form.maximum } : now?.hp;
+  return canReact({ conditions, hp: inPlay ?? token.hp });
 }
 
 /** The reactions a sheet can take to a hit: none in Polymorph (the form's statistics replace the sheet's), no spell's in Wild Shape (no casting; class features stay). */
