@@ -68,6 +68,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
+import { dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
@@ -479,6 +480,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
     if (change.roundWrapped) await passDoorRounds(io, campaignId, 1);
   });
+  // The last turn's crossing cards drop (services/areaTriggers.ts), whatever an earlier step of the clock did.
+  await bestEffort('areas.crossings', () => dropStaleCrossings(io, campaignId));
   // A token a teleport hid comes back as its turn starts (services/teleport.ts).
   await revealVanished(io, campaignId, change.next);
 }
