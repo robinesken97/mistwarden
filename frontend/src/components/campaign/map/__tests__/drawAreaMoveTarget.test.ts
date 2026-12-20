@@ -22,17 +22,20 @@ describe('drawAreaMoveTarget', () => {
     expect(ctx.restore).toHaveBeenCalledTimes(ctx.save.mock.calls.length);
   });
 
-  it('a turnEnd area (Flaming Sphere) lands as its sphere in the middle of the square, with its 3 x 3 reach quiet and solid', () => {
+  it('a turnEnd area (Flaming Sphere) lands as its sphere in the middle of the square, and no 3 x 3 square of its own: that is the switch\'s (squares that are hit)', () => {
     const ctx = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(), lineWidth: 0, fillStyle: '', strokeStyle: '', globalAlpha: 1 };
     const area = { shape: 'sphere', sizeFt: 5, anchorX: 500, anchorY: 300, angle: 0, widthFt: null, exact: true, element: 'fire', damageWhen: 'turnEnd' } as unknown as MapArea;
     const frame = { gridSize: 50, width: 20, height: 20, feetPerSquare: 5, coneRule: 'width-equals-distance' } as unknown as AreaFrame;
     // Dropped on a grid line, aimed at a point off the middle: it still lands in the middle of the square the point is in.
     drawAreaMoveTarget(ctx as unknown as CanvasRenderingContext2D, { area, to: { x: 400, y: 600 }, frame }, { zoom: 1 } as unknown as Viewport);
     expect(ctx.arc.mock.calls[0]).toEqual([425, 625, 25, 0, Math.PI * 2]);
-    expect(ctx.moveTo).toHaveBeenCalledWith(350, 550);
-    expect(ctx.lineTo.mock.calls.map(([x, y]) => [x, y])).toEqual([[500, 550], [500, 700], [350, 700]]);
-    // The reach is solid (the move target's dash is the sphere's alone).
-    expect(ctx.setLineDash).toHaveBeenCalledTimes(1);
+    // Switch off: the sphere alone, no square round the 3 x 3 squares its dice meet.
+    expect(ctx.moveTo).not.toHaveBeenCalled();
+    expect(ctx.lineTo).not.toHaveBeenCalled();
+    // Switch on: those squares, lit as the others are, one outline on the grid lines.
+    drawAreaMoveTarget(ctx as unknown as CanvasRenderingContext2D, { area, to: { x: 400, y: 600 }, frame, hits: true }, { zoom: 1 } as unknown as Viewport);
+    const corners = [ctx.moveTo.mock.calls[0], ...ctx.lineTo.mock.calls].map(([x, y]) => `${x},${y}`).sort();
+    expect(corners).toEqual(['350,550', '350,700', '500,550', '500,700']);
   });
 });
 
@@ -51,12 +54,18 @@ describe('drawAoEOverlay for a turnEnd area (the placing preview)', () => {
     feetPerSquare: 5, coneRule: 'width-equals-distance', ...over,
   }) as unknown as Parameters<typeof drawAoEOverlay>[1];
 
-  it('stands in the middle of the square under a free (Alt) hover, half a square across, with its 3 x 3 reach on the grid lines', () => {
+  it('stands in the middle of the square under a free (Alt) hover, half a square across, with no square of its own', () => {
     const ctx = anyCtx();
     drawAoEOverlay(ctx as unknown as CanvasRenderingContext2D, state({ turnEnd: true }), viewport);
     expect(ctx.arc.mock.calls[0]).toEqual([425, 625, 25, 0, Math.PI * 2]);
-    expect(ctx.moveTo.mock.calls[0]).toEqual([350, 550]);
-    expect(ctx.lineTo.mock.calls.slice(0, 3)).toEqual([[500, 550], [500, 700], [350, 700]]);
+    expect(ctx.lineTo.mock.calls).toHaveLength(0);
+  });
+
+  it('lights the 3 x 3 squares its dice meet, on the grid lines, when the switch is on', () => {
+    const ctx = anyCtx();
+    drawAoEOverlay(ctx as unknown as CanvasRenderingContext2D, state({ turnEnd: true, hits: {} }), viewport);
+    const corners = [ctx.moveTo.mock.calls[0], ...ctx.lineTo.mock.calls].map(([x, y]) => `${x},${y}`).sort();
+    expect(corners).toEqual(['350,550', '350,700', '500,550', '500,700']);
   });
 
   it('is the old circle about the hover point for any other area', () => {

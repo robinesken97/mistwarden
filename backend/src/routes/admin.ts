@@ -40,6 +40,7 @@ import { buildDumpArgs, buildRestoreArgs, prepareDumpForRestore, pgConnection, t
 import { SERVER_BUILT_PATH, UPLOAD_LIMITS, getUploadsDirectory } from '../utils/fileUtils';
 import { sessionMaxAge, rememberMeMaxAge } from '../config/sessionDurations';
 import { extractArchiveSafely, openArchiveFile, isSafeArchivePath, ArchiveRefusedError, ArchiveLimitError } from '../utils/archive';
+import { trimStoredFormCopies } from '../services/transform';
 import { RESTORE_LIMITS, restoreRefusalOf } from '../services/backupLimits';
 import { writeZipTo, ZipInputError, type ZipEntrySource } from '../utils/zipWriter';
 import {
@@ -1602,6 +1603,12 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
           undo,
       });
     }
+
+    // 8c. The copy of its creature a form keeps (hp.form.creature) is cut to
+    // what this version keeps of it (services/transform.ts): a backup brings
+    // no more of a library row than a form started here would. A failure is
+    // logged: the copy is read through the same pick-list anyway.
+    await trimStoredFormCopies(prisma).catch((err: unknown) => logger.error('Trimming the stored forms after restore failed', { code: errorCode(err) }));
 
     // The fights the backup holds replace the ones in memory, which would
     // otherwise be written over them. A failure leaves no fight under way.
