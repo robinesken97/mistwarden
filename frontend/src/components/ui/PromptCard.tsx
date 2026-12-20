@@ -85,7 +85,7 @@ export default function PromptCard({ title, icon, countdown, lead, head, note, r
   return (
     <section
       aria-label={label ?? title}
-      className={cn('flex flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
+      className={cn('float-edge flex flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
       <div className="flex h-10 items-center gap-3">
         <TitleTile icon={icon} />
