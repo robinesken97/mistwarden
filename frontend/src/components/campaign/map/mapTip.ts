@@ -9,8 +9,8 @@
 // For area names, path costs and line of sight (p04, p08, p09, p10); the
 // older dark plates (namePlates.ts) stay for token names, the ruler and pings.
 //
-// Canvas, so the colours are the default theme's values written out, as
-// namePlates.ts does (a canvas cannot read a CSS class).
+// Canvas, so the colours are read from the theme's channels (themeRgb), the
+// default theme's values being the fallback (a canvas cannot read a CSS class).
 // ============================================
 
 import { themeRgb } from './themeRgb';
@@ -21,13 +21,17 @@ export type MapTipTone = 'neutral' | 'accent' | 'ok' | 'danger';
 const tipFill = (): string => themeRgb('bg-surface-light', '23 23 21', 0.96);
 // A drop without shadowBlur, which costs a slow iPad on every frame an area moves.
 const TIP_DROP = 'rgba(0, 0, 0, 0.3)';
-const TIP_INK = 'rgb(236, 235, 232)';
-/** The border per state: ink at 20 %, the accent, success, danger (default theme). */
-const TIP_EDGE: Record<MapTipTone, string> = {
-  neutral: 'rgba(236, 235, 232, 0.2)',
-  accent: 'rgb(169, 155, 224)',
-  ok: 'rgb(50, 203, 100)',
-  danger: 'rgb(224, 152, 148)',
+// The words, the check and the neutral border are the theme's ink, and the tones' borders its readable inks (-ink), so plate, words and edge
+// always come from one scheme (a light theme once drew pale words on its pale plate).
+const tipInk = (): string => themeRgb('ink', '236 235 232');
+/** The border per state: ink at 20 %, the accent, success, danger (the theme's readable inks). */
+const tipEdge = (tone: MapTipTone): string => {
+  switch (tone) {
+    case 'accent': return themeRgb('brand-ink', '169 155 224');
+    case 'ok': return themeRgb('success-ink', '50 203 100');
+    case 'danger': return themeRgb('danger-ink', '224 152 148');
+    default: return themeRgb('ink', '236 235 232', 0.2);
+  }
 };
 
 export const mapTipFont = (px: number): string => `400 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
@@ -75,21 +79,21 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   box(0);
   ctx.fillStyle = tipFill();
   ctx.fill();
-  ctx.strokeStyle = options.edge ?? TIP_EDGE[options.tone ?? 'neutral'];
+  ctx.strokeStyle = options.edge ?? tipEdge(options.tone ?? 'neutral');
   ctx.lineWidth = unit;
   ctx.stroke();
   ctx.textAlign = 'left';
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two low.
   ctx.textBaseline = 'alphabetic';
   const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
-  ctx.fillStyle = TIP_INK;
+  ctx.fillStyle = tipInk();
   ctx.fillText(text, left + padX + iconW, cy + cap / 2);
   if (options.icon) {
     // Lucide's check and x in their 24 box, drawn into the 11 px box centred on the capitals.
     const s = (ICON_PX * unit) / 24;
     const ox = left + padX;
     const oy = cy - 12 * s;
-    ctx.strokeStyle = TIP_INK;
+    ctx.strokeStyle = tipInk();
     ctx.lineWidth = 2.5 * s;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
