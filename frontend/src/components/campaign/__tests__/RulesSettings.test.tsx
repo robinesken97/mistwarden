@@ -434,6 +434,20 @@ describe('the table rules', () => {
     await saved({ rules: { playersPushFreely: true } });
     fireEvent.click(screen.getByRole('switch', { name: 'Cast spells in a form' }));
     await saved({ rules: { castInForm: true } });
+    // Who is in an area: touched squares unless the campaign chose the centre.
+    expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
+    expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();
+    pick('Who is in a line', 'Quarter');
+    await saved({ rules: { lineHit: 'quarter' } });
+    pick('Who is in an area', 'Centre');
+    await saved({ rules: { areaHit: 'centre' } });
+  });
+
+  it('turn the line row off while areas count a creature\'s centre, and say why', async () => {
+    show([SRD], { rules: { areaHit: 'centre', lineHit: 'third' } });
+    await screen.findByText('SRD 5.1');
+    for (const option of ['Middle', 'Third', 'Quarter', 'Touched']) expect(within(group('Who is in a line')).getByRole('radio', { name: option })).toBeDisabled();
+    expect(screen.getByText('Needs Touched squares above: lines count a creature\'s centre.')).toBeInTheDocument();
   });
 
   it('turn encumbrance off, to the simple rule or to the variant with the one switch it always was, and keep today\'s meaning for today\'s value', async () => {

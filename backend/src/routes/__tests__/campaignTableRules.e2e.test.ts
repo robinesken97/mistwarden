@@ -17,6 +17,7 @@ import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
+import * as areaZones from '../../services/areaZones';
 import { TABLE_RULE_DEFAULTS, tableRulesOf } from '../../utils/rules/tableRules';
 
 const app = createTestApp();
@@ -94,6 +95,21 @@ describe('the table rules of a campaign', () => {
     expect(merged.status).toBe(200);
     expect(merged.body.campaign.rules).toMatchObject({ equipCostShield: 'bonus', restVariant: 'gritty', levelUpHp: 'average', encumbrance: 'variant', freeFeatAtLevel1: true, multiclassMinimums: false, longRestHealing: 'slow' });
     expect((await gmAgent.get(`/api/characters/${characterId}`)).body.character.campaign.rules).toMatchObject({ restVariant: 'gritty', levelUpHp: 'average' });
+  });
+
+  it('work out the zones again when who is in an area or in a line changes, and not for another rule', async () => {
+    const sync = jest.spyOn(areaZones, 'zonesAfterAreaRule');
+    try {
+      expect((await setRules({ restVariant: 'epic' })).status).toBe(200);
+      expect(sync).not.toHaveBeenCalled();
+      expect((await setRules({ areaHit: 'centre' })).status).toBe(200);
+      expect((await setRules({ lineHit: 'quarter' })).status).toBe(200);
+      expect(sync.mock.calls).toEqual([[campaignId], [campaignId]]);
+      expect(tableRulesOf((await gmAgent.get(`/api/campaigns/${campaignId}`)).body.campaign.rules)).toMatchObject({ areaHit: 'centre', lineHit: 'quarter' });
+    } finally {
+      sync.mockRestore();
+      await setRules({ restVariant: 'normal', areaHit: 'touch', lineHit: 'centre' });
+    }
   });
 
   it('refuse a value that is no choice, and refuse a player', async () => {

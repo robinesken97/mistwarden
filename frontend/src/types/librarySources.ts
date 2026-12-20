@@ -117,4 +117,6 @@ export interface RuleParams {
   unseenKillFeatures?: boolean;
   playersPushFreely?: boolean;
   castInForm?: boolean;
+  areaHit?: 'touch' | 'centre';
+  lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
 }

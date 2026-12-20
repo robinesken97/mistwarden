@@ -131,7 +131,8 @@ beforeEach(async () => {
   await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)), npc: null } });
   await prisma.character.update({ where: { id: pcId }, data: { npc: null } });
   await prisma.character.update({ where: { id: bobPcId }, data: { npc: null } });
-  await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {} } });
+  // The tests written before squares counted read areas by a creature's centre; touched squares have their own block.
+  await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, playersSeeDefenses: false, automation: {}, rules: { areaHit: 'centre' } } });
   await quiet();
   for (const who of WHO) heard[who] = [];
 });
@@ -553,6 +554,30 @@ describe('refusals', () => {
     expect(heard.alice.map(([e]) => e)).toEqual([]);
     // The GM got the hidden one.
     expect(last('gm', hidden.eventId!)?.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : '?'))).toEqual(['lurker']);
+  });
+});
+
+describe('a save\'s area by the squares it touches (table rule areaHit)', () => {
+  // A 5 ft sphere placed freely in the empty square (3, 4): it covers part of the orc's square beside it, (4, 4), not its centre, 60 px off.
+  const cast = () => ask('gm', 'combat.request', {
+    kind: 'save', mapId, actorTokenId: null, targetTokenIds: [], ability: 'dex', dc: 39,
+    area: { shape: 'sphere', anchorX: 165, anchorY: 275, sizeFt: 5, exact: true },
+  });
+
+  it('adds a creature whose square the area touches; under the centre rule the area is empty', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'touch' } } });
+    const touched = await cast();
+    expect(touched).toMatchObject({ ok: true });
+    await until(() => !!last('gm', touched.eventId!), 'the event');
+    const targets = last('gm', touched.eventId!)!.targets;
+    expect(targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : '?'))).toEqual(['orc']);
+    expect(targets[0]).toMatchObject({ added: true });
+
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'centre' } } });
+    const centre = await cast();
+    await quiet();
+    expect(centre).toMatchObject({ ok: true, groupId: null });
+    expect(last('gm', centre.eventId!)).toBeUndefined();
   });
 });
 
