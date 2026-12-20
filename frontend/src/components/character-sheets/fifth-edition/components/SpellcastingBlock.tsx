@@ -905,8 +905,8 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-3';
 /** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
 const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
-/** A group's head right under a section's line (Spellcasting): no line of its own, 24 px of ink under the section's line, 16 to the first control. */
-const HEAD_GROUP = 'mt-6! mb-4! border-b-0! pb-0!';
+/** A group's head right under a section's line (Spellcasting): no line of its own, 12 px of ink under the section's line, 16 to the first control. */
+const HEAD_GROUP = 'mt-3! mb-4! border-b-0! pb-0!';
 /** r14h `line: 'none'`: HEAD_ROW without its accent line and the margin above, 4 px under it for the group break (the first row brings 12). Overrides, so the head stays `cn(HEAD_ROW, ...)` for the rowPrimitive guard. */
 const HEAD_NO_LINE = 'mt-0! mb-1 border-b-0! pb-0!';
 

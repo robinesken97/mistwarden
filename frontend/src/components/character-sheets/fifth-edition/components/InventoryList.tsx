@@ -304,20 +304,20 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <SheetHead icon={Backpack} count={weightNote} end={
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
           display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" /><span className={cn(CAP, '@max-[22rem]:sr-only')}>{SORT_LABELS[sort]}</span></span>}
-          className="-my-4 -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
+          className="-my-[1.03rem] -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
         }>Inventory</SheetHead>
       </div>
-      {currency && <div className="mt-6 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
+      {currency && <div className="mt-3 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 24 px under the head, no line.
+        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 12 px under the head's line, no line of its own.
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-6'))}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-3'))}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;

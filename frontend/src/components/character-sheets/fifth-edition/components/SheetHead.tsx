@@ -12,7 +12,7 @@ import { SHEET_TITLE } from '../sheetStyle';
 export function SheetHead({ icon, count, end, children }: { icon: BlockHeaderProps['icon']; count?: ReactNode; end?: ReactNode; children: ReactNode }) {
   return (
     <div className={SHEET_TITLE}>
-      <BlockHeader as="h3" size={16} bold icon={icon} count={count} className="min-w-0 mt-[calc(round(down,1cap,1px)-1cap)] [&_svg]:text-(--sheet-accent)">{children}</BlockHeader>
+      <BlockHeader as="h3" size={16} bold icon={icon} count={count} className="h-[round(down,1cap,1px)]! min-w-0 [&_svg]:text-(--sheet-accent)">{children}</BlockHeader>
       {end}
     </div>
   );

@@ -298,7 +298,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       <SheetHead icon={Shirt} end={<WarningPill warnings={warnings} />}>Equipment</SheetHead>
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title's line (index.css .sheet-title + *); empty, it adds nothing. */}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote ? CAP : 'mt-0!')}>{live?.equipNote}</p>
-      <div className="mt-6">
+      <div className={live?.equipNote ? 'mt-6' : 'mt-3'}>
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
             <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>

@@ -16,7 +16,7 @@
  */
 
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Feather, Star } from 'lucide-react';
+import { Award, ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
@@ -196,7 +196,7 @@ const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed 
 /**
  * An origin's header: its name (a class with its level) at the left, the one block header (16/20 semibold), and at the right the
  * ghost button that opens the origin's description (no height of its own), or a plain note. An origin is a group, not a section: its
- * sub-header has no line, 16 px of ink to the first row (a row's 12 and 4 here); 24 px above the first header, under the section's line,
+ * sub-header has no line, 16 px of ink to the first row (a row's 12 and 4 here); 12 px above the first header, under the section's line,
  * and the group break (16 / hairline / 16) above the others.
  */
 function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campaignId: string | null; first: boolean }) {
@@ -208,7 +208,7 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-6' : 'mt-1 border-t border-ink/12 pt-4')}>
+      <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-ink/12 pt-4')}>
         <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
@@ -304,10 +304,10 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
   const orphans = useMemo(() => (choices?.list ?? []).filter((c) => (c.open > 0 || c.picked.length > 0) && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c))), [choices, groups]);
   return (
     <section>
-      <SheetHead icon={Star} end={onEdit && <HeadButton label="Edit features and traits" tip="Edit" onClick={onEdit} />}>Features &amp; traits</SheetHead>
+      <SheetHead icon={Award} end={onEdit && <HeadButton label="Edit features and traits" tip="Edit" onClick={onEdit} />}>Features &amp; traits</SheetHead>
       {orphans.length > 0 && (
         <div role="group" aria-label="Choices">
-          <div className="mt-6 mb-1 flex items-center justify-between gap-3">
+          <div className="mt-3 mb-1 flex items-center justify-between gap-3">
             <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">Choices</BlockHeader>
           </div>
           <ul>
