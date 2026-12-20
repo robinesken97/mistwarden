@@ -34,7 +34,7 @@ import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerive
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { dieForExpression } from '@/utils/rollFormula';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -109,7 +109,6 @@ const NAME = 'font-bold text-ink';
 /** A symbol inline in 13/18 text, on its cap band (as the dice log's type header). */
 const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
-const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** Up to 10 ft (a reach weapon) or no range given: melee. */
