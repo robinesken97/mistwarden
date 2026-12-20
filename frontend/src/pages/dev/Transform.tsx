@@ -121,7 +121,7 @@ const TAMSIN: FifthEditionCharacterData = {
   ...(FX && { conditions: ['Charmed'] }),
   ...(params.has('conc') && { concentration: { spell: 'Moonbeam', duration: 'Concentration, up to 1 minute' } }),
   ...(params.has('beast') && { features: [{ name: 'Beast Spells', description: '' }] }),
-  inventory: [{ name: 'Quarterstaff', equipped: true, weight: 4 }, { name: 'Leather Armor', equipped: true, weight: 10 }, { name: 'Druidic Focus', weight: 1 }],
+  inventory: [{ name: 'Quarterstaff', equipped: true, weight: 4, kind: 'weapon', subtype: 'Simple melee weapons', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'] }, { name: 'Leather Armor', equipped: true, weight: 10, kind: 'armor', subtype: 'Light armor', armor: { kind: 'light', base: 11 } }, { name: 'Druidic Focus', weight: 1 }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
   spellcasting: {
     ability: 'wisdom', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
