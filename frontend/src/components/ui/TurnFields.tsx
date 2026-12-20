@@ -34,7 +34,7 @@ function Cropped({ k }: { k: keyof typeof CROP }) {
 }
 function Symbol({ slot }: { slot: TurnSlot | 'move' }) {
   const glyph = slot === 'reaction' ? <ElementIcon name="reaction" size={24} /> : slot === 'move' ? <Cropped k="feet" /> : slot === 'action' ? <Cropped k="sword" /> : <Cropped k="plus" />;
-  return <span aria-hidden="true" className="flex h-6 w-[22px] shrink-0 items-center justify-center overflow-visible">{glyph}</span>;
+  return <span aria-hidden="true" className="flex h-6 w-[1.375rem] shrink-0 items-center justify-center overflow-visible">{glyph}</span>;
 }
 
 /**
