@@ -67,13 +67,14 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
 
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
+  const verb = fired.crossingTurn !== undefined ? 'crossed' : 'set off';
   const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
-    return <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
+    return <><Who>{fired.tokenName}</Who> {verb} <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
   }
   return (
     <>
-      <Who>{fired.tokenName}</Who> set off <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>.
+      <Who>{fired.tokenName}</Who> {verb} <What>{fired.name}</What> and {outcome.applied ? 'takes' : 'would take'} {icon}<What>{outcome.amount}</What>.
     </>
   );
 }
@@ -85,6 +86,7 @@ function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): strin
 
 /** What happened, as the open card's lead says it: walked in, caught in the burst, opened its door, or set off by the DM. */
 function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
+  if (fired.crossingTurn !== undefined) return <><Who>{fired.tokenName}</Who> passed through it. Resolve if its way led through.</>;
   if (fired.tokenId === null) return <>The <What>{fired.name}</What> went off with nobody there to catch.</>;
   if (fired.burstFt) return <><Who>{fired.tokenName}</Who> is caught in the <What>{fired.name}</What> burst ({fired.burstFt} ft).</>;
   if (fired.triggerOn === 'door') return <><Who>{fired.tokenName}</Who> opens the door the <What>{fired.name}</What> wards.</>;
@@ -100,6 +102,8 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   const spells = useCampaignSpellsQuery(campaignId, !!campaignId && !!fired.spellId);
   const spell = fired.spellId ? spells.data?.find((s) => s.id === fired.spellId) : undefined;
   const [busy, setBusy] = useState(false);
+  const crossing = fired.crossingTurn !== undefined;
+  const title = crossing ? `Crossed ${fired.name}` : 'Trigger';
   const gone = fired.onceOnly ? <><What>{fired.name}</What> is gone, it was once only.</> : undefined;
 
   const answer = async (choice: 'resolve' | 'skip') => {
@@ -123,10 +127,10 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     };
     return (
       <PromptCard
-        title="Trigger"
+        title={title}
       icon={Bomb}
-        aria-label={`Trigger ${fired.name}, resolved`}
-        lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</>}
+        aria-label={`${crossing ? title : `Trigger ${fired.name}`}, resolved`}
+        lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> {crossing ? 'crossed' : 'set off'} <What>{fired.name}</What>.</>}
         // The save's line first, then the once-only sentence 12 px of ink under it (the line's own spacing).
         note={outcome?.save ? <><SaveParts save={outcome.save} />{gone && <span className="mt-(--row-l2) block [text-box:trim-both_cap_alphabetic]">{gone}</span>}</> : gone}
         primary={toApply !== null ? { label: 'Apply', onClick: apply } : { label: 'Done', onClick: onClose }}
@@ -145,9 +149,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   const symbol = spellSymbol(spell);
   return (
     <PromptCard
-      title="Trigger"
+      title={title}
       icon={Bomb}
-      aria-label={`Trigger ${fired.name}`}
+      aria-label={crossing ? title : `Trigger ${fired.name}`}
       lead={<FiredLine fired={fired} />}
       row={(
         <StaticLibraryRow
@@ -164,7 +168,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
         ? <Hint>Nobody to deal it to. Resolve and Skip only close it.</Hint>
         : fired.storedSpell
         ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card.`}</Hint>
-        : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+        : fired.dice ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );

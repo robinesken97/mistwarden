@@ -70,7 +70,7 @@ import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
-import { triggersAfterDoorOpened } from '../services/areaTriggers';
+import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
@@ -1692,6 +1692,8 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
     }
+    // A turn this removal began leaves the last one's crossing cards behind (services/areaTriggers.ts).
+    await bestEffort('map deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
 
     // A page of the GM's may be preparing it. It was never the table's map,
     // so this reaches the GM's sockets alone.
@@ -2864,7 +2866,6 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       return tx.map.update({ where: { id: mapId }, data: { tokens: toJson(untangleMounts(readTokens(fresh.tokens).filter((t) => t.id !== tokenId))) } });
     });
     resendSoonIfCurrent(campaignId, mapId);
-
     // The effects on it, and those its concentration held, go with it.
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
@@ -2878,6 +2879,8 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     } else {
       await resendInitiative(campaignId);
     }
+    // Crossing cards of the creature, and of a turn this removal began, go (services/areaTriggers.ts).
+    await bestEffort('token deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
 
     // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
     if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));

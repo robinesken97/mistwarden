@@ -57,6 +57,15 @@ const FIRED: TriggerFiredEvent = {
   id: 'c1', areaId: 'glyph', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', tokenName: 'Brann', name: 'Glyph of Warding', spellId: 'gow',
   dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 14 }, hidden: true, onceOnly: true, mode: 'auto', triggerOn: 'enter',
 };
+/** A creature dragged across a zone with dice (a drag names no path): one card per zone, creature and turn, dropped with the turn. */
+const CROSSED: TriggerFiredEvent = {
+  id: 'c2', areaId: 'moonbeam', mapId: 'm1', tokenId: 'goblin', tokenName: 'Goblin', name: 'Moonbeam', spellId: null,
+  dice: '2d10', damageType: 'radiant', save: { ability: 'con', dc: 15 }, hidden: false, onceOnly: false, mode: 'suggest', triggerOn: 'enter', crossingTurn: 'turn-1',
+};
+const CROSSED_DEALT: AreaDamageEvent = {
+  areaId: 'moonbeam', mapId: 'm1', tokenId: 'goblin', name: 'Moonbeam', when: 'trigger', mode: 'suggest',
+  dice: '2d10', damageType: 'radiant', rolled: 12, save: { ability: 'con', dc: 15, total: 9, passed: false }, amount: 12, applied: false,
+};
 const DEALT: AreaDamageEvent = {
   areaId: 'glyph', mapId: 'm1', tokenId: 'brann', characterId: 'char-brann', name: 'Glyph of Warding', when: 'trigger', mode: 'auto',
   dice: '5d8', damageType: 'fire', rolled: 26, save: { ability: 'dex', dc: 14, total: 9, passed: false }, amount: 26, applied: true,
@@ -183,6 +192,14 @@ export default function TrigItem() {
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">After Resolve</h2>
               <TriggerCard card={{ fired: FIRED, resolved: true, outcome: DEALT }} onClose={noop} />
+            </section>
+            <section className="flex flex-col gap-2">
+              <h2 className="text-sm text-ink-muted">Crossing card (DM), a drag across a zone</h2>
+              <TriggerCard card={{ fired: CROSSED, resolved: false, outcome: null }} onClose={noop} />
+            </section>
+            <section className="flex flex-col gap-2">
+              <h2 className="text-sm text-ink-muted">Crossing, after Resolve</h2>
+              <TriggerCard card={{ fired: CROSSED, resolved: true, outcome: CROSSED_DEALT }} onClose={noop} />
             </section>
           </div>
           <section className="flex flex-col gap-2">
