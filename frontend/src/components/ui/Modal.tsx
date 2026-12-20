@@ -110,12 +110,12 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
  * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
  * the glyph's ink (the icon's 3.9 px of margin counted) ends on the right head line, where the footer's buttons end. The hover fill and the
  * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
- * the svg is a 26 px square (4 px of padding round the 18 px icon, the 8 px right padding pulls the glyph back to where it was), so both stand
- * centred on the glyph and 9 px from the card's edge on a phone, whatever the box's own position.
+ * the svg is a 32 px square (Robin 20.12.: 7 px of padding round the 18 px icon, 3 px of negative right margin keep the glyph where it was), so both
+ * stand centred on the glyph, 14 px from a dialog's edge and 6 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
  */
 const CLOSE_BASE = cn(
   'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
-  '[&>svg]:box-content [&>svg]:p-1 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
+  '[&>svg]:box-content [&>svg]:p-[0.4375rem] [&>svg]:-mr-[0.1875rem] [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
