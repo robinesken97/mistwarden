@@ -60,12 +60,28 @@ type Slot = 'action' | 'bonus' | 'reaction';
 const WORD: Record<Slot, string> = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' };
 /** Four columns in a 294 px phone card hold no "Bonus action" or "Movement" (one line each): a narrow card says Bonus and Move, as the Spells tab's cost chips say Bonus. */
 const Words = ({ long, short }: { long: string; short: string }) => (<><span className="@max-[24rem]:hidden">{long}</span><span className="@min-[24rem]:hidden">{short}</span></>);
-const STAND_IN: Partial<Record<Slot, LucideIcon>> = { action: Sword, bonus: CirclePlus };
-function Symbol({ slot, size }: { slot: Slot | 'move'; size: number }) {
-  if (slot === 'reaction') return <ElementIcon name="reaction" size={size} />;
-  if (slot === 'move') return <Footprints size={size} strokeWidth={1.6} aria-hidden="true" />;
-  const Icon = STAND_IN[slot]!;
-  return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
+
+/**
+ * One optical size: every symbol's INK is 21.6 px high (a Lucide drawing with its 1.6 stroke, the footprints 24 px, Reaction's own 24 px glyph at 22).
+ * The Lucide ones are cropped to their ink by the viewBox, so the box IS the ink: a diagonal sword drawn at 24 px reads smaller than a ring, so it is
+ * drawn 10 % larger; the ring is not. Ink boxes measured from the drawings' own geometry (getBBox + half the stroke), 21.6 px = the ring at 24 px.
+ */
+const INK_H = 21.6;
+const CROP: Record<'sword' | 'plus' | 'feet', { box: [number, number, number, number]; icon: LucideIcon }> = {
+  sword: { box: [2.2, 2.2, 19.6, 19.6], icon: Sword },
+  plus: { box: [1.2, 1.2, 21.6, 21.6], icon: CirclePlus },
+  feet: { box: [2.2, 1.2, 19.6, 21.6], icon: Footprints },
+};
+function Cropped({ k }: { k: keyof typeof CROP }) {
+  const { box: [x, y, w, h], icon: Icon } = CROP[k];
+  const scale = INK_H / h;
+  return <Icon viewBox={`${x} ${y} ${w} ${h}`} width={w * scale} height={INK_H} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
+}
+/** Reaction's glyph at 24 px has its ink 4.29 px in from the box's left edge and 22 px high: moved left (-ml-[4.29px]) so its ink, not its box, is the edge. */
+/** The symbol's frame: 22 px wide (the widest ink 21.6), 24 high, the ink flush left (B: on the head's left line) or centred (A). */
+function Symbol({ slot, flush }: { slot: Slot | 'move'; flush?: boolean }) {
+  const glyph = slot === 'reaction' ? <ElementIcon name="reaction" size={24} className={flush ? '-ml-[4.29px]' : undefined} /> : slot === 'move' ? <Cropped k="feet" /> : slot === 'action' ? <Cropped k="sword" /> : <Cropped k="plus" />;
+  return <span aria-hidden="true" className={cn('flex h-6 w-[22px] shrink-0 items-center overflow-visible', flush ? 'justify-start' : 'justify-center')}>{glyph}</span>;
 }
 
 interface Eco { action: boolean; bonus: boolean; reaction: boolean; movementFt: number; budgetFt?: number | null }
@@ -73,70 +89,81 @@ interface Eco { action: boolean; bonus: boolean; reaction: boolean; movementFt: 
 /** The movement figure: moved of the budget, the share as a bar. */
 function useMove(e: Eco) {
   const budget = e.budgetFt ?? null;
-  return { text: budget === null ? `Moved ${e.movementFt} ft` : `${e.movementFt} / ${budget} ft`, share: budget ? Math.min(1, e.movementFt / budget) : null };
+  return { text: budget === null ? `Moved ${e.movementFt} ft` : `${e.movementFt} / ${budget} ft`, share: budget ? Math.min(1, e.movementFt / budget) : null, spent: budget !== null && e.movementFt >= budget };
 }
 const Bar = ({ share, className }: { share: number; className?: string }) => (
   <span aria-hidden="true" className={cn('block h-1 overflow-hidden rounded-full bg-ink/12', className)}><span className="block h-full rounded-full bg-brand" style={{ width: `${share * 100}%` }} /></span>
 );
+/**
+ * Ready against Used: symbol (accent against muted AND 40 % fainter), word (full ink bold against muted regular), state (secondary ink against muted).
+ * Muted ink stays at its 6.3:1 floor, so the gap is made by weight and the symbol, never by a darker grey; the word "Used" says it too, colour is never alone.
+ */
+const tone = (spent: boolean) => spent
+  ? { symbol: 'text-ink-muted opacity-60', word: 'font-normal text-ink-muted', state: 'text-ink-muted' }
+  : { symbol: 'text-brand-ink', word: 'font-bold text-ink', state: 'text-ink-secondary' };
+// A's state line keeps its own colours (Ready in secondary ink); B's is the row text's muted second line, so there Ready and Used differ by symbol and word.
+/** Tappable: a visible hover fill and a stronger pressed fill (an iPad has no hover), the focus ring as the app's buttons. */
+const TAP = 'transition-colors duration-200 hover:bg-fill active:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+const toggle = (slot: Slot) => void FAKE_SOCKET!.socket.setEconomy({ tokenId: 'brann', patch: { [slot]: !useGameStore.getState().combat.combatants[0]?.economy?.[slot] } } as never);
 
-/** A: four equal fields in one row, no frames: symbol, word, state under it. Used = muted ink and the word, never colour alone. */
+/** A: four equal fields in one row, no frames, all the same height (the movement's bar stands inside it): symbol, word, state under it. */
 function FieldsA({ e }: { e: Eco }) {
   const move = useMove(e);
+  const m = tone(move.spent);
   const field = (slot: Slot) => {
     const spent = e[slot];
+    const t = tone(spent);
     return (
-      <button key={slot} type="button" aria-pressed={spent} aria-label={`${WORD[slot]} ${spent ? 'used' : 'ready'}. Mark it ${spent ? 'ready' : 'used'}`}
-        onClick={() => void FAKE_SOCKET!.socket.setEconomy({ tokenId: 'brann', patch: { [slot]: !spent } } as never)}
-        className="flex min-h-11 min-w-0 flex-col items-center gap-1 rounded-xl px-0.5 py-2 transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        <span className={spent ? 'text-ink-muted' : 'text-brand-ink'}><Symbol slot={slot} size={24} /></span>
-        <span className={cn('whitespace-nowrap text-sm leading-5 font-semibold', spent ? 'text-ink-muted' : 'text-ink')}>{slot === 'bonus' ? <Words long="Bonus action" short="Bonus" /> : WORD[slot]}</span>
-        <span className="text-sm leading-5 text-ink-muted">{spent ? 'Used' : 'Ready'}</span>
+      <button key={slot} type="button" aria-pressed={spent} aria-label={`${WORD[slot]} ${spent ? 'used' : 'ready'}. Mark it ${spent ? 'ready' : 'used'}`} onClick={() => toggle(slot)}
+        className={cn('flex h-[6.25rem] min-w-0 flex-col items-center gap-1 rounded-xl px-0.5 py-2', TAP)}>
+        <span className={t.symbol}><Symbol slot={slot} /></span>
+        <span className={cn('whitespace-nowrap text-sm leading-5', t.word)}>{slot === 'bonus' ? <Words long="Bonus action" short="Bonus" /> : WORD[slot]}</span>
+        <span className={cn('text-sm leading-5', t.state)}>{spent ? 'Used' : 'Ready'}</span>
       </button>
     );
   };
   return (
     <div role="group" aria-label="This turn" className="@container grid grid-cols-4 gap-1">
       {(['action', 'bonus', 'reaction'] as const).map(field)}
-      <div className="flex min-h-11 min-w-0 flex-col items-center gap-1 px-0.5 py-2">
-        <span className="text-ink-muted"><Symbol slot="move" size={24} /></span>
-        <span className="whitespace-nowrap text-sm leading-5 font-semibold text-ink"><Words long="Movement" short="Move" /></span>
-        <span className="whitespace-nowrap text-sm leading-5 text-ink-muted">{move.text}</span>
-        {move.share !== null && <Bar share={move.share} className="mt-1 w-4/5" />}
+      <div className="relative flex h-[6.25rem] min-w-0 flex-col items-center gap-1 px-0.5 py-2">
+        <span className={m.symbol}><Symbol slot="move" /></span>
+        <span className={cn('whitespace-nowrap text-sm leading-5', m.word)}><Words long="Movement" short="Move" /></span>
+        <span className={cn('whitespace-nowrap text-sm leading-5', m.state)}>{move.text}</span>
+        {move.share !== null && <Bar share={move.share} className="absolute inset-x-[10%] bottom-2" />}
       </div>
     </div>
   );
 }
 
-/** B: two by two, the symbol (24 px, no ring: the rows below keep the rings) with word and state beside it. The words never shorten; 360 px keeps two columns as the pills did. */
+/**
+ * B: two by two, the symbol (no ring: the rows below keep the rings) with word and state beside it. The fields reach 8 px past the head's left line
+ * (negative margin), so the hover fill overhangs and the symbols' INK stands ON the line. The text block is the app's own row text (row-text, row-title,
+ * row-line: cap-trimmed, 12 px of ink between word and state), the symbol is centred on it; the bar stands 12 px of ink under the state, in the text column; the group's last 12 px of padding take the place of the 12 px before the list's hairline (-mb-3).
+ * Field to field: 12 px of fill padding each, so 24 px of ink (row to row). Words never shorten; 360 px keeps two columns as the pills did.
+ */
 function FieldsB({ e }: { e: Eco }) {
   const move = useMove(e);
-  const symbol = (slot: Slot | 'move', cls: string) => <span className={cn('mt-2 shrink-0', cls)}><Symbol slot={slot} size={24} /></span>;
-  // 12 px of ink from the word to its state line, as a row's second line (title 16/20, second line 14/20: 2 px more than the box gap of 4 gives).
-  const text = (word: string, state: ReactNode, spent: boolean, bar?: ReactNode) => (
-    <span className="flex min-w-0 flex-1 flex-col text-left">
-      <span className={cn('whitespace-nowrap text-base leading-5 font-bold', spent ? 'text-ink-muted' : 'text-ink')}>{word}</span>
-      <span className="mt-[0.1875rem] whitespace-nowrap text-sm leading-5 text-ink-muted">{state}</span>
-      {bar}
-    </span>
-  );
-  const field = (slot: Slot) => {
-    const spent = e[slot];
-    return (
-      <button key={slot} type="button" aria-pressed={spent} aria-label={`${WORD[slot]} ${spent ? 'used' : 'ready'}. Mark it ${spent ? 'ready' : 'used'}`}
-        onClick={() => void FAKE_SOCKET!.socket.setEconomy({ tokenId: 'brann', patch: { [slot]: !spent } } as never)}
-        className="flex min-h-11 min-w-0 items-start gap-2 rounded-xl px-2 transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        {symbol(slot, spent ? 'text-ink-muted' : 'text-brand-ink')}
-        {text(WORD[slot], spent ? 'Used' : 'Ready', spent)}
-      </button>
+  const m = tone(move.spent);
+  const frame = (slot: Slot | 'move', t: ReturnType<typeof tone>, word: string, state: ReactNode, bar?: ReactNode, tap?: Slot) => {
+    const inner = (
+      <>
+        <span className={cn('self-center', t.symbol)}><Symbol slot={slot} flush /></span>
+        <span className="row-text min-w-0 text-left">
+          <span className={cn('row-title whitespace-nowrap text-base', t.word)}>{word}</span>
+          <span className="row-line whitespace-nowrap text-sm">{state}</span>
+        </span>
+        {bar}
+      </>
     );
+    const cls = 'grid min-w-0 grid-cols-[22px_1fr] content-start items-center gap-x-2 rounded-xl px-2 py-3 text-left';
+    return tap ? (
+      <button key={slot} type="button" aria-pressed={e[tap]} aria-label={`${WORD[tap]} ${e[tap] ? 'used' : 'ready'}. Mark it ${e[tap] ? 'ready' : 'used'}`} onClick={() => toggle(tap)} className={cn(cls, TAP)}>{inner}</button>
+    ) : <div key={slot} className={cls}>{inner}</div>;
   };
   return (
-    <div role="group" aria-label="This turn" className="grid grid-cols-2 gap-x-1 gap-y-3">
-      {(['action', 'bonus', 'reaction'] as const).map(field)}
-      <div className="flex min-h-11 min-w-0 items-start gap-2 px-2">
-        {symbol('move', 'text-ink-muted')}
-        {text('Movement', move.text, false, move.share !== null && <Bar share={move.share} className="mt-1" />)}
-      </div>
+    <div role="group" aria-label="This turn" className="-mx-2 -mb-3 grid grid-cols-2 items-start gap-x-1">
+      {(['action', 'bonus', 'reaction'] as const).map((slot) => frame(slot, tone(e[slot]), WORD[slot], e[slot] ? 'Used' : 'Ready', undefined, slot))}
+      {frame('move', m, 'Movement', move.text, move.share !== null && <Bar share={move.share} className="col-start-2 mt-3" />)}
     </div>
   );
 }
@@ -191,7 +218,7 @@ export default function Turn() {
       <CampaignContext.Provider value={{ campaign: { id: 'dev', automation: AUTOMATION_DEFAULTS }, userRole: 'GM' } as unknown as React.ContextType<typeof CampaignContext>}>
         <main className="min-h-page bg-canvas p-4 text-ink" style={sheetAccentVariables(undefined)}>
           <div className="mx-auto flex flex-col gap-3" style={{ width: '100%', maxWidth: q.get('w') ? `${q.get('w')}px` : '34rem' }}>
-            <MockNote>Turn state, variant <b>{VARIANT}</b>: Action and Bonus action used, 15 of 30 ft moved. Action and Bonus action have no symbol in the app: stand-ins (sword, circle with a plus).</MockNote>
+            <MockNote>Turn state, variant <b>{VARIANT}</b>: Action and Bonus action used, 15 of 30 ft moved. Stand-ins: the sword (Action) and the circle with a plus (Bonus action) are placeholders, the app has no symbol for them.</MockNote>
             {VARIANT === 'before' ? sheet : <Variant v={VARIANT}>{sheet}</Variant>}
           </div>
         </main>

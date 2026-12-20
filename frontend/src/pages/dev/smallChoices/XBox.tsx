@@ -17,7 +17,8 @@ const KIND = q.get('k') === 'rail' ? 'rail' : 'dialog';
 const SIZE = Number(q.get('size') ?? 26);
 // 26 px is 4 px of padding round the 18 px glyph; a box of S has (S - 18) / 2, and the svg's right edge moves out by the difference so the glyph stays.
 const PAD = (SIZE - 18) / 2;
-const CSS = `button[class*="justify-items-end"] > svg { padding: ${PAD}px; margin-right: -${PAD - 4}px; }`;
+// In rem, as the app's own p-1: the 125 % root scale from 1920 then scales the box and its pull-back together.
+const CSS = `button[class*="justify-items-end"] > svg { padding: ${PAD / 16}rem; margin-right: -${(PAD - 4) / 16}rem; }`;
 
 const noop = () => {};
 
