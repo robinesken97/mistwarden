@@ -57,7 +57,7 @@ export const cardDraft: CardDraft = {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
     const type = head.damage?.parts.length === 1 ? head.damage.parts[0].type ?? null : null;
     return (
-      <div style={cardVars(event)} className="[--line-gap:1rem]">
+      <div style={cardVars(event)} className="pt-1 [--line-gap:1rem]">
         {rows.map((row) => (
           <TargetLine key={row.key} row={row} stage={head.stage} type={type} ring={<Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'}
             amounts={rows.some((r) => r.damage?.amount != null)} proposal={head.stage === 'resolved' || undefined} action={actionOf && (actionOf(row) || null)} />
