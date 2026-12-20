@@ -144,3 +144,38 @@ describe('an area\'s save DC', () => {
     for (const who of ['alice', 'bob'] as const) expect(dcsHeard(who, 'areas:state')).toEqual([DC]);
   });
 });
+
+// Added for Mistwarden on 2026-12-19: the campaign switch flipped during a session, and a concentration spell's area.
+describe('an area\'s save DC as the table changes', () => {
+  it('reaches every player when the GM turns the switch on during the session, and leaves when it is turned off', async () => {
+    expect(await ask('gm', 'area:add', { mapId, area: sphere })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => dcsHeard(who, 'area:added').length === 1), 'area:added');
+    const flip = async (on: boolean) => {
+      for (const who of WHO) heard[who] = [];
+      expect((await agents.gm.put(`/api/campaigns/${campaignId}`).send({ playersSeeTargetNumbers: on })).status).toBe(200);
+      await until(() => WHO.every((who) => dcsHeard(who, 'areas:state').length > 0), 'areas:state after the switch');
+    };
+    await flip(true);
+    for (const who of ['alice', 'bob'] as const) expect(dcsHeard(who, 'areas:state').at(-1)).toBe(DC);
+    await flip(false);
+    for (const who of ['alice', 'bob'] as const) expect(dcsHeard(who, 'areas:state').at(-1)).toBeNull();
+  });
+
+  it('goes to the player whose character holds the spell, on an area the GM placed for it, and to no other', async () => {
+    const caster = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Caster', gameSystem: 'FIFTH_EDITION', data: {} } });
+    try {
+      await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, ...sphere, concentrationOf: caster.id } });
+      for (const who of WHO) heard[who] = [];
+      await resendAreas(campaignId, mapId);
+      await until(() => WHO.every((who) => dcsHeard(who, 'areas:state').length === 1), 'the pushed areas:state');
+      expect(dcsHeard('gm', 'areas:state')).toEqual([DC]);
+      expect(dcsHeard('alice', 'areas:state')).toEqual([DC]);
+      expect(dcsHeard('bob', 'areas:state')).toEqual([null]);
+      expect(await got('alice')).toEqual([DC]);
+      expect(await got('bob')).toEqual([null]);
+    } finally {
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.character.delete({ where: { id: caster.id } });
+    }
+  });
+});
