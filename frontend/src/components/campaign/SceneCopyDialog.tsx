@@ -123,7 +123,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             </div>
           )}
           <form onSubmit={(e) => { void submit(e); }} className="contents">
-            <div className="flex min-h-10 items-center gap-u12">
+            {/* 24 px of ink from the tile to the first label: the dialog's 8 px gap and 16 more. */}
+            <div className="mb-u16 flex min-h-10 items-center gap-u12">
               <TitleTile icon={Copy} />
               <h2 id={titleId} className="min-w-0 flex-1 font-heading text-lg leading-6 font-bold text-brand-ink">{TEXT[kind].title}</h2>
               <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
