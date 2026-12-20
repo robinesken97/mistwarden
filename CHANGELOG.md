@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (heads and rows start on the content line)
+- A block header's icon (Inventory, Equipment) and the icons of an action sheet's rows ("More for ..") start with their ink on the content's left line, as the words under them do, where the icon's own air used to push the ink 0.8 to 3.3 px right. The icon's ink box is read from its geometry (`ui/inkInset.ts`) and the box moved by it, so the words, the gap to them and the row's centring stay where they were.
+- The AI help panel's title tile is the title tile every other title has, no darker fill of its own.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

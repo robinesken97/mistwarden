@@ -171,7 +171,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   return (
     <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
       <div className="flex min-h-10 items-center justify-between gap-u12">
-        <h4 className="flex min-w-0 items-center gap-u12 text-base font-semibold leading-6 text-ink"><TitleTile icon={Sparkles} className="bg-canvas!" />{title}</h4>
+        <h4 className="flex min-w-0 items-center gap-u12 text-base font-semibold leading-6 text-ink"><TitleTile icon={Sparkles} />{title}</h4>
         <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}><X className="size-[1.125rem]" aria-hidden="true" /></button>
       </div>
       <fieldset disabled={busy} className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', busy && 'opacity-60')}>
