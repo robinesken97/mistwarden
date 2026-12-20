@@ -100,10 +100,14 @@ describe('keptD20', () => {
 });
 
 describe('d20Mode', () => {
-  const d20 = (modifier?: 'kh' | 'kl' | 'dl', count = 2, modifierCount = 1) => ({ rolls: [{ type: 'dice', sides: 20, count, modifier, modifierCount }, { type: 'modifier' }] });
+  const d20 = (modifier?: 'kh' | 'kl' | 'dl' | 'dh', count = 2, modifierCount = 1) => ({ rolls: [{ type: 'dice', sides: 20, count, modifier, modifierCount }, { type: 'modifier' }] });
   it('names advantage and disadvantage, nothing for a plain or another roll', () => {
     expect(d20Mode(d20('kh'))).toBe('advantage');
     expect(d20Mode(d20('kl'))).toBe('disadvantage');
+    expect(d20Mode(d20('dl'))).toBe('advantage');
+    expect(d20Mode(d20('dh'))).toBe('disadvantage');
+    // Bless: the d20 term is read among the others.
+    expect(d20Mode({ rolls: [{ type: 'dice', sides: 20, count: 2, modifier: 'kh', modifierCount: 1 }, { type: 'dice', sides: 4, count: 1 }] })).toBe('advantage');
     expect(d20Mode(d20(undefined, 1, undefined))).toBeNull();
     expect(d20Mode(d20('kh', 3, 2))).toBeNull();
     expect(d20Mode({ rolls: [{ type: 'dice', sides: 6, count: 2, modifier: 'kh', modifierCount: 1 }] })).toBeNull();

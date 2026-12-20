@@ -136,6 +136,17 @@ it('shows both d20s of an advantage roll, the dropped one struck, with the mode 
   expect(expr).not.toHaveTextContent('kh');
 });
 
+it('with Bless the mode arrow and the kept mark belong to the d20 alone, the d4 stays plain', () => {
+  const blessed = advantage([17, 6], 17);
+  blessed.breakdown!.rolls.push({ type: 'dice', notation: '1d4', count: 1, sides: 4, results: [3], kept: [3], total: 3 });
+  const { what, boxes } = parts(renderDense(blessed));
+  expect(what.querySelector('[data-dice-mode="advantage"]')).not.toBeNull();
+  expect(boxes[0].className).toContain('border-success');
+  const d4 = boxes[boxes.length - 1];
+  expect(d4).toHaveTextContent('3');
+  expect(d4.className).not.toContain('border-success');
+});
+
 it('puts a critical\'s word in a chip under the dice, by kind', () => {
   const hit = renderDense({ ...advantage([20, 9], 20), kind: 'attack', label: 'Longsword' });
   expect(parts(hit).crit!.textContent).toBe('Critical Hit!');
