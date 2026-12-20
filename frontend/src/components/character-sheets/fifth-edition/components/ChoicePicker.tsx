@@ -286,6 +286,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   // A swap ready to go names both options: their rows may be a screen apart.
   const note = swap
     ? swap.in ? `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` : swap.out ? 'Choose its replacement.' : 'Choose one to replace.'
+    // A text still missing is what keeps Done off: the line says so before it says how to make room.
+    : untold ? `Name the ${nameOf(asking.find((id) => !textOf(id).trim())!).toLowerCase()} to finish.`
     : full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
   const { summary, ...look2 } = look({
     id: countId, picked: chosen.size, count: choice.count, note, swapping: !!swap, problem,

@@ -7,12 +7,12 @@
 
 import { ArrowLeftRight, CircleAlert, CircleCheck, ListChecks } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { Hint } from '@/components/ui/Block';
 import { chosenLine, hintLine, type HintLook, type PickerHint } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 
-const CAP = '[text-box:trim-both_cap_alphabetic]';
-
+/** The app's own hint (Hint: 14/20, capitals trimmed), so every look sets its words exactly as the line under the search field does. */
 function Words({ h, text, className }: { h: PickerHint; text: string; className?: string }) {
-  return <p id={h.id} role={h.problem ? 'alert' : undefined} className={cn('text-sm leading-5 lining-nums', CAP, h.problem ? 'text-danger-ink' : 'text-ink-muted', className)}>{text}</p>;
+  return <Hint id={h.id} role={h.problem ? 'alert' : undefined} className={cn('lining-nums', h.problem && 'text-danger-ink!', className)}>{text}</Hint>;
 }
 
 const marks: HintLook = (h) => ({
@@ -29,11 +29,12 @@ const marks: HintLook = (h) => ({
 });
 
 const footer: HintLook = (h) => ({
-  summary: h.button && <div className="flex">{h.button}</div>,
+  // The button fills its row (a lone button at the left left half the row empty).
+  summary: h.button && <div className="flex [&>*]:flex-1">{h.button}</div>,
   foot: (
     <div className="mt-3 flex shrink-0 items-end gap-3">
       <Words h={h} text={h.problem ?? h.note ?? ''} className="min-w-0 flex-1" />
-      {!h.problem && <p className={cn('shrink-0 text-sm leading-5 font-semibold text-ink lining-nums', CAP)}>{chosenLine(h)}</p>}
+      {!h.problem && <Hint className="shrink-0 font-semibold text-ink! lining-nums">{chosenLine(h)}</Hint>}
     </div>
   ),
 });

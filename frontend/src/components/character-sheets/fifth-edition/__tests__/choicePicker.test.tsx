@@ -118,12 +118,14 @@ describe('the picker of a choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose Humanoids' }));
     expect(spy).not.toHaveBeenCalled();
     const text = screen.getByLabelText('Which humanoids?');
-    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
+    // The line says what keeps Done off, not how to make room.
+    expect(screen.getByText('2 of 2 chosen. Name the humanoids to finish.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Done' })).toHaveAccessibleDescription(/Which humanoids\?/);
     // One Cancel in the dialog, the footer's.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     fireEvent.change(text, { target: { value: 'Gnolls, Orcs ' } });
+    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }]));
   });

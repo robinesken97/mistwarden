@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Ellipsis, FileText, Folder, FolderInput, Library, Loader2, Pencil, Plus, ScrollText, Search, Trash2, Unlink, Upload } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Ellipsis, FileText, Folder, FolderInput, Library, Loader2, Pencil, Plus, ScrollText, Search, Trash2, Unlink, Upload } from 'lucide-react';
 import { Button, Input, Modal } from '@/components/ui';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from '@/components/campaign/LibraryScroll';
@@ -103,6 +103,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   // GM only: what could be added from the Library.
   const [mine, setMine] = useState<Asset[] | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** The library documents chosen in the open picker; nothing is added before Done (Robin 19.12.), Cancel and the X drop them. */
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
   const [showUpload, setShowUpload] = useState(false);
 
   const { user } = useAuth();
@@ -239,15 +241,25 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     }
   };
 
-  const addFromLibrary = async (asset: Asset) => {
-    setBusyKey(`a:${asset.id}`);
+  const closePicker = () => { setPickerOpen(false); setChosen(new Set()); };
+  const toggleChosen = (id: string) => setChosen((c) => { const n = new Set(c); if (!n.delete(id)) n.add(id); return n; });
+
+  /** Done: links the chosen documents one after the other; a refusal keeps the dialog open with what is left. */
+  const addChosen = async () => {
+    setBusyKey('a');
     setError(null);
+    const left = new Set(chosen);
     try {
-      await api.linkCampaignDocument(campaignId, asset.id);
-      await load();
+      for (const id of chosen) {
+        await api.linkCampaignDocument(campaignId, id);
+        left.delete(id);
+      }
+      closePicker();
     } catch (err) {
+      setChosen(left);
       setError(apiErrorMessage(err) ?? 'Could not add that document.');
     } finally {
+      await load();
       setBusyKey(null);
     }
   };
@@ -456,7 +468,10 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
             defaultScope={AssetScope.CAMPAIGN}
             defaultCampaignId={campaignId}
           />
-          <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Add from library" icon={Library} size="md" footer={<Button type="button" variant="secondary" onClick={() => setPickerOpen(false)}>Done</Button>}>
+          <Modal open={pickerOpen} onClose={closePicker} closeDisabled={busyKey === 'a'} title="Add from library" icon={Library} size="md" footer={<>
+            <Button type="button" variant="soft" onClick={closePicker} disabled={busyKey === 'a'}>Cancel</Button>
+            <Button type="button" variant="soft-accent" onClick={() => { void addChosen(); }} loading={busyKey === 'a'}>Done</Button>
+          </>}>
             {mine === null ? (
               <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading</div>
             ) : addable.length === 0 ? (
@@ -467,9 +482,9 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                   <li key={asset.id} className="flex items-center gap-u8 rounded-lg border border-dashed border-moss-green/30 py-u8 pl-u12 pr-u8">
                     <span className="min-w-0 flex-1 break-words text-sm text-ink">{asset.name}</span>
                     <span className="shrink-0 text-xs text-stone-gray">{FORMAT_LABEL[documentFormat(asset.filename)]}</span>
-                    <Button type="button" variant="secondary" onClick={() => { void addFromLibrary(asset); }} disabled={busyKey === `a:${asset.id}`} className="text-xs">
-                      {busyKey === `a:${asset.id}` ? <Loader2 className="size-3.5 animate-spin" /> : 'Add'}
-                    </Button>
+                    {chosen.has(asset.id)
+                      ? <Button type="button" variant="soft" aria-pressed aria-label={`Take back ${asset.name}`} onClick={() => toggleChosen(asset.id)} disabled={busyKey === 'a'}><Check className="size-4 text-brand-ink" aria-hidden="true" /></Button>
+                      : <Button type="button" variant="secondary" onClick={() => toggleChosen(asset.id)} disabled={busyKey === 'a'} className="text-xs">Add</Button>}
                   </li>
                 ))}
               </ul>

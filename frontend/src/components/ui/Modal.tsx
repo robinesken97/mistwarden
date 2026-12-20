@@ -291,9 +291,9 @@ export default function Modal({
               // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
               <div data-modal-head-box="" className="mb-u24 shrink-0">
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
-                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
-                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
-                <div data-modal-head="" className={cn('flex gap-u12 min-w-0', Icon ? 'items-center' : 'items-start')}>
+                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
+                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
+                <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
                   {Icon && <TitleTile icon={Icon} ink={iconInk} />}
                   <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>

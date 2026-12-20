@@ -14,6 +14,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Two footer buttons share the row at 360 px as long as both labels fit a half with 8 px beside them ("Leave Campaign", "Discard changes" stood stacked).
 - Draconic Ancestry's picker and choice row carry the dragonborn symbol of the Species tab instead of crossed swords; another species' choice its species' symbol.
 - API: `POST /api/characters/:id/choices` also takes `{ changes: [...] }`, changes of one choice made in order as one; the single actions stay. An option in the list says which spells it would let the character pick (`learn`).
+- A picker's list ends on a whole row, so the footer's hairline stands right under it (no row cut through, no second line 4 px above); a refusal stands 16 px under that line and 16 over the buttons. Under a hint line the filter's words stand 12 px from it; the first group head is 16 under the filter row's hairline. Favored Enemy says "Name the humanoids to finish." while Done is off for the missing text.
+- A dialog head whose title wraps keeps its icon tile on the first line, level with the X.
+- "Add from library" in Documents and "Add to the queue" in Music have Cancel and Done: nothing is added or queued before Done, Cancel and the X drop the choice.
 - Dev page: `/dev/choices?picker=...&hint=a|b|c`, three looks of the hint lines under review (dev builds only).
 
 ### Changed (the spell area card stays off its area, and Move draws the picked square)

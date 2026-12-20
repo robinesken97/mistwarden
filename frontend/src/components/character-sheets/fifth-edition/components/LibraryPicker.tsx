@@ -335,6 +335,38 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
     observer.observe(list);
     return () => observer.disconnect();
   }, [whole]);
+  // The list ends on a whole row: a row cut by the footer's hairline reads as text over text, and its own line 4 px over that hairline as two lines.
+  // The room left under the last whole row is taken off the dialog's height, so the footer's line stands right under that row. Measured by
+  // offsets from the list's top (the dialog opens scaled; the edges do not move with the scroll), again when the window, the fonts or the rows change.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const scroller = scrollRef.current;
+    if (!whole || !body || !scroller) return;
+    const fit = () => {
+      body.style.maxHeight = '';
+      const room = scroller.clientHeight;
+      if (scroller.scrollHeight <= room) return;
+      let edge = 0;
+      scroller.querySelectorAll('li').forEach((li) => {
+        let top = 0;
+        for (let n: HTMLElement | null = li; n && n !== scroller; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+        const bottom = top + li.offsetHeight;
+        if (bottom <= room && bottom > edge) edge = bottom;
+      });
+      if (edge > 0 && edge < room) body.style.maxHeight = `${body.offsetHeight - (room - edge)}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    void document.fonts?.ready.then(fit);
+    // A frame later: fitting changes the scroller's size, which inside the observer's own delivery is a loop.
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => requestAnimationFrame(fit));
+    // The list's own size, and the scroller's: a refusal under the list takes room from it.
+    if (listRef.current) observer?.observe(listRef.current);
+    observer?.observe(scroller);
+    return () => { window.removeEventListener('resize', fit); observer?.disconnect(); };
+  }, [whole, height, rows.length]);
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
     <Modal
@@ -352,7 +384,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       </>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
-      <div className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
+      <div ref={bodyRef} className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
       <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
         {!toggles?.noSearch && <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
@@ -364,11 +396,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         </label>}
         {toggles?.summary}
         {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
-        {toggles?.lead
-          ? <div className={cn('flex items-center gap-3 [&_.library-filter]:justify-items-end! [&_[role=combobox]]:-mr-2.5!', filterList.length > 0 && '-mt-2 -mb-2')}>{toggles.lead}{filterList.length > 0 && <LibraryFilterRow inline>{filterList}</LibraryFilterRow>}</div>
-          : filterList.length > 0 && <div className="-mt-2 -mb-2"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
+        {toggles?.lead}
+        {/* Under a hint line the filter's words stand 12 px of ink from it (the box's 44 px put them 21 under it with -mt-2). */}
+        {filterList.length > 0 && <div className={cn('-mb-2', toggles?.summary ? '-mt-4' : '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
+      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
       <div ref={listRef} className="flow-root">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
         {query.isError && <p className="py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
@@ -383,8 +415,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
               // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
               // The count muted 16/400 on the header's baseline right beside it (BlockHeader count, as the token roster's and the creature library's); a class's symbol before it, 20 px in the accent ink.
               <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />} className={cn(
-                // The first group under the filter row: as much air under the list's hairline as the filters' words have over it (20 of ink, the Library's row).
-                g === 0 && filterList.length > 0 ? 'mt-[calc(var(--grp-line)+0.25rem)]' : 'mt-(--grp-line)',
+                // The first group, under the filter row or not: the group break's 16 of ink under the list's hairline.
+                'mt-(--grp-line)',
                 // A filled first row (the chosen one) starts at its frame, which is its ink: the whole 16 px, not the 4 that its own air completes.
                 !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
             )}
@@ -433,9 +465,9 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         )}
       </div>
       </div>
-      {/* A refusal or what was done: 12 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
-      <Hint role="status" className="mt-3 shrink-0 text-success-ink! empty:mt-0">{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
-      {toggles?.foot !== undefined ? toggles.foot : <Hint role="alert" className="mt-3 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>}
+      {/* A refusal or what was done: 16 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
+      <Hint role="status" className="mt-4 shrink-0 text-success-ink! empty:mt-0">{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
+      {toggles?.foot !== undefined ? toggles.foot : <Hint role="alert" className="mt-4 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>}
       </div>
     </Modal>
   );

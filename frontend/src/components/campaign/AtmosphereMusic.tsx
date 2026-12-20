@@ -399,6 +399,8 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
   const [audio, setAudio] = useState<Asset[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
+  /** What Done sends, in the order it was pressed; Cancel and the X send nothing (Robin 19.12.). */
+  const [queued, setQueued] = useState<ReadonlyArray<{ assetId: string; at: 'next' | 'end' }>>([]);
 
   useEffect(() => {
     listEveryAsset({ type: 'AUDIO' })
@@ -408,8 +410,12 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
   }, [userId, campaignId, isGM]);
 
   const add = (asset: Asset, at: 'next' | 'end') => {
-    socket?.emitAtmosphereQueue({ action: 'add', assetId: asset.id, at });
+    setQueued((q) => [...q, { assetId: asset.id, at }]);
     setAdded((s) => new Set(s).add(asset.id));
+  };
+  const done = () => {
+    for (const { assetId, at } of queued) socket?.emitAtmosphereQueue({ action: 'add', assetId, at });
+    onClose();
   };
 
   return (
@@ -419,7 +425,10 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
       title="Add to the queue"
       icon={ListPlus}
       fitViewport
-      footer={<Button variant="secondary" onClick={onClose}>Done</Button>}
+      footer={<>
+        <Button variant="soft" onClick={onClose}>Cancel</Button>
+        <Button variant="soft-accent" onClick={done}>Done</Button>
+      </>}
     >
       {/* The body scrolls, so a long list never runs under the footer. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
