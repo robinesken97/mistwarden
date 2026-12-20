@@ -1096,6 +1096,9 @@ describe('an attack with advantage by a creature some members are not sent', () 
   it.each(MEMBERS)('%s is sent a mode only on a copy that holds the roll, and none of the secret attack', (who) => {
     for (const copy of copies(who, open)) if (copy.roll?.mode !== undefined) expect(typeof copy.roll.total).toBe('number');
     expect(copies(who, secretId)).toEqual([]);
+    // The raw text: "advantage" reaches a member only inside the open attack's roll, once per copy (a reaction card's own mode aside).
+    const told = heard[who].filter(([e, p]) => e !== 'reaction.offer' && JSON.stringify(p).includes('advantage'));
+    for (const [e, p] of told) expect({ e, id: (p as Sent).id, hits: JSON.stringify(p).split('advantage').length - 1 }).toEqual({ e: 'combat.event', id: open, hits: 1 });
   });
 });
 
