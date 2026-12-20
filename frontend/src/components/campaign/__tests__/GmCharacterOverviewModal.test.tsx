@@ -176,14 +176,14 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(fighterCard).getByText('Level 5 Fighter')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Alex')).toBeInTheDocument();
     expect(fighterCard).not.toHaveTextContent('·');
-    // The sheet's vital tiles: label and figures, HP its temp line and AC "Armor class" under them (Robin 18.12.); each tile says itself in full.
+    // The sheet's vital tiles: label and figures, HP its temporary points before the maximum on the same line, AC as short as HP (the full name in the tooltip); each tile says itself in full.
     const tile = (card: HTMLElement, name: string) => within(card).getByRole('group', { name });
-    expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 / 44+5 temp');
-    expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^AC18Armor class$/);
+    expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 +5 / 44');
+    expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^AC18$/);
     // Passive Perception = 10 + (WIS +2 + PB +3) = 15
     expect(tile(fighterCard, 'Passive Perception 15')).toHaveTextContent('Perception15 passive');
     // The class's die as its symbol beside the count, not written out.
-    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3\/5$/);
+    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3 \/ 5$/);
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
     expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
