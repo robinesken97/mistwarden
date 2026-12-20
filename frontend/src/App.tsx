@@ -74,6 +74,7 @@ const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Gm
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Transform')) : null;
+const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellIcons')) : null;
 const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
@@ -262,6 +263,7 @@ function App() {
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {TransformDev && <Route path="/dev/transform" element={<TransformDev />} />}
+          {SpellIcons && <Route path="/dev/spell-icons" element={<SpellIcons />} />}
           {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}

@@ -146,7 +146,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     : fired.mode === 'suggest'
       ? `Resolve rolls the damage and ${fired.tokenName}'s save, you apply them.`
       : 'Resolve tells you the dice and the DC to roll.';
-  const symbol = spellSymbol(spell?.school);
+  const symbol = spellSymbol(spell);
   return (
     <PromptCard
       title={title}
@@ -155,7 +155,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
       lead={<FiredLine fired={fired} />}
       row={(
         <StaticLibraryRow
-          symbol={<SymbolDisc ring={symbol.ring} className="size-10"><img src={symbol.src} alt="" className="size-2/3" draggable={false} /></SymbolDisc>}
+          symbol={<SymbolDisc {...symbol} className="size-10" />}
           name={spell?.name ?? fired.name}
           parts={triggerParts(fired.dice, fired.damageType, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null)}
           slots={[{ width: PILL_SLOT, node: fired.hidden && <StatusPill size="md" tone="warn" className="w-full justify-center">Hidden</StatusPill> }]}
