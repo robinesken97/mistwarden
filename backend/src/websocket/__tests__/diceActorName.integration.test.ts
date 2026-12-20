@@ -44,6 +44,8 @@ const WARDEN_SHEET = 'Captain Vex';
 const OWL = 'Pellow';
 const OPEN = 'Mott';
 const UNKNOWN = 'Unknown creature';
+const PC = 'Brannoc';
+const HOUND = 'Brindle';
 
 let server: WsTestServer;
 let campaignId = '';
@@ -94,11 +96,15 @@ const attack = (actorTokenId: string) => ({
 });
 
 /** Each step's rolls: by its combat event, or by the plain roll's label. */
-const made = { brute: '', warden: '', owl: '', owlCheck: `Owl check ${runId}`, openRoll: `Open roll ${runId}` };
-const ofStep = (step: keyof typeof made, rolls: Roll[]) => rolls.filter((r) => (step === 'owlCheck' || step === 'openRoll' ? r.label === made[step] : r.combatEventId === made[step]));
+const made = {
+  brute: '', warden: '', owl: '', owlCheck: `Owl check ${runId}`, openRoll: `Open roll ${runId}`,
+  fighter: '', fighterCheck: `Fighter check ${runId}`, pcHidden: '', pcObscured: '', pcNameHidden: '', pcSpirit: '',
+};
+const LABELLED = new Set(['owlCheck', 'openRoll', 'fighterCheck']);
+const ofStep = (step: keyof typeof made, rolls: Roll[]) => rolls.filter((r) => (LABELLED.has(step) ? r.label === made[step] : r.combatEventId === made[step]));
 
 /** What each member is told of each step's creature: the name each copy of its rolls carries, none where they are sent none. */
-const EXPECTED: Record<'brute' | 'warden' | 'owl' | 'owlCheck' | 'openRoll', Record<Who, string | null>> = {
+const EXPECTED: Record<keyof typeof made, Record<Who, string | null>> = {
   // A plain creature behind the wall: Bob is sent it, Alice only the target.
   brute: { gm: BRUTE, alice: UNKNOWN, bob: BRUTE, carl: null, spec: null },
   // An NPC sheet's creature: its sheet's name to the GM, who reads the sheet whole; its token's to who is sent the token.
@@ -109,6 +115,14 @@ const EXPECTED: Record<'brute' | 'warden' | 'owl' | 'owlCheck' | 'openRoll', Rec
   owlCheck: { gm: OWL, alice: UNKNOWN, bob: OWL, carl: UNKNOWN, spec: UNKNOWN },
   // The GM's own public roll, no combat roll: as the GM made it.
   openRoll: { gm: OPEN, alice: OPEN, bob: OPEN, carl: OPEN, spec: OPEN },
+  // A player character every member reads (Mistwarden, 2026-12-20): its name to all, east of the wall or not.
+  fighter: { gm: PC, alice: PC, bob: PC, carl: null, spec: null },
+  fighterCheck: { gm: PC, alice: PC, bob: PC, carl: PC, spec: PC },
+  // A player character's token that may not be named stays unnamed (the GM's copy carries `realName`). A hidden one's roll is secret.
+  pcHidden: { gm: UNKNOWN, alice: null, bob: null, carl: null, spec: null },
+  pcObscured: { gm: UNKNOWN, alice: UNKNOWN, bob: UNKNOWN, carl: null, spec: null },
+  pcNameHidden: { gm: UNKNOWN, alice: UNKNOWN, bob: UNKNOWN, carl: null, spec: null },
+  pcSpirit: { gm: UNKNOWN, alice: UNKNOWN, bob: UNKNOWN, carl: null, spec: null },
 };
 const STEPS = Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>;
 /** The names a member must not read anywhere, by what EXPECTED tells them. */
@@ -152,6 +166,9 @@ beforeAll(async () => {
     { ...base, id: 'fighter', name: 'Brannoc', position: { x: 9, y: 9 }, characterId: bobSheet, controlledBy: ids.bob, type: 'player', hp: null },
     { ...base, id: 'brute', name: BRUTE, position: { x: 8, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 50, max: 50, temp: 0 }, statBlock: block },
     { ...base, id: 'warden', name: WARDEN_TOKEN, position: { x: 9, y: 2 }, characterId: npcSheet, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null },
+    ...([['pcHidden', { visible: false }, 1, 3], ['pcObscured', { obscured: true }, 1, 4], ['pcNameHidden', { nameHidden: true }, 1, 5], ['pcSpirit', { layer: 'spirit' }, 2, 5]] as const)
+      .map(([id, flag, x, y]) => ({ ...base, id, name: PC, position: { x, y }, characterId: bobSheet, controlledBy: null, type: 'player', hp: null, ...flag })),
+    { ...base, id: 'hound', name: HOUND, position: { x: 10, y: 9 }, controlledBy: ids.bob, type: 'npc', disposition: 'friendly', hp: { current: 5, max: 5, temp: 0 }, statBlock: block },
     { ...base, id: 'open', name: OPEN, position: { x: 10, y: 6 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 50, max: 50, temp: 0 }, statBlock: block },
   ];
   mapId = (await prisma.map.create({
@@ -166,7 +183,10 @@ beforeAll(async () => {
   for (const who of WHO) cookies[who] = await server.loginAs(ids[who]);
   for (const who of WHO) await join(who);
 
-  for (const [step, actor, by] of [['brute', 'brute', 'gm'], ['warden', 'warden', 'gm'], ['owl', 'owl', 'bob']] as const) {
+  for (const [step, actor, by] of [
+    ['brute', 'brute', 'gm'], ['warden', 'warden', 'gm'], ['owl', 'owl', 'bob'], ['fighter', 'fighter', 'bob'],
+    ['pcHidden', 'pcHidden', 'gm'], ['pcObscured', 'pcObscured', 'gm'], ['pcNameHidden', 'pcNameHidden', 'gm'], ['pcSpirit', 'pcSpirit', 'gm'],
+  ] as const) {
     const asked = await ask(by, 'combat.request', attack(actor));
     expect({ step, asked }).toMatchObject({ step, asked: { ok: true } });
     made[step] = asked.eventId!;
@@ -174,6 +194,7 @@ beforeAll(async () => {
     await until(() => ofStep(step, liveRolls('gm')).length >= 2, `${step}'s dice`);
   }
   expect(await ask('bob', 'dice.roll', { expression: '1d20+3', purpose: `${OWL} Perception`, label: made.owlCheck, characterName: OWL, tokenId: 'owl', mapId })).toMatchObject({ ok: true });
+  expect(await ask('bob', 'dice.roll', { expression: '1d20+2', purpose: `${PC} Athletics`, label: made.fighterCheck, characterName: PC, tokenId: 'fighter', mapId })).toMatchObject({ ok: true });
   expect(await ask('gm', 'dice.roll', { expression: '1d20+1', purpose: `${OPEN} Perception`, label: made.openRoll, characterName: OPEN, tokenId: 'open', mapId })).toMatchObject({ ok: true });
   await barrier();
 });
@@ -238,5 +259,39 @@ describe('the creature a roll is made for, named per reader', () => {
     for (const actor of actorOf('bob')) expect(actor).toMatchObject({ name: OWL });
     expect(actorOf('alice').length).toBeGreaterThan(0);
     for (const actor of actorOf('alice')) expect(actor).toMatchObject({ name: UNKNOWN });
+  });
+});
+
+/**
+ * A roll every present member is sent the creature of still stores who they are (Mistwarden, 2026-12-20): a member who
+ * joins the campaign later was sent nothing of it, and reads it as an unknown creature in the history and the AI summary.
+ */
+describe('a member who joins after the roll', () => {
+  let daveId = '';
+  const label = `Hound check ${runId}`;
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+    expect(await ask('bob', 'dice.roll', { expression: '1d20+2', purpose: `${HOUND} Perception`, label, characterName: HOUND, tokenId: 'hound', mapId })).toMatchObject({ ok: true });
+    await barrier();
+    daveId = (await createTestUser({ email: email('dave'), displayName: 'Actor dave' })).id;
+    await prisma.campaignMembership.create({ data: { userId: daveId, campaignId, role: 'PLAYER', characterIds: [] } });
+  });
+  afterAll(async () => {
+    await prisma.campaignMembership.deleteMany({ where: { userId: daveId } });
+    await prisma.user.deleteMany({ where: { id: daveId } });
+  });
+
+  it('names the creature live to every member who was there, the spectator too', () => {
+    for (const who of WHO) expect({ who, names: liveRolls(who).filter((r) => r.label === label).map((r) => r.characterName) }).toEqual({ who, names: [HOUND] });
+  });
+
+  it('names it in the history to who was there, and not to who joined later', async () => {
+    const of = (rolls: Roll[]) => rolls.filter((r) => r.label === label).map((r) => [r.characterName, r.purpose]);
+    expect(of(await history('alice'))).toEqual([[HOUND, `${HOUND} Perception`]]);
+    const dave = request.agent(app);
+    expect((await dave.post('/api/auth/login').send({ email: email('dave'), password: TEST_PASSWORD })).status).toBe(200);
+    const rolls = ((await dave.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+    expect(of(rolls)).toEqual([[UNKNOWN, `${UNKNOWN} Perception`]]);
+    expect(await visibleLog(campaignId, daveId, false, new Date(0), new Date())).not.toContain(HOUND);
   });
 });

@@ -40,3 +40,27 @@ describe('a roll for a creature some member is not sent (namedTo)', () => {
     expect(withoutAudience(stored)).toEqual({ total: 7 });
   });
 });
+
+// Added for Mistwarden on 2026-12-20.
+describe('withoutNames: whole words only', () => {
+  const words = (purpose: string, label: string | null = null) => ({ characterName: 'x', purpose, label });
+
+  it('leaves a word that only starts with the name alone, and takes the name out in any case', () => {
+    expect(withoutNames(words('Orc Perception in the Orchard', 'orc'), ['Orc']))
+      .toEqual({ characterName: 'Unknown creature', purpose: 'Unknown creature Perception in the Orchard', label: 'Unknown creature' });
+    expect(withoutNames(words('ORC SMASH (Orc\'s club)'), ['Orc']).purpose).toBe('Unknown creature SMASH (Unknown creature\'s club)');
+  });
+
+  it('takes no name under three letters out', () => {
+    expect(withoutNames(words('Ox Attack, Ax'), ['Ox', 'Ax']).purpose).toBe('Ox Attack, Ax');
+  });
+
+  it('reads a name outside ASCII as a whole word too', () => {
+    expect(withoutNames(words('Ælfwyn Attack, ælfwyn again, Ælfwynne stays'), ['Ælfwyn']).purpose).toBe('Unknown creature Attack, Unknown creature again, Ælfwynne stays');
+    expect(withoutNames(words('Đorđe zaklinje'), ['Đorđe']).purpose).toBe('Unknown creature zaklinje');
+  });
+
+  it('reads a name with characters a pattern would treat specially as plain text', () => {
+    expect(withoutNames(words('Hask (the Elder) Attack'), ['Hask (the Elder)']).purpose).toBe('Unknown creature Attack');
+  });
+});
