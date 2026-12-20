@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { THEME_IDS, FONT_IDS, CustomThemeColorsSchema } from './appearance';
+import { ThemeIdSchema, FONT_IDS, CustomThemeColorsSchema } from './appearance';
 
 /**
  * Full preferences schema. All fields optional so the same shape can be used
@@ -13,7 +13,7 @@ import { THEME_IDS, FONT_IDS, CustomThemeColorsSchema } from './appearance';
  * silently — clients can't smuggle extra fields into the JSON column.
  */
 export const UserPreferencesSchema = z.object({
-  themeId: z.enum(THEME_IDS).optional(),
+  themeId: ThemeIdSchema.optional(),
   customThemeColors: CustomThemeColorsSchema.nullable().optional(),
   fontId: z.enum(FONT_IDS).optional(),
 }).strip();

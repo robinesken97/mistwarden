@@ -1,7 +1,7 @@
 /**
  * A dark theme tells the browser it is dark.
  *
- * No theme set `color-scheme`, so in Obsidian Night and the other dark themes
+ * No theme set `color-scheme`, so in the dark themes
  * the browser still drew its own controls light: text boxes, checkboxes and
  * the open list of a dropdown, with the theme's light text inside them.
  * Checkboxes, radios and sliders take the theme's brand colour.
@@ -35,7 +35,7 @@ describe('color-scheme', () => {
   });
 
   it('follows a custom theme by whether its text is lighter than its paper', () => {
-    const dark = PRESET_THEMES.find((theme) => theme.id === 'obsidian-night')!;
+    const dark = PRESET_THEMES.find((theme) => theme.id === 'midnight-court')!;
     applyThemeColors({ ...dark.colors, paper: '250 250 250' });
     expect(document.documentElement.style.colorScheme).toBe('light');
     applyThemeColors({ ...PRESET_THEMES[0].colors, paper: '30 30 35' });

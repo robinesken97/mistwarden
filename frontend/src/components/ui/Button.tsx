@@ -35,7 +35,7 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
   secondary: 'btn-secondary',
   danger: 'btn-danger',
   // Ghost is new with this component — quiet toolbar/inline actions.
-  // Theme tokens only, so it follows all 28 themes.
+  // Theme tokens only, so it follows every theme.
   ghost:
     'bg-transparent text-ink px-4 py-2 rounded-ui font-medium ' +
     'hover:bg-surface transition-colors duration-200 ' +

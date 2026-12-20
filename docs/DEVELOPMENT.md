@@ -752,7 +752,7 @@ Some of those deserve a note:
   when `tokenCentre.ts` differs between them, when a `SESSION_SECRET=`
   example in an example file or a guide would start a production server,
   when the themes and fonts the server accepts differ from those the app
-  offers, when the `DATABASE_URL` block differs between
+  offers, or the two read a retired theme differently, when the `DATABASE_URL` block differs between
   `backend/scripts/backup.sh` and `restore.sh`, when the kinds of thing that
   can use an asset differ between the two sides or the API document, when
   either image's `.dockerignore` lets an env file other than `.env.example`

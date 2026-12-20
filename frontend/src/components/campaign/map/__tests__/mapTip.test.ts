@@ -39,4 +39,23 @@ describe('drawMapTip', () => {
     expect(boxes[1]?.[0]).toBe(10);
     expect(strokes).toEqual(['rgb(224, 152, 148)']);
   });
+
+  it('takes its words, and border from the theme, so a light plate never carries pale words', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--rgb-ink', '28 25 23');
+    root.style.setProperty('--rgb-danger-ink', '160 30 30');
+    try {
+      const { c, strokes } = ctx();
+      const fills: string[] = [];
+      Object.defineProperty(c, 'fillStyle', { set: (v: string) => fills.push(v), get: () => '' });
+      drawMapTip(c, 'Fog', 100, 50, 11, 1);
+      drawMapTip(c, '15 ft', 100, 50, 11, 1, { tone: 'danger' });
+      expect(fills).toContain('rgb(28, 25, 23)');
+      expect(fills).not.toContain('rgb(236, 235, 232)');
+      expect(strokes).toEqual(['rgba(28, 25, 23, 0.2)', 'rgb(160, 30, 30)']);
+    } finally {
+      root.style.removeProperty('--rgb-ink');
+      root.style.removeProperty('--rgb-danger-ink');
+    }
+  });
 });

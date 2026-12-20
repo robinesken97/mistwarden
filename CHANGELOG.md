@@ -4,8 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (four colour themes)
+- Mistwarden offers four colour themes: Mistwarden (the default), Midnight Court, Warm Earth and Slate Modern; Custom stays as it was. **If you used one of the other thirteen, you now have the one of its kind, light for light and dark for dark:** Autumn Hearth, Desert Sand, Rose Garden, Dragonfire and Parchment Classic became Warm Earth; Ocean Depths, Northern Frost, Enchanted Forest, Twilight Vale and Arcane Storm became Slate Modern; Obsidian Night and Shadow Realm became Mistwarden; Deep Dungeon became Midnight Court. The instance's default theme moved the same way. Another can be chosen under Profile, Preferences (your own) or Admin Panel, Appearance (the default).
+
+### Fixed (light themes)
+- On a light theme the map's tips (area names, path costs, line of sight) take the theme's colours, the round symbol discs are light with the symbol in the theme's ink and a ring darkened to show on paper, and the status pills are fuller. A browser without relative colours gets the same, mixed toward the ink.
+- The Medieval font's capitals are no longer cut where a line is trimmed to them: the bundled MedievalSharp files carry corrected cap and x heights, under the internal name "Medieval Cap Fix".
+
 ### Added (Squares that are hit)
 - Display on this device › Show on map has a fifth switch, "Squares that are hit", off at first, for players too. On, every spell area, aura, feature and monster's breath lights the squares (hexes) it counts, by the campaign's rules for who is in an area (an aura by its own), under one connected outline above its effect, also while the shape is being aimed or moved; dark on a light map picture, light on a dark one. Off, the shape is drawn alone: a Flaming Sphere's 3 x 3 square (the squares its turn end reaches) is no longer drawn as an outline of its own, with the switch on those squares are lit like the others. The squares are worked out once per area and change, not per frame. A dev page shows it: `/dev/area-hits`. On a light map the line and tint of the lit squares are darker, so pale effects such as lightning or radiant read clearly there, and a map picture with transparent parts is no longer taken for a dark one. An aura being aimed lights the squares by its own rule.
+
 ### Changed (one head for every sheet section)
 - Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
 

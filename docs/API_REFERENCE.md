@@ -1727,7 +1727,7 @@ Get the user's per-user appearance preferences (theme + font). Returns an empty 
 ```json
 {
   "preferences": {
-    "themeId": "obsidian-night",
+    "themeId": "midnight-court",
     "fontId": "medieval",
     "customThemeColors": null
   }
@@ -1743,14 +1743,14 @@ Partial-merge update of the user's preferences. Send any subset of fields — th
 **Authorization:** users can update their own preferences; admins can update any user's.
 
 **Allowed fields:**
-- `themeId` — one of the 16 preset theme ids (`cozy-default`, `obsidian-night`, etc.) or the sentinel `"custom"`
+- `themeId` — one of the four preset theme ids (`mistwarden`, `cozy-default`, `midnight-court`, `slate-modern`) or the sentinel `"custom"`. One of the thirteen retired ids (such as `ocean-depths`) is stored as the theme that took its place, not refused, so a page open since before the update keeps working
 - `customThemeColors` — `{ primary, accent, background, text }`, each `#RRGGBB`, or `null` to clear. The server stores it whatever `themeId` is and does not require it for `"custom"`; the web client sends it with `"custom"`. Another key inside it is refused with `400`
 - `fontId` — one of the 8 font ids (`default`, `medieval`, `elegant`, `modern`, `handwritten`, `clean`, `scholarly`, `gothic`)
 
 **Request:**
 ```json
 {
-  "themeId": "obsidian-night",
+  "themeId": "midnight-court",
   "fontId": "medieval"
 }
 ```
@@ -1759,7 +1759,7 @@ Partial-merge update of the user's preferences. Send any subset of fields — th
 ```json
 {
   "message": "Preferences updated successfully",
-  "preferences": { "themeId": "obsidian-night", "fontId": "medieval" }
+  "preferences": { "themeId": "midnight-court", "fontId": "medieval" }
 }
 ```
 
@@ -1795,7 +1795,7 @@ Get system configuration settings.
 Update system configuration settings.
 
 `themeId` and `fontId` must name one of the app's themes (or `custom`) and
-fonts, and `customThemeColors` is `{ primary, accent, background, text }` as
+fonts (a retired theme's id is stored as the one that took its place), and `customThemeColors` is `{ primary, accent, background, text }` as
 `#RRGGBB`, or `null` to clear it: the same rules as a user's own preferences.
 The instance theme is painted for every visitor, the sign-in page included, so
 anything else is refused with `400` and nothing is changed.
