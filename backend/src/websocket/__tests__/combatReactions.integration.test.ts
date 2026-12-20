@@ -376,6 +376,14 @@ describe('a creature in a form', () => {
     expect(offersTo('bob')).toEqual([]);
   });
 
+  it('offers a Wild Shape rogue whose own hit points are 0 its reaction while the form stands: the form\'s are the ones in play', async () => {
+    const shaped = formed(rogue(), 'own');
+    await setSheet(rogueId, { ...shaped, hp: { ...shaped.hp, current: 0 } });
+    await orcAttack('bob', 30);
+    await until(() => offersTo('bob').length === 1, "Brannoc's card");
+    expect(offersTo('bob')[0].options).toEqual([{ key: 'feature:uncanny dodge', name: 'Uncanny Dodge' }]);
+  });
+
   it('takes Uncanny Dodge in Wild Shape: the form\'s damage halved, the reaction marked', async () => {
     await setSheet(rogueId, formed(rogue(), 'own'));
     const { eventId } = await orcAttack('bob', 30);
