@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (creature lists in groups, a fixed damage rolls)
 - "Bring everyone here" and Start Combat list creatures under Party, Friendly, Indifferent and Hostile (an empty group left out, one group alone with no head), names sorted inside with numbers as numbers. In "Bring everyone here" a group's head checks and clears its whole group and is checked only while all of it is. Both dialogs are the DM's.
+- Objects are no Indifferent creatures: they stand in a group of their own, "Objects", last in these lists. A creature with no disposition stays among the Indifferent.
+- Add Combatant lists the same groups with their counts, each row with the creature's ring in its leading slot; the disposition word leaves the second line, since the group head says it.
 - A fixed damage ("5 Bludgeoning", Unarmed Strike) has the same square button as the dice entries with its damage type's symbol in it; pressing it puts the number into the log as a damage roll does. Sheet attacks, spell damage and charge use.
 
 ### Changed (temporary hit points)

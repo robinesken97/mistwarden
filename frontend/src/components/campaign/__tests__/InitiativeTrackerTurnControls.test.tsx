@@ -241,6 +241,21 @@ describe('starting combat', () => {
     expect(within(screen.getByRole('dialog')).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
   });
 
+  it('sends the tokenId of the creature whose switch was pressed, whatever group it stands in', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('t-ogre', 'Ogre', 5, { disposition: 'hostile' }), entry('t-hero', 'Hero', 18, { type: 'player', disposition: 'friendly' }), entry('t-mule', 'Mule', 4, { disposition: 'friendly' })],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Ogre surprised' }));
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Mule surprised' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Start Combat/ }));
+    expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['t-ogre', 't-mule'] });
+  });
+
   it('starts at once under the 2024 surprise rule', () => {
     seat.role = 'GM';
     seat.surprise = '2024-disadvantage-initiative';

@@ -6,7 +6,7 @@
 
 import { DISPOSITION_WORDS, tokenKind } from './tokenColours';
 
-export type CreatureGroupKey = 'party' | keyof typeof DISPOSITION_WORDS;
+export type CreatureGroupKey = 'party' | keyof typeof DISPOSITION_WORDS | 'object';
 
 export interface CreatureGroup<T> {
   key: CreatureGroupKey;
@@ -14,8 +14,8 @@ export interface CreatureGroup<T> {
   items: T[];
 }
 
-const ORDER: CreatureGroupKey[] = ['party', 'friendly', 'neutral', 'hostile'];
-const LABELS: Record<CreatureGroupKey, string> = { party: 'Party', ...DISPOSITION_WORDS };
+const ORDER: CreatureGroupKey[] = ['party', 'friendly', 'neutral', 'hostile', 'object'];
+const LABELS: Record<CreatureGroupKey, string> = { party: 'Party', ...DISPOSITION_WORDS, object: 'Objects' };
 
 /** What a creature is listed by: its kind, its disposition, and the name the list shows. */
 export interface CreatureFacts {
@@ -26,11 +26,12 @@ export interface CreatureFacts {
 
 /**
  * The creatures in Party (player characters) and then one group per disposition, names sorted inside (numbers as numbers).
- * An empty group is left out. An object, or a creature with no disposition, stands among the Indifferent.
+ * An empty group is left out. An object has a group of its own, last; a creature with no disposition stands among the Indifferent.
  */
 export function groupCreatures<T>(items: readonly T[], facts: (item: T) => CreatureFacts): CreatureGroup<T>[] {
   const keyOf = (item: T): CreatureGroupKey => {
     const { type, disposition } = facts(item);
+    if (type === 'object') return 'object';
     const kind = tokenKind(type, disposition);
     return kind === 'player' ? 'party' : kind === 'object' ? 'neutral' : kind;
   };

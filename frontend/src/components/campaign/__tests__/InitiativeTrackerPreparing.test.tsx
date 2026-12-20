@@ -72,14 +72,15 @@ describe('Add Combatant while preparing', () => {
 
 // The list printed the stored value with a capital, "Npc".
 describe('Add Combatant\'s list', () => {
-  it('names each token\'s kind as the token editor does, and its disposition after it', () => {
+  it('names each token\'s kind as the token editor does, and says the disposition once, in its group head', () => {
     useGameStore.getState().setTokens([token('lich', 'Lich'), { ...token('ward', 'Ward'), type: TokenType.OBJECT }, { ...token('scout', 'Scout'), type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY }]);
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByText('Add Combatant'));
     const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).closest('button');
     expect(row('Lich')).toHaveTextContent(/^LichNPC$/);
     expect(row('Ward')).toHaveTextContent(/^WardObject$/);
-    expect(row('Scout')).toHaveTextContent(/^ScoutPlayerFriendly$/);
+    expect(row('Scout')).toHaveTextContent(/^ScoutPlayer$/);
+    expect(within(screen.getByRole('dialog')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Party1', 'Indifferent1', 'Objects1']);
   });
 });
 
