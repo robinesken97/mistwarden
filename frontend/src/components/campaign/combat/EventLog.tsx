@@ -7,13 +7,14 @@
 //   wide   = the sheet's log from 56 rem of list: ring and text 264 px | dice | consequence | outcome | symbol and sum, a short hairline between
 //            the columns, the same x in every entry.
 // An attack is drawn in the same two rows: its damage in the head, its d20 and the outcome in the target's row.
+// The GM's cards (CombatCards.tsx) list the same target rows without the head (EventTargets), so a change of the rows is made once, here.
 // Fed by utils/combatEventRows from the event AS SENT to this viewer and the event's own rolls of the same log: a value the server
 // withheld is absent there and so here. Nothing is looked up, and nothing is hidden here either.
 // The rules it keeps (ui-design-rules §6): the DC once, in the head; 16 px of ink between all lines; amounts muted until applied; value
 // columns centred on their own line, one box width per list; more than FOLD_AT dice fold, their sums per type over the total.
 // ============================================
 
-import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
 import { Dices, Shield, Sword, WandSparkles } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -28,11 +29,11 @@ import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import {
-  AFTER_SUMS, Formula, KIND_INK, ModeMark, ON_TEXT_LINES, OutcomeWord, RESULT_COLUMN, RolledBoxes, stamp, SumOnLine, SYMBOL_GAP, TIME_LINE, TotalOnLine,
+  AFTER_SUMS, Formula, KIND_INK, LOG_AIR, ModeMark, ON_TEXT_LINES, OutcomeWord, RESULT_COLUMN, RolledBoxes, stamp, SumOnLine, SYMBOL_GAP, TIME_LINE, TotalOnLine, widestTotal,
 } from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
-import { combatEventRows, eventDamageDice, type CombatColumns, type CombatEventHead, type CombatTargetRow, type DamageDice, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
+import { combatColumns, combatEventRows, eventDamageDice, notSetOn, type CombatColumns, type CombatEventHead, type CombatTargetRow, type DamageDice, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
 import type { Ability } from '@/utils/levelUp';
 import { displayExpression, rollMode } from '@/utils/rollKinds';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
@@ -70,7 +71,7 @@ const NEXT_LINE = 'mt-(--row-l2)';
 // 14 px beside the 16 px name (rules 3: the middle of the capitals is shared; the fonts differ by 0.7 px in the checker's two passes, not nudged).
 const KIND_WORD = cn('text-sm leading-5 font-bold uppercase tracking-[.05em] whitespace-nowrap', CAP);
 
-const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
+export const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
 
 // The slots of OnLine: a 16 px symbol and its gap. Beside a figure the dice log's own (DiceResult SLOT_FIGURE, TotalOnLine, SumOnLine).
 // Beside a word 8 px (a condition). The damage column holds one type only, so its symbol keeps SYMBOL_GAP's 4 px (about 7 px of ink to the
@@ -78,6 +79,9 @@ const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.
 const SLOT_AMOUNT = '1.25rem';
 const SLOT_WORD = '1.5rem';
 const CONDITION_WORD = cn('text-base leading-5 font-bold capitalize text-ink whitespace-nowrap', CAP);
+
+/** On an applied event (the GM's copy): what the server did not put on (refused, concentration gone). */
+const NOT_SET = <span data-not-set="" className={cn('text-base leading-5 whitespace-nowrap text-ink-muted', CAP)}>not set</span>;
 
 /** A condition. `words` (the column's conditions in this list): in a value column, the word on the column's line in a box as wide as the longest, the symbol in its slot (OnLine). Without: symbol and word inline. */
 function Condition({ condition, words }: { condition: EffectCondition; words?: readonly string[] }) {
@@ -357,7 +361,7 @@ function Outcome({ row }: { row: CombatTargetRow }) {
   return <OutcomeWord outcome={row.outcome} critical={row.critical} />;
 }
 
-type D20 = { rollId: string | null; total: number; face: number | null };
+type D20 = { rollId: string | null; total: number; face: number | null; /** The roll's mode where no `dice.rolled` entry is at hand (a card): the event carries it. */ mode?: 'advantage' | 'disadvantage' };
 
 /** A roll against a number as the log draws it: its mode (advantage, disadvantage) and its line, "[boxes] [d20] 1d20 + 3". The box's frame on the text column's left line, the formula a fixed gap after it (Robin 19.12.: "linksbündig"). */
 function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'attack' | 'save') {
@@ -365,28 +369,32 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
   const dice = d20 && (roll || d20.face !== null) ? (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
       {roll ? <RolledBoxes roll={roll} kind={kind} /> : <DieBox className="border border-ink/20 shrink-0">{d20.face}</DieBox>}
+      {/* No roll to read the formula from (a card): the box and what is added to it, "[9] + 3"; a face that is the total adds nothing. */}
+      {!roll && d20.face !== null && d20.total !== d20.face && <span data-bonus="" className={cn('text-base leading-(--row-l2-lh) text-ink-muted lining-nums', CAP)}>{d20.total > d20.face ? '+' : '-'} {Math.abs(d20.total - d20.face)}</span>}
       {/* The formula as the ordinary rows write it (DiceResult): "[d20] 1d20 + 3". */}
       {roll && <span className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(roll.expression, roll.breakdown)} /></span>}
     </div>
   ) : null;
-  return { mode: rollMode(roll?.breakdown), dice };
+  return { mode: rollMode(roll?.breakdown) ?? d20?.mode ?? null, dice };
 }
 
-interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
+interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
 
 /** One target, indented under the head, on its line (Z1): its save, or the attack's d20 against it. */
-function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead }: TargetProps) {
+function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, proposal, loose = false, action }: TargetProps) {
   const attack = head.against?.kind === 'ac';
   // An attack's d20 is the event's; a save's is its target's. With the attack in the head the row has none.
   const d20 = inHead ? null : attack ? head.roll : row.roll;
   const kind = attack ? 'attack' : 'save';
   const { mode, dice } = d20Parts(d20, rolls, kind);
   const type = (head.damage?.parts.length === 1 && head.damage.parts[0].type) || null;
-  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [c.condition] : []));
+  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head.stage, c) }] : []));
   const amount = row.damage?.amount != null ? row.damage : null;
   const name = <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>;
   // "SAVE [symbol] DEX": the kind word in its ink and the ability, inline on one baseline. No DC or Armor Class: it stands once, in the head.
-  const what = head.against && !inHead && (
+  // An attack's mode arrow has no other place in a card: the kind word's line stays for it.
+  const said = loose && !mode && (head.against?.kind !== 'dc' || head.against.abilities.length === 1);
+  const what = head.against && !inHead && !said && (
     <div className="row-line text-base text-ink-secondary">
       <span className={cn(KIND_WORD, KIND_INK[kind]?.text)}>{kind}</span>
       {row.ability && <>{' '}<AbilityWord ability={abilityOf(row.ability)} /></>}
@@ -394,7 +402,8 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead }: Ta
     </div>
   );
   const ring = <Ring><Dices className="size-5 text-accent-ink" aria-hidden="true" /></Ring>;
-  const className = cn('row row-lead relative', ENTRY, form === 'wide' && INDENT);
+  // A card's row has no line to clip, and its control's hit area overhangs it.
+  const className = cn('row row-lead relative', loose ? 'group/entry' : ENTRY, form === 'wide' && INDENT);
   if (form === 'wide') {
     return (
       <div data-log-entry="target" data-target={row.key} className={className} style={wideGrid(true)}>
@@ -403,7 +412,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead }: Ta
         <div className={cn('row-text', TEXT_PULL)}>{name}{what}</div>
         {dice ? <div className={cn(SEP, 'flex items-center')}>{dice}</div> : EMPTY}
         {amount || conditions.length > 0
-          ? <div className={VALUE_LINES}>{amount && <DamageOnLine damage={amount} type={type} middle={amountMiddle} />}{conditions.map((c) => <Condition key={c} condition={c} words={columns.conditions} />)}</div>
+          ? <div className={VALUE_LINES}>{amount && <DamageOnLine damage={amount} type={type} middle={amountMiddle} />}{conditions.map((c) => <Fragment key={c.name}><Condition condition={c.name} words={columns.conditions} />{c.notSet && <span className="flex justify-center">{NOT_SET}</span>}</Fragment>)}</div>
           : row.noEffect && !(attack && row.outcome === 'miss') ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : EMPTY}
         {inHead ? EMPTY : <div className={VALUE}><Outcome row={row} /></div>}
         {d20 ? <div className={LAST}><TotalOnLine>{d20.total}</TotalOnLine></div> : NO_TOTAL}
@@ -411,20 +420,46 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead }: Ta
     );
   }
   return (
-    <div data-log-entry="target" data-target={row.key} className={className} style={COLUMN_GRID}>
-      <GroupSpine flush />
+    <div data-log-entry="target" data-target={row.key} className={className} style={action === undefined ? COLUMN_GRID : { ...COLUMN_GRID, gridTemplateColumns: `${COLUMN_GRID.gridTemplateColumns} 2rem` }}>
+      {!loose && <GroupSpine flush />}
       {ring}
       <div className="row-text ml-1.5">
         {name}
         {what}
         {dice && <div className={NEXT_LINE}>{dice}</div>}
         {/* A condition on a line of its own, so every entry breaks the same way (Robin 18.12., 06e); the damage has its column. */}
-        {conditions.length > 0 && <div className={cn(NEXT_LINE, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>{conditions.map((c) => <Condition key={c} condition={c} />)}</div>}
+        {conditions.length > 0 && <div className={cn(NEXT_LINE, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>{conditions.map((c) => <Fragment key={c.name}><Condition condition={c.name} />{c.notSet && NOT_SET}</Fragment>)}</div>}
       </div>
       {/* The damage column: one fixed width per list (--dmg-col), its whole content centred on the row (Robin 18.12., 06b). */}
-      {amount ? <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column=""><DamageOnLine damage={amount} type={type} /></div> : EMPTY}
+      {amount ? <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column=""><DamageOnLine damage={amount} type={type} bold={proposal} /></div> : EMPTY}
       {/* The total over the outcome word, both on the result column's own line (the damage column leaves no room beside it). */}
-      {!inHead && <span className="row-trail"><span className={RESULT_COLUMN}>{d20 && <TotalOnLine centre>{d20.total}</TotalOnLine>}<Outcome row={row} /></span></span>}
+      {!inHead && <span className="row-trail"><span className={RESULT_COLUMN}>{d20 && <TotalOnLine centre bare={loose}>{d20.total}</TotalOnLine>}<Outcome row={row} /></span></span>}
+      {/* The 44 px hit area overhangs the column on both sides. */}
+      {action !== undefined && <span className="-mx-1.5 flex justify-center">{action}</span>}
+    </div>
+  );
+}
+
+/** The narrow rows' column widths. */
+const narrowWidths = (columns: CombatColumns): Record<string, string> => ({
+  '--dmg-digits': `${columns.amountDigits}ch`, '--dmg-col': columns.maxMarks > 3 ? '4.75rem' : columns.amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': resultWidth(columns),
+});
+
+const NO_ROLLS: readonly DiceRolledEvent[] = [];
+
+/**
+ * An event's targets without its head, in the narrow form: the rows of the GM's cards (CombatCards.tsx), whose own head says who does what. `actionOf`: a last
+ * slot per row (Roll the save); a row with none keeps it empty. A card has no dice log to read, so a row shows its die, not its formula.
+ */
+export function EventTargets({ event, actionOf, className }: { event: CombatEventSent; actionOf?: (row: CombatTargetRow) => ReactNode; className?: string }) {
+  const { head, rows } = combatEventRows(event, { viewerIsGm: true });
+  const columns = combatColumns([event]);
+  return (
+    <div className={cn('row-list @container', LOG_AIR, className)} style={{ ...narrowWidths(columns), ...widestTotal(columns.totals) } as CSSProperties}>
+      {rows.map((row) => (
+        <TargetRow key={row.key} row={row} head={head} rolls={NO_ROLLS} columns={columns} form="narrow" amountMiddle={false} inHead={false}
+          proposal={head.stage === 'resolved' || undefined} loose action={actionOf && (actionOf(row) ?? null)} />
+      ))}
     </div>
   );
 }
@@ -446,10 +481,7 @@ function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, 
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
   // column also as wide as the marks under the amount (three fit 3.875 rem, four need 4.75); a three-digit list widens both. Two digits need
   // 60.9 and 76.4 px: 3.875 and 4.75 rem keep the phone's lines whole; the result column's 0.4 px short moves its figures 0.2 px (OnLine's clamp).
-  const widths: Record<string, string> = {
-    '--dmg-digits': `${columns.amountDigits}ch`,
-    ...(form === 'narrow' && { '--dmg-col': columns.maxMarks > 3 ? '4.75rem' : columns.amountDigits > 2 ? '4.5rem' : '3.875rem', '--roll-result': resultWidth(columns) }),
-  };
+  const widths = form === 'narrow' ? narrowWidths(columns) : { '--dmg-digits': `${columns.amountDigits}ch` };
   return (
     <div data-row="" data-combat-event={event.id} className={cn(form === 'narrow' && '@container')} style={widths as CSSProperties}>
       <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />

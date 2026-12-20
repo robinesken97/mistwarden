@@ -31,6 +31,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { withMagicalDarkness } from './areaZones';
+import { dropStaleCrossings } from './areaTriggers';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
@@ -812,6 +813,8 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
   clearCombatState(actor.campaignId);
+  // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
+  await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };

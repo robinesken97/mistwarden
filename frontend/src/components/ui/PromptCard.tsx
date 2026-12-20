@@ -30,6 +30,10 @@ export interface PromptAction {
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
+  /** The main action without the accent: nothing is asked of the reader yet (Resolve now, while the saves come in). */
+  soft?: boolean;
+  /** The other action as plain words, no fill: it does not compete with a soft main action (Later beside Resolve now). */
+  ghost?: boolean;
 }
 
 export interface PromptCardProps {
@@ -47,6 +51,8 @@ export interface PromptCardProps {
   row?: ReactNode;
   /** The result card: the first row 24 px of ink under the head's note, no hairline (framed cards, §1), and a hairline over the buttons with 12 px of air on both sides, as between two rows. */
   ruled?: boolean;
+  /** A row list without the hairline but with the result card's air above it: 24 px of ink from the note to the first row's highest ink (§1). */
+  leadAir?: boolean;
   /** The main action, first, in the accent (Use, Resolve). */
   primary: PromptAction;
   /** The other (Skip); left out, the main action is alone, the full width (a trigger's Done). */
@@ -75,7 +81,7 @@ function Countdown({ left, total }: { left: number; total: number }) {
   );
 }
 
-export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
+export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, leadAir, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
   return (
     <section
       aria-label={label ?? title}
@@ -92,10 +98,11 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
       <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
       {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-      {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-ink/12' : '-my-2.5')}>{row}</ul>}
-      <div className={cn('grid gap-3', secondary && 'grid-cols-2')}>
-        <Button variant="soft-accent" onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
-        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
+      {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-ink/12' : leadAir ? '-mt-1 -mb-2.5' : '-my-2.5')}>{row}</ul>}
+      {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
+      <div className={cn('grid gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+        <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
+        {secondary && <Button variant={secondary.ghost ? 'soft-ghost' : 'soft'} onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
       {children && <div className="-mt-1 flex flex-col gap-3">{children}</div>}

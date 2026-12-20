@@ -174,6 +174,7 @@ describe('Regeneration, the Troll\'s turn-start hook', () => {
     toGm = [];
     await next(); await next(); await next();
     await until(async () => (await tokenOf('troll')).hp?.current === 45);
+    await until(() => !!saidOf('Regeneration:'));
     expect(saidOf('Regeneration:')).toBe('Regeneration: heals 10');
   });
 
