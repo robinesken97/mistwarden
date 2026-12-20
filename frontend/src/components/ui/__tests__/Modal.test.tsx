@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import Modal from '../Modal';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import Modal, { OVER_FOOTER } from '../Modal';
 import { Sparkles } from 'lucide-react';
 
 function renderModal(onClose = vi.fn(), closeDisabled = false) {
@@ -97,6 +97,21 @@ describe('Modal on a phone', () => {
       'sm:not-in-data-[narrow]:justify-end', 'sm:not-in-data-[narrow]:*:grow-0', 'sm:not-in-data-[narrow]:*:basis-auto', 'sm:not-in-data-[narrow]:*:min-w-24',
       'sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row',
     ]));
+  });
+
+  it('has as much air over the footer buttons as the card has under them: 16 px, 24 from sm up (a panel of its own pads 16 on every side)', () => {
+    const { dialog, footer } = show();
+    // One variable on the panel: the footer's padding and OVER_FOOTER's margin both read it, so they cannot drift apart.
+    expect(classes(footer)).toContain('pt-(--foot-air)');
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['[--foot-air:var(--spacing-u16)]', 'sm:[--foot-air:var(--spacing-u24)]']));
+    // The card's bottom padding is the same pair.
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
+    expect(OVER_FOOTER).toContain('var(--foot-air)');
+    cleanup();
+    const custom = show({ panelClassName: 'p-u16 border-ink/10 bg-surface' });
+    expect(classes(custom.footer)).toContain('pt-(--foot-air)');
+    expect(classes(custom.dialog)).toContain('[--foot-air:var(--spacing-u16)]');
+    expect(classes(custom.dialog)).not.toContain('sm:[--foot-air:var(--spacing-u24)]');
   });
 
   it('marks the narrow sizes (sm, md), whose footer buttons fill the row at every screen size, and no wide one', () => {
