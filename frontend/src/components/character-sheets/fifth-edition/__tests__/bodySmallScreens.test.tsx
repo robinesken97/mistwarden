@@ -255,12 +255,13 @@ describe('the 5E sheet on a phone', () => {
 
   it('puts Hit Points on a row of its own, the other tiles three and two to a row, all in one once the sheet has room', async () => {
     await viewOn();
-    const hp = screen.getByText('Hit Points').parentElement!;
+    // A tile whose label is an abbreviation stands in a Tooltip wrapper (the full name), which is the grid item.
+    const hp = screen.getByText('HP', { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement!.parentElement!;
     const tiles = hp.parentElement!;
     expect(classes(tiles)).toContain('grid-cols-6');
     followsItsContainer(tiles, '@min-[45rem]:grid-cols-7');
     expect(classes(hp)).toEqual(expect.arrayContaining(['order-first', 'col-span-6', '@min-[45rem]:col-span-2']));
-    const spans = ['Armor Class', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('[class*="col-span-"]')).find((c) => /^col-span-\d$/.test(c)));
+    const spans = ['AC', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice'].map((label) => classes(screen.getByText(label).closest('[class*="col-span-"]')).find((c) => /^col-span-\d$/.test(c)));
     expect(spans).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
   });
 

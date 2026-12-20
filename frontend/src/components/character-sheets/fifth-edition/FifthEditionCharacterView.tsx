@@ -32,6 +32,8 @@ import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
+import { HitPointsLine } from './components/HitPointsLine';
+import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { useCharacterChoices } from '@/hooks/useCharacterChoices';
@@ -110,11 +112,9 @@ import {
   TILE_LABEL,
   VITAL_HP_BAR,
   VITAL_HP_FILL,
-  VITAL_LABEL,
   VITAL_LINE,
   VITAL_NOTE,
   VITAL_TILE,
-  VITAL_UNIT,
   VITAL_VALUE,
   VITAL_VALUE_ROW,
   sheetAccentVariables,
@@ -126,11 +126,15 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
 /**
  * The six vital tiles (Armor Class, Hit Points, Speed, Initiative, Proficiency, Hit Dice): a label on its capitals, 12 px of ink under it the value,
  * nothing else in the normal case, 16 px of padding all round. Content is pinned to the top, so a tile is as high as its content (about 76 px); the Hit
- * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
+ * Points tile also has its bar (12 px under the figures); from 45 rem the bar, its 4 px and 8 px to the edge are the 24 px of air under the figures, so the row is no higher than without it.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
-/** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (8 / 4 / 12 = 24). A tile with a fact line keeps 16. */
-const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
+/** The dev variant ?stack=1 (set only by the harness): a label with its symbol over the word (sheet width in rem: 45 up to where seven or six tiles are 128 px wide, 8 px of air to the longest word), with no letter-spacing left. Written out so Tailwind finds the classes. */
+const STACK_7 = '@min-[45rem]/sheet:@max-[61rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[61rem]/sheet:flex-col @min-[45rem]/sheet:@max-[61rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[61rem]/sheet:tracking-[0em]!';
+const STACK_6 = '@min-[45rem]/sheet:@max-[50.5rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[50.5rem]/sheet:flex-col @min-[45rem]/sheet:@max-[50.5rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[50.5rem]/sheet:tracking-[0em]!';
+
+/** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (12 under the figures, 4 high, 8 to the edge = 24, so the row is no higher than without a bar). A tile with a fact line keeps 16. */
+const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-2' : '@min-[45rem]:pb-6');
 
 /** A flag on a tile (typed by hand, armor data missing): a 16 px box in the bottom corner, 4 px from both edges, so a three-figure value in a 107 px tile keeps 8 px from its symbol. Its words are in the tile's tooltip and accessible name. */
 function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
@@ -202,6 +206,8 @@ interface FifthEditionCharacterViewProps {
   /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
   advancement?: Advancement;
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
+  /** Dev variant (set only by the harness, ?stack=1): in a sheet of 45 to 61 rem the symbol stands over the word, no tile abbreviates. */
+  stackLabels?: boolean;
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
 }
 
@@ -252,7 +258,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -496,15 +502,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     });
     // `note` is a fact worth a line (another speed, advantage); `flag` a mark on the tile (typed by hand, armor data missing) whose words are `flagText`.
     // `said` is the tile's words for a screen reader (label and value), `foot` what hangs under the value (the Hit Points bar).
-    const tiles: Array<{ key: string; node: React.ReactNode; hp?: boolean; note?: string; foot?: React.ReactNode; said: string; flagText?: string }> = [];
-    const tile = (key: string, label: string, value: string | number, extra: { note?: string; flag?: { node: React.ReactNode; text: string } } = {}) => ({
+    // `name` is the full word of a tile whose label is the standard abbreviation (AC, HP): it stands in the tile's styled tooltip (rules §5).
+    const tiles: Array<{ key: string; node: (stacked: string) => React.ReactNode; hp?: boolean; note?: string; foot?: React.ReactNode; said: string; flagText?: string; name?: string }> = [];
+    const tile = (key: keyof typeof VITAL_SYMBOLS, label: string, value: string | number, extra: { note?: string; short?: string; flag?: { node: React.ReactNode; text: string } } = {}) => ({
       key,
+      name: extra.short ? label : undefined,
       note: extra.note,
       said: [`${label} ${value}`, extra.note].filter(Boolean).join(', '),
       flagText: extra.flag?.text,
-      node: (
+      node: (stacked: string) => (
         <>
-          <div data-tile-label className={VITAL_LABEL}>{label}</div>
+          <VitalLabel {...VITAL_SYMBOLS[key]} label={extra.short ?? label} className={stacked} fullWords={stackLabels} />
           <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}><div data-tile-value className={cn(VITAL_VALUE, CAP)}>{value}</div></div>
           {extra.flag?.node}
         </>
@@ -522,8 +530,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       if (stat.incomplete) return { node: <VitalFlag kind="warning" />, text: stat.mode === 'computed' ? 'Armor data is missing, so the typed number stands.' : 'Typed by hand. Armor data is missing, so it cannot be worked out.' };
       return { node: <VitalFlag kind="manual" />, text: stat.computed.total === stat.value ? 'Typed by hand.' : `Typed by hand. Worked out: ${stat.computed.total}.` };
     };
-    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { flag: statFlag(ac) }));
+    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { short: 'AC', flag: statFlag(ac) }));
     if (data.hp) {
+      const hp = data.hp;
       // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
       const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
@@ -533,15 +542,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       tiles.push({
         key: 'hp',
         hp: true,
+        name: 'Hit Points',
         note,
         said: [`Hit Points ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
-        node: (
+        node: (stacked: string) => (
           <>
-            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
+            <VitalLabel {...VITAL_SYMBOLS.hp} label="HP" className={stacked} fullWords={stackLabels} />
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
-              <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
-                <span className={CAP}>{data.hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
-                {data.hp.temporary > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{data.hp.temporary} temp</span>}
+              <div data-tile-value className={cn(VITAL_VALUE, 'flex justify-center')} data-hit-points>
+                <HitPointsLine current={hp.current} max={max} temporary={hp.temporary} />
               </div>
             </div>
           </>
@@ -575,24 +584,27 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const dice = [...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ');
       const isButton = pools.length > 1 || pools[0].spendable;
       // Where the symbols go [C]: right of the count on its line for one kind of die or two, under it for three kinds, and for two kinds with a count of
-      // five characters ("10/10") only where the tile is too narrow for both (under 6.4 rem of value row: the 7-column row, where every tile shares the height).
-      // The value row is a container (@container/tile): narrower than 7.2 rem the symbols are 20 px, the gap 4 and the "/10" 14 px, narrower than 5.3 rem the gap 2 and the "/10" 12
-      // (measured: "10/10" with a 20 px die is 84 px at 14 px, 79 at 12 px with the gap 2; a 103 px tile has 87 px inside its padding, 96 px has 80).
+      // two figures ("10 / 10") only where the tile is too narrow for both (under 6.6 rem of value row: the 7-column row, where every tile shares the height).
+      // The count reads as the hit points do, "4 / 5" at their sizes. The value row is a container (@container/tile): narrower than 7.2 rem the symbols are 20 px
+      // (two kinds: and the " / 5" 16); a two-figure count takes 14 px under 7.5 rem, 12 under 5.45 rem, with narrower spaces (measured at 360 to 1920, dev states hd-*).
       const kinds = faces.length;
       const long = `${remaining}/${max ?? ''}`.length >= 5;
       const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-(--vline)', 'mt-3 gap-0.5']
-        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto! @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
+        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.6rem]/tile:h-auto! @max-[6.6rem]/tile:flex-col @max-[6.6rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.6rem]/tile:my-0 @max-[6.6rem]/tile:mt-3']
         : [VITAL_LINE, cn('-my-1', kinds > 1 && '-space-x-1')];
       const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
+      const rest = !long ? (kinds > 1 ? '@max-[7.2rem]/tile:text-base @max-[5.7rem]/tile:[word-spacing:-2px]' : '@max-[5rem]/tile:text-base')
+        : cn('@max-[7.5rem]/tile:text-sm @max-[5.45rem]/tile:text-xs @max-[8.5rem]/tile:[word-spacing:-2px] @max-[5.45rem]/tile:[word-spacing:-3px] @min-[7.5rem]/tile:@max-[8.5rem]/tile:text-base',
+          kinds === 2 && '@min-[8.5rem]/tile:@max-[9.5rem]/tile:text-base @min-[8.5rem]/tile:@max-[9.5rem]/tile:[word-spacing:-2px]');
       tiles.push({
         key: 'hd',
         said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
-        node: (
+        node: (stacked: string) => (
           <>
-            <div data-tile-label className={VITAL_LABEL}>Hit Dice</div>
+            <VitalLabel {...VITAL_SYMBOLS.hd} label="Hit Dice" className={stacked} fullWords={stackLabels} />
             <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
-              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
-                <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
+              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[8.5rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1', long || kinds > 1 ? '@max-[5.7rem]/tile:gap-x-0.5' : '@max-[5.2rem]/tile:gap-x-0.5', stack[0])}>
+                <HitPointsLine current={remaining} max={max ?? undefined} restClassName={rest} />
                 {faces.length > 0 && (
                   // Beside the count the symbols hang out of the line (-my-1: a 28 px box in a 22 px line), so they never make the tile taller than the figures.
                   <span data-hit-die className={cn('flex items-center @max-[7.2rem]/tile:[&_svg]:size-5!', stack[1])}>
@@ -611,17 +623,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const others = tiles.filter((t) => !t.hp);
     const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
     const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
+    // Where the 7 (or 6) tiles of one row are too narrow for the longest word (Proficiency) beside its symbol, every label of the row stacks the symbol over the word, so the values keep one line.
+    const stacked = !stackLabels ? '' : columns >= 7 ? STACK_7 : columns === 6 ? STACK_6 : '';
     const singlePool = pools.length === 1 ? pools[0] : null;
     const body = (t: (typeof tiles)[number]) => (
       <>
-        {t.node}
+        {t.node(stacked)}
         {t.foot}
         {t.note && <div data-tile-note className={VITAL_NOTE}>{t.note}</div>}
       </>
     );
     // A tile that opens or rolls: the button fills its place in the grid, its words are the styled tooltip (hover and focus) and its accessible name.
     const press = (t: (typeof tiles)[number], tip: string, action: string, button: (props: { className: string; 'aria-label': string }) => React.ReactNode) => (
-      <Tooltip key={t.key} side="top" content={[tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>
+      <Tooltip key={t.key} side="top" content={[t.name, tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>
         {button({ className: cn(VITAL_TILE, vitalAir(t), 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') })}
       </Tooltip>
     );
@@ -699,6 +713,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </div>
               );
             }
+            // A tile without a press still shows the full name of its abbreviation (a tap on a touch screen).
+            if (t.name) return <Tooltip key={t.key} side="top" tap content={t.name} className={cn('min-w-0', spanOf(t))}><div className={cn(VITAL_TILE, vitalAir(t), 'h-full w-full')}>{body(t)}</div></Tooltip>;
             return <div key={t.key} className={cls}>{body(t)}</div>;
           })}
           {/* Under the HP tile on a phone, under the whole row from 45 rem: pushes the sheet down, covers nothing. */}

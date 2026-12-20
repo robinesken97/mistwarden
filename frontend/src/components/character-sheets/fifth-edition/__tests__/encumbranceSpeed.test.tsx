@@ -11,7 +11,7 @@ const speed = (weight: number, rules: unknown, trackEncumbrance = true, more: Re
     trackEncumbrance={trackEncumbrance}
     rollRules={{ automation: {}, rules, tokenConditions: [] }}
   />);
-  return screen.getByText('Speed', { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+  return screen.getByText('Speed', { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 };
 
 describe('the sheet\'s speed under the encumbrance variant', () => {

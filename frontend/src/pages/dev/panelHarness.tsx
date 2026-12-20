@@ -139,6 +139,20 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
   // Exhaustion and temporary hit points, and a level-up already approved.
   { ...character('char-borin', 'Borin', 'p2', 'Tomas', 'Fighter', 5, 38, 44, { exhaustionLevel: 2, hp: { maximum: 44, current: 38, temporary: 5 } }), levelUpApproved: true },
   character('char-cael', 'Cael Ashwick-Thornbury of the Seven Lanterns', 'p3', 'Mara', 'Cleric', 4, 0, 22, { conditions: ['Unconscious', 'Prone', 'Poisoned'] }),
+  // ?worst: three-digit hit points with temporary ones, two kinds of hit die, and unknown hit points (round 14c).
+  ...(query.has('worst') ? [
+    character('char-w1', 'Hrothgar', 'p4', 'Jonas', 'Barbarian', 17, 138, 144, { hp: { maximum: 144, current: 138, temporary: 12 } }),
+    character('char-w2', 'Mixed dice', 'p5', 'Lena', 'Fighter', 8, 30, 70, { hitDice: [{ die: 'd10', total: '5d10', remaining: 4 }, { die: 'd6', total: '3d6', remaining: 3 }] }),
+    character('char-w3', 'Unknown', 'p6', 'Kai', 'Rogue', 3, 0, 0, { hp: {} }),
+  ] : []),
+  // ?temp3: three-digit temporary hit points (round 14c-2).
+  ...(query.has('temp3') ? [character('char-t1', 'Titan', 'p7', 'Ben', 'Barbarian', 20, 280, 300, { hp: { maximum: 300, current: 280, temporary: 120 } })] : []),
+  // ?hpmax: the widest hit points (999 / 999 and 99 temporary), one with none, one with a few (temporary-hit-points round).
+  ...(query.has('hpmax') ? [
+    character('char-m1', 'Widest', 'p8', 'Ben', 'Barbarian', 20, 999, 999, { hp: { maximum: 999, current: 999, temporary: 99 } }),
+    character('char-m2', 'Plain', 'p9', 'Ben', 'Fighter', 5, 38, 44),
+    character('char-m3', 'Few', 'p10', 'Ben', 'Fighter', 5, 38, 44, { hp: { maximum: 44, current: 38, temporary: 5 } }),
+  ] : []),
   ...(STATE === 'long' ? Array.from({ length: 12 }, (_, i) => character(`char-x${i}`, `Wanderer ${i + 1}`, 'p1', 'Ilse', 'Rogue', 3, 20, 20)) : []),
 ];
 
