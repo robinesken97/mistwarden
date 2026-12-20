@@ -10,6 +10,29 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - `SlideOverClose` is the dialogs' X for every panel and no longer takes an icon class or a look of its own (`className` only places it).
 - Dev page `/dev/heads-x?c=rail|aiwrite|aihelp|tour|atmo` (dev builds only).
 
+### Changed (the pickers: Cancel and Done, nothing saved before Done)
+- Every picker has two buttons below: Cancel and Done, in halves in a narrow dialog. Cancel, the X and Escape are the same way out and take back everything since the picker opened, without a question. A picker that closes on its first press (a spell, a weapon, a base, a feat) has Cancel alone.
+- A feature's choice (Invocations, Metamagic, Pact Boon and the like) saved every press at once; now a press changes a draft and Done sends it as one request. The server checks it with the same rules as before and writes all of it or none. A refusal is shown and the draft stays; a list that changed on another device meanwhile is read again under it, and what is there already is not sent twice. With a target number Done stays off until the choice is complete, so a partly made choice is no longer kept.
+- Replace one: the known options stand first, the one going out is struck through (Keep takes that back), its replacement is checked in the same list, and Done sends the swap. Replace one pressed again leaves it. The Cancel beside the hint is gone.
+- Pact of the Tome picked anew asks for its cantrips after Done, as a second step of the same draft: one Cancel, one request. The text of an option (Favored Enemy's humanoids) is a field under the count, without buttons of its own.
+- In the sheet editor, the level-up, the creator and Apply effect's targets, Cancel gives back the list as it was when the picker opened.
+- A picker with few rows is as tall as its list, not 90 % of the screen; a search or a filter does not change its height.
+- Two footer buttons share the row at 360 px as long as both labels fit a half with 8 px beside them ("Leave Campaign", "Discard changes" stood stacked).
+- Draconic Ancestry's picker and choice row carry the dragonborn symbol of the Species tab instead of crossed swords; another species' choice its species' symbol.
+- API: `POST /api/characters/:id/choices` also takes `{ changes: [...] }`, changes of one choice made in order as one; the single actions stay. An option in the list says which spells it would let the character pick (`learn`).
+- A picker's list ends on a whole row, so the footer's hairline stands right under it (no row cut through, no second line 4 px above); a refusal stands 16 px under that line and 16 over the buttons. Under a hint line the filter's words stand 12 px from it; the first group head is 16 under the filter row's hairline. Favored Enemy says "Name the humanoids to finish." while Done is off for the missing text.
+- A dialog head whose title wraps keeps its icon tile on the first line, level with the X.
+- "Add from library" in Documents and "Add to the queue" in Music have Cancel and Done: nothing is added or queued before Done, Cancel and the X drop the choice.
+- Dev page: `/dev/choices?picker=...&hint=a|b|c`, three looks of the hint lines under review (dev builds only).
+
+### Changed (creature rows: one look, and the dialogs' second round of air)
+- A row that names a creature or token carries its ring through `CombatantPicture` and its name in the accent ink, bold: Start Combat, "Bring everyone here" and Covers on the spell area's card (a masked name never reaches the picture's alt text). Start Combat says why a ring is dimmed: a downed creature has the combat list's red "Down" line.
+- A pill after a row's name ("spirit", a controller) follows the name's last word in the same line, also when the name wraps, never at the row's end in one row and at the name in another. "Bring everyone here" in a dialog has no frame of its own, so names have 32 px more at 360 and wrap to two lines.
+- The mark of a radio or checkbox row ends on the row's right line.
+- New Character Template and Import book: a field's last ink is 24 px from the next label and the last note 24 px from the buttons; Import book's labels are 14/600 in full ink (the shared field label and note), its "Replace entries" setting is a row.
+- Keyboard shortcuts: one table for both groups (one key column, descriptions on one x), key caps 12 px from each hairline, no hairline under a sub-header. Saved rolls: a flat number shows a plus in its slot and its row is as tall as the others, values centred on their column, the placeholder is no longer cut, and Add fills the bar.
+- Lead texts of New Character Template, Import Template and Keyboard shortcuts are short sentences without semicolons or dashes.
+
 ### Fixed (the Flaming Sphere stands in a square, and is drawn as what it hits)
 - A Flaming Sphere (any `turnEnd` area) stands in one square: it is placed, previewed (Alt or Snap off too) and moved to the middle of the square, never on a grid line or part-way in. It used to be drawn as a 10 ft circle (round the point it was dropped on with Alt or Snap off, else round the middle of its square), while its dice went to everyone within 5 ft of the square that point lay in (3 x 3 squares), so creatures outside the circle were hit, lopsided where it lay on a grid line.
 - The map draws it as the sphere in its square (5 ft across) with its reach, the 3 x 3 squares the dice meet, as a quiet outline round it; the same for the placing preview and the square Move would stop in. Tapping it picks it anywhere in its reach, and the **Covers** list names the creatures the dice meet (a large one by its nearest square), as the server counts them.

@@ -102,6 +102,19 @@ describe('the item picker', () => {
     });
   });
 
+  it('Cancel takes back every item added since it opened, and nothing else of the form', async () => {
+    const save = open();
+    tab(/Inventory/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Moth Lamp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Ironwood Staff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Moth Lamp' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect((await save()).inventory.map((r) => [r.name, r.quantity])).toEqual([['Rope', expect.any(Number)], ['Moth Lamp', 1]]);
+  });
+
   it('is not offered for a character in no campaign; free-text rows stay', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -115,6 +128,16 @@ describe('the item picker', () => {
 });
 
 describe('the spell picker', () => {
+  it('Cancel takes back every spell added since it opened', async () => {
+    const save = open();
+    tab(/Spells/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add spell from library' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect((await save()).spellcasting.spells).toEqual([]);
+  });
+
   it('adds an unprepared row with level, ritual and concentration, linked to the spell', async () => {
     const save = open();
     tab(/Spells/);

@@ -7,7 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { ChoiceChangeSchema, ChoicesQuerySchema } from '../validators/characterChoices';
+import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
@@ -1484,6 +1484,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 /**
  * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
  *   | { action: 'swap', feature, out, option, detail? } | { action: 'learn', feature, option, spellId } | { action: 'forget', feature, option, spell }
+ *   | { changes: [...] }: a picker's whole draft, these changes of one choice made in order and written as one, or (one refused) none.
  * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
  * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
  * is written as a feature entry the effect engine reads. Answers the character, the choice as it now stands, and for a
@@ -1494,8 +1495,8 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
-    const parsed = ChoiceChangeSchema.safeParse(req.body ?? {});
-    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell" });
+    const parsed = ChoiceRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const outcome = await changeChoice(req.params.id, parsed.data);

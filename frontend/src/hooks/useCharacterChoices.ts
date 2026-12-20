@@ -22,8 +22,8 @@ const keys = {
 export interface SheetChoices {
   /** Every choice the sheet has, the open ones included, as the server lists them. */
   list: ChoiceView[];
-  /** One change; answers the choice as it now stands, or throws the server's refusal. */
-  change: (change: ChoiceChange) => Promise<ChoiceView>;
+  /** A picker's changes to one choice, saved as one or not at all: throws the server's refusal. None to make (what was sent had arrived after all, its answer lost): the sheet is read again. */
+  change: (changes: readonly ChoiceChange[]) => Promise<unknown>;
 }
 
 /**
@@ -44,12 +44,15 @@ export function useCharacterChoices(characterId: string, updatedAt: string | und
     placeholderData: keepPreviousData,
   }, client ?? NO_CLIENT);
   if (!onChanged || !query.data) return undefined;
+  const readSheet = () => api.getCharacter(characterId).then(({ character }) => onChanged(character));
   return {
     list: query.data,
-    change: async (change) => {
-      const answer = await api.changeCharacterChoice(characterId, change).catch((error: unknown) => {
-        // A refusal means the list drawn is out of date (another device filled it): read it again, so the picker shows the true state under the refusal.
+    change: async (changes) => {
+      if (changes.length === 0) return readSheet();
+      const answer = await api.changeCharacterChoice(characterId, changes).catch((error: unknown) => {
+        // A refusal means the list drawn is out of date (another device filled it), a lost answer that it may be: read it and the sheet again, so the picker shows the true state under the refusal.
         void client?.invalidateQueries({ queryKey: keys.all(characterId) });
+        void readSheet().catch(() => undefined);
         throw error;
       });
       // The list under the version this save made, so the picker shows the new state at once; the other choices of the group are read again.

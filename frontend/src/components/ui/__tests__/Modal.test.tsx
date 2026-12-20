@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Modal from '../Modal';
+import { Sparkles } from 'lucide-react';
 
 function renderModal(onClose = vi.fn(), closeDisabled = false) {
   render(
@@ -158,6 +159,18 @@ describe('Modal title icon', () => {
     expect(dialog).toHaveClass('max-sm:rounded-b-none');
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // A title that wraps (360 px): the tile stands on the first line's middle, level with the X, not on the middle of both lines.
+  it("puts the title's tile at the top of the head, so a wrapped title keeps it on the first line", () => {
+    render(
+      <Modal open onClose={vi.fn()} title="A long title that wraps" icon={Sparkles}>
+        <p>Body</p>
+      </Modal>
+    );
+    const head = screen.getByRole('heading', { name: 'A long title that wraps' }).closest('[data-modal-head]')!;
+    expect(head).toHaveClass('items-start');
+    expect(head).not.toHaveClass('items-center');
   });
 
   // The title stands between the left padding edge and the X, not on the dialog's middle: the head's first child is the title's own column, with no spacer the X's width before it.
