@@ -147,7 +147,7 @@ const CUE_GAP = 4;
 /** The cue's glyph by disposition [pending: Robin's reference pictures; lucide swords and handshake, the minus for neither side]. */
 const CUE_GLYPH = { hostile: 'swords', friendly: 'handshake', neutral: 'minus' } as const;
 /** White on the red and the green disc, the map's dark on the yellow one. */
-const cueInk = (d: DispositionValue): string => (d === 'neutral' ? themeRgb('bg-base', '20 20 19') : '#ffffff');
+const cueInk = (d: DispositionValue): string => (d === 'neutral' ? themeRgb('bg-base', '3 3 2') : '#ffffff');
 
 /** Each name as it fits a plate, with its width: measured once, not every frame. */
 const fitted = new Map<string, { text: string; width: number }>();
@@ -228,7 +228,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     // A dark ring round the disc stands it off the gold plate and the dark one alike.
     const cx = left + CUE_INSET + CUE / 2;
     const tone = themeRgb(`token-${marks.disposition}`, TOKEN_HUES[marks.disposition]);
-    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '20 20 19'); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '3 3 2'); ctx.fill();
     ctx.beginPath(); ctx.arc(cx, cy, CUE / 2, 0, Math.PI * 2); ctx.fillStyle = tone; ctx.fill();
     drawStateGlyph(ctx, CUE_GLYPH[marks.disposition], cx, cy, CUE * 0.84, cueInk(marks.disposition), 1.5);
   }
@@ -252,7 +252,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
-  const ink = marks.active ? themeRgb('bg-base', '20 20 19') : PLATE_INK;
+  const ink = marks.active ? themeRgb('bg-base', '3 3 2') : PLATE_INK;
   ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
   const nameX = left + PAD_X + cue + mark;
   if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
@@ -290,7 +290,7 @@ export function contrastRatio(a: string, b: string): number {
 
 /** The figures' ink on a bar's fill: the map's dark or the plate's light, whichever has the higher contrast (the fills are bright: dark wins). */
 export function figureInk(fill: string): string {
-  const dark = themeRgb('bg-base', '20 20 19');
+  const dark = themeRgb('bg-base', '3 3 2');
   return contrastRatio(fill, dark) >= contrastRatio(fill, 'rgb(236, 234, 232)') ? dark : PLATE_INK;
 }
 

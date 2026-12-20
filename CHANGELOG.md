@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the default theme is very dark)
+- The Mistwarden theme's page is 3 3 2, a card and a panel's paper 13 13 12, the fill 23 23 21, the darker well 1 1 0 (hover and chosen: fill + 10), nearer to black than the old 20 / 30 / 40 / 14. The coloured words (accent, spirit, danger, the state and token inks, the damage symbols) keep their old look: a theme may name the surfaces its inks are worked out on (`inkBasis`), the default theme names its old ones. The theme colour of the browser and the home-screen app follows, as do the colours the map's canvas falls back to.
+- A dialog, a menu, a tooltip and a prompt card have a clearer edge on a dark theme (the ink at 22 % where it was 10 %), because a black backdrop and a black shadow no longer set them apart on a page of 3. Light themes keep their edge.
+
 ### Fixed (a form's hit points on the map)
 - A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers, in the DM's party overview, the roster, the phone's sheet line and the token's hit points form, live and after a reload, its temporary hit points after them; once the form ends, its own again. While the form has hit points the character is not down, makes no death save, can still react, and an aura it holds stays on; Survivor counts the form's hit points. Deleting a character in a form ends the form first, so its tokens look as before. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
 

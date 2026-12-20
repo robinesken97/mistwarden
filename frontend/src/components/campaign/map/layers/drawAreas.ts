@@ -146,7 +146,7 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
 }
 
 /** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
-const dotRim = (): string => themeRgb('bg-base', '20 20 19');
+const dotRim = (): string => themeRgb('bg-base', '3 3 2');
 
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
