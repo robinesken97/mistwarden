@@ -96,7 +96,7 @@ export default function PromptCard({ title, icon, countdown, lead, head, note, r
           ink from the head's tile to the lead's capitals (Robin 18.12.: more air under the title, one step from the 15 the tile left; the title's
           baseline is 31.5 px above them at 24 px, 33 at 20; it was 24 nominal, 19.5 before that). The lead's own words are semibold full ink (who accent, what bold) over the muted
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
-      {head ? <div className="mt-2 border-b border-ink/12 pb-4">{head}</div> : <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>}
+      {head ? <div className="mt-2">{head}</div> : <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>}
       {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
       {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-ink/12' : leadAir ? '-mt-1 -mb-2.5' : '-my-2.5')}>{row}</ul>}
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}

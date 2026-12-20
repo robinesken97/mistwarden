@@ -16,7 +16,8 @@ import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature 
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows } from './FormF';
 import { Token } from './FormN';
-import { CAP, RollVs } from './parts';
+import { outcomeLook, YourSave } from './outcome';
+import { RollVs } from './parts';
 import Press from './Press';
 import { againstDc, DeedHead, DeedLines, lineVars, rolledAmount, Targets } from './TargetLine';
 
@@ -53,7 +54,7 @@ const formL: CardDraft = {
   rows: (event, actionOf) => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
     return (
-      <div style={cardVars(event)} className={cn(WORDS_LINE, 'pt-1')}>
+      <div style={cardVars(event)} className={cn(WORDS_LINE, '@container pt-1')}>
         <Targets rows={rows} ruled stage={head.stage} parts={head.damage?.parts ?? []} ringOf={(row) => <Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'} actionOf={actionOf} />
       </div>
     );
@@ -61,7 +62,7 @@ const formL: CardDraft = {
 };
 
 /** The measures of a card in form F, the longest number of its head and rows. */
-const varsF = (event: CombatEventSent) => figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)));
+const varsF = (event: CombatEventSent, own = false) => figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), combatEventRows(event, { viewerIsGm: true }).rows, own);
 
 /** "Maren casts | 3rd level": the log's first line with who acts in place of the spell; `named`: the title does not name the spell, so the line does. */
 function deedF({ actor, spell, against, weapon }: CombatEventHead, named: boolean): ReactNode[] {
@@ -90,17 +91,17 @@ const formF = (rolls: readonly DiceRolledEvent[]): CardDraft => {
     rows: (event, actionOf) => {
       const { head, rows } = combatEventRows(event, { viewerIsGm: true });
       return (
-        <div style={varsF(event)} className={cn(WORDS_LINE, 'pt-1')}>
-          <TargetRows rows={rows} stage={head.stage} rolled={head.damage} rolls={rolls} attack={head.against?.kind === 'ac'} proposal ringOf={(row) => <Ring creature={row.creature} />} actionOf={actionOf} />
+        <div style={varsF(event)} className={cn(WORDS_LINE, '@container pt-1')}>
+          <TargetRows rows={rows} stage={head.stage} rolled={head.damage} rolls={rolls} attack={head.against?.kind === 'ac'} ringOf={(row) => <Ring creature={row.creature} />} actionOf={actionOf} />
         </div>
       );
     },
     own: {
       head: (event, note) => headOf(event, note, true),
       row: (event, tokenId, line) => (
-        <div style={varsF(event)} className={cn(WORDS_LINE, 'pt-1')}>
+        <div style={varsF(event, true)} className={cn(WORDS_LINE, '@container')}>
           <TargetRows rows={combatEventRows(event).rows.filter((r) => r.creature.tokenId === tokenId)} stage={event.stage} rolled={null} rolls={[]} attack={false} ringOf={(row) => <Ring creature={row.creature} />}
-            own={{ word: <span data-outcome="yours" className={cn('text-sm leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span>, line }} />
+            own={{ word: <YourSave look={outcomeLook()} />, line }} />
         </div>
       ),
     },

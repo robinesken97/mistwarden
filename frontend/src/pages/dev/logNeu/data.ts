@@ -67,6 +67,9 @@ const ROLLS = {
   fireFanatic: roll('r-fire-fanatic', 0.1, 'Cult Fanatic', '1d20+2', d20(14), of('ev-fire', 'save', 'Dexterity', npc)),
   fireImp: roll('r-fire-imp', 0.1, 'Imp', '1d20+3', d20(5), of('ev-fire', 'save', 'Dexterity', npc)),
   fireBrann: roll('r-fire-brann', 0.1, 'Brann', '1d20+1', d20(16), of('ev-fire', 'save', 'Dexterity', { userId: 'u-brann', userName: 'Wilhelma' })),
+  // Only once the Fireball is applied (fight() leaves them out before): Odo's player has rolled, the DM has rolled for the Unknown creature.
+  fireOdo: roll('r-fire-odo', 0.1, 'Odo', '1d20+4', d20(4), of('ev-fire', 'save', 'Dexterity', { userId: 'u-odo', userName: 'Tomas' })),
+  fireSkarn: roll('r-fire-skarn', 0.1, UNKNOWN_CREATURE, '1d20+4', d20(13), of('ev-fire', 'save', 'Dexterity', { ...npc, realName: 'Skarn' })),
 };
 type RollKey = keyof typeof ROLLS;
 const d = (key: RollKey) => ({ rollId: ROLLS[key].id as string, total: ROLLS[key].result, face: ROLLS[key].breakdown.rolls[0].kept?.[0] ?? ROLLS[key].breakdown.rolls[0].results?.[0] ?? null });
@@ -113,8 +116,8 @@ const FIRE: CombatEventSent = {
 /** ?applied: the same Fireball once Odo has rolled and the DM has decided. */
 const FIRE_APPLIED: CombatEventSent = {
   ...FIRE, stage: 'applied',
-  targets: FIRE.targets.map((t): CombatTargetSent => (t.pending ? { creature: t.creature, outcome: 'fail', damage: { amount: 28, applied: true, defenses: [] }, consequences: [{ kind: 'down', status: 'applied' }] }
-    : t.outcome === null ? { creature: t.creature, outcome: 'success', damage: { amount: 14, applied: true, half: true, defenses: [] } }
+  targets: FIRE.targets.map((t): CombatTargetSent => (t.pending ? { creature: t.creature, roll: d('fireOdo'), outcome: 'fail', damage: { amount: 28, applied: true, defenses: [] }, consequences: [{ kind: 'down', status: 'applied' }] }
+    : t.outcome === null ? { creature: t.creature, roll: d('fireSkarn'), outcome: 'success', damage: { amount: 14, applied: true, half: true, defenses: [] } }
       : { ...t, damage: t.damage && { ...t.damage, applied: true } })),
 };
 
@@ -148,6 +151,7 @@ export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string |
   const events = EVENTS(viewer, applied).filter((e) => !only || only.includes(e.id));
   const rolls = Object.values(ROLLS)
     .filter((r) => viewer === 'gm' || r.secret !== true)
+    .filter((r) => applied || (r.id !== 'r-fire-odo' && r.id !== 'r-fire-skarn'))
     .filter((r) => !only || (r.combatEventId !== undefined && only.includes(r.combatEventId)))
     // `realName` is in the DM's copy of a roll alone.
     .map(({ realName, ...rest }): DiceRolledEvent => (viewer === 'gm' && realName ? { ...rest, realName } : rest));

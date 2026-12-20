@@ -39,7 +39,7 @@ export default function Fight({ events, rolls, viewer, form, dice, ring, look = 
   const rowForm = form === 'L' || form === 'F';
   const groups = rounds(acts);
   const lastRun = groups[groups.length - 1]?.runs.slice(-1)[0];
-  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(form === 'L' && lineVars(acts.flatMap((a) => a.rows), columns.amountDigits, ring)), ...(form === 'F' && figureVars(Math.max(2, ...acts.flatMap((a) => [a.rolled?.total ?? a.total ?? 0, ...a.rows.map((r) => r.damage?.amount ?? r.heal?.amount ?? 0)]).map((n) => String(n).length)))) };
+  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(form === 'L' && lineVars(acts.flatMap((a) => a.rows), columns.amountDigits, ring)), ...(form === 'F' && figureVars(Math.max(2, ...acts.flatMap((a) => [a.rolled?.total ?? a.total ?? 0, ...a.rows.map((r) => r.damage?.amount ?? r.heal?.amount ?? 0)]).map((n) => String(n).length)), acts.flatMap((a) => a.rows))) };
   return (
     <div className={cn('@container flex flex-col', LOG_AIR, groups[0]?.round == null ? '-mt-4' : '', rowForm || form === 'N1' ? '-mb-6' : '-mb-4')} style={style} data-fight={form}>
       {groups.map((group, g) => (

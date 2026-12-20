@@ -4,6 +4,7 @@
 // route (App.tsx, never in a production build); nothing here is in the app.
 //   ?form=0|K|B|A|N|N1|L|F   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired; one row per creature, parted by lines (L) or each deed on a surface (F, the owner's choice)
 //   ?word=rows      F: the damage's type in words under every number (else once, under the head's)
+//   ?outcome=W|K|S  F and its cards: the outcome as words (Success / Fail, Hit / Miss, Critical hit), short words (Pass / Fail, Hit / Miss, Crit) or symbols (a check and a cross); ?saves=plain: a plain check and cross on saves too (else the saving throw's shield)
 //   ?damage=right   L: what a creature took right of the outcome (else left) | ?marks=under   what changed it under the amount (else beside) | ?ring=24   small rings
 //   ?viewer=gm|player   the DM, or Tamsin's player, who looks on
 //   ?dice=closed|d20|open   the dice by a tap | the deciding d20 beside its number | every die all the time

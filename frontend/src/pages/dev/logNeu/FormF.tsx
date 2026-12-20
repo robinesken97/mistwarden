@@ -9,9 +9,10 @@
 // else. A row's number is bold once the hit points are changed and regular before (the live log's amounts); the head's is the roll and always
 // bold, but where it stands for a lone target's amount too.
 // The head opens to the dice of its rolls, source by source; a row to that creature's own save.
+// A row's outcome is one of three looks (outcome.tsx, ?outcome=W|K|S); where the damage column has an entry a vertical hairline stands before it, in every row of that deed.
 // ============================================
 
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Dices, Heart, Sword } from 'lucide-react';
 import { abilityOf, d20Parts } from '@/components/campaign/combat/EventLog';
 import { Formula, ModeMark, RolledBoxes } from '@/components/campaign/DiceResult';
@@ -33,21 +34,26 @@ import { displayExpression, rollMode, type RollKind } from '@/utils/rollKinds';
 import type { CombatEventSent, CombatEventStage } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { SOURCES, type DiceSource } from './data';
+import { OutcomeMark, outcomeLook, widestOutcome } from './outcome';
 import type { DiceMode } from './forms';
 import { actorBlocks, Token } from './FormN';
 import type { Act, Run } from './model';
-import { CAP, DeedIcon, DeedName, DiceLine, Name, NAME_FIRST, outcomeOf, partsOf, Time, TurnName } from './parts';
+import { CAP, DeedIcon, DeedName, DiceLine, Name, NAME_FIRST, partsOf, Time, TurnName } from './parts';
 import Press from './Press';
 import { DeedHead } from './TargetLine';
 
 /** Where the damage's type stands in words: under the head's number alone, or (?word=rows, for comparison) under every row's too. */
 export type WordIn = 'head' | 'rows';
 
-/** The list's measures. `digits`: its longest number; the box fits it at the head's 20 px. */
-export const figureVars = (digits: number): CSSProperties => ({ '--row-ring': '2rem', '--row-tb': '2rem', '--row-l2': '.75rem', '--row-lead-gap': '.5rem', '--num': digits > 2 ? '2.375rem' : '1.5rem', } as CSSProperties);
+/** The list's measures. `digits`: its longest number; the box fits it at the head's 20 px. `rows`: all of its rows, for the marks' room (side by side, the most any row has) and the outcome column (as wide as its longest word of the look chosen). `own`: the player's card, whose rows also say "Your save". */
+export const figureVars = (digits: number, rows: readonly CombatTargetRow[] = [], own = false): CSSProperties => ({
+  '--row-ring': '2rem', '--row-tb': '2rem', '--row-l2': '.75rem', '--row-lead-gap': '.5rem', '--num': digits > 2 ? '2.375rem' : '1.5rem',
+  '--marks': `${Math.max(1, ...rows.map((r) => r.damage?.marks.length ?? 0)) * 1.125}rem`,
+  '--outcome-widest': `"${widestOutcome(outcomeLook(), rows, own)}"`,
+} as CSSProperties);
 
 const SMALL = cn('text-sm leading-5 whitespace-nowrap', CAP);
-/** Symbols left of the number, marks right of it; a second one stands under the first, so neither leaves its slot. */
+/** Symbols left of the number, a second one standing under the first, so neither leaves its slot; the marks stand side by side right of it (--marks, the list's most). */
 const SLOT = 'flex h-9 -my-3 flex-col flex-wrap content-center justify-center gap-0.5';
 
 export interface FigureProps {
@@ -71,23 +77,32 @@ export interface FigureProps {
 /** One number of the damage column. */
 export function Figure({ value, big = false, parts = [], heal = false, dice = false, marks = [], applied = true, tip, word, children }: FigureProps) {
   const types = parts.flatMap((p) => (p.type ? [p.type] : []));
-  const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6' : 'text-base leading-5', 'lining-nums', CAP, applied ? cn(big ? 'font-extrabold' : 'font-bold', heal ? 'text-success-ink' : 'text-ink') : cn('font-normal', big ? 'text-ink' : 'text-ink-muted'))}>{value}</span>;
+  const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6' : 'text-base leading-5', 'lining-nums', CAP, cn(applied ? (big ? 'font-extrabold' : 'font-bold') : 'font-normal', heal ? 'text-success-ink' : 'text-ink'))}>{value}</span>;
   // The head's symbols stand side by side: a second one takes its room from the line, so it never touches what is left of it.
   return (
-    <span data-figure="" style={big && types.length > 1 ? { marginLeft: `${(types.length - 1) * 1.25}rem` } : undefined} className="grid shrink-0 grid-cols-[1.25rem_var(--num)_1.125rem] items-center gap-y-u12">
+    <span data-figure="" style={big && types.length > 1 ? { marginLeft: `${(types.length - 1) * 1.25}rem` } : undefined} className="grid shrink-0 grid-cols-[1.25rem_var(--num)_var(--marks,1.125rem)] items-center gap-y-u12">
       <span className={cn('col-start-1 row-start-1 mr-u4', big ? '-my-1 flex justify-end gap-u4' : SLOT, !big && 'w-4')}>
         {heal && <Heart aria-hidden="true" className="size-4 text-success-ink" strokeWidth={2} />}
         {dice && <Dices aria-hidden="true" className="size-4 text-ink-muted" strokeWidth={1.8} />}
         {value !== null && types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}
       </span>
       <span className="col-start-2 row-start-1 -mx-1 flex justify-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap>{number}</Tooltip> : number)}</span>
-      <span className={cn('col-start-3 row-start-1 ml-0.5 w-4', SLOT, word && marks.length > 1 && 'row-span-2')}>{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>
+      <span className="col-start-3 row-start-1 ml-0.5 flex items-center gap-0.5">{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>
       {word && <TypeWord className="col-[1/-1] row-start-2 justify-self-end">{word}</TypeWord>}
     </span>
   );
 }
-/** "fire", "slashing + radiant", centred under the number; a word wider than the column ends on its right edge. */
-const TypeWord = ({ className, children }: { className?: string; children: ReactNode }) => <span data-type-word="" className={cn(className, SMALL, 'min-w-[calc(var(--num)+2.25rem)] shrink-0 text-center text-ink-muted')}>{children}</span>;
+/** "fire"; "slashing" over "+ radiant": centred under the symbols and the number as one group, the marks' room beside it left out, whatever the word's width. `extra`: rem the head's second symbol takes on the left. */
+function TypeWord({ className, extra = 0, children }: { className?: string; extra?: number; children: string }) {
+  return (
+    <span data-type-word="" style={{ width: `calc(1.25rem + var(--num) + var(--marks, 1.125rem) + ${extra}rem)` }} className={cn(className, 'flex shrink-0')}>
+      <span className="flex min-w-0 flex-1 flex-col items-center gap-y-u8 text-center text-ink-muted">
+        {children.split(' + ').map((t, i) => <Fragment key={t}>{i > 0 && ' '}<span className={SMALL}>{i > 0 && '+ '}{t}</span></Fragment>)}
+      </span>
+      <span aria-hidden="true" className="w-(--marks,1.125rem) shrink-0" />
+    </span>
+  );
+}
 const typeWord = (parts: readonly HitPart[], heal: boolean) => (heal ? 'healing' : parts.flatMap((p) => (p.type ? [p.type] : [])).join(' + ') || null);
 
 // ---- the head of a deed ----
@@ -109,7 +124,7 @@ export function ActionHead({ deed, facts, rolled, open, ring, note }: { /** The 
       {(facts || word) && (
         <div data-facts="" className="flex items-center gap-x-u12">
           <div className={cn('min-w-0 flex-1 text-sm leading-5 text-ink-muted lining-nums', CAP)}>{facts}</div>
-          {word && <TypeWord>{word}</TypeWord>}
+          {word && <TypeWord extra={Math.max(0, (rolled?.parts.filter((p) => p.type).length ?? 1) - 1) * 1.25}>{word}</TypeWord>}
         </div>
       )}
       {note && <div className={cn('text-sm leading-5 text-ink-muted', CAP)}>{note}</div>}
@@ -193,11 +208,11 @@ const statesOf = (row: CombatTargetRow, stage: CombatEventStage) => row.conseque
 });
 
 /** What a creature took or got; null where the viewer is not sent it, or where the head's number is the very same (`rolled`, a lone target's). */
-function tookOf(row: CombatTargetRow, parts: readonly HitPart[], rolled: number | null, proposal: boolean): FigureProps | null {
+function tookOf(row: CombatTargetRow, parts: readonly HitPart[], rolled: number | null): FigureProps | null {
   const { damage, heal } = row;
-  if (heal?.amount != null) return heal.amount === rolled ? null : { value: heal.amount, heal: true, applied: proposal || heal.applied };
+  if (heal?.amount != null) return heal.amount === rolled ? null : { value: heal.amount, heal: true, applied: heal.applied };
   if (damage?.amount == null || (damage.amount === rolled && damage.marks.length === 0)) return null;
-  return { value: damage.amount, parts, marks: damage.marks, applied: proposal || damage.applied, tip: damage.changed ? `${damage.rolled} rolled.` : undefined };
+  return { value: damage.amount, parts, marks: damage.marks, applied: damage.applied, tip: damage.changed ? `${damage.rolled} rolled.` : undefined };
 }
 
 export interface RowsProps {
@@ -208,8 +223,6 @@ export interface RowsProps {
   /** The number is the attacker's and stands in the head. */
   attack: boolean;
   wordIn?: WordIn;
-  /** A card's amounts are the proposal: bold before Apply. */
-  proposal?: boolean;
   always?: boolean;
   ringOf: (row: CombatTargetRow) => ReactNode;
   /** A card's control in the damage column of a row that still waits. */
@@ -218,37 +231,39 @@ export interface RowsProps {
   own?: { word: ReactNode; line: ReactNode };
 }
 
-function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', proposal = false, always = false, ringOf, actionOf, own, alone }: Omit<RowsProps, 'rows'> & { row: CombatTargetRow; alone: boolean }) {
+function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', always = false, ringOf, actionOf, own, alone, column }: Omit<RowsProps, 'rows'> & { row: CombatTargetRow; alone: boolean; /** Some row of the deed has an entry in the damage column: its hairline stands in every row. */ column: boolean }) {
   const roll = attack || !row.roll ? undefined : rolls.find((r) => r.id === row.roll?.rollId);
   const dice = attack || !row.roll ? null : roll ? <DiceLine roll={roll} kind="save" /> : d20Parts(row.roll, rolls, 'save').dice;
   const states = own ? [own.line] : statesOf(row, stage);
-  const took = tookOf(row, rolled?.parts ?? [], alone ? rolled?.total ?? null : null, proposal);
+  const took = tookOf(row, rolled?.parts ?? [], alone ? rolled?.total ?? null : null);
   const word = wordIn === 'rows' && took ? typeWord(took.parts ?? [], took.heal === true) : null;
-  const outcome = outcomeOf({ kind: row.heal ? 'heal' : 'cast' }, row);
+  const look = outcomeLook();
   const line = (
-    <div data-target={row.key} className="row row-lead row-flush">
+    <div data-target={row.key} className="row row-lead row-flush grid-cols-[var(--row-ring)_minmax(0,1fr)_auto_auto_auto]!">
       <span className="row-ring">{ringOf(row)}</span>
       {/* Two lines of text are 1.6 px higher than the ring; the row keeps the ring's height. */}
       <div className="row-text -my-1">
         <div className="row-title text-base"><Name creature={row.creature} /></div>
         {states.length > 0 && <div className="row-line text-sm">{partsOf(states)}</div>}
       </div>
-      <span className="row-trail -my-2 -ml-1 gap-0!">
-        {/* Below 640 px the outcome stands under the roll (rules §6). The dice hang left of the number, so both stand on their columns' lines. */}
-        <span className="flex flex-col items-center gap-y-u12 sm:contents">
+      <span className="row-trail -my-2 gap-0!">
+        {/* In a narrow list a word stands under the roll (rules §6, BESIDE); a symbol is narrow enough to stay beside it. The dice hang left of the number, so both stand on their columns' lines. */}
+        <span className={BESIDE[look].wrap}>
           {!attack && row.roll && (
-            <span data-roll="" className="relative flex w-4.5 justify-center sm:mr-2 sm:ml-4.5">
+            <span data-roll="" className={cn('relative flex w-4.5 justify-center', BESIDE[look].roll)}>
               <Dices aria-hidden="true" strokeWidth={1.8} className="absolute top-1/2 right-full mr-1 size-3.5 -translate-y-1/2 text-ink-muted" />
               <span data-total="" className={cn(SMALL, 'text-ink-secondary lining-nums')}>{row.roll.total}</span>
             </span>
           )}
-          {/* As wide as "Critical hit", the longest word, laid unseen; it never has a roll or (a lone target's) an amount beside it, so the cell's ends are given back to the columns beside. */}
-          <span className="-mx-1.5 grid justify-items-center after:invisible after:block after:h-0 after:overflow-hidden after:text-sm after:font-bold after:content-['Critical_hit']">
-            {own?.word ?? (outcome && <span data-outcome="" className={cn(SMALL, 'font-bold', outcome.ink)}>{outcome.word}</span>)}
+          {/* As wide as the longest word of the look chosen, laid unseen (--outcome-widest, the list's): one column through the whole log, and as narrow as its longest entry. */}
+          <span data-outcome-cell="" className="grid min-w-5 justify-items-center after:invisible after:block after:h-0 after:overflow-hidden after:text-sm after:font-bold after:content-(--outcome-widest)">
+            {own?.word ?? <OutcomeMark row={row} look={look} />}
           </span>
         </span>
-        <span className="ml-3 flex"><Figure {...(took ?? { value: null })} word={word}>{actionOf?.(row) || undefined}</Figure></span>
       </span>
+      {/* The damage column's own hairline, as tall as the row (the ring's height, the text block's); in every row of a deed that has an entry in the column, those without one (Waiting, the DM's call, a Miss) too, so it reads as the column's edge and not as a mark of its figures. */}
+      <span aria-hidden="true" data-column-line={column ? '' : undefined} className={cn('w-px self-stretch', column && 'bg-ink/12')} />
+      <span className="row-trail -my-2 gap-0!"><span className="flex"><Figure {...(took ?? { value: null })} word={word}>{actionOf?.(row) || undefined}</Figure></span></span>
     </div>
   );
   if (!dice) return <div className="py-3">{line}</div>;
@@ -259,17 +274,28 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', proposa
   );
 }
 
+/** Where the outcome stands beside the roll and where under it, by the width of the LIST (its container), not the screen's: a word needs room ("Success" 58 px, "Pass" 30), a symbol never stands under. The log in the Dice tab is 22 rem wide on an iPad, the same as on a phone. */
+const BESIDE = {
+  W: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[24rem]:contents', roll: '@min-[24rem]:mr-1 @min-[24rem]:ml-4.5' },
+  K: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[21.5rem]:contents', roll: '@min-[21.5rem]:mr-2 @min-[21.5rem]:ml-4.5' },
+  S: { wrap: 'contents', roll: 'mr-2 ml-4.5' },
+} as const;
+
 /** A deed's creatures: a hairline between two, from the names to the right edge, 12 px of ink to the rings above and below. */
-export const TargetRows = ({ rows, ...rest }: RowsProps) => (
-  <div data-targets="">
-    {rows.map((row, i) => (
-      <div key={row.key}>
-        {i > 0 && <div data-target-line="" className="ml-[calc(var(--row-ring)+var(--row-lead-gap))] border-t border-ink/12" />}
-        <TargetRow row={row} alone={rows.length === 1} {...rest} />
-      </div>
-    ))}
-  </div>
-);
+export const TargetRows = ({ rows, ...rest }: RowsProps) => {
+  const alone = rows.length === 1;
+  const column = rows.some((r) => tookOf(r, rest.rolled?.parts ?? [], alone ? rest.rolled?.total ?? null : null) !== null);
+  return (
+    <div data-targets="">
+      {rows.map((row, i) => (
+        <div key={row.key}>
+          {i > 0 && <div data-target-line="" className="ml-[calc(var(--row-ring)+var(--row-lead-gap))] border-t border-ink/12" />}
+          <TargetRow row={row} alone={alone} column={column} {...rest} />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 // ---- the log ----
 

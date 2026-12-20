@@ -51,7 +51,7 @@ const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
 const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
-/** ?rows=l | f (steps 3 to 5): the cards with the head and the rows of the log's form L or F (/dev/log-neu?form=L), and that log beside them; a draft. ?nonote: no mock note, for the pictures. */
+/** ?rows=l | f (steps 3 to 5): the cards with the head and the rows of the log's form L or F (/dev/log-neu?form=L), and that log beside them; a draft. ?nonote: no mock note, for the pictures. ?outcome=W|K|S: the outcome as words, short words or symbols (logNeu/outcome.tsx). */
 const DRAFT = query.get('rows') === 'l' ? 'L' as const : query.get('rows') === 'f' ? 'F' as const : null;
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
 const COVER_B = query.get('cover') === 'b';

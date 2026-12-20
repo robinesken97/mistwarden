@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-19. The new log forms draw nothing a player is not sent, and every number with the one who rolled it.
 import { fireEvent, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { fight } from '../data';
 import Fight, { FORMS, type FightProps } from '../forms';
 import { logItems, toActs } from '../model';
@@ -150,6 +150,41 @@ describe('/dev/log-neu', () => {
       const { container } = list();
       expect(rowsOf(container, 'event:ev-fire')).toEqual(['Bandit10Fail28', 'Cult Fanatic16Success14', 'Imp8Fail0', 'Brann17Success7', 'OdoWaiting', expect.stringMatching(/^Skarn.*DM\u2019s call$/)]);
       expect(head(container, 'event:ev-fire')?.textContent).toMatch(/^Fireball3rd level\W*28DC\s?15\s?DEXfire$/);
+    });
+
+    describe('?outcome=', () => {
+      const look = (query: string) => { window.history.pushState({}, '', `/dev/log-neu${query}`); };
+      afterEach(() => look(''));
+      const outcomes = (container: HTMLElement, key = 'event:ev-fire') => [...act(container, key).querySelectorAll('[data-target] [data-outcome]')].map((o) => o.textContent || o.getAttribute('aria-label'));
+
+      it('K: short words, also for the pending states', () => {
+        look('?outcome=K');
+        const { container } = list({}, { applied: true });
+        expect(outcomes(container)).toEqual(['Fail', 'Pass', 'Fail', 'Pass', 'Fail', 'Pass']);
+        expect(outcomes(container, 'event:ev-hit')).toEqual(['Hit']);
+        expect(outcomes(container, 'event:ev-crit')).toEqual(['Crit']);
+        expect(outcomes(list().container)).toContain('Wait');
+      });
+
+      it('S: a symbol with the word as its name; saves take the shield, attacks the check; a critical hit is told apart', () => {
+        look('?outcome=S');
+        const { container } = list({}, { applied: true });
+        expect(outcomes(container)).toEqual(['Fail', 'Success', 'Fail', 'Success', 'Fail', 'Success']);
+        expect(act(container, 'event:ev-fire').querySelector('[data-outcome] .lucide-shield-check')).not.toBeNull();
+        expect(act(container, 'event:ev-hit').querySelector('[data-outcome] .lucide-check')).not.toBeNull();
+        expect(act(container, 'event:ev-miss').querySelector('[data-outcome] .lucide-x')).not.toBeNull();
+        expect(act(container, 'event:ev-crit').querySelector('[data-outcome] .lucide-sparkle')).not.toBeNull();
+        expect(act(container, 'event:ev-hit').querySelector('[data-outcome] .lucide-sparkle')).toBeNull();
+        expect(outcomes(list().container)).toEqual(expect.arrayContaining(['Waiting', 'DM\u2019s call']));
+        expect(container.querySelector('[data-outcome-cell]')?.textContent).toBe('');
+      });
+
+      it('the damage column has one hairline in every row of a deed that has an entry in it, none in a deed without', () => {
+        const { container } = list();
+        expect(act(container, 'event:ev-fire').querySelectorAll('[data-column-line]')).toHaveLength(6);
+        expect(act(container, 'event:ev-hold').querySelectorAll('[data-column-line]')).toHaveLength(0);
+        expect(act(container, 'event:ev-hit').querySelectorAll('[data-column-line]')).toHaveLength(0);
+      });
     });
 
     it('says what was rolled once, in the head; a lone target only what differs from it', () => {
