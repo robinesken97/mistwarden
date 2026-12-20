@@ -65,7 +65,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
   ] },
   { title: 'Effects', rules: [
-    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature. The result of a player's attack or spell always waits for the DM's Apply." },
+    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature. A player's attack or spell waits for the DM's Apply when its result still changes something." },
   ] },
 ];
 
