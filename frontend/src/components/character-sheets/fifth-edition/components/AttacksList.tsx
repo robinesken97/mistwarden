@@ -353,7 +353,7 @@ const AttackEntry: React.FC<{
   // Rows ruled by a hairline with 12 px of ink on both sides (rules 2).
   const RULED = 'flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3';
   // The shapeshift branch's layout (ui-transform-2, AttackEntry): to hit and damage side by side from half a phone's width (a long formula needs more), a second damage line under the first.
-  const longRolls = shown.some(isOn) || [attack.damageRoll, ...extras.map((e) => e.damageRoll)].some((roll) => (roll?.length ?? 0) > 9);
+  const longRolls = parts || shown.some(isOn) || [attack.damageRoll, ...extras.map((e) => e.damageRoll)].some((roll) => (roll?.length ?? 0) > 9);
   const rolls = autoLook === 'd' ? (
     <div className="@container mt-4 flex flex-col gap-3">
       {/* Stacked, the rows are ruled as in look b; side by side, only the damage column is. */}
@@ -407,7 +407,7 @@ const AttackEntry: React.FC<{
       ) : (
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>{sentence}</p>
       )}
-      {sheetLook ? <div className="mt-4">{rolls}{afterRolls}</div> : <>{rolls}{afterRolls}</>}
+      {rolls}{afterRolls}
       {derived && !autoLook && (
         <div className="mt-3 flex flex-wrap gap-2">
           <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} />

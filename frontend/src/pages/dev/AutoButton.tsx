@@ -153,10 +153,10 @@ export default function AutoButton() {
   const shown = one ? STATES.filter(([name]) => name === one) : STATES;
   return (
     <main className="min-h-page bg-canvas p-4 text-ink" style={sheetAccentVariables(undefined)}>
-      <div className="grid items-start gap-x-6 gap-y-8 min-[1000px]:grid-cols-2">
+      <div className="flex max-w-3xl flex-col gap-10">
         {shown.map(([name, title, render]) => (
           <section key={name} className="flex min-w-0 flex-col gap-3">
-            {!one && <h2 className="text-sm text-ink-muted">{title}</h2>}
+            {!one && <h2 className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{title}</h2>}
             <div data-state={name} className="min-w-0">{render()}</div>
           </section>
         ))}
