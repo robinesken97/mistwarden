@@ -86,7 +86,9 @@ export interface ModalProps {
  * whose panel carries `data-narrow`) the buttons share the row at every
  * screen size: one fills it, two take a half each, and a label too long for
  * half a row, or a third button, stacks them full width (Robin 19.12.: the
- * button the whole width of the bar). In a wide dialog they keep their own
+ * button the whole width of the bar). A label fits its half as long as 8 px
+ * stay on either side of it (the button's own 16 would stack "Leave
+ * Campaign" at 360). In a wide dialog they keep their own
  * width, at least 96 px, at the right from 640 px (sm), the primary last in
  * the DOM, so it is rightmost and last in the focus order. Nothing is cut short.
  */
@@ -94,6 +96,7 @@ export const DIALOG_ACTIONS = cn(
   // A label stays on one line, so one too long for half a row wraps the row, not the label;
   // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
   'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  'max-sm:*:px-u8 in-data-[narrow]:*:px-u8',
   'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
 
@@ -288,9 +291,9 @@ export default function Modal({
               // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
               <div data-modal-head-box="" className="mb-u24 shrink-0">
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
-                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
-                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
-                <div data-modal-head="" className={cn('flex gap-u12 min-w-0', Icon ? 'items-center' : 'items-start')}>
+                {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
+                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
+                <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
                   {Icon && <TitleTile icon={Icon} ink={iconInk} />}
                   <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
                     {titleIcon ? (<>

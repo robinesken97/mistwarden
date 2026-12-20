@@ -38,7 +38,8 @@ function OwnEntry({ label, onAdd, extra }: { label: string; onAdd: (name: string
 }
 
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
-  const [picking, setPicking] = useState(false);
+  /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
+  const [before, setBefore] = useState<BuilderState['items'] | null>(null);
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
   return (
@@ -93,14 +94,14 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
             </EntryList>
           </div>
         )}
-        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 shrink-0 justify-center rounded-[10px]">Add from the Item Library</Button>
+        <Button type="button" variant="secondary" icon={Library} onClick={() => setBefore(state.items)} className="h-11 shrink-0 justify-center rounded-[10px]">Add from the Item Library</Button>
         <OwnEntry label="Item of your own" onAdd={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} />
         <label className="flex flex-col gap-1.5 border-t-2 border-brand/50 pt-2 text-xs font-bold tracking-[.04em] text-brand-ink uppercase">Gold pieces
           <Input type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className="h-11 rounded-[10px] text-base font-normal normal-case tracking-normal" />
         </label>
       </Aside>
-      {picking && (
-        <ItemPicker campaignId={campaignId} onClose={() => setPicking(false)} onPick={(row) => {
+      {before && (
+        <ItemPicker campaignId={campaignId} onClose={() => { set({ items: before }); setBefore(null); }} onDone={() => setBefore(null)} onPick={(row) => {
           const armor = armorOf(row);
           set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}.`;
@@ -111,7 +112,8 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
 }
 
 export function SpellsStep({ state, set, campaignId, prog, className, edition }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string }) {
-  const [picking, setPicking] = useState(false);
+  /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
+  const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
   const [level, setLevel] = useState(0);
   const [description, setDescription] = useState('');
   const classLevel = state.cls?.level ?? 1;
@@ -151,7 +153,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
       </section>
       <Aside label="Add spells">
         <div className={CARD_TITLE}>Add spells</div>
-        <Button type="button" variant="secondary" icon={Library} onClick={() => setPicking(true)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
+        <Button type="button" variant="secondary" icon={Library} onClick={() => setBefore(state.spells)} className="h-11 justify-center rounded-[10px]">From the Spell Library</Button>
         <OwnEntry label="Spell of your own" onAdd={(name) => { if (typeof add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }) === 'string') setDescription(''); }}
           extra={(<>
             <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className="min-h-11! w-28! rounded-[10px]">
@@ -160,8 +162,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition }:
             <Textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className="rounded-[10px]" />
           </>)} />
       </Aside>
-      {picking && (
-        <SpellPicker campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => setPicking(false)}
+      {before && (
+        <SpellPicker campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </div>

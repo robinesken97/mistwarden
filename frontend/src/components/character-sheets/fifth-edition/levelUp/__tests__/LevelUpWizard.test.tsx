@@ -174,6 +174,16 @@ describe('the level-up wizard', () => {
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
+    // Done keeps what was added, Cancel takes back what was added since the picker opened.
+    fireEvent.click(screen.getByRole('button', { name: 'Add Shillelagh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Druidcraft' }));
+    expect(screen.getByText(/· 2 chosen/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    expect(screen.queryByText('Druidcraft')).not.toBeInTheDocument();
   });
 
   it('keeps the choices and says so when someone else saved first', async () => {
