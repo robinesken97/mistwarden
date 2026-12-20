@@ -380,12 +380,16 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
   // to 15%: the alert and badge classes, deepened to 25 or 30% on hover), and
   // plain text on a wash of the ink (an inset panel or a hovered row at 5 to
   // 10%).
+  // Light themes: buttons and fields are the surface under a wash of the ink, 17 % where hovered or chosen (index.css --color-fill, --color-fill-on).
+  const light = relativeLuminance(parseRgb(basis.paper)) >= 0.18;
+  const onFill = light ? [over(colors.ink, basis.bgSurface, 0.1), over(colors.ink, basis.bgSurface, 0.17)] : [];
   const andItsTint = (fill: string) => [
     ...everywhere,
+    ...onFill,
     ...everywhere.map((bg) => over(fill, bg, 0.15)),
     ...everywhere.map((bg) => over(fill, bg, 0.3)),
   ];
-  const andInkWash = [...everywhere, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
+  const andInkWash = [...everywhere, ...onFill, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
   const brandText = ensureReadableChannels('255 255 255', colors.brand);
 
   return {
@@ -424,7 +428,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
       [`--rgb-token-${kind}-ink`, ensureReadableOnAll(TOKEN_HUES[kind], andItsTint(TOKEN_HUES[kind]))],
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
-    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
