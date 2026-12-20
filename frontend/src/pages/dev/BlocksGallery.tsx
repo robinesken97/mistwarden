@@ -312,7 +312,7 @@ export default function BlocksGallery() {
         <SettingsCard title="Hints and tooltips" note="What the app does by itself, and a tooltip">
           <AutomationHint ruleKey="opportunityAttacks">Asked by the app.</AutomationHint>
           <div className="mt-3">
-            <AutomationHint ruleKey="standardActions">Use marks the action as used above. Tap a yellow chip to undo it by hand.</AutomationHint>
+            <AutomationHint ruleKey="standardActions">Use marks the action as used above. Tap a used field to undo it by hand.</AutomationHint>
           </div>
           <div className="mt-3 flex items-center gap-2 text-base">
             <Tooltip content="Radiant" tap><DamageTypeIcon type="radiant" /></Tooltip>
