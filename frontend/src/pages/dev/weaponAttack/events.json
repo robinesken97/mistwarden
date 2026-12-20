@@ -1,0 +1,1035 @@
+{
+  "hit": {
+    "gm": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "weapon": {
+        "name": "Longsword"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "byPlayer": true,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "damage": {
+            "amount": 8,
+            "applied": false,
+            "defenses": [],
+            "parts": [
+              {
+                "amount": 8,
+                "level": null,
+                "sources": [],
+                "type": "slashing",
+                "from": 8
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "damage": {
+            "applied": false
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    },
+    "numbers": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "damage": {
+            "applied": false
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    }
+  },
+  "hitApplied": {
+    "gm": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "weapon": {
+        "name": "Longsword"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "byPlayer": true,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "damage": {
+            "amount": 8,
+            "applied": true,
+            "defenses": [],
+            "parts": [
+              {
+                "amount": 8,
+                "level": null,
+                "sources": [],
+                "type": "slashing",
+                "from": 8
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "damage": {
+            "applied": true
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    },
+    "numbers": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-hit-damage",
+        "parts": [
+          {
+            "amount": 8,
+            "type": "slashing"
+          }
+        ],
+        "total": 8,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "damage": {
+            "applied": true
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    }
+  },
+  "miss": {
+    "gm": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "weapon": {
+        "name": "Longsword"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "byPlayer": true,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss"
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    },
+    "numbers": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17
+        }
+      ],
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    }
+  },
+  "missApplied": {
+    "gm": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "weapon": {
+        "name": "Longsword"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "byPlayer": true,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss"
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    },
+    "numbers": {
+      "id": "ev-miss",
+      "kind": "attack",
+      "stage": "applied",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "miss",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17
+        }
+      ],
+      "roll": {
+        "rollId": "r-miss",
+        "total": 13,
+        "face": 7,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    }
+  },
+  "asked": {
+    "gm": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "rolled",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "weapon": {
+        "name": "Longsword"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "byPlayer": true,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17,
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit"
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "rolled",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    },
+    "numbers": {
+      "id": "ev-hit",
+      "kind": "attack",
+      "stage": "rolled",
+      "groupId": null,
+      "actor": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "brann",
+        "mapId": "m1",
+        "name": "Brann",
+        "characterId": "c-brann"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "targets": [
+        {
+          "cover": {
+            "label": "Half cover +2 AC",
+            "amount": 2
+          },
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "goblin",
+            "mapId": "m1",
+            "name": "Goblin Boss"
+          },
+          "ac": 17
+        }
+      ],
+      "roll": {
+        "rollId": "r-hit",
+        "total": 20,
+        "face": 14,
+        "mode": "advantage"
+      },
+      "weapon": {
+        "name": "Longsword"
+      }
+    }
+  },
+  "npc": {
+    "gm": {
+      "id": "ev-npc",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "actorTurnsBegun": 2,
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "roll": {
+        "rollId": "r-npc",
+        "total": 17,
+        "face": 12
+      },
+      "damage": {
+        "rollId": "r-npc-damage",
+        "parts": [
+          {
+            "amount": 7,
+            "type": "slashing"
+          }
+        ],
+        "total": 7,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "creature": {
+            "tokenId": "brann",
+            "mapId": "m1",
+            "name": "Brann",
+            "characterId": "c-brann"
+          },
+          "ac": 16,
+          "outcome": "hit",
+          "damage": {
+            "amount": 7,
+            "applied": false,
+            "defenses": [],
+            "parts": [
+              {
+                "amount": 7,
+                "level": null,
+                "sources": [],
+                "type": "slashing",
+                "from": 7
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "player": {
+      "id": "ev-npc",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-npc-damage",
+        "parts": [
+          {
+            "amount": 7,
+            "type": "slashing"
+          }
+        ],
+        "total": 7,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "brann",
+            "mapId": "m1",
+            "name": "Brann",
+            "characterId": "c-brann"
+          },
+          "damage": {
+            "applied": false,
+            "defenses": []
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-npc",
+        "total": 17,
+        "face": 12
+      }
+    },
+    "numbers": {
+      "id": "ev-npc",
+      "kind": "attack",
+      "stage": "resolved",
+      "groupId": null,
+      "actor": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "against": {
+        "kind": "ac"
+      },
+      "round": 2,
+      "turn": {
+        "tokenId": "bandit",
+        "mapId": "m1",
+        "name": "Bandit Captain"
+      },
+      "secret": false,
+      "createdAt": "2026-12-20T10:00:00.000Z",
+      "damage": {
+        "rollId": "r-npc-damage",
+        "parts": [
+          {
+            "amount": 7,
+            "type": "slashing"
+          }
+        ],
+        "total": 7,
+        "traits": {
+          "magical": false
+        }
+      },
+      "targets": [
+        {
+          "outcome": "hit",
+          "creature": {
+            "tokenId": "brann",
+            "mapId": "m1",
+            "name": "Brann",
+            "characterId": "c-brann"
+          },
+          "ac": 16,
+          "damage": {
+            "applied": false,
+            "defenses": []
+          }
+        }
+      ],
+      "roll": {
+        "rollId": "r-npc",
+        "total": 17,
+        "face": 12
+      }
+    }
+  }
+}
