@@ -991,17 +991,19 @@ describe('the HP bar under a token', () => {
   });
 
   it('stands clear of the lilac selection ring, its dark edge and 2 px more, also with every bar level (a selected token\'s bar lay over the ring by about 4 px)', () => {
-    const figureY = (extra: Record<string, unknown>) => {
+    const figureY = (extra: Record<string, unknown>, token = hurt()) => {
       const ctx = makeMockCtx();
-      drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true, ...extra }), viewport3x3);
+      drawTokens(ctx, baseTokenState({ tokens: [token], isGM: true, ...extra }), viewport3x3);
       // The bar's top: the last translate before its figures.
       const at = ctx.calls.findIndex((c) => c.method === 'fillText' && String(c.args[0]).includes('7'));
       return (ctx.calls.slice(0, at).filter((c) => c.method === 'translate').slice(-1)[0].args as number[])[1];
     };
     // Plain: 3 px (at the furniture scale) over the token. Selected: 2 gap + 4 lilac + 1 edge, then 2.
     expect(figureY({}) - figureY({ selectedTokenId: 'a' })).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
-    // The level variant lifts every bar to the tallest badge's height (>= 9 px here), so the ring is cleared already.
+    // The level variant lifts every bar to the tallest badge's slot, which a plain token's ring (9 px) already clears; a hostile NPC's rim (3 px) pushes its ring past the slot, so its bar rises.
+    const hostile = () => ({ ...hurt(), disposition: TokenDisposition.HOSTILE });
     expect(figureY({ barsLevel: true }) - figureY({ barsLevel: true, selectedTokenId: 'a' })).toBeGreaterThanOrEqual(0);
+    expect(figureY({ barsLevel: true }, hostile()) - figureY({ barsLevel: true, selectedTokenId: 'a' }, hostile())).toBeGreaterThan(0);
   });
 
   it("shows a player no bar for a creature whose HP bar the DM keeps hidden", () => {
