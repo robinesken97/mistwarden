@@ -201,7 +201,7 @@ const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 /** The map's dark colour, behind every ring so it reads on a light map image. */
-const ringDark = (): string => themeRgb('bg-base', '20 20 19');
+const ringDark = (): string => themeRgb('bg-base', '3 3 2');
 /** Screen px between the outermost ring's dark edge and the name plate under it. */
 const PLATE_BELOW_RING = 2;
 /** The turn ring's gold: the acting token's name plate is filled with it too. */
@@ -309,7 +309,7 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
   const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
-  ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
+  ctx.strokeStyle = themeRgb('bg-base', '3 3 2');
   ctx.lineWidth = SELECT_RING_GAP_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + SELECT_RING_GAP_PX / 2 / zoom, zoom, geom);
   ctx.stroke();
@@ -322,7 +322,7 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
     ctx.stroke();
   }
   if (edge) {
-    ctx.strokeStyle = themeRgb('bg-base', '20 20 19');
+    ctx.strokeStyle = themeRgb('bg-base', '3 3 2');
     ctx.lineWidth = SELECTION_RING_EDGE / zoom;
     traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX + SELECTION_RING_EDGE / 2) / zoom, zoom, geom);
     ctx.stroke();

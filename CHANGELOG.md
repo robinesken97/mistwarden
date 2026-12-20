@@ -7,12 +7,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (one head for every sheet section)
 - Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
 
+### Changed (the default theme is very dark)
+- The Mistwarden theme's page is 3 3 2, a card and a panel's paper 13 13 12, the fill 23 23 21, the darker well 1 1 0 (hover and chosen: fill + 10), nearer to black than the old 20 / 30 / 40 / 14. The coloured words (accent, spirit, danger, the state and token inks, the damage symbols) keep their old look: a theme may name the surfaces its inks are worked out on (`inkBasis`), the default theme names its old ones. The theme colour of the browser and the home-screen app follows, as do the colours the map's canvas falls back to.
+- A dialog, a menu, a tooltip and a prompt card have a clearer edge on a dark theme (the ink at 22 % where it was 10 %), because a black backdrop and a black shadow no longer set them apart on a page of 3. Light themes keep their edge.
+
 ### Changed (who is in a spell area)
 - A spell area counts every square it covers part of, and a creature when any square it stands on counts, whatever its size; a square that only shares an edge or a corner is left out. A line counts a square by the Rules tab's **Who is in a line**: its middle (the default), a third or a quarter of it covered, or any part touched. Saves, zones, Spike Growth's feet, difficult terrain, glyph bursts and the map's area dots all read it the same way, on hex maps too. The Rules tab's **Who is in an area** set to **Centre** keeps the rule before (the centre of a creature's space); auras always do.
 
 ### Changed (turn state as four fields, the head's X)
 - What a creature still has in its turn (Action, Bonus action, Reaction, Movement) is four equal fields in one row on the sheet's Standard actions, one block (`ui/TurnFields`) in place of the four pills: symbol, name and state ("Ready" or "Used"; Movement "15 / 30 ft" with its bar of the share moved). A tap on one of the first three still marks it by hand. On a phone the names read "Bonus" and "Move". The sword (Action) and the circle with a plus (Bonus action) are placeholder symbols.
 - The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.
+
+### Fixed (cut spell symbols)
+
+- Spell symbols drawn as line icons (Light, Mage Hand, Druidcraft and the like) sit centred in their ring and are no longer cut at the right and the bottom.
 
 ### Fixed (a form's hit points on the map)
 - A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers, in the DM's party overview, the roster, the phone's sheet line and the token's hit points form, live and after a reload, its temporary hit points after them; once the form ends, its own again. While the form has hit points the character is not down, makes no death save, can still react, and an aura it holds stays on; Survivor counts the form's hit points. Deleting a character in a form ends the form first, so its tokens look as before. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
