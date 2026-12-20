@@ -212,7 +212,7 @@ import { sessionSecretProblem } from '../config/sessionSecret';
 import { SOCKET_CEILINGS, SOCKET_EVENTS_PER_SECOND, type CeilingWindow } from '../websocket/shared';
 import { MAX_QUEUED_PACKETS, MAX_QUEUED_BYTES, MAX_QUEUED_BYTES_PER_USER } from '../websocket/outgoingQueue';
 import { REVEALS_PER_SECOND } from '../websocket/handlers/exploration';
-import { THEME_IDS, FONT_IDS } from '../validators/appearance';
+import { THEME_IDS, FONT_IDS, RETIRED_THEME_IDS } from '../validators/appearance';
 import { sheetTypeMismatches } from './helpers/sheetTypeParity';
 import ts from 'typescript';
 import { flexibleBasicTemplate } from '../utils/character-templates/flexible-templates';
@@ -926,6 +926,19 @@ describe('the themes and fonts the server accepts', () => {
 
   it('are the fonts the app offers', () => {
     expect([...FONT_IDS].sort()).toEqual(ids('FONT_OPTIONS').sort());
+  });
+
+  it('read a retired theme as the app does', () => {
+    const start = themes.indexOf('export const RETIRED_THEMES');
+    if (start === -1) throw new Error('frontend/src/themes.ts no longer declares RETIRED_THEMES; update this test with the file');
+    const block = themes.slice(start, themes.indexOf('\n};', start));
+    const app = Object.fromEntries([...block.matchAll(/^\s+'([^']+)': '([^']+)',$/gm)].map((m) => [m[1], m[2]]));
+    expect(app).toEqual(RETIRED_THEME_IDS);
+    // A retired theme is not offered, and each takes one that is.
+    for (const [retired, successor] of Object.entries(RETIRED_THEME_IDS)) {
+      expect(THEME_IDS).not.toContain(retired);
+      expect(THEME_IDS).toContain(successor);
+    }
   });
 });
 

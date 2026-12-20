@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-20: a retired theme is shown, and sent, as the one that took its place.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * ThemePicker
@@ -17,6 +18,7 @@ import {
   applyThemeColors,
   applyFont,
   buildCustomThemeColors,
+  currentThemeId,
   hexToRgbChannels,
   type FontOption,
 } from '../../themes';
@@ -52,12 +54,14 @@ export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = {
 };
 
 export default function ThemePicker({
-  themeId,
+  themeId: storedThemeId,
   fontId,
   customColors,
   onChange,
   livePreview = true,
 }: ThemePickerProps) {
+  // A retired theme's id is shown, and sent back with a new font, as the theme that took its place (themes.ts RETIRED_THEMES).
+  const themeId = currentThemeId(storedThemeId);
   const previewCustom = (next: ThemePickerColors) => {
     if (!livePreview) return;
     applyThemeColors(

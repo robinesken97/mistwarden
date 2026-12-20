@@ -62,7 +62,7 @@ const TEXT_TOKENS: TextToken[] = [
 
 describe('preset theme contrast', () => {
   it('ships the themes the picker expects', () => {
-    expect(PRESET_THEMES.length).toBeGreaterThanOrEqual(16);
+    expect(PRESET_THEMES.map((t) => t.id)).toEqual(['mistwarden', 'cozy-default', 'midnight-court', 'slate-modern']);
   });
 
   describe.each(PRESET_THEMES.map((t) => [t.name, t] as const))('%s', (_name, theme) => {
@@ -179,4 +179,17 @@ describe('derived tokens never weaken an authored color', () => {
     const after = contrastRatioChannels(derived['--rgb-ink-muted'], theme.colors.bgBase);
     expect(after).toBeGreaterThanOrEqual(Math.min(before, AA_LARGE));
   });
+});
+
+// The map's tip plates (map/mapTip.ts) are drawn on the raised surface with the theme's ink: words and the toned borders must read on it in every theme.
+describe('map tip plate', () => {
+  for (const theme of PRESET_THEMES) {
+    it(`${theme.id}: ink and the toned borders read on the raised surface`, () => {
+      const d = deriveReadableTokens(theme.colors);
+      expect(contrastRatioChannels(theme.colors.ink, theme.colors.bgSurfaceLight)).toBeGreaterThanOrEqual(AA_TEXT);
+      for (const token of ['--rgb-brand-ink', '--rgb-success-ink', '--rgb-danger-ink']) {
+        expect(contrastRatioChannels(d[token]!, theme.colors.bgSurfaceLight)).toBeGreaterThanOrEqual(AA_LARGE);
+      }
+    });
+  }
 });

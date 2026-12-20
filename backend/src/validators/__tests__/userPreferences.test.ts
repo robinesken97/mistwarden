@@ -12,10 +12,25 @@ describe('UserPreferencesSchema', () => {
 
   test('accepts a valid theme + font', () => {
     const result = UserPreferencesSchema.safeParse({
-      themeId: 'obsidian-night',
+      themeId: 'midnight-court',
       fontId: 'medieval',
     });
     expect(result.success).toBe(true);
+  });
+
+  // Four themes instead of seventeen (2026-12-20): a tab open since before the update still sends a retired id.
+  test.each([
+    ['obsidian-night', 'mistwarden'],
+    ['deep-dungeon', 'midnight-court'],
+    ['parchment-classic', 'cozy-default'],
+    ['ocean-depths', 'slate-modern'],
+  ])('reads the retired theme %s as %s', (retired, successor) => {
+    const result = UpdateUserPreferencesSchema.safeParse({ themeId: retired, fontId: 'medieval' });
+    expect(result.success && result.data).toEqual({ themeId: successor, fontId: 'medieval' });
+  });
+
+  test('refuses a name an object has of its own, not a theme', () => {
+    expect(UserPreferencesSchema.safeParse({ themeId: 'constructor' }).success).toBe(false);
   });
 
   test('accepts the "custom" theme sentinel with valid colors', () => {

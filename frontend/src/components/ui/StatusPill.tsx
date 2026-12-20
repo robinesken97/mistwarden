@@ -48,12 +48,12 @@ const TONE: Record<StatusPillTone, string> = {
 // The chip (mock `.fc`): a 1 px line in the tone at half strength, a faint tint of it, the readable ink.
 const CHIP_TONE: Record<StatusPillTone, string> = {
   accent: 'bg-brand text-brand-text ring-1 ring-inset ring-brand',
-  info: 'bg-info/10 text-info-ink ring-1 ring-inset ring-info/50',
-  brand: 'text-brand-ink ring-1 ring-inset ring-brand/50',
-  muted: 'bg-ink/[.04] text-ink-secondary ring-1 ring-inset ring-ink/20',
-  danger: 'bg-danger/15 text-danger-ink ring-1 ring-inset ring-danger/50',
-  ok: 'bg-success/10 text-success-ink ring-1 ring-inset ring-success/50',
-  warn: 'bg-warning/15 text-warning-ink ring-1 ring-inset ring-warning/60',
+  info: 'bg-info/10 text-info-ink ring-1 ring-inset ring-info/50 light:bg-info/25 light:ring-info-ink',
+  brand: 'text-brand-ink ring-1 ring-inset ring-brand/50 light:bg-brand/20 light:ring-brand-ink',
+  muted: 'bg-ink/[.04] text-ink-secondary ring-1 ring-inset ring-ink/20 light:bg-ink/10 light:ring-ink-muted',
+  danger: 'bg-danger/15 text-danger-ink ring-1 ring-inset ring-danger/50 light:bg-danger/25 light:ring-danger-ink',
+  ok: 'bg-success/10 text-success-ink ring-1 ring-inset ring-success/50 light:bg-success/25 light:ring-success-ink',
+  warn: 'bg-warning/15 text-warning-ink ring-1 ring-inset ring-warning/60 light:bg-warning/30 light:ring-warning-ink',
   // A chip that is a link (a sheet's feature group to its library entry): the soft buttons' fill, no line.
   soft: 'bg-fill font-medium text-ink-secondary',
 };
