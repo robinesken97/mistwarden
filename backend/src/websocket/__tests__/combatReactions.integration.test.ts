@@ -439,6 +439,50 @@ describe('a creature in a form', () => {
     await setSheet(wizardId, wizard());
     expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Fire Bolt' } })).toMatchObject({ ok: true });
   });
+
+  it('lets a cast in a form go on where the table\'s rule castInForm is on (off by default, SRD 5.1)', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the tests before ask quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const request = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: 'Fire Bolt' } };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { castInForm: true } } });
+    try {
+      for (const mind of ['own', 'form'] as const) {
+        await setSheet(wizardId, formed(wizard(), mind));
+        expect(await ask('gm', 'combat.request', request)).toMatchObject({ ok: true });
+      }
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+    expect(await ask('gm', 'combat.request', request)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+  });
+
+  it('Beast Spells (druid 18th level): a spell of only verbal and somatic components in Wild Shape, never a material one, an unknown one or in Polymorph', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the tests before ask quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const spells = await Promise.all([['Flare Bolt', 'V, S'], ['Seed Shot', 'V, S, M (a seed)'], ['Hush Bolt', 'S']].map(([name, components]) =>
+      prisma.spellTemplate.create({ data: { name: `${name} ${runId}`, campaignId, gameSystem: 'FIFTH_EDITION', level: 0, components } })));
+    const [vs, material, somatic] = spells;
+    const druid = { ...wizard(), classes: [{ name: 'Druid', level: 18 }], level: 18 };
+    const cast = (spell: { id: string; name: string }) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { id: spell.id, name: spell.name } });
+    try {
+      await setSheet(wizardId, formed(druid, 'own'));
+      expect(await cast(vs)).toMatchObject({ ok: true });
+      expect(await cast(somatic)).toMatchObject({ ok: true });
+      expect(await cast(material)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells: Beast Spells provides no material components' });
+      expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: `Unheard Of ${runId}` } })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+      // Polymorph is no Wild Shape; a 17th-level druid has no Beast Spells.
+      await setSheet(wizardId, formed(druid, 'form'));
+      expect(await cast(vs)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+      await setSheet(wizardId, formed({ ...druid, classes: [{ name: 'Druid', level: 17 }], level: 17 }, 'own'));
+      expect(await cast(vs)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+      // The feature listed on the sheet counts as the level does.
+      await setSheet(wizardId, formed({ ...wizard(), featuresAndTraits: [{ name: 'Beast Spells' }] }, 'own'));
+      expect(await cast(vs)).toMatchObject({ ok: true });
+    } finally {
+      await setSheet(wizardId, wizard());
+      await prisma.spellTemplate.deleteMany({ where: { id: { in: spells.map((x) => x.id) } } });
+    }
+  });
 });
 
 describe('a turn with a card open (#434 vs the reaction window)', () => {

@@ -117,7 +117,11 @@ export interface FifthEditionHitPoints {
   form?: FifthEditionForm;
 }
 
-/** A creature's shape the character has taken; a whole-sheet save keeps the stored one. */
+/**
+ * A creature's shape the character has taken; a whole-sheet save keeps the stored one. The stored form also holds a copy
+ * of its creature (`creature`, backend services/transform.ts), the server's alone: the schema takes none from a sheet
+ * sent, so this type leaves it out, and the form's page reads `view` (character.form.view) instead.
+ */
 export interface FifthEditionForm {
   creatureId: string;
   name: string;
