@@ -315,7 +315,7 @@ function takeTemporaryHp(
   gameSystem: string | null,
   stored: unknown,
   temporary: number
-): { data: CharacterHpData; hp: { current: number; max: number; temp: number } } | Refusal {
+): { data: CharacterHpData; hp: { current: number; max: number; temp: number; form?: { current: number; max: number } } } | Refusal {
   if (gameSystem === 'HORROR_D100') return { error: 'Horror d100 sheets keep no temporary hit points' };
   const charData = stored as CharacterHpData;
   const heldTemp = typeof charData?.hp?.temporary === 'number' ? charData.hp.temporary : 0;
@@ -329,7 +329,8 @@ function takeTemporaryHp(
   // Others in place of the ones an effect granted: no longer its own, so they stay when it ends (rules/effects/tempHp.ts).
   const { temporaryFrom: _mark, ...unmarked } = charData.hp as HpBlock & { temporaryFrom?: unknown };
   const hpBlock = grant.take === heldTemp ? { ...charData.hp, temporary: grant.take } : { ...unmarked, temporary: grant.take };
-  return { data: { ...charData, hp: hpBlock }, hp: { current, max, temp: grant.take } };
+  // A form stays as it is: temporary hit points sit over its hit points (applyHpDelta).
+  return { data: { ...charData, hp: hpBlock }, hp: { current, max, temp: grant.take, ...formHp(gameSystem === 'FIFTH_EDITION' ? formOf(charData) : null) } };
 }
 
 /** Why a 5E sheet makes no death save now, or null when it does: at 0 hit points, neither dead nor stable. */

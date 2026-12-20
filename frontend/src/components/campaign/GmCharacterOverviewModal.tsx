@@ -59,6 +59,7 @@ import {
   fifthEditionArmorClass,
   slotChips,
 } from '@/utils/rules/fifthEdition';
+import { hpInPlay } from '@/utils/characterHp';
 import { hitDiceMaximum, hitDieExpression } from '@/utils/hitDice';
 import { dieForExpression, type DieFace } from '@/utils/rollFormula';
 import { conditionState, type StateKind } from '@/utils/tokenStates';
@@ -362,10 +363,13 @@ export default function GmCharacterOverviewModal({
               const subLine = <span className="library-row-parts">{[classLine, owner].filter(Boolean).map((part, index) => <span key={`${index}:${part}`}>{part}</span>)}</span>;
 
               // Live HP: prefer WebSocket HP cache if present, fall back to sheet HP.
+              // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play: those are shown.
               const cachedHp = characterHpCache[character.id];
-              const hpCurrent = cachedHp?.current ?? sheet?.hp?.current;
-              const hpMax = cachedHp?.max ?? sheet?.hp?.maximum;
-              const hpTemp = cachedHp?.temp ?? sheet?.hp?.temporary ?? 0;
+              const liveHp = cachedHp && hpInPlay(cachedHp);
+              const sheetHp = sheet?.hp?.form ?? sheet?.hp;
+              const hpCurrent = liveHp?.current ?? sheetHp?.current;
+              const hpMax = liveHp?.max ?? sheetHp?.maximum;
+              const hpTemp = liveHp?.temp ?? sheet?.hp?.temporary ?? 0;
               const hpKnown = typeof hpCurrent === 'number' && typeof hpMax === 'number';
               const hpShare = hpKnown && hpMax > 0 ? Math.min(100, Math.max(0, (hpCurrent / hpMax) * 100)) : 0;
 

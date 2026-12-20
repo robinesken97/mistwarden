@@ -1,6 +1,7 @@
 /**
  * Character HP extraction utility
- * Extracts { current, max, temp } from character sheet data
+ * Extracts { current, max, temp } from character sheet data, and a form's
+ * { current, max } beside them while the character is in one (Wild Shape, Polymorph),
  * in a game-system-aware way, since each system stores HP differently.
  *
  * Duplicated verbatim in `frontend/src/utils/` and `backend/src/utils/`, and
@@ -15,6 +16,8 @@ export interface CharacterHpInfo {
   current: number;
   max: number;
   temp: number;
+  /** In a form (Wild Shape, Polymorph): the form's hit points, the ones in play; `current` and `max` are then the character's own, kept. */
+  form?: { current: number; max: number };
 }
 
 export function extractCharacterHp(
@@ -25,8 +28,13 @@ export function extractCharacterHp(
 
   switch (gameSystem) {
     case 'FIFTH_EDITION':
-    case 'FANTASY_D20':
-      return readHp(record(data.hp), false);
+    case 'FANTASY_D20': {
+      const hp = record(data.hp);
+      const own = readHp(hp, false);
+      // Only beside hit points of the character's own: a form sits on top of them.
+      const form = hp && readFormHp(hp.form);
+      return own && form ? { ...own, form } : own;
+    }
     case 'HORROR_D100':
       // Horror d100 keeps hit points in a block of their own, and has no
       // temporary hit points.
@@ -47,7 +55,31 @@ export function sameCharacterHp(
   b: CharacterHpInfo | null
 ): boolean {
   if (a === null || b === null) return a === b;
-  return a.current === b.current && a.max === b.max && a.temp === b.temp;
+  return a.current === b.current && a.max === b.max && a.temp === b.temp
+    && a.form?.current === b.form?.current && a.form?.max === b.form?.max;
+}
+
+/**
+ * The hit points in play: a form's while the character is in one (the
+ * character's own are kept under it), else its own. Temporary hit points are
+ * the character's either way: damage takes them before the form's
+ * (backend websocket/handlers/characters.ts applyHpDelta). What a bar, its
+ * numbers and the party overview show.
+ */
+export function hpInPlay(hp: CharacterHpInfo): { current: number; max: number; temp: number } {
+  return hp.form ? { current: hp.form.current, max: hp.form.max, temp: hp.temp } : { current: hp.current, max: hp.max, temp: hp.temp };
+}
+
+/**
+ * A form's hit points as a 5E sheet keeps them in `hp.form` (`{ current,
+ * maximum }` among its other fields), or null. Only the numbers: what the form
+ * is (its creature, name, source) is not hit points and goes nowhere from here.
+ */
+export function readFormHp(value: unknown): { current: number; max: number } | null {
+  const form = record(value);
+  const max = form?.maximum;
+  if (!form || typeof max !== 'number' || !(max > 0)) return null;
+  return { current: typeof form.current === 'number' ? form.current : max, max };
 }
 
 /** Narrow an unknown value to an indexable record, or null. */
