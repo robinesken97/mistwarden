@@ -205,7 +205,7 @@ describe('two-weapon fighting on the sheet', () => {
 
   it('is no Opportunity Attack', () => {
     render(<FifthEditionCharacterView character={pair()} />);
-    expect(screen.getByText(/Opportunity Attack\./).closest('p')!.textContent).toContain('Shortsword, Dagger, when');
+    expect(screen.getByText(/Opportunity Attack\./).closest('p')!.textContent).toContain('Shortsword or Dagger when');
   });
 
   it('adds the modifier with the Two-Weapon Fighting style', () => {

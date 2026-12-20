@@ -4,14 +4,22 @@
  * adapted to fit CozyVTT's warm aesthetic.
  */
 
+import type { ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Dices } from 'lucide-react';
+import { Award, CirclePlus, Dices, Eye, Footprints, PawPrint, Shield, Sword, Target, Zap, type LucideIcon } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
+import { Fact, FactList, DamageWords, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
+import ElementIcon from '@/components/ui/ElementIcon';
+import { cn } from '@/utils/cn';
+
+type Entry = { name: string; description: string };
 
 interface Props {
   statBlock: NpcStatBlock;
@@ -23,6 +31,32 @@ interface Props {
    * roll picker's rows do (utils/npcRolls.ts): a stat block card's.
    */
   onRoll?: (expression: string, purpose: string) => void;
+  /**
+   * The block as a 5E sheet's page (a character in a form): the sheet's width, type and section titles, and the sheet's own parts where
+   * both have one, so a hit point, a save, a skill or an attack looks and rolls the same on either page.
+   */
+  sheet?: StatBlockSheetParts;
+}
+
+export interface StatBlockSheetParts {
+  /** The hit points beside the facts; with `tiles`, the sheet's row of them, Armor Class, Speed and Initiative over the facts left. */
+  hitPoints: ReactNode;
+  tiles?: boolean;
+  /** The creature's initiative bonus. */
+  initiative: string;
+  /** The spell held, if one is. */
+  concentration?: ReactNode;
+  /** The scores with their saves. */
+  abilities: ReactNode;
+  skills: ReactNode;
+  /** The sheet's Actions and Reactions; given the block's own, written out, to stand first in each. */
+  actions: (actions: ReactNode, reactions: ReactNode) => ReactNode;
+  /** The actions every creature has. */
+  standard: ReactNode;
+  /** What stays on the character in a form: its conditions and active effects, the sheet's own blocks. Last in the second column. */
+  state: ReactNode;
+  /** `standard` is the long list of a fight's turn: it has the second column to itself. Out of a fight it is one line under the traits. */
+  onTurnList: boolean;
 }
 
 /** Roll buttons in two columns, under the line they roll from. */
@@ -48,7 +82,8 @@ function RollButtons({ rolls, onRoll }: { rolls: Array<{ label: string; roll: Ro
 
 const abilityMod = (score: number) => formatModifier(abilityModifier(score));
 
-export default function FifthEditionStatBlock({ statBlock, tokenName, headless = false, onRoll }: Props) {
+export default function FifthEditionStatBlock({ statBlock, tokenName, headless = false, onRoll, sheet }: Props) {
+  if (sheet) return <SheetStatBlock statBlock={statBlock} parts={sheet} />;
   // The saves and skills the block lists, each with the roll the picker offers for it.
   const rolls = onRoll ? buildNpcRolls(statBlock, 'FIFTH_EDITION') : null;
   const saveRolls = rolls ? ABILITY_KEYS.flatMap((ability, i) => {
@@ -196,6 +231,84 @@ function ActionSection({ title, items, kind, onRoll }: {
             {onRoll && kind && item.name && <RollButtons rolls={rollsOf(item)} onRoll={onRoll} />}
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
+
+/** The block across a sheet: hit points beside the facts (or the tiles over them), the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
+function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
+  // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
+  const facts: Array<[string, ReactNode, ReactNode]> = [
+    ['Armor Class', <Shield className={FACT_ICON} />, !parts.tiles && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
+    ['Speed', <Footprints className={FACT_ICON} />, !parts.tiles && b.speed],
+    ['Initiative', <Zap className={FACT_ICON} />, !parts.tiles && parts.initiative],
+    ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
+    ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
+    ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances && <DamageWords text={b.damageResistances} />],
+    ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, (b.damageImmunities || b.conditionImmunities) && <>{b.damageImmunities && <DamageWords text={b.damageImmunities} />}{b.damageImmunities && b.conditionImmunities && ', '}{b.conditionImmunities}</>],
+    ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
+    ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
+  ];
+  // A dash is the library's "none" (Languages): it says nothing.
+  const shown = facts.filter((f) => !!f[2] && f[2] !== '\u2014');
+  const row = ([label, icon, value]: (typeof facts)[number]) => <Fact key={label} label={label} icon={icon} parts={label === 'Senses'}>{value}</Fact>;
+  const entries = (items: Entry[] | undefined) => !!items?.length && (
+    <div className="flex flex-col gap-4">
+      {items.map((item) => (
+        <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
+          <span className="font-bold text-ink">{item.name}.</span> <Markdown>{item.description}</Markdown>
+        </div>
+      ))}
+    </div>
+  );
+  // The sheet's one section head, with the symbol the sheet gives the same part (Target: All skills, Award: Features & traits, the turn card's plus: a bonus action).
+  const section = (title: string, icon: LucideIcon, body: ReactNode, className?: string) => body && (
+    <section className={className}>
+      <SheetHead icon={icon}>{title}</SheetHead>
+      {body}
+    </section>
+  );
+  const more = (
+    <>
+      {section('All skills', Target, parts.skills, 'sheet-ends-in-skills')}
+      {section('Traits', Award, entries(b.traits))}
+    </>
+  );
+  return (
+    <div data-sheet-stat-block className="@container">
+      <div className={cn('grid gap-4', !parts.tiles && '@min-[45rem]:grid-cols-2')}>
+        {parts.hitPoints}
+        {parts.tiles ? (
+          // Under the tile row: each fact is a box of its own that starts where a tile does (the row's five columns: Armor Class and Hit Points, then Speed and Initiative), as tall as its line with 16 px around.
+          <div className="grid grid-cols-1 gap-2 @min-[45rem]:grid-cols-5">
+            {shown.filter(([label]) => label === 'Senses' || label === 'Type').map((fact) => (
+              <FactList key={fact[0]} className={cn(FACT_BOX, fact[0] === 'Senses' ? '@min-[45rem]:col-span-3' : '@min-[45rem]:col-span-2')}>{row(fact)}</FactList>
+            ))}
+            {shown.some(([label]) => label !== 'Senses' && label !== 'Type') && (
+              <FactList className={cn(FACT_BOX, '@min-[45rem]:col-span-5')}>{shown.filter(([label]) => label !== 'Senses' && label !== 'Type').map(row)}</FactList>
+            )}
+          </div>
+        ) : (
+          <FactList className={cn(FACT_BOX, 'content-center')}>{shown.map(row)}</FactList>
+        )}
+      </div>
+      {parts.concentration && <div className="mt-4">{parts.concentration}</div>}
+      <div className="mt-4">{parts.abilities}</div>
+      <div className="mt-(--sheet-gap) grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
+        <div className={SHEET_COLUMN}>
+          {parts.actions(entries(b.actions), entries(b.reactions))}
+          {section('Bonus actions', CirclePlus, entries(b.bonusActions))}
+          {section('Legendary actions', Sword, entries(b.legendaryActions))}
+          {parts.onTurnList && more}
+        </div>
+        <div className={SHEET_COLUMN}>
+          {!parts.onTurnList && more}
+          {parts.standard}
+          {parts.state}
+        </div>
       </div>
     </div>
   );

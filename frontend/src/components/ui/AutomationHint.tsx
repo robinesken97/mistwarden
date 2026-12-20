@@ -25,16 +25,21 @@ export interface AutomationHintProps {
   children?: ReactNode;
 }
 
-export default function AutomationHint({ ruleKey, children = 'Set by the app.' }: AutomationHintProps) {
+/** The rule's tile name, as the link (DM) or the plain words (player): for a note that carries it inside its own text. */
+export function AutomationLink({ ruleKey }: { ruleKey: AutomationKey }) {
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
+  return routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>;
+}
+
+export default function AutomationHint({ ruleKey, children = 'Set by the app.' }: AutomationHintProps) {
   return (
     <p className="flex items-start gap-1.5 text-sm text-ink-muted">
       {/* The 14 px glyph centred on the first line's capitals: its box reaches half the difference above and below them, so a one-line note is as tall as its words. */}
       <GlyphIcon glyph={SPARK} size={14} className="my-[calc((1cap_-_14px)/2)] shrink-0 text-accent-ink" />
       <span className="hint min-w-0 text-sm">
         {children}{' '}
-        {routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>}
+        <AutomationLink ruleKey={ruleKey} />
       </span>
     </p>
   );

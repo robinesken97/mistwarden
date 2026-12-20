@@ -84,6 +84,8 @@ interface TokenDetailsCardProps {
    * line under the name (Carried, only once the token has moved).
    */
   above?: ReactNode;
+  /** The climbing and swimming speeds the token's form gives (a creature's, in Wild Shape or Polymorph), which the movement block names instead of the double cost; the campaign page does not pass it yet. */
+  formSpeeds?: TokenCardSlotProps['formSpeeds'];
   /** Where the token stands on difficult terrain, what makes it so: "In Spike Growth, difficult terrain" (terrain mock 7). */
   terrain?: string | null;
   /**
@@ -147,7 +149,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onStatBlock, statBlockLabel = 'Stat block', onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -169,7 +171,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   const sections = (className: string) => (
     <Sections
       className={className}
-      slot={{ token, gmView, interactive: !!onClose, docked, mayMove }}
+      slot={{ token, gmView, interactive: !!onClose, docked, mayMove, formSpeeds }}
       onEnd={onEndEffect}
       onAccept={onAcceptEffect}
       onHide={onHideEffect}
@@ -221,10 +223,11 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
-                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b>
+                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
                   {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                 </span>
               )}
+              {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current}</b></span>}
               {down && downPill}
               {bloodied && bloodiedPill}
               {inTurnOrder && (
@@ -276,10 +279,13 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
               {hp && (
                 <Row label="HP">
                   <span className="font-mono">
-                    {hp.current}/{hp.max}
+                    {(hp.form ?? hp).current}/{(hp.form ?? hp).max}
                     {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
                   </span>
                 </Row>
+              )}
+              {hp?.form && (
+                <Row label="Own HP"><span className="font-mono">{hp.current}/{hp.max}</span></Row>
               )}
 
               {down && <Row label="Status">{downPill}</Row>}
