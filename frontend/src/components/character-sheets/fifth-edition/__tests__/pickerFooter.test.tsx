@@ -65,7 +65,7 @@ describe('Done of a choice', () => {
     expect(done()).toBeDisabled();
   });
 
-  it('draws no line when the last pick lands (the list would move): the sentence is the off Choose buttons\' description and tooltip, and the count is announced on a change only', async () => {
+  it('draws no line when the last pick lands (the list would move): the sentence is the off Choose buttons\' description, and the count is announced on a change only', async () => {
     render(<Harness />);
     press('Open');
     const said = () => screen.getAllByRole('status').map((n) => n.textContent).join('|');
@@ -78,9 +78,9 @@ describe('Done of a choice', () => {
     expect(sentences[0]).toHaveClass('sr-only');
     expect(button('Choose Mire the Mind')).toHaveAccessibleDescription('Remove one to choose another.');
     expect(said()).toMatch(/3 of 3 chosen\. Complete\./);
-    // Its tooltip, on hover of the off button.
+    // No tooltip: inside the scroller it is clipped, and an off button takes no keyboard focus.
     fireEvent.mouseEnter(button('Choose Mire the Mind').parentElement!);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove one to choose another.');
+    expect(screen.queryByRole('tooltip')).toBeNull();
     press('Take back Beast Speech');
     expect(screen.queryByText('Remove one to choose another.')).toBeNull();
     expect(said()).toMatch(/2 of 3 chosen(?!\. Complete)/);

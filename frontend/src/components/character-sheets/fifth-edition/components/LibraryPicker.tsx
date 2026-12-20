@@ -27,7 +27,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal, { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import Tooltip from '@/components/ui/Tooltip';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
@@ -98,7 +97,7 @@ export interface PickerToggles {
   complete?: boolean;
   /** The id of the line that says why the Choose buttons or the closing button are off (the buttons' accessible description). */
   countId?: string;
-  /** Why the Choose buttons are off while the choice is full ("Remove one to choose another."): not drawn, but their tooltip, and the text `countId` names for a screen reader. Not with a `countId` that names a visible line. */
+  /** Why the Choose buttons are off while the choice is full ("Remove one to choose another."): not drawn, but the text `countId` names for a screen reader. Not with a `countId` that names a visible line. */
   offReason?: string;
   /**
    * The choice's count. While it is not met the closing button is off and reads "1 of 3 chosen" (Robin 20.12.: no line of its own for the number); met,
@@ -413,7 +412,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
       <div ref={bodyRef} className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
-      <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3">
+      <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3 empty:hidden">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
         {!toggles?.noSearch && <div className={cn(!!toggles?.beside && 'flex items-center gap-3')}><label className={cn('grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand', !!toggles?.beside && 'min-w-0 flex-1')}>
           <Search className="size-4" aria-hidden="true" />
@@ -486,11 +485,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}${where}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
                         ? <span className="flex justify-center"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : (() => {
-                          const choose = <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${r.action ?? action} ${r.name}${where}`}>{r.action ?? action}</Button>;
-                          // A button off for the count says why in a tooltip too (the line itself is not drawn: it would move the list).
-                          return r.disabled && r.describedBy && toggles?.offReason ? <Tooltip content={toggles.offReason} className="w-full">{choose}</Tooltip> : choose;
-                        })()}
+                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${r.action ?? action} ${r.name}${where}`}>{r.action ?? action}</Button>}
                     </div>
                     {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={domId} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
                   </li>
