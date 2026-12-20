@@ -56,7 +56,7 @@ export const ROW_TITLE = 'row-title text-base';
 export const ROW_LINE = 'row-line text-sm';
 
 /**
- * The title with its pill after the last word, both in one nowrap span: WebKit breaks before an inline-flex box whatever a word
+ * The title with its pill after the last word, both in one inline-block (a last word longer than the line still breaks inside it): WebKit breaks before an inline-flex box whatever a word
  * joiner says, so the pill would drop to a line of its own. A title that is no plain text (or a span of plain text) keeps the joiner.
  */
 function TitleWithPill({ title, children }: { title: ReactNode; children: ReactNode }) {
@@ -65,7 +65,7 @@ function TitleWithPill({ title, children }: { title: ReactNode; children: ReactN
   if (text === null) return <>{title}{'\u2060'}{children}</>;
   const cut = text.trimEnd().lastIndexOf(' ') + 1;
   const part = (t: string) => (wrapper ? cloneElement(wrapper, undefined, t) : t);
-  return <>{cut > 0 && part(text.slice(0, cut))}<span className="whitespace-nowrap">{part(text.slice(cut))}{children}</span></>;
+  return <>{cut > 0 && part(text.slice(0, cut))}<span className="inline-block max-w-full">{part(text.slice(cut))}{children}</span></>;
 }
 
 /** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
