@@ -13,7 +13,7 @@ import Button from '@/components/ui/Button';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
-import CombatantPicture from './CombatantPicture';
+import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
 
 export interface TokenTransferProps {
   tokens: Token[];
@@ -23,6 +23,8 @@ export interface TokenTransferProps {
   onConfirm: (selectedTokenIds: string[]) => void;
   onCancel: () => void;
   isSwitching: boolean;
+  /** In a dialog, which is the card already: no frame of its own, so the names have the frame's 32 px (rules §4, no framed inner boxes). */
+  plain?: boolean;
 }
 
 export default function TokenTransferConfirmation({
@@ -32,6 +34,7 @@ export default function TokenTransferConfirmation({
   onConfirm,
   onCancel,
   isSwitching,
+  plain = false,
 }: TokenTransferProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -48,7 +51,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   return (
-    <div className="rounded-lg border border-warm-amber/30 bg-surface p-4">
+    <div className={plain ? undefined : 'rounded-lg border border-warm-amber/30 bg-surface p-4'}>
       <Block>
         {/* The warning stands level with the head's first line: its slot is one cap high at the top, the 20 px icon centred on it, so a head of four lines does not leave it floating in the middle. */}
         <Row
@@ -72,9 +75,9 @@ export default function TokenTransferConfirmation({
               key={token.id}
               checked={selected.has(token.id)}
               onChange={() => toggleToken(token.id)}
-              // The token's picture, as the combat list and the Add Combatant dialog show it.
-              lead={<CombatantPicture entry={{ ...token, type: token.type ?? 'npc', disposition: token.disposition ?? null, characterId: token.characterId ?? null }} token={token} down={false} slot />}
-              title={token.name}
+              // The token's picture and its name in the accent ink, as the combat list and the Start Combat dialog show them.
+              lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot />}
+              title={<span className="text-brand-ink">{token.name}</span>}
               pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
             />
           ))}

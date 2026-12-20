@@ -60,8 +60,8 @@ export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; 
   return (
     <span className="row-text">
       {pill
-        // The pill's 20 px box overhangs the capitals by 4 px above and below (-my-1), so the title line keeps its height.
-        ? <span className={cn(ROW_TITLE, 'flex items-center gap-2')}><span className="[text-box:trim-both_cap_alphabetic]">{title}</span><span className="-my-1 flex shrink-0">{pill}</span></span>
+        // The pill follows the name's last word in the same line, a word joiner keeping the two together: a wrapped name leaves it at its end, not at the row's side (index.css .row-pill).
+        ? <span className={ROW_TITLE}>{title}{'\u2060'}<span className="row-pill">{pill}</span></span>
         : <span className={ROW_TITLE}>{title}</span>}
       {(line || tag) && <span id={lineId} className={ROW_LINE}>{tag && <span className={line ? 'row-line-tag row-line-tag-sep' : 'row-line-tag'}>{tag}</span>}{line}</span>}
     </span>

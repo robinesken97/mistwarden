@@ -154,6 +154,7 @@ export default function PreparingBanner() {
           onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
           onCancel={tableSwitch.cancel}
           isSwitching={tableSwitch.switching}
+          plain
         />
       )}
     </Modal>

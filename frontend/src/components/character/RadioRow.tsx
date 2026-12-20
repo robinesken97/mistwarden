@@ -3,7 +3,7 @@
 // picking SEVERAL: the same row over a real checkbox (Space toggles), an empty rounded square at the right, a filled one with a
 // check once chosen. Where exactly one can be chosen, use RadioRow. The chosen row is filled as
 // the menu's chosen row is (reaching 12 px past the text lines) and keeps its check, which stands in the trailing button
-// slot's column (as ItemEditor's Material); the others show an empty circle there, so a list with nothing chosen yet asks for a choice. The fill and the focus ring are one box behind the row, inside RadioList's room.
+// slot's column (as ItemEditor's Material); the others show an empty circle there (its ink ends on the row's right line), so a list with nothing chosen yet asks for a choice. The fill and the focus ring are one box behind the row, inside RadioList's room.
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { Row } from '@/components/ui/Row';
@@ -69,7 +69,7 @@ function ChoiceRow({ type, name, value, mark, checked, onChange, title, pill, li
         'has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:disabled]:hover:before:bg-transparent',
       )}
-      trailing={<>{trailing}<span className="row-slot -my-1" aria-hidden="true">{mark}</span></>}
+      trailing={<>{trailing}<span className="row-slot row-slot-end -my-1" aria-hidden="true">{mark}</span></>}
     >
       <input type={type} name={name} value={value} checked={checked} onChange={onChange} disabled={disabled}
         className="absolute inset-0 m-0 size-full appearance-none opacity-0 focus:outline-none" />

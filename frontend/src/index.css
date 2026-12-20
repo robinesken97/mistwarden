@@ -1007,6 +1007,10 @@ select:not([multiple], [size]) {
 .row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
 .row-lead .row-title { font-weight: 700; }
+/* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
+/* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
+.row-pill { display: inline-flex; margin-inline-start: .5rem; margin-block: -.25rem calc(-.25rem + .18em); vertical-align: middle; font-weight: 400; }
+@supports (margin-block: 1cap) { .row-pill { margin-block-end: calc(-.25rem + 1cap - 1ex); } }
 /* A status word (Coming) at the start of the second line: plain words, no pill, so nothing reaches over the capitals; a short
    hairline from the baseline to the capitals after it, then the rest of the line. */
 .row-line-tag { font-weight: 600; color: var(--color-ink-secondary); }
@@ -1017,6 +1021,8 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* The mark of a choice row (radio, checkbox): its ink ends on the row's right line, as a switch's does. */
+.row-slot.row-slot-end { width: auto; place-items: center end; }
 /* Pilot (/dev/pilot, owner 15.12., SettingsCard trail): one trailing column per card, its controls centred in it as the head's
    action is; as wide as the widest of them (the page measures it into --trail-slot), else 44 px. Where a head button's 44 px
    hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */

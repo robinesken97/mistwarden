@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (creature rows: one look, and the dialogs' second round of air)
+- A row that names a creature or token carries its ring through `CombatantPicture` and its name in the accent ink, bold: Start Combat, "Bring everyone here" and Covers on the spell area's card (a masked name never reaches the picture's alt text). Start Combat says why a ring is dimmed: a downed creature has the combat list's red "Down" line.
+- A pill after a row's name ("spirit", a controller) follows the name's last word in the same line, also when the name wraps, never at the row's end in one row and at the name in another. "Bring everyone here" in a dialog has no frame of its own, so names have 32 px more at 360 and wrap to two lines.
+- The mark of a radio or checkbox row ends on the row's right line.
+- New Character Template and Import book: a field's last ink is 24 px from the next label and the last note 24 px from the buttons; Import book's labels are 14/600 in full ink (the shared field label and note), its "Replace entries" setting is a row.
+- Keyboard shortcuts: one table for both groups (one key column, descriptions on one x), key caps 12 px from each hairline, no hairline under a sub-header. Saved rolls: a flat number shows a plus in its slot and its row is as tall as the others, values centred on their column, the placeholder is no longer cut, and Add fills the bar.
+- Lead texts of New Character Template, Import Template and Keyboard shortcuts are short sentences without semicolons or dashes.
+
 ### Changed (air and pictures in dialog lists)
 - "Start Combat": each creature's row carries its token picture in the row's 40 px slot, drawn by the block the combat list uses (`CombatantPicture`, one source for both; the name is masked as there, and a creature someone else controls shows the same badge). The row's height follows the picture. The lead text is 24 px of ink from the head and 24 px from the first row (it was 12).
 - Every dialog's lead text (a `Hint` straight under the head, or `ModalLead`) is 24 px of ink from what it leads to: rows bring their own 12 px of air so the text keeps 12 there; a group with a sub-header under it has no hairline over it. The lead of Change icon, Import book, Keyboard shortcuts, New Character Template, Saved rolls and Import Template moves onto that rule (it was 16 to 26 px); "This character has changed" had 17.
