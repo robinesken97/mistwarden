@@ -16,6 +16,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.
 
+### Fixed (a form's hit points on the map)
+- A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers, in the DM's party overview, the roster, the phone's sheet line and the token's hit points form, live and after a reload, its temporary hit points after them; once the form ends, its own again. While the form has hit points the character is not down, makes no death save, can still react, and an aura it holds stays on; Survivor counts the form's hit points. Deleting a character in a form ends the form first, so its tokens look as before. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
+
 ### Changed (picker footer, count in Done, scrollbar)
 - A dialog's footer buttons have as much air over them as the card has under them (16 px, 24 from sm up); a refusal line over them keeps 12 px of ink to the buttons.
 - The count of a choice picker is the closing button's: while a pick is open it is off and reads "1 of 3 chosen" (muted, readable, with a screen-reader reason), complete it reads "Done" in the primary colour. The count line under the search field is gone; "Name the humanoids to finish." stands there only while it applies, a Replace's notes directly under their group's sub-header, "Replace one" beside the search field.

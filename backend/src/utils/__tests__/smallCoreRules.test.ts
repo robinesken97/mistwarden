@@ -111,6 +111,10 @@ describe('exhaustion level 6', () => {
     expect(makesDeathSave({ current: 0, maximum: 20 }, { successes: 0, failures: 0 })).toBe(true);
     expect(makesDeathSave({ current: 0, maximum: 20 }, { successes: 0, failures: 0 }, 6)).toBe(false);
   });
+
+  it('no death save while a form stands over own hit points at 0: its hit points are the ones in play (SRD 5.1 Polymorph)', () => {
+    expect(makesDeathSave({ current: 0, maximum: 20, form: { current: 9, maximum: 11 } }, { successes: 0, failures: 0 })).toBe(false);
+  });
 });
 
 describe('Bloodied', () => {
