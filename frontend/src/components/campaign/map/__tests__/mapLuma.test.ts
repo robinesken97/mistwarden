@@ -3,10 +3,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { isLightPicture } from '../mapLuma';
 
 /** A canvas whose 8 x 8 copy reads as one grey. */
-function withPixels(grey: number | 'throws') {
+function withPixels(grey: number | 'throws', alpha: (i: number) => number = () => 255) {
+  const data = new Uint8ClampedArray(8 * 8 * 4).fill(grey === 'throws' ? 0 : grey);
+  for (let i = 0; i < 64; i++) data[i * 4 + 3] = alpha(i);
   const getContext = vi.fn(() => ({
     drawImage: grey === 'throws' ? () => { throw new Error('tainted'); } : vi.fn(),
-    getImageData: () => ({ data: new Uint8ClampedArray(8 * 8 * 4).fill(grey === 'throws' ? 0 : grey) }),
+    getImageData: () => ({ data }),
   }));
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(getContext as never);
   return getContext;
@@ -19,6 +21,13 @@ describe('isLightPicture', () => {
     withPixels(210);
     expect(isLightPicture({} as CanvasImageSource)).toBe(true);
     withPixels(80);
+    expect(isLightPicture({} as CanvasImageSource)).toBe(false);
+  });
+
+  it('weighs pixels by alpha: transparent ones do not count as black, nothing opaque is dark', () => {
+    withPixels(230, (i) => (i < 8 ? 255 : 0));
+    expect(isLightPicture({} as CanvasImageSource)).toBe(true);
+    withPixels(230, () => 0);
     expect(isLightPicture({} as CanvasImageSource)).toBe(false);
   });
 

@@ -400,6 +400,8 @@ export interface AoEOverlayState {
   coneRule: ConeRule;
   /** The area being placed is a `turnEnd` one (Flaming Sphere): it stands in a square and shows its reach (aoeGeometry.ts turnEndStand). */
   turnEnd?: boolean;
+  /** The area being placed follows a creature (an aura): its lit squares are counted by its own rule, not the campaign's. */
+  follows?: boolean;
   /** The tokens on the map: a circle's size plate leaves its top edge for the bottom one where it would cover one (areaPlateY). */
   avoid?: ReadonlyArray<{ position: { x: number; y: number }; size?: { width: number; height: number } }>;
   /** This device shows the squares that are hit: the campaign's rules for who is in an area, by which the shape's squares are lit (areaGeometry.ts hitCells). Left out, none. */
@@ -471,7 +473,7 @@ export function drawAoEOverlay(
   traceArea(ctx, outline);
   ctx.fill();
   ctx.stroke();
-  if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting(spec, areaFrame)), 'rgba(147, 51, 234, 0.8)', zoom, state.lightMap);
+  if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), 'rgba(147, 51, 234, 0.8)', zoom, state.lightMap);
 
   // Size label: a circle's on its edge, else over the area's point.
   const label = areaSizeLabel(spec);

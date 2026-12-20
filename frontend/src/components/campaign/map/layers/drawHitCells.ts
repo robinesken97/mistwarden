@@ -121,8 +121,26 @@ const rgbOf = (colour: string): readonly [number, number, number] => {
 };
 /** A style's colour mixed towards white by `k` (0 to 1), at alpha `a`. */
 const lighten = (colour: string, k: number, a: number): string => `rgba(${rgbOf(colour).map((v) => Math.round(v + (255 - v) * k)).join(', ')}, ${a})`;
-/** A style's colour scaled darker by `k` (0 to 1), at alpha `a`. */
-const shade = (colour: string, k: number, a: number): string => `rgba(${rgbOf(colour).map((v) => Math.round(v * k)).join(', ')}, ${a})`;
+/** WCAG relative luminance of an sRGB colour (0 to 255 each). */
+export const relLuminance = ([r, g, b]: readonly number[]): number => {
+  const lin = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+/** The darkest a lit line may be on a light map: against a ground of luminance 0.72 (a parchment) that is 5.1 : 1, against white 7 : 1. */
+const LINE_MAX_LUMINANCE = 0.1;
+const darkened = new Map<string, readonly number[]>();
+/** A style's colour scaled darker (same hue) until its luminance is at most LINE_MAX_LUMINANCE, starting from half the colour. */
+export function darkLine(colour: string): readonly number[] {
+  let rgb = darkened.get(colour);
+  if (!rgb) {
+    const base = rgbOf(colour);
+    let k = 0.5;
+    while (k > 0.05 && relLuminance(base.map((v) => v * k)) > LINE_MAX_LUMINANCE) k -= 0.02;
+    rgb = base.map((v) => Math.round(v * k));
+    darkened.set(colour, rgb);
+  }
+  return rgb;
+}
 
 /**
  * The lit squares, over the area's effect: an even tint of its colour and ONE outline round all of them, on a casing that parts it
@@ -139,12 +157,12 @@ export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop
   }
   ctx.setLineDash([]);
   ctx.lineJoin = 'round';
-  ctx.fillStyle = light ? shade(stroke, 0.55, 0.3) : lighten(stroke, 0.6, 0.26);
+  ctx.fillStyle = light ? `rgba(${darkLine(stroke).join(', ')}, 0.3)` : lighten(stroke, 0.6, 0.26);
   ctx.fill('nonzero');
   ctx.strokeStyle = light ? 'rgba(255, 255, 255, 0.55)' : themeRgb('bg-base', '20 20 19', 0.6);
   ctx.lineWidth = 4.5 / zoom;
   ctx.stroke();
-  ctx.strokeStyle = light ? shade(stroke, 0.5, 1) : lighten(stroke, 0.7, 1);
+  ctx.strokeStyle = light ? `rgb(${darkLine(stroke).join(', ')})` : lighten(stroke, 0.7, 1);
   ctx.lineWidth = 2 / zoom;
   ctx.stroke();
   ctx.restore();

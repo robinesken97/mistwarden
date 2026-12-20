@@ -2,9 +2,9 @@
 /** "Squares that are hit": the loops round the lit squares, their memo, and the layers that draw them (switch on) or leave them out (off). */
 import { describe, it, expect } from 'vitest';
 import { areaPath, hitCells, type AreaFrame } from '../aoeGeometry';
-import { drawAreas } from '../layers/drawAreas';
+import { AREA_ELEMENT_STYLES, drawAreas } from '../layers/drawAreas';
 import { drawAoEOverlay } from '../layers/drawOverlays';
-import { areaHitLoops, boundaryLoops, hitLoops, type Loop } from '../layers/drawHitCells';
+import { areaHitLoops, boundaryLoops, darkLine, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
 import { createAreaFxCache } from '../layers/drawAreaFx';
 import { areaShow, setAreaShow } from '../areaDisplay';
 import { recordingContext, recordPaint } from '@/test/recordingCanvas';
@@ -204,5 +204,25 @@ describe('the switch', () => {
     };
     expect(lit(aim(false))).toBe(0);
     expect(lit(aim(true))).toBe(1);
+  });
+});
+
+describe('the lit line holds on both grounds, for every damage colour', () => {
+  const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const parchment = relLuminance([226, 220, 203]);
+  const dark = relLuminance([38, 42, 34]);
+  const strokeOf = (e: string) => (AREA_ELEMENT_STYLES as Record<string, { stroke: string }>)[e].stroke;
+  for (const element of Object.keys(AREA_ELEMENT_STYLES)) {
+    it(`${element}: at least 3 : 1 on parchment and on white`, () => {
+      const l = relLuminance(darkLine(strokeOf(element)));
+      expect(contrast(l, parchment)).toBeGreaterThanOrEqual(3);
+      expect(contrast(l, 1)).toBeGreaterThanOrEqual(3);
+    });
+  }
+  it('the dark map keeps the light line well above 3 : 1', () => {
+    for (const element of Object.keys(AREA_ELEMENT_STYLES)) {
+      const [r, g, b] = (strokeOf(element).match(/[\d.]+/g) ?? []).map(Number);
+      expect(contrast(relLuminance([r, g, b].map((v) => v + (255 - v) * 0.7)), dark)).toBeGreaterThanOrEqual(3);
+    }
   });
 });
