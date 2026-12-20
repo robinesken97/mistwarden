@@ -37,11 +37,13 @@ export interface RollEntryProps {
   symbol?: ReactNode;
   /** The damage type of a fixed damage ("5"): its symbol fills the square where a die would stand, so the flat number rolls too. */
   damageType?: DamageType | null;
+  /** DRAFT (dev page /dev/auto-button): the die stands beside the formula, not in the middle of a tall text block (a list of parts under it). Off in the app. */
+  top?: boolean;
 }
 
-export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol, damageType }: RollEntryProps) {
+export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol, damageType, top }: RollEntryProps) {
   const text = (
-    <div className="min-w-0">
+    <div className={cn('min-w-0', top && 'pt-2')}>
       {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps; the line keeps its 24 px. */}
       <div className="flex h-6 items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
         <span className={CAP}>{headline}</span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
@@ -59,7 +61,7 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
   }
   const hasDie = dieForExpression(expression) !== null;
   return (
-    <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
+    <div className={cn('grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3', top ? 'items-start' : 'items-center')}>
       {hasDie || damageType
         ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" symbol={damageType ? <DamageTypeIcon type={damageType} size={24} /> : undefined} {...dieAttrs} />
         : <span aria-hidden />}

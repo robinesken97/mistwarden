@@ -14,6 +14,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown, Minus, Pencil, Plus, Users, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
+import TermParts from '@/components/ui/TermParts';
 import AbilityWord from '@/components/ui/AbilityWord';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { KIND_INK } from '@/components/campaign/DiceResult';
@@ -76,6 +77,8 @@ interface SpellcastingBlockProps {
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
   /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; `line: 'none'` drops the accent line under the head for the group break (16 / hairline / 16). */
+  /** DRAFT, pictures only (dev page /dev/auto-button): the save DC's and attack's notes as parts with symbols (ui/TermParts). Off in the app. */
+  termsLook?: boolean;
   levelHead?: { slots?: 'group' | 'after'; line?: 'none'; /** r14h-2: with `slots`, each gem's tap target 32 px wide (touch) instead of 23. */ gems?: 'wide' };
 }
 
@@ -941,7 +944,7 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead, termsLook }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -999,8 +1002,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   // Save DC and Attack are two-up number tiles. Concentrating and the recovery tile act, so each takes a whole row at every width: text left, its button in a fixed slot on the right.
   const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode; action?: React.ReactNode }> = [
     ...(casts ? [
-      { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
-      { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+      { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? (termsLook ? <TermParts terms={fifthEditionSpellSaveDCBreakdown(character).terms} className="text-xs" /> : termsInBrief(fifthEditionSpellSaveDCBreakdown(character))) : null },
+      { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? (termsLook ? <TermParts terms={fifthEditionSpellAttackBreakdown(character).terms} className="text-xs" /> : termsInBrief(fifthEditionSpellAttackBreakdown(character))) : null },
     ] : []),
     ...(held ? [{
       key: 'concentrating', label: 'Concentrating', value: <i className="wrap-break-word">{held.spell}</i>,

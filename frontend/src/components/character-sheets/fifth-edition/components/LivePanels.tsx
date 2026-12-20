@@ -9,6 +9,8 @@
 import { useEffect, useState } from 'react';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
 import { Minus, Plus } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import { PartsHeaded, type TermForm } from './attackParts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -90,9 +92,25 @@ export const statLine = (b: Breakdown): string =>
  * 2026-12-12). A number typed by hand shows beside what the sheet works out,
  * with Use computed for whoever may edit.
  */
-export function StatPanel({ label, stat, statKey, live, onClose }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void }) {
+export function StatPanel({ label, stat, statKey, live, onClose, termForm }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void; /** DRAFT, pictures only (dev page /dev/auto-button): the terms as parts with symbols, without the frame. Off in the app. */ termForm?: TermForm }) {
   const computed = stat.computed;
   if (!computed) return null;
+  if (termForm) {
+    return (
+      <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel className="flex flex-col items-start gap-4 text-left"
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+        {stat.mode === 'manual' && <p className="text-sm text-ink-secondary"><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}</p>}
+        <div className="w-full">
+          <PartsHeaded form={termForm} group={{ head: stat.mode === 'manual' ? 'Worked out' : label, total: String(computed.total), terms: computed.terms, dice: [] }} weapon={label} />
+        </div>
+        {stat.incomplete && <p className="text-sm text-ink-muted">Armor in use has no armor data, so the sum leaves it out. Set the armor on the item in the editor.</p>}
+        <div className="flex flex-wrap gap-2">
+          {stat.mode === 'manual' && live && !stat.incomplete && <Button variant="soft" onClick={() => live.followSheet(statKey)}>Use computed {computed.total}</Button>}
+          <Button variant="soft" onClick={onClose}>Done</Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
       className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
