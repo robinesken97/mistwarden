@@ -1052,8 +1052,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       <h3 className={cn(HEAD_ROW, HEAD_GROUP, '@container')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
-          {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{ABILITY_NAMES.includes(spellcasting.ability.toLowerCase()) ? <AbilityWord ability={spellcasting.ability.toLowerCase() as Ability} inherit /> : spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
-          {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[22rem]:hidden" />}
+          {spellcasting.ability && <span className={cn(CAP, '@max-[16rem]:hidden')}>{ABILITY_NAMES.includes(spellcasting.ability.toLowerCase()) ? <AbilityWord ability={spellcasting.ability.toLowerCase() as Ability} inherit /> : spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
+          {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[16rem]:hidden" />}
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
