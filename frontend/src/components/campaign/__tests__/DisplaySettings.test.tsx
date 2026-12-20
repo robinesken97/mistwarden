@@ -68,13 +68,19 @@ it('keeps which spell areas, names and zone dots this device draws (Show on map)
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
   const group = screen.getByRole('group', { name: 'Show on map' });
-  expect(within(group).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Auras', 'Zones and spell areas', 'Area names', 'Zone dots on tokens']);
-  for (const s of within(group).getAllByRole('switch')) expect(s).toBeChecked();
+  expect(within(group).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Auras', 'Zones and spell areas', 'Area names', 'Zone dots on tokens', 'Squares that are hit']);
+  // Everything is drawn at first, only the lit squares wait to be turned on.
+  expect(within(group).getByRole('switch', { name: 'Squares that are hit' })).not.toBeChecked();
+  expect(within(group).getByRole('switch', { name: 'Auras' })).toBeChecked();
+  expect(screen.getByText('Marks every square an area hits.')).toBeInTheDocument();
   fireEvent.click(within(group).getByRole('switch', { name: 'Area names' }));
   expect(within(group).getByRole('switch', { name: 'Area names' })).not.toBeChecked();
   expect(redraw).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:areashow', redraw);
-  expect(areaShow()).toEqual({ auras: true, zones: true, names: false, dots: true });
+  expect(areaShow()).toEqual({ auras: true, zones: true, names: false, dots: true, hits: false });
+  fireEvent.click(within(group).getByRole('switch', { name: 'Squares that are hit' }));
+  expect(areaShow().hits).toBe(true);
+  expect(within(group).getByRole('switch', { name: 'Squares that are hit' })).toBeChecked();
   expect(areaDrawn({ followTokenId: 'tok' }, { ...areaShow(), auras: false })).toBe(false);
   expect(areaDrawn({ followTokenId: null }, { ...areaShow(), auras: false })).toBe(true);
 });
