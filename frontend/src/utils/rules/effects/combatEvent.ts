@@ -65,6 +65,8 @@ export interface CombatRoll {
   rollId: string | null;
   total: number;
   face: number | null;
+  /** An attack made with advantage or disadvantage (2d20 keeping one): the log's mode arrow; absent for a plain roll and on events stored before. */
+  mode?: 'advantage' | 'disadvantage';
   /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
   secret?: true;
 }

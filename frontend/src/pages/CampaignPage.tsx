@@ -381,7 +381,7 @@ function CampaignPageContent() {
       {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
       <TableNoticeHost />
       {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
-      {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} />}
+      {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} automation={campaign?.automation} />}
       {/* p10: a creature stepped on a trigger: the DM's card, Resolve or Skip */}
       {userRole === 'GM' && <TableTriggerPrompts />}
 

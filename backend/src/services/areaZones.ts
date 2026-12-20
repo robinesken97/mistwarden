@@ -630,7 +630,7 @@ export function firstEntry(campaignId: string, turn: string | null, areaId: stri
  * that turn has met the creature already. Made on a turn gone by, it deals and marks nothing.
  */
 export function crossingEntry(campaignId: string, turn: string, areaId: string, tokenId: string): boolean {
-  return turn !== turnKey(getCombatState(campaignId)) || firstEntry(campaignId, turn, areaId, tokenId);
+  return turn === turnKey(getCombatState(campaignId)) && firstEntry(campaignId, turn, areaId, tokenId);
 }
 
 /**

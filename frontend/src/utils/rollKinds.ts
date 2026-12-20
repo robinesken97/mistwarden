@@ -75,18 +75,17 @@ function labelOf(bare: string): { kind: RollKind | null; label: string } {
 // A JSON column: an old or imported row may come without `rolls`.
 const diceOf = (breakdown: DiceRollBreakdown | undefined) => (Array.isArray(breakdown?.rolls) ? breakdown.rolls.filter((r) => r.type === 'dice') : []);
 
-/** Advantage or disadvantage: only a roll of exactly 2d20 keeping one. */
+/** Advantage or disadvantage: the roll's d20 term is 2d20 keeping one (2d20dl1 is the same as kh1, dh1 as kl1); the other terms (Bless's 1d4) do not matter. As the server's d20Mode reads it. */
 export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' | 'disadvantage' | null {
-  const dice = diceOf(breakdown);
-  if (dice.length !== 1) return null;
-  const m = (dice[0].notation ?? '').match(/^2d20k([hl])1$/i);
+  const d20 = diceOf(breakdown).find((r) => r.sides === 20);
+  const m = (d20?.notation ?? '').match(/^2d20(kh|kl|dl|dh)1$/i);
   if (!m) return null;
-  return m[1].toLowerCase() === 'h' ? 'advantage' : 'disadvantage';
+  return /^(kh|dl)$/i.test(m[1]) ? 'advantage' : 'disadvantage';
 }
 
 /** One signed term of a plain sum: "+1d6", "-2", "4d6kh3". */
 const SIGNED_TERM = /[+-]?[^+-]+/g;
-const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|dl\d+)?$/i;
+const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|d[lh]\d+)?$/i;
 
 /**
  * The expression as the log prints it, in one readable form at every width: dice terms first, each as written (a kept or
@@ -95,7 +94,7 @@ const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|dl\d+)?$/i;
  * a plain sum of dice and numbers (a product, a bracket, anything the parser takes that is not these) is shown as written.
  */
 export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
-  const written = rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
+  const written = rollMode(breakdown) ? expression.replace(/^2d20(?:k[hl]|d[lh])1/i, '1d20') : expression;
   const tokens = written.replace(/\s+/g, '').match(SIGNED_TERM);
   if (!tokens || tokens.join('') !== written.replace(/\s+/g, '')) return written;
   const dice: Array<{ negative: boolean; term: string }> = [];

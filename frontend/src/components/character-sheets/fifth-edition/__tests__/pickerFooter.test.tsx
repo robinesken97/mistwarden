@@ -148,7 +148,7 @@ describe('saving the draft', () => {
     press('Choose Mire the Mind');
     server.change([{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }]);
     press('Done');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.'));
     // The list read again: the other device's pick beside the draft's.
     expect(screen.getByText('4 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
     expect(button('Done')).toBeDisabled();
@@ -182,11 +182,11 @@ describe('saving the draft', () => {
     press('Open');
     press('Choose Beast Speech');
     press('Done');
-    expect(await screen.findByRole('alert')).toHaveTextContent('The choice could not be saved.');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The choice could not be saved.'));
     expect(picks(server)).toHaveLength(2);
     press('Done');
     await waitFor(() => expect(picks(server)).toHaveLength(3));
-    await screen.findByRole('alert');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The choice could not be saved.'));
     press('Done');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(send.mock.calls[2][0]).toEqual([]);
@@ -255,7 +255,7 @@ describe('an option that teaches spells (Pact of the Tome), chosen in one draft'
     await toSpells();
     for (const name of ['Light', 'Mage Hand', 'Eldritch Blast']) choose(name);
     press('Done');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Eldritch Blast is known already.');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eldritch Blast is known already.'));
     expect(picks(server, PACT)).toEqual([]);
     press('Take back Eldritch Blast');
     choose('Sacred Flame');

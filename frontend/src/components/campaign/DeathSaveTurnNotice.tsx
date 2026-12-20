@@ -65,13 +65,13 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
  * front of it; a dialog opened later is in front of it. Compact: under the
  * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
- * panel, its chat field and the toasts at the top right. Mounted once.
+ * panel, its chat field and the toasts at the top right. A screen under 640 px high scrolls it. Mounted once.
  */
 export function TableNoticeHost() {
   return (
     <FloatingLayer>
       <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
-        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]" />
+        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))] [@media(max-height:40rem)]:max-h-[calc(100dvh-8rem)] [@media(max-height:40rem)]:overflow-y-auto" />
       </div>
     </FloatingLayer>
   );

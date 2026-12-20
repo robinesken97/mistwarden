@@ -84,7 +84,7 @@ export interface CombatEventHead {
    */
   against: { kind: 'ac' } | { kind: 'dc'; dc: number | null; ability: AbilityKey; abilities: AbilityKey[] } | null;
   /** An attack's d20 (or a lone check's). `rollId`: its `dice.rolled` entry (the bonus is not total - face: Bless and Bane add dice). */
-  roll: { rollId: string | null; total: number; face: number | null } | null;
+  roll: { rollId: string | null; total: number; face: number | null; mode?: 'advantage' | 'disadvantage' } | null;
   /** The damage rolled: public, the dice are on the table. `rollId`: its `dice.rolled` entry. */
   damage: { rollId: string | null; total: number; parts: HitPart[] } | null;
   options: string[];
@@ -115,7 +115,7 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     against: a === null ? null
       : a.kind === 'ac' ? { kind: 'ac' }
         : { kind: 'dc', dc: a.dc ?? null, ability: a.ability, abilities: a.abilities ?? [a.ability] },
-    roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face } : null,
+    roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face, ...(event.roll.mode && { mode: event.roll.mode }) } : null,
     damage: event.damage ? { rollId: event.damage.rollId, total: event.damage.total, parts: event.damage.parts } : null,
     options: event.options ?? [],
     notApplied: event.stage === 'resolved',
@@ -212,6 +212,12 @@ function saveAbility(event: CombatEventSent, t: CombatTargetSent): AbilityKey | 
   if (a?.kind !== 'dc') return null;
   return (a.abilities?.length ?? 0) > 1 ? null : a.ability;
 }
+
+/**
+ * A spell's effect or condition the server did not put on though the event is applied (refused, the caster no longer concentrates, cast again
+ * since): it stays `proposed` there. Only a GM is sent one.
+ */
+export const notSetOn = (stage: CombatEventStage, c: CombatConsequence): boolean => stage === 'applied' && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
 
 export interface RowOptions {
   /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there). */

@@ -543,8 +543,8 @@ export default function DesktopTable({
     >
       {grip}
       {panelHeader}
-      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing. */}
-      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="shrink-0 empty:hidden" />
+      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than the panel scrolls. */}
+      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="max-h-[80%] shrink-0 overflow-y-auto overscroll-contain empty:hidden" />
       {panelBody}
     </section>
   );
