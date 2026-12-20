@@ -34,7 +34,7 @@ describe('a skill row', () => {
 describe('the rolls', () => {
   it('Initiative rolls with advantage from Feral Instinct and says so', () => {
     const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] });
-    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label]' }).closest('button')!);
+    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label] span' }).closest('button')!);
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Initiative (Advantage: Feral Instinct)');
   });
 
@@ -51,7 +51,7 @@ describe('a campaign that keeps conditions on rolls by hand (Table)', () => {
   const manual = { conditionsOnRolls: 'manual' };
   it('rolls initiative as one d20 whatever Feral Instinct says', () => {
     const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] }, manual);
-    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label]' }).closest('button')!);
+    fireEvent.click(screen.getByText('Initiative', { selector: '[data-tile-label] span' }).closest('button')!);
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Initiative');
   });
 

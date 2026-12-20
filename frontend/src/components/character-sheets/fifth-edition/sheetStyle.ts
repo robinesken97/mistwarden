@@ -160,22 +160,26 @@ export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-
  * from the label to the figures.
  */
 // --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
+// The party overview's tiles are `@container/vt`: one whose inside is narrower than 8.5 rem (136 px: "999 +99 / 999" is 135.6 px wide at 32/16, 121 at 24/16) takes the
+// next smaller size of the type set for its whole figure line (VITAL_VALUE, VITAL_LINE, VITAL_UNIT), in every tile of the row alike (equal widths), whether or not temporary points
+// are there. Only its 360 px two-column tiles (125 px inside) are that narrow. The sheet has no such container (its Hit Points tile is 199 px or wider), so its sizes never change.
 export const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
 // 2rem, so the symbol (in rem) and the figures grow together from 1920 px. The trim (CAP) goes on the element that holds the text, not on a flex
 // container: text-box trims a block or an inline box, so a flex row of a count and a symbol trims each part and centres by their ink.
-export const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] leading-none font-semibold text-ink lining-nums tabular-nums';
+export const VITAL_VALUE = 'font-heading text-[2rem] @min-[60rem]/sheet:text-[2.5rem] @max-[8.5rem]/vt:text-[1.5rem]! leading-none font-semibold text-ink lining-nums tabular-nums';
 /** The value's row: 12 px of ink under the label (both are trimmed to their capitals), the same in every tile and every state. */
 export const VITAL_VALUE_ROW = 'mt-3 @min-[45rem]:mt-6 flex w-full justify-center';
 // The capitals' boxes are 8.45 and 22.58 px high (28.22 at 40 px figures); 8.5, 22.5 and 28.5 px lines make a tile a whole number of pixels, so the sheet below the tiles lands on whole pixels too.
 // Only where text-box trims the line: without it (Safari 17) the lines keep their natural heights.
-export const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem]`;
-export const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline)';
+// Phone tiles (the sheet narrower than 24 rem, 360 wide: 336): the 0.04 em of the tablet's tracking, so "Initiative" keeps its air.
+export const VITAL_LABEL = `${TILE_LABEL} ${CAP} supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] @max-[24rem]:tracking-[.04em]`;
+export const VITAL_LINE = 'supports-[text-box:trim-both_cap_alphabetic]:h-(--vline) @max-[8.5rem]/vt:[--vline:1.0546875rem]';
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
-export const VITAL_UNIT = 'text-base font-normal text-ink-secondary';
+export const VITAL_UNIT = 'text-base @max-[8.5rem]/vt:text-sm font-normal text-ink-secondary';
 /** The one line a fact may take under the value (another speed, advantage, a halved maximum): below the figures, so the row grows below them while a fact applies. */
 export const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 /** The Hit Points tile's bar under the figures, and its fill (the share of the maximum left). */
-export const VITAL_HP_BAR = 'mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10';
+export const VITAL_HP_BAR = 'mt-3 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10';
 export const VITAL_HP_FILL = 'h-1.25 @min-[45rem]:h-1 rounded-full bg-success';
 
