@@ -50,7 +50,7 @@ import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollAsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { messagesVisibleTo, rollAsSentTo, rollSheet, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -871,6 +871,8 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
 
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+    // The areas' save DCs follow the switch (services/mapAreas.ts areaForReader); players read the current map alone.
+    if (playersSeeTargetNumbers !== undefined && campaign.currentMapId) await resendAreas(campaignId, campaign.currentMapId);
 
     return res.status(200).json({
       message: 'Campaign updated successfully',
@@ -2281,16 +2283,16 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
     // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
     // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
-    const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
-    const sheetIds = [...new Set(rolls.flatMap((r) => sheetOf(r.breakdown)?.characterId ?? []))];
+    // A roll whose creature the reader is not sent by name (utils/logVisibility.ts rollNamedTo) names neither.
+    const sheetIds = [...new Set(rolls.flatMap((r) => rollSheet(r.breakdown)?.characterId ?? []))];
     const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
     const reader = { userId, role: req.campaignMembership?.role };
     const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
-    const shown = (breakdown: unknown, characterName: string | null) => {
-      const sheet = sheetOf(breakdown);
+    const shown = (breakdown: unknown, characterName: string | null, unnamed: boolean) => {
+      const sheet = rollSheet(breakdown);
       if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
       const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
-      const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
+      const whole = !unnamed && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
       return { breakdown: rest, characterName: whole ? sheet.name : characterName };
     };
 
@@ -2302,12 +2304,12 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
         id: roll.id,
         userId: sent.anonymous ? null : roll.userId,
         userName: sent.anonymous ? null : roll.user?.displayName ?? null,
-        ...shown(roll.breakdown, sent.characterName),
+        ...shown(roll.breakdown, sent.characterName, sent.unnamed),
         expression: roll.expression,
         result: roll.result,
-        purpose: roll.purpose,
+        purpose: sent.purpose,
         kind: roll.kind,
-        label: roll.label,
+        label: sent.label,
         secret: sent.secret,
         timestamp: roll.rolledAt.toISOString(),
         // The token's own name behind a placeholder is the GM's alone.
