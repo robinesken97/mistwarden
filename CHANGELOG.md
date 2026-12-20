@@ -4,6 +4,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the pickers: Cancel and Done, nothing saved before Done)
+- Every picker has two buttons below: Cancel and Done, in halves in a narrow dialog. Cancel, the X and Escape are the same way out and take back everything since the picker opened, without a question. A picker that closes on its first press (a spell, a weapon, a base, a feat) has Cancel alone.
+- A feature's choice (Invocations, Metamagic, Pact Boon and the like) saved every press at once; now a press changes a draft and Done sends it as one request. The server checks it with the same rules as before and writes all of it or none. A refusal is shown and the draft stays; a list that changed on another device meanwhile is read again under it, and what is there already is not sent twice. With a target number Done stays off until the choice is complete, so a partly made choice is no longer kept.
+- Replace one: the known options stand first, the one going out is struck through (Keep takes that back), its replacement is checked in the same list, and Done sends the swap. Replace one pressed again leaves it. The Cancel beside the hint is gone.
+- Pact of the Tome picked anew asks for its cantrips after Done, as a second step of the same draft: one Cancel, one request. The text of an option (Favored Enemy's humanoids) is a field under the count, without buttons of its own.
+- In the sheet editor, the level-up, the creator and Apply effect's targets, Cancel gives back the list as it was when the picker opened.
+- A picker with few rows is as tall as its list, not 90 % of the screen; a search or a filter does not change its height.
+- Two footer buttons share the row at 360 px as long as both labels fit a half with 8 px beside them ("Leave Campaign", "Discard changes" stood stacked).
+- Draconic Ancestry's picker and choice row carry the dragonborn symbol of the Species tab instead of crossed swords; another species' choice its species' symbol.
+- API: `POST /api/characters/:id/choices` also takes `{ changes: [...] }`, changes of one choice made in order as one; the single actions stay. An option in the list says which spells it would let the character pick (`learn`).
+- Dev page: `/dev/choices?picker=...&hint=a|b|c`, three looks of the hint lines under review (dev builds only).
+
 ### Added (symbols for the 80 class options)
 - Every SRD option of a class feature's choice has a symbol of its own: Fighting Style, Eldritch Invocations, Pact Boon, Metamagic, Favored Enemy and Natural Explorer in the class's ring (a spell's option in its school's ring), Draconic Ancestry and Dragon Ancestor as the dragon's damage symbol on a disc in its colour. It shows in the picker's rows, the picker head of Pact of the Tome's cantrips, and the sheet's feature rows of picked options. Another name, or another feature's list, keeps the class's symbol (`choiceSymbol(className, feature, option)`, `utils/optionIcons.ts`; `SymbolDisc` also draws a line icon, a damage symbol and a tinted disc). 64 game-icons drawings in `assets/library-icons/choice-*.svg`, credited in `THIRD_PARTY_CREDITS.md`.
 - Dev page: `/dev/choices?picker=ancestry&state=dragonborn`.

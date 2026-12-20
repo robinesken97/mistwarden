@@ -85,7 +85,9 @@ export interface ModalProps {
  * whose panel carries `data-narrow`) the buttons share the row at every
  * screen size: one fills it, two take a half each, and a label too long for
  * half a row, or a third button, stacks them full width (Robin 19.12.: the
- * button the whole width of the bar). In a wide dialog they keep their own
+ * button the whole width of the bar). A label fits its half as long as 8 px
+ * stay on either side of it (the button's own 16 would stack "Leave
+ * Campaign" at 360). In a wide dialog they keep their own
  * width, at least 96 px, at the right from 640 px (sm), the primary last in
  * the DOM, so it is rightmost and last in the focus order. Nothing is cut short.
  */
@@ -93,6 +95,7 @@ export const DIALOG_ACTIONS = cn(
   // A label stays on one line, so one too long for half a row wraps the row, not the label;
   // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
   'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  'max-sm:*:px-u8 in-data-[narrow]:*:px-u8',
   'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
 

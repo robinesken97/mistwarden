@@ -15,9 +15,14 @@
  * level, by kind, by class with the class's symbol), one action in a fixed
  * 80 px slot ("Add", "Use"), and the row already chosen filled one step
  * lighter with an accent check in that slot.
+ *
+ * Two buttons below (Robin 19.12.): Cancel, the X and Escape are one way out
+ * (`onClose`), and the caller takes back what was pressed since the dialog
+ * opened; Done (`onDone`) keeps it. A picker that closes on its first press
+ * has no `onDone` and so only Cancel.
  */
 
-import { Children, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
@@ -41,6 +46,8 @@ import type { SpellSummary } from '@/types/spells';
 
 // shortcut: the first 200 matches are drawn, so an imported library of thousands stays light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
+/** The least height (px) of a picker's search field, count and list together, for a list of one or two, or none. */
+const HEIGHT_MIN = 200;
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const MUNDANE = 'mundane';
 /** The last group of a spell picker by class: spells on no class's list. */
@@ -65,6 +72,10 @@ interface Row {
   disabled?: boolean;
   /** The id of the text that says why a disabled row is off, for its button's accessible description. */
   describedBy?: string;
+  /** This row's word in place of the picker's `action` ("Replace" on a known option, "Keep" on the one going out). */
+  action?: string;
+  /** The row goes out with Done (the option being replaced): its name struck through. */
+  struck?: boolean;
 }
 
 /** What a pick answers: the line saying what it did ("Added Rope."), or `{ refused }` for the words of a pick that was not made (shown as an alert in the danger colour). */
@@ -75,7 +86,7 @@ export type PickReply = string | { refused: string };
  * `chosen`; the dialog changes nothing itself.
  */
 export interface PickerToggles {
-  /** Takes a chosen row back (its check is the button, filled as the Choose beside it, so every row keeps the same air around its hairlines). */
+  /** Takes a chosen row back (its check is the button, filled as the Choose beside it, so every row keeps the same air around its hairlines). Nothing is saved by a press: Done sends the whole draft. */
   onUnpick: (id: string) => void;
   /** Under the search field: the count ("2 of 3 chosen"), or a question a pick needs. */
   summary?: React.ReactNode;
@@ -87,12 +98,20 @@ export interface PickerToggles {
   complete?: boolean;
   /** The id of the count line, the off closing button's description (as the Choose buttons' since #453). */
   countId?: string;
+  /** The draft is being saved: no way out until the server has answered. */
+  busy?: boolean;
+  /** Looks under review (dev pages only): a part left of the filters, and a line over the footer's buttons, which then shows the refusal too. */
+  lead?: React.ReactNode;
+  foot?: React.ReactNode;
 }
 
 interface PickerProps<T> {
   /** null: the instance's library (the builder without a campaign). */
   campaignId: string | null;
+  /** Cancel, the X and Escape: the caller takes back what was added since the dialog opened. */
   onClose: () => void;
+  /** Done: what was added stays. Left out by a picker that closes on its first press. */
+  onDone?: () => void;
   /** Adds the row to the form; says what it did ("Added Rope.") or why it did not ({ refused }). */
   onPick: (row: T) => PickReply;
 }
@@ -115,7 +134,7 @@ const contains = (name: string, search: string) => name.toLowerCase().includes(s
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `title`, `action`, `chosenId` and the first `kind` for a field that takes one item (the hand damage's Weapon: "Use", weapons first). */
-export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from library', action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; action?: string; chosenId?: string; kind?: string }) {
+export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add item from library', action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; action?: string; chosenId?: string; kind?: string }) {
   const query = useCampaignItemsQuery(campaignId, true);
   const trackEncumbrance = useOptionalCampaign()?.trackEncumbrance ?? false;
   const [search, setSearch] = useState('');
@@ -166,6 +185,7 @@ export function ItemPicker({ campaignId, onClose, onPick, title = 'Add item from
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
+      onDone={onDone}
       action={action}
       chosenId={chosenId}
     />
@@ -183,7 +203,7 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
+export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
   maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
   rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy'>;
@@ -237,6 +257,7 @@ export function SpellPicker({ campaignId, onClose, onPick, maxLevel = 9, initial
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}
+      onDone={onDone}
       // Complete also where picks are open but every spell the list offers is chosen (or it has none): judged on the whole list, never on the rows a search leaves.
       toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(spells.find((s) => s.id === id)!), complete: toggles.complete === false ? !query.isLoading && !spells.some((s) => !rowState?.(s).chosen) : toggles.complete }}
     />
@@ -253,7 +274,7 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, action = 'Add', chosenId, toggles }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
@@ -270,7 +291,10 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   /** A group's symbol picture before its head (a class's), where it has one. */
   groupPicture?: (group: string) => string | undefined;
   onPick: (id: string) => PickReply;
+  /** Cancel, the X and Escape. */
   onClose: () => void;
+  /** Done; left out: the picker closes on its first press and has only Cancel. */
+  onDone?: () => void;
   /** The action's word in each row's slot: "Add" (a sheet), "Use" (a field that takes one). Its button is named "<action> <name>". */
   action?: string;
   /** The row already chosen (a field's value): filled one step lighter, an accent check in place of the action. */
@@ -293,6 +317,24 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   const symbols = shownRows.some((r) => r.symbol);
   const details = shownRows.some((r) => r.details);
   const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', '5rem'].filter(Boolean).join(' ');
+  // As tall as the whole list needs (a choice of three is no sheet of 90 % of the screen), never shorter than HEIGHT_MIN, at most the screen's share. Taken
+  // while the list is whole and no row is open, and it never shrinks: a search or a filter leaves the dialog where it stands. Until a list is read, and where
+  // it opens filtered (a level first, weapons first), the full height.
+  const [height, setHeight] = useState<number>();
+  const headRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const whole = !query.isLoading && !query.isError && found === total && open.size === 0;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!whole || !list) return;
+    // offsetHeight: the dialog opens scaled. 2 for the list's lines, 1 for the pixel's fraction offsetHeight drops, so a list that fits has no scrollbar.
+    const measure = () => setHeight((h) => Math.max(h ?? HEIGHT_MIN, headRef.current!.offsetHeight + list.offsetHeight + 3));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [whole]);
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
     <Modal
@@ -301,12 +343,17 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       title={title}
       icon={icon}
       layer="overlay"
-      fitViewport
-      // A choice with a target number: off until it is complete, then the primary button. The word stays Done: every Choose saves at once, so "Accept" would promise the X throws the picks away.
-      footer={<Button type="button" variant={toggles?.complete ? 'soft-accent' : 'soft'} disabled={toggles?.complete === false} aria-describedby={toggles?.complete === false ? toggles.countId : undefined} onClick={onClose}>Done</Button>}
+      fitContent
+      closeDisabled={toggles?.busy}
+      footer={<>
+        <Button type="button" variant="soft" disabled={toggles?.busy} onClick={onClose}>Cancel</Button>
+        {/* A choice with a target number: off until it is complete, then the primary button, as it is where there is no number. */}
+        {onDone && <Button type="button" variant={toggles?.complete === false ? 'soft' : 'soft-accent'} disabled={toggles?.complete === false} loading={toggles?.busy} aria-describedby={toggles?.complete === false ? toggles.countId : undefined} onClick={onDone}>Done</Button>}
+      </>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
-      <div className="flex shrink-0 flex-col gap-3 pb-3">
+      <div className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
+      <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
         {!toggles?.noSearch && <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
           <Search className="size-4" aria-hidden="true" />
@@ -317,9 +364,12 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         </label>}
         {toggles?.summary}
         {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
-        {filterList.length > 0 && <div className="-mt-2 -mb-2"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
+        {toggles?.lead
+          ? <div className={cn('flex items-center gap-3 [&_.library-filter]:justify-items-end! [&_[role=combobox]]:-mr-2.5!', filterList.length > 0 && '-mt-2 -mb-2')}>{toggles.lead}{filterList.length > 0 && <LibraryFilterRow inline>{filterList}</LibraryFilterRow>}</div>
+          : filterList.length > 0 && <div className="-mt-2 -mb-2"><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
+      <div ref={listRef} className="flow-root">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
         {query.isError && <p className="py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
         {!query.isLoading && !query.isError && rows.length === 0 && (
@@ -327,7 +377,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         )}
         {byGroup.map(({ group, rows: list }, g, groups) => (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
-          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0 last:pb-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
               // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
               // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
@@ -356,7 +406,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                     <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', filled && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
-                        <span className={cn('row-title block text-base font-bold', r.disabled && !chosen ? 'text-ink-muted' : 'text-ink')}>{r.name}</span>
+                        <span className={cn('row-title block text-base font-bold', (r.disabled && !chosen) || r.struck ? 'text-ink-muted' : 'text-ink', r.struck && 'line-through')}>{r.name}</span>
                         {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (
@@ -369,7 +419,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}${where}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
                         ? <span className="flex justify-center"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${action} ${r.name}${where}`}>{action}</Button>}
+                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${r.action ?? action} ${r.name}${where}`}>{r.action ?? action}</Button>}
                     </div>
                     {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={domId} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
                   </li>
@@ -382,9 +432,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
+      </div>
       {/* A refusal or what was done: 12 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
       <Hint role="status" className="mt-3 shrink-0 text-success-ink! empty:mt-0">{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
-      <Hint role="alert" className="mt-3 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>
+      {toggles?.foot !== undefined ? toggles.foot : <Hint role="alert" className="mt-3 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>}
+      </div>
     </Modal>
   );
 }

@@ -21,11 +21,11 @@ const sample = (id: string) => CHOICE_SAMPLES.find((s) => s.id === id)!.data;
 const INVOCATIONS = 'class:warlock:eldritch invocations';
 const METAMAGIC = 'class:sorcerer:metamagic';
 
-/** A picker over the in-memory server: what a press changes comes back as the choice, as the hook hands it on. */
-function Harness({ id, feature, spy }: { id: string; feature: string; spy?: (c: ChoiceChange) => void }) {
+/** A picker over the in-memory server: what Done saves comes back as the choice, as the hook hands it on. */
+function Harness({ id, feature, spy, onClose = () => {} }: { id: string; feature: string; spy?: (c: readonly ChoiceChange[]) => void; onClose?: () => void }) {
   const [server] = useState(() => choiceServer(sample(id)));
   const [choice, setChoice] = useState<ChoiceView>(() => server.list().find((c) => c.feature === feature)!);
-  return <ChoicePicker choice={choice} onClose={() => {}} change={async (c) => { spy?.(c); const r = server.change(c); setChoice(r.choice); return r.choice; }} />;
+  return <ChoicePicker choice={choice} campaignId={null} onClose={onClose} change={async (c) => { spy?.(c); const r = server.change(c); setChoice(r.choice); return r.choice; }} />;
 }
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^(Choose|Take back) ${name}$`) }).closest('li') as HTMLElement;
 
@@ -56,17 +56,20 @@ describe('the picker of a choice', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
-  it('sends one pick and shows what comes back: the count, the check, the options that are no longer open', async () => {
+  it('a press changes the draft only (the count, the check, the options no longer open); Done sends it and closes', async () => {
     const spy = vi.fn();
-    render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} />);
+    const onClose = vi.fn();
+    render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    await screen.findByText('3 of 3 chosen. Remove one to choose another.');
-    expect(spy).toHaveBeenCalledOnce();
-    expect(spy).toHaveBeenCalledWith({ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' });
+    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
     // Full: every other option is off, with the count as the reason.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
     expect(within(row('Mire the Mind')).queryByText('No picks left.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(spy.mock.calls).toEqual([[[{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }]]]);
   });
 
   it('a full count turns the other rows off without a text on each row; the count line says it once and describes their buttons', () => {
@@ -77,7 +80,7 @@ describe('the picker of a choice', () => {
         { option: 'defense', name: 'Defense', available: false, unmet: [] },
       ],
     };
-    render(<ChoicePicker choice={choice} change={async () => choice} onClose={() => {}} />);
+    render(<ChoicePicker choice={choice} campaignId={null} change={async () => choice} onClose={() => {}} />);
     expect(screen.queryByText('No picks left.')).toBeNull();
     const defense = screen.getByRole('button', { name: 'Choose Defense' });
     expect(defense).toBeDisabled();
@@ -88,7 +91,7 @@ describe('the picker of a choice', () => {
     expect(screen.getByRole('button', { name: 'Choose Archery' })).not.toHaveAccessibleDescription();
   });
 
-  it('takes a pick back, and shows the server\'s refusal where another pick needs it', async () => {
+  it('takes a pick back, and the room it leaves opens the others', async () => {
     render(<Harness id="sorcerer" feature={METAMAGIC} />);
     expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Subtle Spell' })).toBeDisabled();
@@ -100,24 +103,29 @@ describe('the picker of a choice', () => {
   it('shows a refusal in the status line and keeps the dialog', async () => {
     const change = vi.fn().mockRejectedValue(Object.assign(new Error('x'), { response: { status: 400, data: { message: 'Lifedrinker needs level 12, Pact of the Blade.' } } }));
     const choice = choiceServer(sample('warlock')).list().find((c) => c.feature === INVOCATIONS)!;
-    render(<ChoicePicker choice={choice} change={change} onClose={() => {}} />);
+    render(<ChoicePicker choice={choice} campaignId={null} change={change} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('Lifedrinker needs level 12, Pact of the Blade.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeEnabled();
+    // The draft stays as it was, to change or to send again.
+    expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
   });
 
-  it('asks for the races of Humanoids before it sends the pick', async () => {
+  it('asks for the races of Humanoids: Done is off until they are written, then sends them with the pick', async () => {
     const spy = vi.fn();
     render(<Harness id="ranger" feature="class:ranger:favored enemy" spy={spy} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Humanoids' }));
     expect(spy).not.toHaveBeenCalled();
     const text = screen.getByLabelText('Which humanoids?');
-    expect(screen.getByRole('button', { name: 'Choose' })).toBeDisabled();
-    fireEvent.change(text, { target: { value: 'Gnolls, Orcs' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
-    await waitFor(() => expect(spy).toHaveBeenCalledWith({ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }));
-    await screen.findByText('2 of 2 chosen. Remove one to choose another.');
-    expect(screen.queryByLabelText('Which humanoids?')).toBeNull();
+    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveAccessibleDescription(/Which humanoids\?/);
+    // One Cancel in the dialog, the footer's.
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+    fireEvent.change(text, { target: { value: 'Gnolls, Orcs ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }]));
   });
 });
 
@@ -147,21 +155,24 @@ describe('the Features & Traits section with choices', () => {
     expect(screen.getByRole('group', { name: 'Choices' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Fighting Style' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Archery' }));
-    await screen.findByRole('button', { name: 'Take back Archery' });
+    expect(screen.queryByText('Fighting Style: Archery')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     // The pick is a feature of the sheet now; the choice stays reachable, as Change, so a mis-tap can be taken back.
-    expect(screen.getByText('Fighting Style: Archery')).toBeInTheDocument();
+    expect(await screen.findByText('Fighting Style: Archery')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Change Fighting Style' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Take back Archery' }));
-    await screen.findByRole('button', { name: 'Choose Archery' });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Defense' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('Fighting Style: Defense')).toBeInTheDocument();
+    expect(screen.queryByText('Fighting Style: Archery')).toBeNull();
   });
 
   it('opens the picker from the button, and shows the saved pick as a feature after Done', async () => {
     render(<Section id="warlock" />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Pact Boon' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Pact of the Blade' }));
-    await screen.findByRole('button', { name: 'Take back Pact of the Blade' });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Pact of the Blade')).toBeInTheDocument();
   });
 

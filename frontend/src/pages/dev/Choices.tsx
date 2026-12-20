@@ -13,30 +13,35 @@
 //   /dev/choices?picker=pact | style (&state=fighter) | metamagic (&state=sorcerer, a full count) | enemy | explorer (&state=ranger)
 //   /dev/choices?picker=ancestry (&state=dragonborn)  Draconic Ancestry: the ten dragons, each its colour with its damage symbol
 //   /dev/choices?picker=tome                       the Tome's cantrip picker (the shared spell picker): 1 of 3 chosen, cantrips of every class
-//   /dev/choices?picker=invocations&stale          the same picker, but the server's count was filled meanwhile (another device): a pick is refused with the server's own words
+//   /dev/choices?picker=invocations&stale          the same picker, but the server's count is filled meanwhile (another device): Done is refused with the server's own words and the draft stays
 //   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
 //   /dev/choices?picker=second                     the Champion's second Fighting Style: Archery, taken by the class's style, is off with "Taken already"
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
+//   /dev/choices?picker=...&hint=a|b|c            the hint lines' three looks under review (pickerHints.tsx); without it the app's
+//   A picker that was closed leaves an Open button; what Done saved is there when it opens again.
 //   /dev/choices?picker=levelup                    the level-up's spell step for a Land druid (Bonus Cantrip): the druid's and the wizard's list, cantrips first, a pick answers "Added ...", the same spell again is refused
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import Button from '@/components/ui/Button';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ChoicePicker, LearnPicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import type { ChoiceView } from '@/utils/rules/effects';
+import { HINT_LOOKS } from './pickerHints';
 import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const PICKER = QUERY.get('picker');
 // The Tome's pickers are the tome sample's.
 const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : PICKER === 'second' ? 'champion' : 'warlock');
+const HINT = HINT_LOOKS[QUERY.get('hint') ?? ''];
 const READER = QUERY.has('reader');
-/** ?stale: the server fills the choice behind the picker's back once, so the first press is refused as the server words it. */
+/** ?stale: the server fills the choice behind the picker's back once, so the first Done is refused as the server words it. */
 const STALE = QUERY.has('stale');
 const KEYS: Record<string, string> = {
   invocations: 'class:warlock:eldritch invocations', pact: 'class:warlock:pact boon', style: 'class:fighter:fighting style',
@@ -58,8 +63,8 @@ Object.assign(api, {
   getCharacterChoices: async (id: string) => ({ choices: SERVERS.get(id)!.list() }),
   listCampaignSpells: async () => SAMPLE_SPELLS,
   getCampaignSpell: async (_campaignId: string | null, spellId: string) => ({ ...SAMPLE_SPELLS.find((s) => s.id === spellId)!, description: 'A sample spell.', createdById: null, createdAt: '2026-12-19T00:00:00.000Z' }),
-  changeCharacterChoice: async (id: string, change: Parameters<typeof api.changeCharacterChoice>[1]) => {
-    const { sheet, choice } = SERVERS.get(id)!.change(change);
+  changeCharacterChoice: async (id: string, changes: Parameters<typeof api.changeCharacterChoice>[1]) => {
+    const { sheet, choice } = SERVERS.get(id)!.change(changes);
     return { character: saved(id, sheet), choice };
   },
 });
@@ -70,31 +75,38 @@ function Sheet({ id }: { id: string }) {
   return <><FifthEditionCharacterView character={character} {...sheetProps} />{dialogs}</>;
 }
 
+/** The picker alone, open; closed, a button that opens it again. */
+function Reopen({ children }: { children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return open ? <>{children(() => setOpen(false))}</> : <div className="p-6"><Button type="button" variant="soft" onClick={() => setOpen(true)}>Open</Button></div>;
+}
+
 function Picker({ id, feature }: { id: string; feature: string }) {
   const [choice, setChoice] = useState<ChoiceView>(() => SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
   const filled = useRef(false);
-  const change = async (body: Parameters<typeof api.changeCharacterChoice>[1]) => {
+  const change = async (changes: Parameters<typeof api.changeCharacterChoice>[1]) => {
     if (STALE && !filled.current) {
       filled.current = true;
-      SERVERS.get(id)!.change({ action: 'pick', feature, option: 'Beast Speech' });
+      SERVERS.get(id)!.change([{ action: 'pick', feature, option: 'Beast Speech' }]);
     }
     // As the sheet's hook does: a refusal means the list drawn is out of date, so it is read again under the refusal.
-    const answer = await api.changeCharacterChoice(id, body).catch((error: unknown) => {
+    const answer = await api.changeCharacterChoice(id, changes).catch((error: unknown) => {
       setChoice(SERVERS.get(id)!.list().find((c) => c.feature === feature)!);
       throw error;
     });
     setChoice(answer.choice);
     return answer.choice;
   };
-  if (PICKER === 'tome') return <LearnPicker choice={choice} option="pact of the tome" campaignId={null} change={change} onClose={() => {}} />;
-  return <ChoicePicker choice={choice} change={change} onClose={() => {}} replacing={PICKER === 'swap'} />;
+  return <Reopen>{(close) => (PICKER === 'tome'
+    ? <LearnPicker choice={choice} option="pact of the tome" campaignId={null} change={change} onClose={close} look={HINT} />
+    : <ChoicePicker choice={choice} campaignId={null} change={change} onClose={close} replacing={PICKER === 'swap'} look={HINT} />)}</Reopen>;
 }
 
 /** The level-up's own answers (LevelUpWizard.tsx): "Added X." once, and a refusal for a spell chosen already. */
 function LevelUpSpells() {
   const chosen = useRef(new Set<string>());
   return (
-    <SpellPicker campaignId={null} classLists={['druid', 'wizard']} maxLevel={1} initialLevel={0} onClose={() => {}}
+    <SpellPicker campaignId={null} classLists={['druid', 'wizard']} maxLevel={1} initialLevel={0} onClose={() => chosen.current.clear()} onDone={() => {}}
       onPick={(s) => { if (chosen.current.has(s.id)) return { refused: `${s.name} is chosen already.` }; chosen.current.add(s.id); return `Added ${s.name}.`; }} />
   );
 }

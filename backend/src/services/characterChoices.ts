@@ -10,7 +10,8 @@
  * - Change: pick, take back, or replace one (where the choice allows it), on
  *   the row read afresh under its lock; learn a spell through a picked option
  *   (Pact of the Tome's cantrips), read from the library the character's
- *   campaign shows, or forget one. The touched feature entries, the picks and
+ *   campaign shows, or forget one. One change, or a list of them (a picker's
+ *   whole draft) written as one or not at all. The touched feature entries, the picks and
  *   the spellcasting are checked as a sheet save checks them.
  *
  * Who: the character's owner, or the GM of its campaign while the owner is in
@@ -21,8 +22,8 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import {
-  forgetChoiceSpell, learnChoiceSpell, levelUpChoices, pickChoice, readChoicePicks, sheetChoices, swapChoice, unpickChoice, withClassLevel,
-  type ChoiceResult, type ChoiceView, type LearnSpells, type LevelUpChoice,
+  changeChoices, levelUpChoices, readChoicePicks, sheetChoices, withClassLevel,
+  type ChoiceStep, type ChoiceView, type LearnSpells, type LevelUpChoice,
 } from '../utils/rules/effects';
 import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fifthEdition.schema';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
@@ -74,24 +75,22 @@ async function librarySpell(tx: Prisma.TransactionClient, campaignId: string | n
   return spell && { name: spell.name, level: spell.level, classes: spell.classes, ritual: spell.ritual, concentration: spell.concentration, librarySpellId: spell.id };
 }
 
-/** One change to a character's choices, made on the row under its lock. */
+/** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
-export async function changeChoice(characterId: string, change: ChoiceChange): Promise<Changed | Refusal> {
+export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
   const rows = await mappingRows();
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
-    let result: ChoiceResult;
-    if (change.action === 'pick') result = pickChoice(fresh.data, rows, change);
-    else if (change.action === 'unpick') result = unpickChoice(fresh.data, rows, change);
-    else if (change.action === 'swap') result = swapChoice(fresh.data, rows, change);
-    else if (change.action === 'forget') result = forgetChoiceSpell(fresh.data, rows, change);
-    else {
+    const steps: ChoiceStep[] = [];
+    for (const change of changes) {
+      if (change.action !== 'learn') { steps.push(change); continue; }
       const spell = await librarySpell(tx, fresh.campaignId, change.spellId);
       if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' };
-      result = learnChoiceSpell(fresh.data, rows, { feature: change.feature, option: change.option, spell });
+      steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
     }
+    const result = changeChoices(fresh.data, rows, steps as [ChoiceStep, ...ChoiceStep[]]);
     if (!result.ok) return { ok: false, status: 400, error: result.error };
     // A sheet with no picks left keeps no empty list.
     const sheet = readChoicePicks(result.sheet.choices).length ? result.sheet : (({ choices: _none, ...rest }) => rest)(result.sheet);

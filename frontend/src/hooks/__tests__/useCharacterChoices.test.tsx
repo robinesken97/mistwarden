@@ -16,12 +16,20 @@ describe('useCharacterChoices', () => {
     // The list as the picker first drew it (2 of 3), then as the server holds it after another device filled it (3 of 3).
     const get = vi.spyOn(api, 'getCharacterChoices').mockResolvedValueOnce({ choices: [view(2)] }).mockResolvedValue({ choices: [view(3)] });
     vi.spyOn(api, 'changeCharacterChoice').mockRejectedValue(new Error('refused'));
+    const onChanged = vi.fn();
+    const sheet = vi.spyOn(api, 'getCharacter').mockResolvedValue({ character: { id: 'c1', updatedAt: '1' } as never });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const { result } = renderHook(() => useCharacterChoices('c1', '1', () => {}), { wrapper });
+    const { result } = renderHook(() => useCharacterChoices('c1', '1', onChanged), { wrapper });
     await waitFor(() => expect(result.current?.list[0].picked).toHaveLength(2));
-    await act(async () => { await expect(result.current!.change({ action: 'pick', feature: 'f', option: 'x' })).rejects.toThrow('refused'); });
+    await act(async () => { await expect(result.current!.change([{ action: 'pick', feature: 'f', option: 'x' }])).rejects.toThrow('refused'); });
     await waitFor(() => expect(result.current?.list[0].picked).toHaveLength(3));
     expect(get).toHaveBeenCalledTimes(2);
+    // The sheet too: what was refused may be there already (its answer lost).
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    // Nothing left to change: the sheet is read, nothing is sent.
+    await act(async () => { await result.current!.change([]); });
+    expect(sheet).toHaveBeenCalledTimes(2);
+    expect(api.changeCharacterChoice).toHaveBeenCalledOnce();
   });
 });
