@@ -2,9 +2,9 @@
 /**
  * The turn card of the act mock (cards 1 to 5), in the sheet's Actions
  * section while the character is in a fight: what it still has this turn as
- * chips (green ready, yellow used, grey the feet of movement left, gone
- * while the campaign's movement rule is off; a tapped
- * chip changes it by hand, `economy.set`), then the ten standard actions as
+ * four fields in a row (ui/TurnFields: Ready or Used, the feet moved of the
+ * budget, the movement gone while the campaign's movement rule is off; a tapped
+ * field changes it by hand, `economy.set`), then the ten standard actions as
  * library rows with Use in a fixed slot (`economy.use`; Grapple and Shove
  * start a contest against the creature selected on the map). An action in
  * force reads Active, and line 2 says until when in the accent; tapping
@@ -26,7 +26,7 @@ import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
 import { RowGroup } from '@/components/ui/Row';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
-import StatusPill from '@/components/ui/StatusPill';
+import TurnFields from '@/components/ui/TurnFields';
 import { Input } from '@/components/ui/Input';
 import { movementRule } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
@@ -36,23 +36,6 @@ import { cn } from '@/utils/cn';
 const USE_SLOT = 80;
 /** An opened row's details start in the text column: 40 px symbol + 12 px gap. */
 const DETAILS = 'flex gap-3 pb-2.5 pl-[3.25rem]';
-
-type Slot = 'action' | 'bonus' | 'reaction';
-const SLOT_WORDS: Record<Slot, string> = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' };
-
-/** One slot of the economy as a chip: green ready, yellow used. A button, so the player can set it by hand. */
-function SlotChip({ slot, spent, onToggle }: { slot: Slot; spent: boolean; onToggle?: () => void }) {
-  const words = `${SLOT_WORDS[slot]} ${spent ? 'used' : 'ready'}`;
-  const chip = <StatusPill size="md" tone={spent ? 'warn' : 'ok'} className="w-full justify-center">{words}</StatusPill>;
-  if (!onToggle) return chip;
-  return (
-    // 44 px to the finger around the 24 px chip; the grid's 12 px gap is part of it.
-    <button type="button" onClick={onToggle} aria-label={`${words}. Mark it ${spent ? 'ready' : 'used'}`}
-      className="-my-2.5 flex rounded-full py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-      {chip}
-    </button>
-  );
-}
 
 export interface StandardActionsProps {
   characterId: string | null | undefined;
@@ -109,18 +92,9 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" note={`What ${name} still has this turn. Green is ready, yellow is used.`}>
-      {/* Three chips without the feet: the last one takes the whole second row. */}
-      <div className="grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2">
-        <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />
-        <SlotChip slot="bonus" spent={economy.bonus} onToggle={() => set({ bonus: !economy.bonus })} />
-        <SlotChip slot="reaction" spent={economy.reaction} onToggle={() => set({ reaction: !economy.reaction })} />
-        {counted && (
-          <StatusPill size="md" tone="muted" className="w-full justify-center">
-            {budget === null ? `Moved ${economy.movementFt} ft` : `Move ${Math.max(0, budget - economy.movementFt)} ft`}
-          </StatusPill>
-        )}
-      </div>
+    <RowGroup data-turn-actions="" as="div" note={`What ${name} still has this turn. Tap a field to mark it by hand.`}>
+      <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
+        onToggle={(slot) => set({ [slot]: !economy[slot] })} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
           const until = activeUntil(key, economy, !!dodging);
@@ -165,7 +139,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
         })}
       </ul>
       <AutomationHint ruleKey="standardActions">
-        {mode === 'manual' ? 'Use does not mark the action. Tap a chip to mark it by hand.' : 'Use marks the action as used above. Tap a yellow chip to undo it by hand.'}
+        {mode === 'manual' ? 'Use does not mark the action. Tap a field to mark it by hand.' : 'Use marks the action as used above. Tap a used field to undo it by hand.'}
       </AutomationHint>
     </RowGroup>
   );

@@ -2,7 +2,7 @@
 // ============================================
 // A light a spell puts on the tokens in its area (Faerie Fire: "objects and
 // affected creatures shed dim light in a 10-foot radius"): the DM's
-// placement adds, for each token whose centre is in the area, an area of
+// placement adds, for each token the area hits (areaHitFor), an area of
 // the light's effect and radius following that token, so the light moves
 // with it (utils/areaGeometry.ts areaLights). Each keeps the spell, its clock
 // its audience and its caster's concentration, so all end together.
@@ -13,7 +13,7 @@
 
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import type { NewArea } from '@/types/areas';
-import { areaPath, tokensInArea, type AreaFrame, type AreaSpec } from '@/utils/areaGeometry';
+import { areaHitFor, areaPath, tokensInArea, type AreaFrame, type AreaSpec } from '@/utils/areaGeometry';
 import { tokenCentre, type CentredToken } from '@/utils/tokenCentre';
 import type { TokenLight } from '@/utils/spellAreaPresets';
 
@@ -32,7 +32,7 @@ export function tokenLightAreas<T extends CentredToken & { id: string }>(
 ): NewArea[] {
   const { outline } = areaPath(area, frame);
   const name = area.label ?? 'Light';
-  return tokensInArea(tokens, outline, frame).map((token) => {
+  return tokensInArea(tokens, outline, frame, areaHitFor(area, frame)).map((token) => {
     const centre = tokenCentre(token, frame);
     return {
       shape: 'sphere',
