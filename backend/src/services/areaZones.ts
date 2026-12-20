@@ -44,7 +44,9 @@
  *   (areaTriggers.ts movedInto): in a fight, a walk through the zone that
  *   stops behind it enters it. Only a push names its path; a drag and a REST
  *   move name their two ends, and a crossing judged on the straight line
- *   between them is proposed to the GM (`suggest`), never applied by itself.
+ *   between them is a card to the GMs (a trigger's, Resolve or Skip):
+ *   nothing is rolled until one resolves it, and only that uses the turn's
+ *   entry up.
  *   Outside a fight (a GM setting the table), a teleport and the GM's REST
  *   placing (`put`), only where it lands counts. A zone meets a creature on
  *   entering at most once per turn (firstEntry): the turn is the fight's (its
@@ -110,7 +112,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { getState as getCombatState, type CombatState } from '../websocket/initiativeState';
 import { AREA_LIMITS } from '../validators/areaLimits';
-import { movedInto } from './areaTriggers';
+import { movedInto, proposeCrossing } from './areaTriggers';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
@@ -606,10 +608,10 @@ export function turnKey(state: Pick<CombatState, 'active' | 'round' | 'currentTo
 const enteredThisTurn = new Map<string, { turn: string; entered: Set<string> }>();
 
 /**
- * Whether entering this zone meets this creature now, and marks it met: once per creature, area and turn. A new turn
- * forgets the last one's. With no turn (`null`), always.
+ * Whether entering this zone meets this creature now, and marks it met (unless `mark` is false): once per creature, area
+ * and turn. A new turn forgets the last one's. With no turn (`null`), always.
  */
-export function firstEntry(campaignId: string, turn: string | null, areaId: string, tokenId: string): boolean {
+export function firstEntry(campaignId: string, turn: string | null, areaId: string, tokenId: string, mark = true): boolean {
   if (turn === null) {
     enteredThisTurn.delete(campaignId);
     return true;
@@ -621,16 +623,25 @@ export function firstEntry(campaignId: string, turn: string | null, areaId: stri
   }
   const key = `${areaId}|${tokenId}`;
   if (record.entered.has(key)) return false;
-  record.entered.add(key);
+  if (mark) record.entered.add(key);
   return true;
+}
+
+/**
+ * A GM resolved a proposed crossing (areaTriggers.ts resolveTrigger): it is the entry of the turn it was made on, unless
+ * that turn has met the creature already. Made on a turn gone by, it deals and marks nothing.
+ */
+export function crossingEntry(campaignId: string, turn: string, areaId: string, tokenId: string): boolean {
+  return turn !== turnKey(getCombatState(campaignId)) || firstEntry(campaignId, turn, areaId, tokenId);
 }
 
 /**
  * After a move: each zone with dice on entering that the token moved into meets it, once a turn (firstEntry). In a fight,
  * along its way; outside one, for a teleport and for the GM's REST placing, where it lands.
  * shortcut: a drag (token.move.end) and a REST move send no path, so the straight line between their ends stands in, as
- * the movement budget counts it (services/movement.ts); a crossing judged on that line alone (the move ends outside) is
- * proposed to the GM in `suggest`, also under `auto`, never applied by itself. Read the path once a drag sends one.
+ * the movement budget counts it (services/movement.ts). A crossing judged on that line alone (the move ends outside) is
+ * a card to the GMs (areaTriggers.ts proposeCrossing): nothing is rolled until one resolves it, and only then is it the
+ * turn's entry. Read the path once a drag sends one.
  */
 async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const areas = await prisma.mapArea.findMany({ where: { mapId: event.mapId, kind: 'area', damage: { not: null }, damageWhen: 'enter' } });
@@ -648,17 +659,23 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
     const { outline } = areaPath(area, frame);
     if (!zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId))) return [];
     if (!movedInto(outline, frame, token, event.from, event.to, landing, event.path)) return [];
-    if (!firstEntry(event.campaignId, turn, area.id, token.id)) return [];
-    return [{ area, guessed: !landing && !pathKnown && !pointInArea(outline, stops) }];
+    const guessed = !landing && !pathKnown && !pointInArea(outline, stops);
+    // A guessed crossing does not use the turn's entry up: the GM's Resolve does.
+    if (!firstEntry(event.campaignId, turn, area.id, token.id, !guessed)) return [];
+    return [{ area, guessed }];
   });
   if (entered.length === 0) return;
-  const proposed = entered.some((e) => e.guessed) && (await campaignEffectsMode(event.campaignId)) === 'auto' ? 'suggest' as const : undefined;
+  for (const { area } of entered.filter((e) => e.guessed)) {
+    await bestEffort('area.crossing', () => proposeCrossing(io, event.campaignId, area, token, turn!));
+  }
+  const met = entered.filter((e) => !e.guessed).map((e) => e.area);
+  if (met.length === 0) return;
   // Its zone row where it stopped inside; where it went on through, the row it would have had.
-  const rows = await damageRowsOn(event.campaignId, event.mapId, token, entered.map((e) => e.area.id));
-  for (const { area, guessed } of entered) {
+  const rows = await damageRowsOn(event.campaignId, event.mapId, token, met.map((a) => a.id));
+  for (const area of met) {
     const row = rows.find((r) => r.area.id === area.id)?.row
       ?? { ...(await rowFor(event.campaignId, area, token)), effect: { name: zoneEffect(area, 0)?.name ?? area.label ?? 'Area' } as unknown as Prisma.JsonValue };
-    await bestEffort('area.damage', () => zoneDamage(io, event.campaignId, area, row, token, tokens.find((t) => t.id === area.followTokenId), 'enter', guessed ? proposed : undefined));
+    await bestEffort('area.damage', () => zoneDamage(io, event.campaignId, area, row, token, tokens.find((t) => t.id === area.followTokenId), 'enter'));
   }
 }
 

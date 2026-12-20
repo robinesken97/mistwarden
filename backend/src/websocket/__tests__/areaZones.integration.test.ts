@@ -34,6 +34,7 @@ import { tokensSentTo } from '../../utils/spirit-layer';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import type { AreaDamageEvent } from '../../services/areaZones';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import type { TriggerFiredEvent } from '../../services/areaTriggers';
 
 jest.setTimeout(30000);
 
@@ -438,19 +439,29 @@ const combatant = (tokenId: string): CombatantEntry => ({
 const fightOn = (current: string, begun = 1, round = 1) => setState(campaignId, {
   active: true, round, currentTokenId: current, combatants: [combatant(goblin), combatant(paladin)], turnId: randomUUID(), turnsBegun: { [current]: begun },
 });
-/** Every `area.damage` the GM is told while `act` runs, and until nothing more comes. */
-async function damageDuring(act: () => Promise<void>): Promise<AreaDamageEvent[]> {
-  const told: AreaDamageEvent[] = [];
-  const listen = (event: AreaDamageEvent) => { told.push(event); };
-  gm.on('area.damage', listen);
+interface Heard { told: AreaDamageEvent[]; cards: TriggerFiredEvent[]; player: string[] }
+/** What the GM is told (`area.damage`, `trigger.fired`) and every event the player gets while `act` runs, until `until` holds and then nothing more comes. */
+async function during(act: () => Promise<void>, until: (heard: Heard) => boolean = () => true): Promise<Heard> {
+  const heard: Heard = { told: [], cards: [], player: [] };
+  const told = (event: AreaDamageEvent) => { heard.told.push(event); };
+  const card = (event: TriggerFiredEvent) => { heard.cards.push(event); };
+  const any = (event: string) => { heard.player.push(event); };
+  gm.on('area.damage', told);
+  gm.on('trigger.fired', card);
+  player.onAny(any);
   try {
     await act();
+    await eventually(async () => heard, until);
     await sleep(QUIET_MS * 2);
   } finally {
-    gm.off('area.damage', listen);
+    gm.off('area.damage', told);
+    gm.off('trigger.fired', card);
+    player.offAny(any);
   }
-  return told;
+  return heard;
 }
+/** Every `area.damage` the GM is told while `act` runs, once at least `atLeast` have come and then nothing more. */
+const damageDuring = async (act: () => Promise<void>, atLeast = 0) => (await during(act, (h) => h.told.length >= atLeast)).told;
 const onGoblin = (events: AreaDamageEvent[], when: AreaDamageEvent['when']) => events.filter((e) => e.tokenId === goblin && e.when === when);
 const setGoblin = async (x: number, y: number) => {
   const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
@@ -462,22 +473,39 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
   const moonbeam = () => { const { x, y } = centre(10, 10); return { effect: 'damage', label: 'Moonbeam', damage: '2d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 30, sizeFt: 5, anchorX: x, anchorY: y }; };
   afterEach(() => clearState(campaignId));
 
-  it('meets a creature that walks through it in a fight and stops behind it, once', async () => {
+  /** The goblin dragged from one side of Moonbeam to the other in its turn: no path, so only the straight line shows the crossing. */
+  const dragAcross = async () => {
     await place(gm, moonbeam());
     await setGoblin(6, 10);
     fightOn(goblin);
-    const told = await damageDuring(async () => { await move(goblin, 14, 10); await sleep(QUIET_MS); });
-    expect(onGoblin(told, 'enter')).toHaveLength(1);
+    return during(() => move(goblin, 14, 10), (h) => h.cards.length >= 1);
+  };
+
+  it('in a fight, a drag across it is a card to the GMs alone: nothing rolled, nothing told, no hit points taken, under auto too', async () => {
+    await setMode('auto');
+    const heard = await dragAcross();
+    expect(heard.cards).toEqual([expect.objectContaining({ areaId: expect.any(String), tokenId: goblin, name: 'Moonbeam', dice: '2d10', mode: 'auto', triggerOn: 'enter', onceOnly: false, crossingTurn: expect.any(String) })]);
+    expect(heard.told).toEqual([]);
+    expect(heard.player.filter((e) => /dice|trigger|area\.damage/.test(e))).toEqual([]);
+    expect(await goblinHp()).toBe(60);
   });
 
-  it('under auto, only proposes a crossing a drag names no path for: no hit points change', async () => {
+  it('resolved, the crossing is dealt and is the turn\'s entry: landing in it later that turn deals nothing more', async () => {
     await setMode('auto');
-    await place(gm, moonbeam());
-    await setGoblin(6, 10);
-    fightOn(goblin);
-    const told = await damageDuring(async () => { await move(goblin, 14, 10); await sleep(QUIET_MS); });
-    expect(onGoblin(told, 'enter')).toEqual([expect.objectContaining({ mode: 'suggest', applied: false })]);
-    expect(await goblinHp()).toBe(60);
+    const [card] = (await dragAcross()).cards;
+    const resolved = await during(async () => { expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true }); }, (h) => h.told.length >= 1);
+    expect(onGoblin(resolved.told, 'trigger')).toEqual([expect.objectContaining({ mode: 'auto', applied: true })]);
+    expect(await goblinHp()).toBe(60 - resolved.told[0].amount!);
+    const landed = await damageDuring(() => move(goblin, 10, 10));
+    expect(onGoblin(landed, 'enter')).toEqual([]);
+  });
+
+  it('skipped, the crossing leaves the turn\'s entry unused: landing in it later that turn deals once', async () => {
+    const [card] = (await dragAcross()).cards;
+    const skipped = await during(async () => { expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'skip' })).toMatchObject({ ok: true }); });
+    expect(skipped.told).toEqual([]);
+    const landed = await damageDuring(() => move(goblin, 10, 10), 1);
+    expect(onGoblin(landed, 'enter')).toHaveLength(1);
   });
 
   it('under auto, applies a crossing along a path the move names (a push)', async () => {
@@ -485,7 +513,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
     await place(gm, moonbeam());
     await setGoblin(14, 10);
     fightOn(paladin);
-    const told = await damageDuring(() => afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 6, y: 10 }, to: { x: 14, y: 10 }, path: [7, 8, 9, 10, 11, 12, 13, 14].map((x) => ({ x, y: 10 })), kind: 'push' }));
+    const told = await damageDuring(() => afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 6, y: 10 }, to: { x: 14, y: 10 }, path: [7, 8, 9, 10, 11, 12, 13, 14].map((x) => ({ x, y: 10 })), kind: 'push' }), 1);
     const [hit] = onGoblin(told, 'enter');
     expect(hit).toMatchObject({ mode: 'auto', applied: true });
     expect(await goblinHp()).toBe(60 - hit.amount!);
@@ -494,7 +522,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
   it('meets a creature again in a new fight, though its first turn has the same round, creature and count', async () => {
     await place(gm, moonbeam());
     fightOn(goblin);
-    const first = await damageDuring(async () => { await move(goblin, 10, 10); });
+    const first = await damageDuring(() => move(goblin, 10, 10), 1);
     expect(onGoblin(first, 'enter')).toHaveLength(1);
     clearState(campaignId);
     fightOn(goblin);
@@ -502,7 +530,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
       await move(goblin, 14, 10);
       await sleep(QUIET_MS);
       await move(goblin, 10, 10);
-    });
+    }, 1);
     expect(onGoblin(second, 'enter')).toHaveLength(1);
   });
 
@@ -517,7 +545,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
     const onto = await damageDuring(async () => {
       await setGoblin(10, 10);
       await afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 14, y: 10 }, to: { x: 10, y: 10 }, kind: 'put' });
-    });
+    }, 1);
     expect(onGoblin(onto, 'enter')).toHaveLength(1);
   });
 
@@ -531,7 +559,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
       await sleep(QUIET_MS);
       await move(goblin, 10, 10);
       await sleep(QUIET_MS);
-    });
+    }, 1);
     expect(onGoblin(told, 'enter')).toHaveLength(1);
   });
 
@@ -550,7 +578,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
       await move(goblin, 14, 10);
       await sleep(QUIET_MS);
       await move(goblin, 10, 10);
-    });
+    }, 2);
     expect(onGoblin(told, 'turnStart')).toHaveLength(1);
     expect(onGoblin(told, 'enter')).toHaveLength(1);
   });
@@ -562,14 +590,14 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
     const pushed = await damageDuring(async () => {
       await setGoblin(10, 10);
       await afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 6, y: 10 }, to: { x: 10, y: 10 }, path: [7, 8, 9, 10].map((x) => ({ x, y: 10 })), kind: 'push' });
-    });
+    }, 1);
     expect(onGoblin(pushed, 'enter')).toHaveLength(1);
     fightOn(goblin, 1, 2);
     const own = await damageDuring(async () => {
       await move(goblin, 14, 10);
       await sleep(QUIET_MS);
       await move(goblin, 10, 10);
-    });
+    }, 1);
     expect(onGoblin(own, 'enter')).toHaveLength(1);
   });
 
@@ -584,7 +612,7 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
       await move(goblin, 14, 10);
       await sleep(QUIET_MS);
       await move(goblin, 10, 10);
-    });
+    }, 2);
     expect(onGoblin(told, 'enter')).toHaveLength(2);
   });
 });
@@ -610,7 +638,7 @@ describe('Wall of Fire, as a wall and its burning side are stored', () => {
     await setGoblin(8, 10);
     await placeWall();
     fightOn(goblin);
-    const told = await damageDuring(endTurn);
+    const told = await damageDuring(endTurn, 1);
     expect(onGoblin(told, 'turnEnd')).toHaveLength(1);
     expect(onGoblin(told, 'turnEnd')[0]).toMatchObject({ name: 'Wall of Fire', dice: '5d8', damageType: 'fire', save: { ability: 'dex', dc: 30 } });
     expect(told.filter((e) => e.tokenId === goblin)).toHaveLength(1);
@@ -620,22 +648,24 @@ describe('Wall of Fire, as a wall and its burning side are stored', () => {
     await setGoblin(8, 8);
     await placeWall();
     fightOn(goblin);
-    const told = await damageDuring(endTurn);
+    const told = await damageDuring(endTurn, 1);
     expect(onGoblin(told, 'turnEnd')).toHaveLength(1);
   });
 
-  it('deals its dice once to a creature that walks through the wall, and no trigger card for the burning side', async () => {
+  it('deals its dice once to a creature that goes through the wall, and no trigger card for the burning side', async () => {
     await setGoblin(8, 12);
     await placeWall();
     fightOn(goblin);
-    const cards: unknown[] = [];
-    const card = (c: unknown) => { cards.push(c); };
-    gm.on('trigger.fired', card);
-    const told = await damageDuring(async () => { await move(goblin, 8, 7); await sleep(QUIET_MS); await endTurn(); });
-    gm.off('trigger.fired', card);
-    expect(onGoblin(told, 'enter')).toHaveLength(1);
-    expect(onGoblin(told, 'turnEnd')).toHaveLength(0);
-    expect(cards).toEqual([]);
+    const heard = await during(async () => {
+      // Pushed through, along its path, so the crossing is known (a drag's is a card: see the zone above).
+      await setGoblin(8, 7);
+      await afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 8, y: 12 }, to: { x: 8, y: 7 }, path: [11, 10, 9, 8, 7].map((y) => ({ x: 8, y })), kind: 'push' });
+      await sleep(QUIET_MS);
+      await endTurn();
+    }, (h) => h.told.length >= 1);
+    expect(onGoblin(heard.told, 'enter')).toHaveLength(1);
+    expect(onGoblin(heard.told, 'turnEnd')).toHaveLength(0);
+    expect(heard.cards).toEqual([]);
   });
 
   it('deals nothing to a creature on its cool side, at the start of its turn or the end', async () => {
