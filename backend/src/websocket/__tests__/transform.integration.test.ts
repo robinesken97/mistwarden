@@ -11,8 +11,11 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
@@ -420,6 +423,32 @@ describe('death saves in a form', () => {
     const applied = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
     gm.emit('deathSave.accept', { characterId: druid, proposalId: proposal.id });
     expect((await applied).hp).toEqual({ current: 0, max: 27, temp: 0, form: { current: 11, max: 11 } });
+  });
+});
+
+/** A character deleted in a form: the form ends first, as every other way does, so its bound tokens look as they did. */
+describe('a character deleted in a form', () => {
+  it('ends the form first: its token\'s picture and size come back, its row ends', async () => {
+    const owner2 = await createTestUser({ email: `form-deleter-${runId}@test.mistwarden.local`, displayName: 'Form deleter' });
+    const gone = (await prisma.character.create({ data: { userId: owner2.id, campaignId, name: 'Moss', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Moss', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    await prisma.campaignMembership.create({ data: { userId: owner2.id, campaignId, role: 'PLAYER', characterIds: [gone] } });
+    const look = { imageUrl: '/api/assets/tokens/moss', size: { width: 1, height: 1 } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'moss', name: 'Moss', characterId: gone, ...look }]) } });
+    try {
+      expect((await call(gm, 'character.form.start', { characterId: gone, creatureId: bear, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect((await tokens()).find((t) => t.id === 'moss')).toMatchObject({ imageUrl: '/api/assets/tokens/bear', size: { width: 2, height: 2 } });
+      const agent = request.agent(createTestApp());
+      expect((await agent.post('/api/auth/login').send({ email: `form-deleter-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+      expect((await agent.delete(`/api/characters/${gone}`)).status).toBe(200);
+      expect((await tokens()).find((t) => t.id === 'moss')).toMatchObject(look);
+      expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: gone } })).toBe(0);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: gone } });
+      await prisma.campaignMembership.deleteMany({ where: { userId: owner2.id, campaignId } });
+      await prisma.character.deleteMany({ where: { id: gone } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+      await prisma.user.delete({ where: { id: owner2.id } });
+    }
   });
 });
 
