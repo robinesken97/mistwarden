@@ -54,7 +54,7 @@ describe('the Overview', () => {
 
   it('shows darkvision with the senses, with passive Insight and Investigation', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ darkvisionFeet: 60 })} />);
-    expect(screen.getByText('Senses').parentElement!.textContent).toBe('Senses darkvision 60 ft., passive Perception 10, passive Insight 10, passive Investigation 10');
+    expect(screen.getByText('Senses').parentElement!.textContent).toBe('SensesDarkvision 60 ft.Passive Perception 10Passive Insight 10Passive Investigation 10');
   });
 
   it('leaves darkvision out without it', () => {

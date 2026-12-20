@@ -15,8 +15,8 @@ import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
+import { Fact, FactList, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 
 type Entry = { name: string; description: string };
@@ -237,16 +237,15 @@ function ActionSection({ title, items, kind, onRoll }: {
 }
 
 const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
-const FACT_ICON = cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
 
 /** The block across a sheet: hit points beside the facts (or the tiles over them), the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
 function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
   // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
-  const facts: Array<[string, ReactNode, string | false | undefined]> = [
+  const facts: Array<[string, ReactNode, ReactNode]> = [
     ['Armor Class', <Shield className={FACT_ICON} />, !parts.tiles && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
     ['Speed', <Footprints className={FACT_ICON} />, !parts.tiles && b.speed],
     ['Initiative', <Zap className={FACT_ICON} />, !parts.tiles && parts.initiative],
-    ['Senses', <Eye className={FACT_ICON} />, b.senses],
+    ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
     ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities],
     ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances],
     ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, [b.damageImmunities, b.conditionImmunities].filter(Boolean).join(', ')],
@@ -254,7 +253,8 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
   ];
   // A dash is the library's "none" (Languages): it says nothing.
-  const shown = facts.filter((f): f is [string, ReactNode, string] => !!f[2] && f[2] !== '\u2014');
+  const shown = facts.filter((f) => !!f[2] && f[2] !== '\u2014');
+  const row = ([label, icon, value]: (typeof facts)[number]) => <Fact key={label} label={label} icon={icon} parts={label === 'Senses'}>{value}</Fact>;
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
@@ -283,33 +283,16 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
         {parts.hitPoints}
         {parts.tiles ? (
           // Under the tile row: each fact is a box of its own that starts where a tile does (the row's five columns: Armor Class and Hit Points, then Speed and Initiative), as tall as its line with 16 px around.
-          <dl className="grid grid-cols-1 gap-2 @min-[45rem]:grid-cols-5">
-            {shown.filter(([label]) => label === 'Senses' || label === 'Type').map(([label, icon, value]) => (
-              <div key={label} className={cn(FACT_BOX, 'flex items-baseline gap-4', label === 'Senses' ? '@min-[45rem]:col-span-3' : '@min-[45rem]:col-span-2')}>
-                <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
-                <dd className="min-w-0 text-ink">{value}</dd>
-              </div>
+          <div className="grid grid-cols-1 gap-2 @min-[45rem]:grid-cols-5">
+            {shown.filter(([label]) => label === 'Senses' || label === 'Type').map((fact) => (
+              <FactList key={fact[0]} className={cn(FACT_BOX, fact[0] === 'Senses' ? '@min-[45rem]:col-span-3' : '@min-[45rem]:col-span-2')}>{row(fact)}</FactList>
             ))}
             {shown.some(([label]) => label !== 'Senses' && label !== 'Type') && (
-              <div className={cn(FACT_BOX, 'grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 @min-[45rem]:col-span-5')}>
-                {shown.filter(([label]) => label !== 'Senses' && label !== 'Type').map(([label, icon, value]) => (
-                  <div key={label} className="contents">
-                    <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
-                    <dd className="text-ink">{value}</dd>
-                  </div>
-                ))}
-              </div>
+              <FactList className={cn(FACT_BOX, '@min-[45rem]:col-span-5')}>{shown.filter(([label]) => label !== 'Senses' && label !== 'Type').map(row)}</FactList>
             )}
-          </dl>
+          </div>
         ) : (
-          <dl className={cn(FACT_BOX, 'grid grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-4 gap-y-3')}>
-            {shown.map(([label, icon, value]) => (
-              <div key={label} className="contents">
-                <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
-                <dd className="text-ink">{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <FactList className={cn(FACT_BOX, 'content-center')}>{shown.map(row)}</FactList>
         )}
       </div>
       {parts.concentration && <div className="mt-4">{parts.concentration}</div>}

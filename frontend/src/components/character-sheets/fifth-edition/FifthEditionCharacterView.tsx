@@ -36,6 +36,9 @@ import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, sp
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
 import { SheetHead } from './components/SheetHead';
+import { Fact, FactList, FACT_ICON, NoFact, SenseParts, ConditionParts, type Sense } from './components/FactList';
+import ElementIcon from '@/components/ui/ElementIcon';
+import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { HitPointsLine } from './components/HitPointsLine';
 import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
@@ -942,22 +945,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     rest: restOf(ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]),
   }));
 
-  /** The Conditions and Exhaustion line with its editor and the exhaustion levels in force: the Overview's Proficiencies & Senses, and the form's page. */
-  const conditionLines = (titled = false) => {
-    const conditions = data.conditions ?? [];
+  /** The conditions and the exhaustion level as parts with their state symbols, with the editor and the exhaustion levels in force: a row of the Overview's Proficiencies & senses, and the form's Conditions section. */
+  const conditionLines = () => {
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
     return (
       <>
-        <p className={SHEET_LINE}>
-          {/* Under a title that says it already (the form's page), the line starts with the conditions themselves. */}
-          {!titled && <><span className={LINE_LABEL}>Conditions</span>{' '}</>}
-          {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : titled ? 'None' : 'none'}
-          <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
-        </p>
-        {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
+        <ConditionParts conditions={data.conditions ?? []} exhaustion={exhaustion} />
+        {live && conditionsOpen && <div className="mt-3"><ConditionsEditor conditions={data.conditions ?? []} exhaustion={exhaustion} live={live} /></div>}
         {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
         {exhaustion > 0 && (
-          <ol className="mt-1 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
+          <ol className="mt-3 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
             {exhaustionEffects(data.exhaustionLevel).map((effect) => <li key={effect}>{effect}</li>)}
           </ol>
         )}
@@ -984,7 +981,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       ...Object.keys(SKILL_NAMES).filter((key) => skills?.[key]?.proficient || skills?.[key]?.expertise).map((key) => `${SKILL_NAMES[key]} ${formatModifier(skills![key].bonus)}`),
       ...customSkills.filter((c) => c.proficient || c.expertise).map((c) => `${c.name} ${formatModifier(c.bonus)}`),
     ];
-    const line = (label: string, value: React.ReactNode) => <p className={SHEET_LINE}><span className={LINE_LABEL}>{label}</span> {value}</p>;
+    const senses: Sense[] = [
+      ...(darkvision > 0 ? [{ label: 'Darkvision', value: `${darkvision} ft.`, distance: true }] : []),
+      { label: 'Passive Perception', value: `${perception.total}`, skill: 'perception', title: breakdownText(perception, 'score') },
+      ...(skills?.insight ? [{ label: 'Passive Insight', value: `${passive('insight').total}`, skill: 'insight' }] : []),
+      ...(skills?.investigation ? [{ label: 'Passive Investigation', value: `${passive('investigation').total}`, skill: 'investigation' }] : []),
+    ];
 
     return (
       <div className="grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
@@ -1009,23 +1011,22 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <section>
             {/* The section's one action sits in its header, at the right. */}
             <SheetHead icon={Eye} end={conditionsEdit}>Proficiencies &amp; senses</SheetHead>
-            {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
-            <p className={SHEET_LINE}>
-              <span className={LINE_LABEL}>Senses</span>{' '}
-              {darkvision > 0 && `darkvision ${darkvision} ft., `}
-              <span title={breakdownText(perception, 'score')}>passive Perception {perception.total}</span>
-              {skills?.insight && `, passive Insight ${passive('insight').total}`}
-              {skills?.investigation && `, passive Investigation ${passive('investigation').total}`}
-            </p>
-            {proficiencies.languages.trim() && line('Languages', proficiencies.languages)}
-            {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
-              <p className={SHEET_LINE}>
-                <span className={LINE_LABEL}>Armor</span> {proficiencies.armor.trim() || 'none'}
-                <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Weapons</span> {proficiencies.weapons.trim() || 'none'}
-              </p>
-            )}
-            {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
-            {conditionLines()}
+            <FactList>
+              {/* All skills stands on this page and says the same. */}
+              {!skills && proficientSkills.length > 0 && <Fact label="Skills" icon={<Target aria-hidden="true" className={FACT_ICON} />}>{proficientSkills.join(', ')}</Fact>}
+              <Fact label="Senses" icon={<Eye aria-hidden="true" className={FACT_ICON} />} parts>
+                <SenseParts senses={senses} />
+              </Fact>
+              {proficiencies.languages.trim() && <Fact label="Languages" icon={<ElementIcon name="languages" size={14} className={FACT_ICON} />}>{proficiencies.languages}</Fact>}
+              {(proficiencies.armor.trim() || proficiencies.weapons.trim()) && (
+                <>
+                  <Fact label="Armor" icon={<ItemKindIcon kind="armor" className={FACT_ICON} />}>{proficiencies.armor.trim() || <NoFact />}</Fact>
+                  <Fact label="Weapons" icon={<ItemKindIcon kind="weapon" className={FACT_ICON} />}>{proficiencies.weapons.trim() || <NoFact />}</Fact>
+                </>
+              )}
+              {proficiencies.tools.trim() && <Fact label="Tools" icon={<ItemKindIcon kind="tool" className={FACT_ICON} />}>{proficiencies.tools}</Fact>}
+              <Fact label="Conditions" icon={<ItemKindIcon kind="condition" className={FACT_ICON} />} parts>{conditionLines()}</Fact>
+            </FactList>
           </section>
           {activeEffects()}
         </div>
@@ -1076,7 +1077,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <section>
               <SheetHead icon={Eye} end={conditionsEdit}>Conditions</SheetHead>
-              {conditionLines(true)}
+              {conditionLines()}
             </section>
             {activeEffects()}
           </>

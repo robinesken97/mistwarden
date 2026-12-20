@@ -254,7 +254,7 @@ describe('the sheet of a character in a form', () => {
       expect(block().textContent).toMatch(formTop === 'facts' ? /Armor Class13 \(natural armor\)/ : /AC13/);
       const heads = Array.from(block().querySelectorAll('h3')).map((h) => h.textContent);
       expect(heads.indexOf('Conditions')).toBeGreaterThan(-1);
-      expect(heads.indexOf('Active Effects')).toBe(heads.indexOf('Conditions') + 1);
+      expect(heads.indexOf('Active effects')).toBe(heads.indexOf('Conditions') + 1);
       expect(block().textContent).toContain('Charmed');
       expect(within(block()).getByText('Shield of Faith')).toBeTruthy();
     } finally {
@@ -264,9 +264,9 @@ describe('the sheet of a character in a form', () => {
 
   it('tiles: Senses and Type each start where a tile does', () => {
     render(<FifthEditionCharacterView character={character()} form={viewOf()} formTop="tiles" onRoll={vi.fn()} />);
-    const boxes = Array.from(block().querySelectorAll('dl > div'));
+    const boxes = Array.from(block().querySelectorAll('dl[data-fact-list]'));
     expect(boxes.map((b) => b.className.match(/col-span-(\d)/)?.[1])).toEqual(['3', '2']);
-    expect(boxes.map((b) => b.textContent)).toEqual(['Sensespassive Perception 16', 'TypeMedium beast, , CR\u00a01/2'.replace(', ,', ',')]);
+    expect(boxes.map((b) => b.textContent)).toEqual(['SensesPassive Perception 16', 'TypeMedium beast, , CR\u00a01/2'.replace(', ,', ',')]);
   });
 
   it('is the character\'s own sheet without a form', () => {

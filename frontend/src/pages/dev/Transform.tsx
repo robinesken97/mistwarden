@@ -177,7 +177,7 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
 const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
 /** Markers sit on the part's top left corner; `right`: over its top right, clear of the part's own title row. */
 const RIGHT = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
-const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.parentElement ?? null;
+const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.closest('section') ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
   [1, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
   [2, () => document.querySelector('[data-form-state] button')],
@@ -186,7 +186,7 @@ const MARKERS: Array<[number, () => Element | null]> = [
   [5, () => up(document.querySelector('[aria-label^="End concentration"]'), '.rounded-xl')],
   [6, () => Array.from(document.querySelectorAll('[data-sheet-root] .rounded-xl')).find((e) => /^STR/.test(e.textContent ?? '')) ?? null],
   [7, () => heading('Actions')],
-  [8, () => heading('All Skills')],
+  [8, () => heading('All skills')],
   [9, () => document.querySelector('[data-equipment-places]')],
   [10, () => heading('Spells')],
 ];

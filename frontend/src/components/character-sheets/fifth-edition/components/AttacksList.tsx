@@ -295,7 +295,7 @@ const AttackEntry: React.FC<{
       <RollEntry
         key={key}
         expression={rolled.expression}
-        headline={headParts.join(' +')}
+        headline={headParts.map(formulaInWords).join(' + ')}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}

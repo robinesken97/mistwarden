@@ -20,7 +20,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } f
 import { Check, Package } from 'lucide-react';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
-import { itemSymbol } from '@/utils/libraryRowContent';
+import { symbolMask } from '@/components/ui/ItemKindIcon';
 import { Button, Modal } from '@/components/ui';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Hint } from '@/components/ui/Block';
@@ -183,24 +183,6 @@ export function draftInput(d: Draft): ItemInput | string {
 }
 
 /** A field's label over its control (Type, Name): 14/20 muted on its cap band, 12 px of ink above the control. */
-
-/** Each library symbol's ink box in its 512 frame (x, y, w, h): the tile centres the ink, not the frame (mock itemedit 2, icons by ink). */
-const ICON_INK: Record<(typeof TYPE_ORDER)[number], readonly [number, number, number, number]> = {
-  weapon: [21, 23, 471, 471], armor: [20, 67, 473, 403], wondrous: [19, 88, 472, 327], shield: [49, 20, 417, 472], potion: [19, 22, 466, 465],
-  scroll: [31, 18, 459, 474], ring: [46, 123, 421, 266], rod: [17, 21, 471, 474], staff: [18, 20, 473, 473], wand: [19, 22, 473, 470],
-  gear: [63, 18, 384, 475], tool: [33, 57, 446, 432], mount: [24, 20, 459, 473], vehicle: [24, 118, 465, 368], trade: [20, 95, 472, 322],
-};
-
-/** A library symbol as a 24 px mask in the text colour, its ink centred and filling 96 % of the box (rem, so it grows with the 1920 px root size). */
-function symbolMask(kind: (typeof TYPE_ORDER)[number]): React.CSSProperties {
-  const src = `url("${itemSymbol(kind, null).src}")`;
-  const [x, y, w, h] = ICON_INK[kind];
-  const side = Math.max(w, h) * 1.04;
-  const rem = (units: number) => `${((units * 24) / side / 16).toFixed(4)}rem`;
-  const size = `${rem(512)} ${rem(512)}`;
-  const position = `${rem(-(x + w / 2 - side / 2))} ${rem(-(y + h / 2 - side / 2))}`;
-  return { maskImage: src, WebkitMaskImage: src, maskSize: size, WebkitMaskSize: size, maskPosition: position, WebkitMaskPosition: position, maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' };
-}
 
 /**
  * The type tiles (mock 2): a filled track, twelve columns so rows of three and of four both end flush, each tile its
