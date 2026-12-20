@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18.
 /** A character in a form: the sheet opens on the form's stat block with the values worked out, the character's own sheet one tap beside it. */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { formStatBlock, withForm, type SheetForm } from '../sheetForm';
@@ -72,8 +72,8 @@ describe('the sheet of a character in a form', () => {
     const revert = vi.fn();
     render(<FifthEditionCharacterView character={character()} form={viewOf('own', revert)} onRoll={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Brown Bear' })).toBeTruthy();
-    expect(document.querySelector('[data-sheet-header]')?.textContent).toContain('TamsinWild Shape112 min');
-    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('26 / 34+5');
+    expect(document.querySelector('[data-sheet-header]')?.textContent).toContain('Brown BearWild Shape112 minRevert');
+    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('26 +5 / 34');
     expect(document.querySelector('[data-own-hit-points]')?.textContent).toBe('Tamsin 31 / 31');
     expect(block().textContent).toContain('11 (natural armor)');
     expect(block().textContent).toContain('40 ft., climb 30 ft.');
@@ -89,8 +89,12 @@ describe('the sheet of a character in a form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Wisdom Save +6 (proficient)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Constitution Save +5 (proficient)' }));
     await userEvent.click(screen.getByRole('button', { name: /Nature/ }));
+    // Not listed by the block, so it rolls the bear's Dexterity alone.
+    await userEvent.click(screen.getByRole('button', { name: /Stealth/ }));
     await userEvent.click(screen.getByRole('button', { name: 'To hit +6' }));
-    expect(roll.mock.calls.map(([expression]) => expression)).toEqual(['1d20+6', '1d20+5', '1d20+7', '1d20+6']);
+    expect(roll.mock.calls.map(([expression]) => expression)).toEqual(['1d20+6', '1d20+5', '1d20+7', '1d20+0', '1d20+6']);
+    expect(block().querySelectorAll('[data-skill-row]')).toHaveLength(18);
+    expect(within(block()).getByRole('button', { name: /Athletics\s*\(proficient\)/ })).toBeTruthy();
   });
 
   it('lists the creature\'s actions: the ones that are no attack written out, each attack once, nothing of the character\'s gear', () => {
@@ -120,9 +124,81 @@ describe('the sheet of a character in a form', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
     expect(block()).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'Tamsin' })).toBeTruthy();
-    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('31 / 31+5');
-    expect(screen.getAllByText(/out of use until you revert from Brown Bear/)).toHaveLength(1);
+    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('31 +5 / 31');
+    expect(screen.getAllByText(/held items are out of use until you revert from Brown Bear/)).toHaveLength(1);
     expect(within(document.querySelector('[data-equipment-places]') as HTMLElement).getByText('Leather Armor')).toBeTruthy();
+    // The state and its Revert stand in both heads.
+    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape112 minRevert');
+  });
+
+  const withWeapon = (over: object = {}) => ({
+    ...druid(), attacks: [{ name: 'Quarterstaff', attackBonus: 3, damageRoll: '1d6', damageType: 'bludgeoning', range: 5 }],
+    spellcasting: { ability: 'wisdom', spells: [{ name: 'Entangle', level: 1, prepared: true }], slots: { 1: { total: 4, expended: 0 } } }, ...over,
+  }) as unknown as FifthEditionCharacterData;
+  const ownPage = async (equipSlots: string, data = withWeapon(), form = viewOf()) => {
+    const live = { slotsOnCast: 'manual', concentrationMode: 'manual', equipSlots, cast: vi.fn(), markSlot: vi.fn(), pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
+    render(<FifthEditionCharacterView character={character(data)} form={form} onRoll={vi.fn()} live={live} rollRules={{ automation: { equipSlots } }} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
+  };
+  const dieOf = (name: string) => screen.getAllByRole('button', { name })[0];
+
+  it('Auto: the own attacks, body saves, Initiative and Cast are off, the mind\'s saves still roll', async () => {
+    await ownPage('auto');
+    expect(dieOf('To hit +3')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Strength Save/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Initiative/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Wisdom Save/ })).toBeEnabled();
+    expect(screen.getByText(/Your own attacks are out of use until you revert from Brown Bear/)).toBeTruthy();
+    expect(screen.queryByText('Opportunity Attack.')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeDisabled();
+    expect(screen.getAllByText(/You cannot cast spells as Brown Bear/)).toHaveLength(1);
+  });
+
+  it.each(['suggest', 'manual'])('%s: they work, the sentences stay', async (mode) => {
+    await ownPage(mode);
+    expect(dieOf('To hit +3')).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Strength Save/ })).toBeEnabled();
+    expect(screen.getByText(/Your own attacks are out of use/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByText(/You cannot cast spells as Brown Bear/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Entangle' }));
+    expect(screen.queryByText(/Cast anyway/)).toBeNull();
+    expect(document.querySelector('[data-cast-picker]')).toBeTruthy();
+  });
+
+  it('Beast Spells casts in a Wild Shape, never in a Polymorph', async () => {
+    const data = withWeapon({ features: [{ name: 'Beast Spells', description: '' }] });
+    await ownPage('auto', data);
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeEnabled();
+    expect(screen.getByText(/no material component/)).toBeTruthy();
+    cleanup();
+    const form = { ...data.hp!.form!, mind: 'form' as const };
+    await ownPage('auto', { ...data, hp: { ...data.hp!, form } } as FifthEditionCharacterData, viewOf('form'));
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeDisabled();
+    // The spell replaces the mind as well.
+    expect(screen.queryByRole('button', { name: /^Wisdom Save/ })).toBeNull();
+  });
+
+  it('names the spell held on the form\'s page, with End', async () => {
+    const endConcentration = vi.fn();
+    const live = { endConcentration, slotsOnCast: 'manual', concentrationMode: 'manual', pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
+    render(<FifthEditionCharacterView character={character(withWeapon({ concentration: { spell: 'Moonbeam' } }))} form={viewOf()} onRoll={vi.fn()} live={live} />);
+    expect(within(block()).getByText('Moonbeam')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'End concentration on Moonbeam' }));
+    expect(endConcentration).toHaveBeenCalledOnce();
+  });
+
+  it.each(['facts', 'tiles'] as const)('top as %s: the form\'s Armor Class, speed and initiative, none of the gear\'s bonuses', (formTop) => {
+    const ring = { name: 'Ring', equipped: true, effects: [{ kind: 'stat', target: 'check.dex', value: 2 }] };
+    render(<FifthEditionCharacterView character={character(withWeapon({ inventory: [ring] }))} form={viewOf()} formTop={formTop} onRoll={vi.fn()} />);
+    const text = block().textContent!;
+    expect(text).toContain('natural armor');
+    expect(text).toMatch(formTop === 'facts' ? /Initiative\+0/ : /Initiative.*?\+0/);
+    expect(text).toContain(formTop === 'facts' ? '40 ft., climb 30 ft.' : 'climb 30 ft');
+    expect(document.querySelector('[data-own-hit-points]')?.textContent).toBe('Tamsin 31 / 31');
   });
 
   it('is the character\'s own sheet without a form', () => {

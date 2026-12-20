@@ -252,7 +252,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
-        <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
+        <div key={item.name} className="prose-notes text-sm leading-5! text-pretty text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
           <span className="font-bold text-ink">{item.name}.</span> <Markdown>{item.description}</Markdown>
         </div>
       ))}

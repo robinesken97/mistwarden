@@ -955,7 +955,7 @@ const TileWords: React.FC<TileProps> = ({ label, value, note }) => (
 
 /** A tile that acts takes a whole row: its words pinned to the top, its button in a fixed slot centred on them. */
 const ActionTile: React.FC<TileProps & { name: string; action: React.ReactNode }> = ({ name, action, ...words }) => (
-  <div data-spell-tile={name} className="col-span-2 flex min-h-24 min-w-0 items-start rounded-xl bg-ink/5 px-3 pt-3 pb-2 text-left">
+  <div data-spell-tile={name} className="col-span-2 min-w-0 rounded-xl bg-ink/5 p-4 text-left">
     <div className="flex w-full min-w-0 items-center gap-3">
       <div data-tile-text className="flex min-w-0 flex-1 flex-col items-start gap-0.5"><TileWords {...words} /></div>
       {action ? <div data-tile-slot className="w-24 shrink-0">{action}</div> : null}

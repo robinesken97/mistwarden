@@ -486,7 +486,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className={PROSE_HAIRLINE} />}<span className="whitespace-nowrap">{part}</span></React.Fragment>
                     ))}
                   </p>
-                  {formView?.onRevert && <button type="button" onClick={formView.onRevert} aria-label={`Revert from ${held.name}`} className={cn(TILE_PILL, 'pointer-coarse:-my-2')}><span className={CAP}>Revert</span></button>}
+                  {formView?.onRevert && <button type="button" onClick={formView.onRevert} aria-label={`Revert from ${held.name}`} className={cn(TILE_PILL, 'hit-44 -my-1 pointer-coarse:h-8!')}><span className={CAP}>Revert</span></button>}
                 </div>
               )}
               {!form && <>

@@ -73,7 +73,8 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
   </span>
 );
 
-const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
+// `relative`: a row's screen-reader words stay in it; WebKit places them in one long column otherwise, and the page grows past its end.
+const ROW = 'relative grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll }) => {
   const expression = `1d20${formatBonus(skill.bonus)}`;
