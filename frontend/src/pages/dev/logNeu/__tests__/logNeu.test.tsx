@@ -267,15 +267,14 @@ describe('/dev/log-neu', () => {
       expect(rowsOf(other, 'event:ev-hit').join()).not.toMatch(/\d/);
     });
 
-    it('a sign beside two stacked types stands alone at the height of its type\'s symbol; the totals add up', () => {
+    it('a lone sign beside two stacked types stands on the row\'s middle, not at its type\'s symbol; the totals add up', () => {
       const { container } = list();
       const row = act(container, 'event:ev-edge').querySelector('[data-target]')!;
       expect(row.querySelectorAll('[data-figure] [data-symbols] [role=img]')).toHaveLength(2);
-      const marks = row.querySelectorAll('[data-stack-signs] [data-mark]');
+      expect(row.querySelectorAll('[data-stack-signs]')).toHaveLength(0);
+      const marks = row.querySelectorAll('[data-signs] [data-mark]');
       expect([...marks].map((m) => m.getAttribute('aria-label'))).toEqual(['Resistant to fire']);
       expect(row.querySelectorAll('[data-pairs] svg')).toHaveLength(0);
-      // The fire slot is the second: the sign stands in it.
-      expect(row.querySelectorAll('[data-stack-signs] > span')[1].querySelector('[data-mark]')).not.toBeNull();
       expect(row.querySelector('[data-number]')?.textContent).toBe('11');
     });
 

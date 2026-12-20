@@ -110,6 +110,9 @@ const AXIS_EDGE = 2.5;
 const WORD_EDGE = 1.3;
 /** px: every group reaches this far left of its first ink, so the hairline (8 px and a 4 px margin, a token) stands 12 px of ink from the widest group, not 12.5. */
 const LEAD_PAD = 0.5;
+/** px from the right line: the ink of the canonical group, where the common hairline's 12 px start. A word whose ink reaches no further than this plus WORD_SLACK leaves the hairline where it is (8 px of ink to it). */
+const COMMON_INK = (1.25 + 1.6) * 16 - CANON_EDGE;
+const WORD_SLACK = 4;
 const edgeOfType = (t: DamageType) => EDGE[t] ?? 1.5;
 /** px: the empty edge left of the first ink of a figure's symbol; null where it has none (healing, a plain roll, one type, a stack of two: 14 px icons right-aligned, a sum). */
 export function symbolEdge(types: readonly DamageType[], heal: boolean, dice: boolean, stackSize = 14): number | null {
@@ -189,8 +192,8 @@ export interface FigureProps {
   /** Two types: the size of the two symbols standing one above the other (px). 14 in a row (two of them and the 4 px between fit the ring's 32), 16 in a head (two lines tall). */
   stackSize?: number;
 }
-/** What stands under a number: 12 px of ink between the number's line (the 16 px line of symbol and number) and the capitals of the word. A box whose middle is the word's (`--c`, from the right line; it ends on the line, its own width is taken off again by the negative margin): the sizer makes the column as wide as the word needs. */
-const UNDER = 'col-start-1 row-start-2 mt-u12 -ml-[calc(2*var(--c))] flex w-[calc(2*var(--c))] justify-center';
+/** What stands under a number: 12 px of ink between the number's line (the 16 px line of symbol and number) and the capitals of the word. A box whose middle is the word's (`--c`, from the right line; it ends on the line, its own width is taken off again by the negative margin): the sizer makes the column as wide as the word needs. Its height is the 10 px of the capitals (a whole number: the trimmed text is 9.86 and a fractional row height shifts everything below by a fraction, which Chromium snaps to a whole pixel on one element and not on the next). */
+const UNDER = 'col-start-1 row-start-2 mt-u12 -ml-[calc(2*var(--c))] flex h-2.5 w-[calc(2*var(--c))] items-center justify-center';
 /** A word reaching more than 8 px past the right line moves left, with its symbol and number (`--shift`, TargetRows measures it; where nothing did, the word alone: `50%` is half of it). */
 const SHIFT = { translate: 'calc(-1 * var(--shift, max(0px, 50% - var(--c) - .5rem)))' } as const;
 /**
@@ -213,7 +216,7 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
     <span data-figure="" className="relative grid shrink-0 grid-cols-[minmax(var(--fig-min,0px),auto)] grid-rows-[1rem] justify-items-end">
       {/* The unseen sizer: as far left of the right line as the entry's widest word reaches (`--word-reach`, TargetRows measures the words), so every figure of the entry has one column. */}
       <span aria-hidden="true" className="invisible col-start-1 row-start-1 h-0 w-(--word-reach,0px)" />
-      <span data-group="" style={{ marginLeft: `${-(edge + LEAD_PAD) / 16}rem`, translate: 'var(--shift-t, none)' }} className="col-start-1 row-start-1 flex items-center">
+      <span data-group="" style={{ marginLeft: `calc(${-(edge + LEAD_PAD) / 16}rem - var(--lead, 0px))`, translate: 'var(--shift-t, none)' }} className="col-start-1 row-start-1 flex items-center">
         {(room || marks.length > 0) && <span data-marks="" className="flex w-(--marks,0rem) shrink-0 items-center gap-0.5">{marks.map((m) => <ConsequenceMark key={m} kind={m} tip={markTip(m, !many && !heal && types.length === 1 ? types[0] : undefined)} className={MARK_AREA} pointer />)}</span>}
         <span data-symbols="" className={cn('flex w-(--sym,1.25rem) shrink-0 items-center', !left && 'invisible')}>
           <span className={cn('mr-u4 flex w-4 justify-end', stack && 'flex-col items-end gap-u4')}>
@@ -445,7 +448,13 @@ function cellOf(row: CombatTargetRow, look: ReturnType<typeof outcomeLook>, own:
 
 interface RowPlan { took: Took | null; split: readonly TypeTook[] | undefined; /** Its outcome stands left of the hairline. */ left: boolean }
 
-function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = false, lone = false, ringOf, actionOf, own, leftCol, signs, symRows, first, last }: Omit<RowsProps, 'rows' | 'rolled' | 'splitOf'> & { row: CombatTargetRow; plan: RowPlan; /** Some number of the column has a symbol left of it (else the slot is not drawn, so the column is no wider than its group). */ symRows: boolean; /** Some row of the entry has its outcome left of the hairline: the column stands in every row. */ leftCol: boolean; /** Some row of the entry has a sign: the column of signs stands between the outcome and the hairline. */ signs: boolean; /** First / last of its deed: the head's rule or the card's edge already hold 4 px of the 16. */ first: boolean; last: boolean }) {
+/** The word under a row's number or in its place: its type (where the log says it in the rows) or its condition. */
+function wordOf(row: CombatTargetRow, took: Took | null, acting: boolean, wordIn: WordIn, lone: boolean, own: RowsProps['own']): string | null {
+  const empty = took === null && !acting ? cellOf(row, outcomeLook(), own) : null;
+  return (took && (wordIn === 'rows' || lone) ? typeWord(took.parts ?? [], took.heal === true) : null) ?? empty?.word ?? null;
+}
+
+function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = false, lone = false, ringOf, actionOf, own, leftCol, signs, symRows, bare, first, last }: Omit<RowsProps, 'rows' | 'rolled' | 'splitOf'> & { row: CombatTargetRow; plan: RowPlan; /** Some number of the column has a symbol left of it (else the slot is not drawn, so the column is no wider than its group). */ symRows: boolean; /** Bare numbers only, no symbol, no word (Meteor Swarm): the hairline stands 12 px of ink from the widest number (px: the empty edge of its box, and the 0.6 of a symbol-less group's margin), not on the common line. */ bare: number | null; /** Some row of the entry has its outcome left of the hairline: the column stands in every row. */ leftCol: boolean; /** Some row of the entry has a sign: the column of signs stands between the outcome and the hairline. */ signs: boolean; /** First / last of its deed: the head's rule or the card's edge already hold 4 px of the 16. */ first: boolean; last: boolean }) {
   const { took, split } = plan;
   const roll = attack || !row.roll ? undefined : rolls.find((r) => r.id === row.roll?.rollId);
   const dice = attack || !row.roll ? null : roll ? <DiceLine roll={roll} kind="save" /> : d20Parts(row.roll, rolls, 'save').dice;
@@ -453,7 +462,7 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
   const acting = actionOf?.(row);
   const empty = took === null && !acting ? cellOf(row, look, own) : null;
   const states = own ? [own.line] : statesOf(row, stage, empty?.word != null);
-  const word = (took && (wordIn === 'rows' || lone) ? typeWord(took.parts ?? [], took.heal === true) : null) ?? empty?.word ?? null;
+  const word = wordOf(row, plan.took, !!acting, wordIn, lone, own);
   // A number with its word under it is a group taller than the ring: the row grows with it.
   const under = word !== null;
   const hasRoll = !attack && row.roll !== null;
@@ -496,7 +505,9 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
           <span data-pairs="" className="flex flex-col justify-center @min-[28rem]:flex-row @min-[28rem]:items-center @min-[28rem]:gap-2">
             {pairs.map((x) => <span key={x.type} className="flex items-center gap-u4"><ConsequenceMark kind={x.mark} tip={markTip(x.mark, x.type)} className={PAIR_AREA} pointer /><DamageTypeIcon type={x.type} size={16} named /></span>)}
           </span>
-          {stack && stackSigns.length > 0 && (
+          {/* One sign beside a stack stands on the row's middle, as a sign beside a single symbol does; two stand each at the height of its type. */}
+          {stack && stackSigns.length === 1 && <ConsequenceMark kind={stackSigns[0].mark} tip={markTip(stackSigns[0].mark, stackSigns[0].type)} className={MARK_AREA} pointer />}
+          {stack && stackSigns.length > 1 && (
             <span data-stack-signs="" className="flex flex-col gap-u4">
               {stack.map((t) => { const x = stackSigns.find((p) => p.type === t); return <span key={t} className="flex h-3.5 w-4 items-center justify-center">{x && <ConsequenceMark kind={x.mark} tip={markTip(x.mark, x.type)} className={STACK_AREA} pointer />}</span>; })}
             </span>
@@ -505,7 +516,7 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
       )}
       {/* The damage column's own hairline, as tall as the row (the ring's height, the text block's), in every row of every entry with creatures: the cell right of it always says something (a number, a control, a dash, the outcome, the effect). */}
       <span aria-hidden="true" data-column-line="" className={cn('w-px self-stretch bg-ink/12', signs ? 'ml-1' : 'ml-2')} />
-      <span style={{ ...(symRows ? {} : { '--sym': '0rem' }), '--fig-min': FIG_MIN } as CSSProperties} className={cn('row-trail gap-0! ml-(--fig-pl)', !under && '-my-2')}>
+      <span style={{ ...(symRows ? {} : { '--sym': '0rem' }), '--fig-min': bare === null ? FIG_MIN : '0px', ...(bare === null ? {} : { '--lead': `${bare}px` }) } as CSSProperties} className={cn('row-trail gap-0! ml-(--fig-pl)', !under && '-my-2')}>
         <span className="flex"><Figure {...(took ?? { value: null })} marks={[]} big={lone && took !== null} word={word} inNumber={empty?.node}>{acting || undefined}</Figure></span>
       </span>
     </div>
@@ -538,7 +549,7 @@ const BESIDE = {
 /**
  * How far left of the right line the words of a list reach: a word is centred on its own middle (`--c`), so that middle and half of it. A word that would reach more than
  * 8 px past the line moves left, and symbol and number with it (`--shift` of its figure), so it ends there. The reach of the list is the widest word or moved group; kept in
- * `--word-reach` of the list. Measured (the width of a word is the font's) and kept up to date when a word's size changes (the font arrives).
+ * `--word-reach` of the list, but only where a word does not fit at the common hairline (else 0). Measured (the width of a word is the font's) and kept up to date when a word's size changes (the font arrives).
  */
 function useWordReach(list: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
@@ -547,6 +558,7 @@ function useWordReach(list: RefObject<HTMLDivElement | null>) {
     const words = [...el.querySelectorAll<HTMLElement>('[data-type-word]')];
     const measure = () => {
       let reach = 0;
+      let wide = false;
       for (const w of words) {
         const figure = w.closest<HTMLElement>('[data-figure]');
         const group = figure?.querySelector<HTMLElement>('[data-group]');
@@ -557,9 +569,12 @@ function useWordReach(list: RefObject<HTMLDivElement | null>) {
         figure.style.setProperty('--shift', `${shift}px`);
         // A transform only where a group really moves: a transformed layer sets its text a half pixel off.
         if (shift > 0) figure.style.setProperty('--shift-t', `${-shift}px 0`); else figure.style.removeProperty('--shift-t');
-        reach = Math.max(reach, middle + shift + width / 2 - WORD_EDGE, group.offsetWidth + shift);
+        const own = middle + shift + width / 2 - WORD_EDGE;
+        // Two places only: the common hairline, or 12 px of ink from the widest word of the entry.
+        if (own > COMMON_INK + WORD_SLACK) wide = true;
+        reach = Math.max(reach, own, group.offsetWidth + shift);
       }
-      el.style.setProperty('--word-reach', `${reach}px`);
+      el.style.setProperty('--word-reach', `${wide ? reach : 0}px`);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
@@ -585,12 +600,16 @@ export const TargetRows = ({ rows, ...rest }: RowsProps) => {
   const leftCol = rows.some((r, i) => plans[i].left && outcomeFor(r) !== null);
   const signs = plans.some((p) => (p.took?.marks?.length ?? 0) + (p.took?.pairs?.length ?? 0) > 0);
   const symRows = plans.some((p) => p.took !== null && leftSymbol(p.took.parts, p.took.heal === true, false));
+  // Bare numbers only (no symbol, no word): the box of the widest number has an empty edge each side, taken off so its INK stands 12 px from the hairline (round 12).
+  const figures = plans.flatMap((p) => (p.took?.value != null ? [String(p.took.value).length] : []));
+  const bare = !symRows && figures.length > 0 && !rows.some((r, i) => wordOf(r, plans[i].took, !!rest.actionOf?.(r), rest.wordIn ?? 'head', lone, rest.own) !== null)
+    ? (Math.max(1.6, Math.max(...figures) * 0.8) * 16 - Math.max(...figures) * 9.6) / 2 + CANON_EDGE + LEAD_PAD : null;
   return (
     <div ref={list} data-targets="">
       {rows.map((row, i) => (
         <div key={row.key}>
           {i > 0 && <div data-target-line="" className="ml-[calc(var(--row-ring)+var(--row-lead-gap))] border-t border-ink/12" />}
-          <TargetRow row={row} plan={plans[i]} leftCol={leftCol} signs={signs} symRows={symRows} first={i === 0} last={i === rows.length - 1} {...more} />
+          <TargetRow row={row} plan={plans[i]} leftCol={leftCol} signs={signs} symRows={symRows} bare={bare} first={i === 0} last={i === rows.length - 1} {...more} />
         </div>
       ))}
     </div>
