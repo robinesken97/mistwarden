@@ -61,3 +61,25 @@ export const DISPOSITION_PICKED = {
   neutral: 'bg-token-neutral/20 font-semibold text-token-neutral-ink ring-1 ring-inset ring-token-neutral/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]',
   hostile: 'bg-token-hostile/20 font-semibold text-token-hostile-ink ring-1 ring-inset ring-token-hostile/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]',
 } as const;
+
+/**
+ * A creature's attitude towards the adventurers as the rules name it (DMG, social interaction): Friendly,
+ * Indifferent or Hostile. The stored value stays 'neutral'; only the word the UI shows is "Indifferent".
+ */
+export const DISPOSITION_WORDS = { friendly: 'Friendly', neutral: 'Indifferent', hostile: 'Hostile' } as const;
+export type DispositionValue = keyof typeof DISPOSITION_WORDS;
+
+/** The choices of a disposition picker, in the order the rules list them. */
+export const DISPOSITION_OPTIONS = (Object.keys(DISPOSITION_WORDS) as DispositionValue[]).map((v) => [v, DISPOSITION_WORDS[v]] as const);
+
+/** The word for a stored disposition; the value itself where it is not one of the three. */
+export const dispositionWord = (disposition: string): string => (DISPOSITION_WORDS as Record<string, string>)[disposition] ?? disposition;
+
+/**
+ * The shape cue a map token carries beside its name (colour alone fails red/green colour blindness and art in the
+ * rim's own colour): the disposition of a creature, none for a player's token, an object or a token with no disposition.
+ */
+export function dispositionCue(type: string | null | undefined, disposition: string | null | undefined): DispositionValue | null {
+  if (type !== 'npc') return null;
+  return disposition === 'hostile' || disposition === 'friendly' || disposition === 'neutral' ? disposition : null;
+}

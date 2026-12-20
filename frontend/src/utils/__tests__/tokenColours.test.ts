@@ -6,7 +6,7 @@
  * compares the map with the same constants would pass whatever they were.
  */
 import { describe, it, expect } from 'vitest';
-import { TOKEN_HUES, HP_HUES, TEMP_HP_FILL, hpTier, tokenKind } from '../tokenColours';
+import { TOKEN_HUES, HP_HUES, TEMP_HP_FILL, DISPOSITION_OPTIONS, dispositionCue, dispositionWord, hpTier, tokenKind } from '../tokenColours';
 
 const hex = (channels: string) => `#${channels.split(' ').map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
 
@@ -34,5 +34,20 @@ describe('which colour a token is', () => {
     expect(tokenKind('object', 'neutral')).toBe('neutral');
     expect(tokenKind('npc', null)).toBe('object');
     expect(tokenKind('object', undefined)).toBe('object');
+  });
+});
+
+describe('disposition words and the name plate cue', () => {
+  it('shows the rules words, "Indifferent" for the stored neutral', () => {
+    expect(DISPOSITION_OPTIONS.map(([, word]) => word)).toEqual(['Friendly', 'Indifferent', 'Hostile']);
+    expect(dispositionWord('neutral')).toBe('Indifferent');
+    expect(dispositionWord('odd')).toBe('odd');
+  });
+  it('cues a creature by its disposition and nothing else', () => {
+    expect(dispositionCue('npc', 'hostile')).toBe('hostile');
+    expect(dispositionCue('npc', 'neutral')).toBe('neutral');
+    expect(dispositionCue('npc', null)).toBeNull();
+    expect(dispositionCue('player', 'friendly')).toBeNull();
+    expect(dispositionCue('object', 'hostile')).toBeNull();
   });
 });
