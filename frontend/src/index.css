@@ -7,6 +7,7 @@
    for the sm: layouts, too short for a window's margins and chrome. Sorted
    after the breakpoints, so `sm:p-4 short:p-0` is p-0 on such a screen. */
 @custom-variant short (@media (max-height: 499.98px));
+@custom-variant light (&:where([data-scheme='light'], [data-scheme='light'] *));
 
 @theme {
   /* ── Semantic theme colors, from the --rgb-* channels below ── */
@@ -731,6 +732,38 @@ select:not([multiple], [size]) {
   background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
+/* The round symbol discs (SymbolDisc, OptionIcon): dark with a white symbol on a dark theme. A light theme turns them over: the theme's fill, the symbol in its ink, the ring darkened
+   toward the ink so it shows 3:1 on paper. The map's tokens (map/tokenSymbols.ts) stay dark in every theme: the map does not follow the theme. */
+:root {
+  --disc-centre: #3b3752;
+  --disc-edge: #15141c;
+  --disc-ink: #fff;
+  --disc-outline: rgb(0 0 0 / 0.5);
+}
+.symbol-disc {
+  --disc-ring: var(--ring);
+  --disc-glyph: color-mix(in srgb, var(--ring) 28%, white);
+}
+[data-scheme='light'] {
+  --disc-centre: rgb(var(--rgb-bg-surface-light));
+  --disc-edge: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
+  --disc-ink: rgb(var(--rgb-ink));
+  --disc-outline: rgb(var(--rgb-ink) / 0.16);
+}
+/* The symbol files are white pictures: one filter paints them in the theme's ink, no second set. applyThemeColors (themes.ts) makes the filter and
+   gives it the ink, with the scheme it sets, so a light page always has it. */
+[data-scheme='light'] .symbol-disc img { filter: url(#ms-symbol-ink); }
+/* The ring keeps its hue and its chroma and gives up only lightness, down to 0.6 (OKLCH): about 3:1 on every light theme's paper and fill. The school's colour stays the school's.
+   A browser without relative colours keeps the mix toward the ink. The OKLCH value sits behind @supports, not after the mix: a custom property takes any
+   value, so a second declaration it cannot compute would win the cascade and leave the ring (box-shadow) and the glyph without a colour. */
+[data-scheme='light'] .symbol-disc {
+  --disc-ring: color-mix(in srgb, var(--ring) 58%, rgb(var(--rgb-ink)));
+  --disc-glyph: color-mix(in srgb, var(--disc-ring) 70%, rgb(var(--rgb-ink)));
+}
+@supports (color: oklch(from red min(l, 0.6) c h)) {
+  [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
+}
+
 [data-scheme='light'] { --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink))); }
 
 [data-scheme='light'] select:not([multiple], [size]) {
@@ -1275,6 +1308,20 @@ select:not([multiple], [size]) {
   color: var(--type);
   border: 1px solid color-mix(in srgb, var(--type) 55%, transparent);
   background: color-mix(in srgb, var(--type) 14%, transparent);
+}
+/* A light theme's pill: the same hue, a fuller fill, the ring's own edge (3:1 on paper) and darker words (4.5:1 on the pill). */
+[data-scheme='light'] .library-row-type {
+  color: color-mix(in srgb, var(--type) 45%, rgb(var(--rgb-ink)));
+  border-color: color-mix(in srgb, var(--type) 58%, rgb(var(--rgb-ink)));
+  background: color-mix(in srgb, var(--type) 30%, rgb(var(--rgb-bg-surface-light)));
+}
+/* Behind @supports and not as a second declaration: a value with var() is only checked once computed, so a browser without relative colours
+   would drop the colour to the inherited one and the border to currentColor instead of keeping the mix above. */
+@supports (color: oklch(from red min(l, 0.6) c h)) {
+  [data-scheme='light'] .library-row-type {
+    color: oklch(from var(--type) min(l, 0.46) c h);
+    border-color: oklch(from var(--type) min(l, 0.6) c h);
+  }
 }
 /* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
    flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries

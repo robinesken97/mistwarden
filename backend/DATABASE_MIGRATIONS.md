@@ -290,6 +290,15 @@ about; the list is not exhaustive.
   moment after each change and reads it at start; null is no fight. It only adds
   a nullable column: no row changes, and an earlier release ignores it (and keeps
   the fight in memory only, as before).
+- `20261220120000_retired_themes` - Four preset themes instead of seventeen:
+  where `SystemSettings.themeId` or the `themeId` key of `User.preferences`
+  names one of the thirteen retired themes, it becomes the theme that took its
+  place (light stays light, dark stays dark; the table is `RETIRED_THEME_IDS` in
+  `src/validators/appearance.ts`). Only that key changes; `custom`, a current id
+  and an unknown id stay. It runs by itself with the other migrations, and a
+  second run changes nothing (`src/__tests__/retiredThemesMigration.test.ts`).
+  An earlier release paints the four themes it still knows, and the app reads a
+  retired id it meets anywhere else as its successor.
 
 ## Data migrations (one-off scripts)
 

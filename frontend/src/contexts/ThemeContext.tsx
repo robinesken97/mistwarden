@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-20: a retired theme is cached as the one that took its place.
 // Modified for Mistwarden on 2026-11-24: the tab shows Mistwarden when the instance has no name.
 /**
  * Theme Context — two-layer model
@@ -21,6 +22,7 @@ import type { AppearanceSettings, UserPreferences } from '@/types';
 import {
   getThemeById,
   getFontById,
+  currentThemeId,
   applyThemeColors,
   applyFont,
   buildCustomThemeColors,
@@ -267,7 +269,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
       // Cache for flash prevention on next reload.
       writeUserThemeCache({
-        themeId: themeId,
+        // A retired theme's id is cached as the one that took its place (themes.ts RETIRED_THEMES); an id cached before reads the same.
+        themeId: themeId === undefined ? undefined : currentThemeId(themeId),
         fontId: fontId,
         customThemeColors: prefs.themeId === 'custom' ? prefs.customThemeColors ?? null : null,
       });
