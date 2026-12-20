@@ -60,7 +60,8 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     const rest = term.label.toLowerCase().startsWith(term.key) ? term.label.slice(term.key.length) : '';
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} />{rest}</span>;
   }
-  return <span data-term={term.kind ?? 'plain'} className="whitespace-nowrap text-ink-secondary">{symbolOf(term)}{term.label}</span>;
+  // A die's dice are a figure like an amount: bold, in ink.
+  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : 'text-ink-secondary')}>{symbolOf(term)}{term.label}</span>;
 }
 
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */
