@@ -212,9 +212,48 @@ describe('starting combat', () => {
     });
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
-    const [hero, goblin] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
+    // Sorted by name inside the one group: Goblin, then Hero.
+    const [goblin, hero] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
     expect(hero.querySelector('.row-line')).toBeNull();
     expect(goblin.querySelector('.row-line')).toHaveTextContent('Down');
+  });
+
+  it('lists the creatures under Party, Friendly, Indifferent and Hostile with their counts, names sorted, and no head for one group alone', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [
+        entry('o10', 'Ogre 10', 5, { disposition: 'hostile' }), entry('w', 'Wisp', 9, { disposition: 'neutral' }), entry('o2', 'Ogre 2', 6, { disposition: 'hostile' }),
+        entry('h', 'Hero', 18, { type: 'player', disposition: 'friendly' }), entry('m', 'Mule', 4, { disposition: 'friendly' }),
+      ],
+    });
+    const { unmount } = render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Party1', 'Friendly1', 'Indifferent1', 'Hostile2']);
+    expect(within(dialog).getAllByRole('switch').map((sw) => sw.getAttribute('aria-label'))).toEqual(
+      ['Hero surprised', 'Mule surprised', 'Wisp surprised', 'Ogre 2 surprised', 'Ogre 10 surprised']);
+    unmount();
+
+    useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('a', 'Ogre', 5, { disposition: 'hostile' }), entry('b', 'Troll', 4, { disposition: 'hostile' })] });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    expect(within(screen.getByRole('dialog')).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
+  });
+
+  it('sends the tokenId of the creature whose switch was pressed, whatever group it stands in', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('t-ogre', 'Ogre', 5, { disposition: 'hostile' }), entry('t-hero', 'Hero', 18, { type: 'player', disposition: 'friendly' }), entry('t-mule', 'Mule', 4, { disposition: 'friendly' })],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Ogre surprised' }));
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Mule surprised' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Start Combat/ }));
+    expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['t-ogre', 't-mule'] });
   });
 
   it('starts at once under the 2024 surprise rule', () => {

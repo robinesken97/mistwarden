@@ -80,4 +80,56 @@ describe('TokenTransferConfirmation', () => {
       unmount();
     }
   });
+  describe('in groups', () => {
+    const mixed = [
+      { id: 'o1', name: 'Ogre 10', type: 'npc', disposition: 'hostile', layer: 'token' },
+      { id: 'w', name: 'Wisp', type: 'npc', disposition: 'neutral', layer: 'token' },
+      { id: 'o2', name: 'Ogre 2', type: 'npc', disposition: 'hostile', layer: 'token' },
+      { id: 'a', name: 'Aria', type: 'player', disposition: 'friendly', layer: 'token' },
+      { id: 'm', name: 'Mule', type: 'npc', disposition: 'friendly', layer: 'token' },
+    ] as unknown as Token[];
+    const group = () => screen.getByRole('group', { name: 'Tokens to bring' });
+
+    it('lists Party, Friendly, Indifferent and Hostile under heads with their counts, names sorted inside', () => {
+      show(false, mixed);
+      expect(within(group()).getAllByRole('heading').map((h) => h.textContent)).toEqual(['Party1', 'Friendly1', 'Indifferent1', 'Hostile2']);
+      const names = within(group()).getAllByRole('checkbox').filter((c) => !/, all \d/.test(c.getAttribute('aria-label') ?? '')).map((c) => c.closest('label')?.querySelector('.row-title')?.textContent);
+      expect(names).toEqual(['Aria', 'Mule', 'Wisp', 'Ogre 2', 'Ogre 10']);
+    });
+
+    it('shows no head for one group alone', () => {
+      show(false, mixed.filter((t) => t.disposition === 'hostile'));
+      expect(within(group()).queryAllByRole('heading')).toHaveLength(0);
+      expect(within(group()).getAllByRole('checkbox')).toHaveLength(2);
+    });
+
+    it("checks and clears a whole group from its head, which is checked only while all of the group is", () => {
+      const { onConfirm } = show(false, mixed);
+      const head = within(group()).getByRole('checkbox', { name: 'Hostile, all 2' });
+      const ogre2 = within(group()).getByRole('checkbox', { name: /Ogre 2/ });
+      expect(head).not.toBeChecked();
+      fireEvent.click(head);
+      expect(head).toBeChecked();
+      expect(ogre2).toBeChecked();
+      expect(within(group()).getByRole('checkbox', { name: /Wisp/ })).not.toBeChecked();
+      fireEvent.click(ogre2);
+      expect(head).not.toBeChecked();
+      fireEvent.click(head);
+      expect(ogre2).toBeChecked();
+      fireEvent.click(head);
+      expect(within(group()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+      fireEvent.click(within(group()).getByRole('checkbox', { name: 'Party, all 1' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
+      expect(onConfirm).toHaveBeenCalledWith(['a']);
+    });
+
+    it('keeps Select all and Select none across the groups', () => {
+      show(false, mixed);
+      fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+      expect(within(group()).getByRole('checkbox', { name: 'Hostile, all 2' })).toBeChecked();
+      expect(within(group()).getByRole('checkbox', { name: 'Party, all 1' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
+      expect(within(group()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+    });
+  });
 });
