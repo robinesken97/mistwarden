@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (the attack request builders)
+- A creature's stat block attack sent as a combat request names its action as a weapon attack names its weapon ("attacks Bob with Scimitar"), masked where the creature is; a versatile weapon held in both hands for a melee attack rolls its two-handed damage line, never by a guess from a missing property.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

@@ -229,6 +229,63 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
   });
 });
 
+describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use', () => {
+  // A stored row as the sheet keeps it (the Longsword template, a worked-out row made manual): the one-handed dice first, the two-handed line after.
+  const longsword = {
+    name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5, properties: ['versatile (1d10)'], ability: 'str' as const,
+    additionalDamage: [{ label: 'Two-handed', damageRoll: '1d10+3', damageType: 'slashing' }],
+  };
+  const sent = (attack: Parameters<typeof weaponAttackRequest>[2], o?: Parameters<typeof weaponAttackRequest>[3]) => {
+    const built = weaponAttackRequest(ctx, 't', attack, o);
+    if (!built.ok) throw new Error(built.reason);
+    return built.request;
+  };
+
+  it('both hands: the two-handed line, with the melee weapon\'s critical dice and the grip Great Weapon Fighting reads', () => {
+    expect(sent({ ...longsword, hands: 2 })).toMatchObject({
+      damage: { expression: '1d10+3', parts: [{ expression: '1d10+3', type: 'slashing' }], weapon: true },
+      weaponAttack: { range: 5, twoHanded: true },
+    });
+  });
+
+  it('one hand, or a row that does not say: the one-handed dice; the grip is never read from a property', () => {
+    for (const hands of [1, undefined] as const) {
+      const request = sent({ ...longsword, hands });
+      expect(request.damage).toEqual({ expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }], weapon: true });
+      expect(request.weaponAttack).not.toHaveProperty('twoHanded');
+    }
+  });
+
+  it('in one hand the two-handed line is never taken, also where it is the only one', () => {
+    const { damageRoll: _roll, ...onlyTwo } = longsword;
+    expect(sent({ ...onlyTwo, hands: 1 })).not.toHaveProperty('damage');
+    expect(sent({ ...onlyTwo, hands: 2 }).damage).toMatchObject({ expression: '1d10+3', weapon: true });
+  });
+
+  it('a worked-out row in both hands already rolls the two-handed dice and has no second line: it stays as it is', async () => {
+    const data = { ...fighter, inventory: [{ name: 'Longsword', equipped: true, hands: 2 }] } as unknown as FifthEditionCharacterData;
+    const { attack, damage } = await rolledByList(data, 'Longsword');
+    expect(attack.additionalDamage).toBeUndefined();
+    const request = sent({ ...attack, hands: 2 });
+    expect(request.damage).toMatchObject({ expression: damage[0], weapon: true });
+    expect(request.damage?.expression).toMatch(/^1d10/);
+  });
+
+  it('a versatile weapon thrown from both hands is a ranged attack: the one-handed dice, no grip', () => {
+    const spear = { ...longsword, name: 'Spear', damageRoll: '1d6+3', damageType: 'piercing', properties: ['thrown (20/60)', 'versatile (1d8)'], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }], hands: 2 as const };
+    const request = sent(spear, { situation: { thrownRange: 20 } });
+    expect(request.damage).toEqual({ expression: '1d6+3', parts: [{ expression: '1d6+3', type: 'piercing' }] });
+    expect(request.weaponAttack).toEqual({ range: 20, properties: spear.properties, ability: 'str' });
+  });
+
+  it('a rider\'s dice ride on the two-handed line as on the first: the weapon\'s own dice stay the first part', () => {
+    const smite = { name: 'Divine Smite', damage: { expression: '+2d8', dice: 2, sides: 8, bonus: 0, label: 'Divine Smite' }, effectName: 'Divine Smite', on: true, type: 'radiant' as const, effectId: 'fx-1' };
+    expect(sent({ ...longsword, hands: 2, riders: [smite] }).damage).toEqual({
+      expression: '1d10+3+2d8', parts: [{ expression: '1d10+3', type: 'slashing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+    });
+  });
+});
+
 describe('a thrown weapon, as the sheet calls the builder: the attack list\'s row, the inventory row\'s hand use, the throw\'s range', () => {
   const holding = (name: string) => ({ ...fighter, inventory: [{ name, equipped: true, hands: 2 }] }) as unknown as FifthEditionCharacterData;
   it.each(['Spear', 'Trident'])('a %s held in both hands and thrown is a ranged weapon attack: no melee flag, no grip, the throw\'s range', async (name) => {
@@ -248,12 +305,27 @@ describe('a thrown weapon, as the sheet calls the builder: the attack list\'s ro
 });
 
 describe('the weapon\'s name', () => {
-  it('goes with a weapon attack for the log, as the sheet names the row; a creature\'s action and a spell carry none', async () => {
+  it('goes with a weapon attack for the log, as the sheet names the row; a spell carries none', async () => {
     const { attack } = await rolledByList(fighter, 'Greatsword');
     const built = weaponAttackRequest(ctx, 't', attack);
     expect(built.ok && built.request.weapon).toEqual({ name: 'Greatsword' });
     expect(weaponAttackRequest(ctx, 't', { name: '  ', attackBonus: 2 })).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
     expect(weaponAttackRequest(ctx, 't', { name: 'x'.repeat(201), attackBonus: 2 })).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
+  });
+
+  it('goes with a creature\'s attack action as the stat block names it, as a weapon attack\'s does; a save action carries none', () => {
+    const hit = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.';
+    const built = creatureActionRequest(gm, { name: ' Scimitar ', description: hit }, ['tok-pc']);
+    expect(built.ok && built.request.kind === 'attack' && built.request.weapon).toEqual({ name: 'Scimitar' });
+    // A player's creature too: the name is the log's, not the DM's.
+    const theirs = creatureActionRequest(ctx, { name: 'Bite', description: hit }, ['tok-orc']);
+    expect(theirs.ok && theirs.request.kind === 'attack' && theirs.request.weapon).toEqual({ name: 'Bite' });
+    // The same limits as a weapon attack's: no empty name, none over the validator's length.
+    for (const name of ['  ', 'x'.repeat(201)]) {
+      expect(creatureActionRequest(gm, { name, description: hit }, ['tok-pc'])).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
+    }
+    const breath = { name: 'Fire Breath', description: 'Each creature must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' };
+    expect(creatureActionRequest(gm, breath, ['a'])).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
   });
 });
 
