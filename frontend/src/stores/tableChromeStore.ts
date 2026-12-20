@@ -31,6 +31,8 @@ interface TableChromeState {
   libraryTab: LibraryTabPanel | null;
   /** What a Library panel's close does on the wide layout: back to the tab under it, or fold the panel; null: an X (compact sheet). */
   libraryClose: { back: string } | 'fold' | null;
+  /** The Party tab is on screen. Off it, it lives on (tableHosts.tsx), but a number typed there and never applied goes. */
+  partyShown: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   panelHeader: null,
   mapCover: 0,
   libraryClose: null,
+  partyShown: true,
   ...storedLibrary(),
 }));
 

@@ -160,6 +160,13 @@ describe('the tabs and their panel', () => {
     expect(partySlot.className.split(/\s+/)).not.toContain('invisible');
     expect(screen.getByText('Session part').closest('.absolute')!.className.split(/\s+/)).toContain('invisible');
     expect(useGameStore.getState().sessionShown).toBe(false);
+    // The roster drops a number typed and never applied once the tab is off the screen: another tab, or folded.
+    expect(useTableChrome.getState().partyShown).toBe(true);
+    fireEvent.click(tab('Dice'));
+    expect(useTableChrome.getState().partyShown).toBe(false);
+    fireEvent.click(tab('Party'));
+    fireEvent.click(tab('Party'));
+    expect(useTableChrome.getState().partyShown).toBe(false);
   });
 
   it('folds on the panel’s Fold button, and keeps the choice for the next visit', () => {

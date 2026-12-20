@@ -72,8 +72,11 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
+// The title holds a system pill after its last word, so a name is found by the title's own text.
+const rowNamed = (name: string) => screen.findByText((_, el) => !!el?.classList.contains('row-title') && !!el.textContent?.startsWith(name));
+
 async function rightClick(name: string) {
-  fireEvent.contextMenu(await screen.findByText(name), { clientX: 40, clientY: 60 });
+  fireEvent.contextMenu(await rowNamed(name), { clientX: 40, clientY: 60 });
 }
 
 const EVERY_ITEM = [
