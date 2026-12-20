@@ -55,8 +55,8 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
     <div role="group" aria-label="Change hit points" data-hp-panel
       className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-      {/* The tile says HP: the full name stands here, as the Armor Class panel's (touch has no tooltip on a tile that opens this). */}
-      <span className={cn(TILE_LABEL, CAP, 'basis-full')}>Hit Points</span>
+      {/* The tile says HP: the full name stands here, as the Armor Class panel's (touch has no tooltip on a tile that opens this). A whole-pixel height keeps the rows below off half pixels. */}
+      <span className={cn(TILE_LABEL, CAP, 'h-2.5 basis-full')}>Hit Points</span>
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="hp-amount" className={cn(TILE_LABEL, CAP, 'mr-1')}>Amount</label>
         <input id="hp-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" autoFocus

@@ -1283,6 +1283,77 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
 });
 
 /**
+ * A creature's stat block action named by the action (frontend utils/combatRequests.ts creatureActionRequest): the
+ * request carries `weapon.name` as a weapon attack's does, with no `weaponAttack` and no `damage.weapon` (the builder's
+ * stored `creatureBite`). Its name follows the weapon's rules: the orc's open action on Bob reaches every member, the
+ * GM's secret one no member, and the action of a creature a member is not sent reaches them in no form, live, in the dice
+ * history, the re-send after a reload or the AI summary.
+ */
+describe('a creature\'s stat block action named by the action, one secret, one by a creature the players are not sent', () => {
+  const OPEN_ACTION = `Rusted cleaver ${runId}`;
+  const SECRET_ACTION = `Gut hook ${runId}`;
+  const MASKED_ACTION = `Lurker bite ${runId}`;
+  /** As creatureActionRequest builds an attack action: the bonus, the damage parts, the action's name; nothing of a weapon's grip or range. */
+  const action = (actorTokenId: string, targetTokenId: string, total: number, name: string, extra: Record<string, unknown> = {}) => ({
+    kind: 'attack', mapId, actorTokenId, targetTokenId, roll: { expression: `1d1+${total - 1}` },
+    damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] }, weapon: { name }, ...extra,
+  });
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made3 = { open: '', secret: '', masked: '' };
+  let from = new Date();
+  const ALLOWED_ACTION: Record<string, string[]> = { 'combat.event': ['weapon.name', 'actor.masked'] };
+  const historyOf = async (who: Who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    return JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+  };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    const open = await ask('gm', 'combat.request', action('orc', 'bob', 2, OPEN_ACTION));
+    const secret = await ask('gm', 'combat.request', action('orc', 'bob', 2, SECRET_ACTION, { secret: true }));
+    const masked = await ask('gm', 'combat.request', action(HIDDEN_TOKEN, 'orc', 2, MASKED_ACTION, { secret: false }));
+    for (const reply of [open, secret, masked]) expect(reply).toMatchObject({ ok: true });
+    Object.assign(made3, { open: open.eventId!, secret: secret.eventId!, masked: masked.eventId! });
+    // Each action misses (a total of 2): resolved, or applied once a miss goes straight there (attack-miss-applied).
+    await until(() => Object.values(made3).every((id) => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? '')), 'the three actions resolved');
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  it('sends the GM every action\'s name on the event, and a member the masked actor\'s event, so the checks below are meaningful', () => {
+    expect(Object.values(made3).map((id) => last('gm', id)?.weapon?.name)).toEqual([OPEN_ACTION, SECRET_ACTION, MASKED_ACTION]);
+    expect(MEMBERS.some((who) => last(who, made3.masked) !== undefined)).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist: the action\'s name is the weapon\'s path', (who) => {
+    const allowed = ALLOWED(false)[who];
+    for (const [event, list] of Object.entries(ALLOWED_ACTION)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
+    expect(outsideAllowlist(acted[who], allowed)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads the open action\'s name, and the secret one\'s and the masked creature\'s nowhere', async (who) => {
+    expect(last(who, made3.open)?.weapon).toEqual({ name: OPEN_ACTION });
+    expect(combatEvents(acted[who], made3.secret)).toEqual([]);
+    const copy = last(who, made3.masked);
+    if (copy) expect(copy.actor).toMatchObject({ masked: true });
+    const history = await historyOf(who);
+    const resent = JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]));
+    const summary = await visibleLog(campaignId, ids[who], false, from, new Date());
+    for (const name of [SECRET_ACTION, MASKED_ACTION]) {
+      expect(JSON.stringify(acted[who])).not.toContain(name);
+      expect(history).not.toContain(name);
+      expect(resent).not.toContain(name);
+      expect(summary).not.toContain(name);
+    }
+  });
+});
+
+/**
  * A crossing card (services/areaTriggers.ts proposeCrossing, dropStaleCrossings), the last stretch: the GM drags the orc
  * across a GM-only zone with dice in a fight, drags it back (the same card, refreshed, nothing sent), and the turn passes (the
  * card drops); the next turn's crossing is dropped by the fight's end. The GM is sent the card once and its close; no member is sent a thing of it: no card, no close, no roll, no
