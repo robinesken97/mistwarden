@@ -973,3 +973,83 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     expect(all).not.toMatch(/"hooks"|"sourceSpellDC"/);
   });
 });
+
+/**
+ * Found before the release (2026-12-19): a roll copy named its creature to a member the map does not send that creature
+ * (services/dice.ts), live for a plain stat block's combat roll, in the history for an NPC sheet's too. A roll now names
+ * its creature per reader as the combat event names its actor (services/combatEventView.ts). On a lit map with a wall,
+ * the orc (a plain stat block) and the Warden (the GM's NPC sheet) stand east of it and attack Alice's wizard west of it,
+ * and Bob's fighter, obscured, stands west beside her and attacks her too: Alice and Bob are sent the target, not the
+ * orc or the Warden, and Alice is sent Bob's fighter as a shape only. Carl and the spectator are sent no token.
+ */
+describe('a roll for a creature some member is not sent', () => {
+  type Roll = { characterName: string | null; purpose: string | null; label: string | null; combatEventId?: string };
+  const UNKNOWN = 'Unknown creature';
+  const steps = { orc: '', warden: '', bob: '' };
+  /** Each step's creature as each member is told it; null where they are sent none of its rolls. The actor's owner: the GM for the orc and the Warden, Bob for his fighter. */
+  const EXPECTED: Record<keyof typeof steps, Record<Who, string | null>> = {
+    orc: { gm: 'Orc', alice: UNKNOWN, bob: UNKNOWN, carl: null, spec: null },
+    warden: { gm: NPC_NAME, alice: UNKNOWN, bob: UNKNOWN, carl: null, spec: null },
+    bob: { gm: 'Brannoc', alice: UNKNOWN, bob: 'Brannoc', carl: null, spec: null },
+  };
+  const STEPS = Object.keys(steps) as Array<keyof typeof steps>;
+  const named = (rolls: Roll[]) => Object.fromEntries(STEPS.map((s) => [s, [...new Set(rolls.filter((r) => r.combatEventId === steps[s]).map((r) => r.characterName))]]));
+  const want = (who: Who) => Object.fromEntries(STEPS.map((s) => [s, EXPECTED[s][who] === null ? [] : [EXPECTED[s][who]]]));
+  const live = {} as Record<Who, Roll[]>;
+  let from = new Date();
+  const agentOf = async (who: Who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const history = async (who: Who) => ((await (await agentOf(who)).get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] }, ...(t.id === 'bob' && { obscured: true }) } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    for (const [step, by] of [['orc', 'gm'], ['warden', 'gm'], ['bob', 'bob']] as const) {
+      const asked = await ask(by, 'combat.request', attack(step, 'pc', 110));
+      expect({ step, asked }).toMatchObject({ step, asked: { ok: true } });
+      steps[step] = asked.eventId!;
+      await until(() => of('gm', 'dice.rolled').some((p) => (p as Roll).combatEventId === steps[step]), `${step}'s attack roll`);
+    }
+    await barrier();
+    for (const who of WHO) live[who] = heard[who].filter(([e]) => e === 'dice.rolled' || e === 'dice.rolled.secret').map(([, p]) => p as Roll);
+  });
+
+  it.each(WHO)('live: %s reads each creature only where the map sends it to them', (who) => {
+    expect(named(live[who])).toEqual(want(who));
+  });
+
+  it.each(WHO)('in the dice history: %s reads the same names', async (who) => {
+    expect(named(await history(who))).toEqual(want(who));
+  });
+
+  it.each(WHO)('after a rejoin: %s reads the same names', async (who) => {
+    sockets[who].disconnect();
+    await join(who);
+    expect(named(await history(who))).toEqual(want(who));
+  });
+
+  it.each(WHO)('in the AI summary: %s is told no name the history keeps from them', async (who) => {
+    const log = await visibleLog(campaignId, ids[who], who === 'gm', from, new Date());
+    const kept = who === 'gm' ? [] : ['Orc', NPC_NAME, 'Warden', 'Brannoc'].filter((name) => !STEPS.some((s) => EXPECTED[s][who] === name));
+    expect(kept.filter((name) => log.includes(`${name} rolled`) || log.includes(`(${name}`))).toEqual([]);
+    // The summary names an NPC sheet's roll by its token, as stored, to the GM too.
+    if (who === 'gm') for (const name of ['Orc', 'Warden', 'Brannoc']) expect(log).toContain(`${name} rolled`);
+  });
+
+  it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
+    expect((await (await agentOf(who)).get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
+  });
+});
