@@ -88,7 +88,7 @@ describe("the current combatant's row", () => {
     expect(rowOf('Unknown creature')).not.toHaveAttribute('aria-current');
   });
 
-  it("rings the picture in the accent, 2 px apart, in the row's fill; the others have no ring", () => {
+  it("rings the picture in the map's turn gold, in place of its own 2 px border; the others have no ring", () => {
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'h',
       combatants: [entry('v', '', 18), { ...entry('h', 'Hero', 12), imageUrl: '/api/assets/tokens/hero' }],
@@ -96,9 +96,9 @@ describe("the current combatant's row", () => {
 
     render(<InitiativeTracker />);
 
-    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-accent)"]');
+    const ring = (el: HTMLElement) => el.querySelector('[class*="after:border-warning-ink"]');
     expect(ring(rowOf('Hero'))).not.toBeNull();
-    expect(ring(rowOf('Hero'))?.className).toContain('0_0_0_2px_var(--color-fill-on)');
+    expect(ring(rowOf('Hero'))?.className).toContain('after:border-2');
     expect(ring(rowOf('Unknown creature'))).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe("the current combatant's row", () => {
     render(<InitiativeTracker />);
 
     expect(rowOf('Hero')).not.toHaveAttribute('aria-current');
-    expect(document.querySelector('[class*="var(--color-accent)"]')).toBeNull();
+    expect(document.querySelector('[class*="var(--color-warning-ink)"]')).toBeNull();
   });
 });
 
@@ -299,7 +299,7 @@ describe('the tracker from the keyboard', () => {
 // A row's second line is whole parts (Down, the hit points), so one that does not fit beside the other wraps whole to the next
 // line (index.css .library-row-parts) instead of running into the symbols.
 describe("a combatant's second line", () => {
-  it('is a part each for Down and the hit points, the hit points alone for a fighter still up', () => {
+  it('is a part each for the hit points and Down (the state word after the hit points), the hit points alone for a fighter still up', () => {
     useGameStore.getState().setTokens([token('h', 'Hero'), token('g', 'Goblin')]);
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'g',
@@ -311,7 +311,7 @@ describe("a combatant's second line", () => {
     render(<InitiativeTracker />);
 
     const parts = (name: string) => [...screen.getByText(name).closest('.row')!.querySelectorAll('.row-line > .library-row-parts > *')].map((p) => p.textContent);
-    expect(parts('Hero')).toEqual(['Down', 'HP 0/22']);
+    expect(parts('Hero')).toEqual(['HP 0/22', 'Down']);
     expect(parts('Goblin')).toEqual(['HP 7/7']);
   });
 });

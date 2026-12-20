@@ -13,11 +13,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { drawGrid, gridLookOf, gridStroke, GRID_LOOK_DEFAULT } from '../layers/drawGrid';
 import { cellCentre, cellOnMap } from '@/utils/tokenCentre';
 import { drawFog } from '../layers/drawFog';
-import { drawTokens, linkPath, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
+import { drawTokens, linkPath, TOKEN_RINGS_CLEARANCE, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
 import { drawWalls } from '../layers/drawWalls';
-import { badgeOverhang } from '../stateBadges';
+import { badgeLayout, badgeReach } from '../stateBadges';
 import { furnitureScale, drawNamePlate } from '../namePlates';
-import { stateBadges, tokenStates } from '@/utils/tokenStates';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
 import { drawSpiritLayer } from '../layers/drawBackground';
@@ -649,8 +648,8 @@ describe('drawTokens', () => {
       drawTokens(gmCtx, baseTokenState({
         tokens: [hidden], currentTurnTokenId: 'h', isGM: true,
       }), viewport3x3);
-      // The peek ring's two strokes, and the hidden token's dashed ring's two.
-      expect(count(gmCtx, 'stroke')).toBe(4);
+      // The gold ring's two strokes: a hidden token has no ring of its own, only a mark.
+      expect(count(gmCtx, 'stroke')).toBe(2);
     });
 
     it('never reveals an acting token hidden by fog', () => {
@@ -666,7 +665,7 @@ describe('drawTokens', () => {
       expect(count(ctx, 'stroke')).toBe(0);
     });
 
-    it('is a dark band and a gold ring tight round the token: 4 px of dark, 3 px of gold, 1 px of dark edge', () => {
+    it('is a dark band and a gold ring tight round the token: 3 px of dark, 5 px of gold, 1 px of dark edge', () => {
       const ctx = makeMockCtx();
       const strokes: string[] = [];
       const stroke = ctx.stroke.bind(ctx);
@@ -675,8 +674,8 @@ describe('drawTokens', () => {
 
       // The palette's background, then its warning gold (the theme's fallbacks in a test), no hex.
       expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(232, 156, 24)']);
-      // 1x1 token on a 50 px grid, radius 25: the band 25..33 (centre 29, 8 wide), the gold 29..32 (centre 30.5).
-      expect(ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25).map((c) => c.args[2])).toEqual([29, 30.5]);
+      // 1x1 token on a 50 px grid, radius 25: the band 25..34 (centre 29.5, 9 wide), the gold 28..33 (centre 30.5, 5 wide).
+      expect(ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25).map((c) => c.args[2])).toEqual([29.5, 30.5]);
       expect(ctx.calls.filter((c) => c.method === 'stroke').length).toBe(2);
       expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
     });
@@ -696,27 +695,14 @@ describe('drawTokens', () => {
         tokens: [makeToken('a', { disposition: TokenDisposition.HOSTILE })], currentTurnTokenId: 'a',
       }), viewport3x3);
 
-      // The disposition ring is 3 wide (25..28): the band 28..36 (centre 32), the gold centre 33.5.
-      expect(arcRadii(ctx).filter((r) => r > 28)).toEqual([32, 33.5]);
+      // The disposition ring is 3 wide (25..28): the band 28..37 (centre 32.5), the gold centre 33.5.
+      expect(arcRadii(ctx).filter((r) => r > 28)).toEqual([32.5, 33.5]);
     });
 
-    it("moves out past what a state badge reaches over the token's edge, so a badge never covers the ring", () => {
+    it('stays tight when state badges hang over the token\'s edge: they are drawn over the ring, they do not push it out', () => {
       const ctx = makeMockCtx();
-      const token = makeToken('a', { conditions: ['Prone'] });
-      drawTokens(ctx, baseTokenState({ tokens: [token], currentTurnTokenId: 'a' }), viewport3x3);
-
-      const over = badgeOverhang(50, 25, furnitureScale(50), stateBadges(tokenStates(token, [])), false);
-      expect(over).toBeGreaterThan(0);
-      // The band starts exactly where the badge ends.
-      const [bandRadius] = arcRadii(ctx).filter((r) => r > 25);
-      expect(bandRadius).toBeCloseTo(25 + over + 4, 5);
-    });
-
-    it('stays tight where the badges stay inside the token', () => {
-      expect(badgeOverhang(400, 200, 1, [], false)).toBe(0);
-      // A big token: the badges sit in from the rim, at most a few px past it.
-      const big = badgeOverhang(400, 200, 1, [{ kind: 'harmful', icon: 'prone', count: 1 }], false);
-      expect(big).toBeLessThan(4);
+      drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { conditions: ['Prone', 'Blessed'] })], currentTurnTokenId: 'a' }), viewport3x3);
+      expect(arcRadii(ctx).filter((r) => r > 25 && r < 40)).toEqual([29.5, 30.5]);
     });
 
     it('follows the token shape — rounded rect for full-art', () => {
@@ -750,8 +736,27 @@ describe('drawTokens', () => {
       const active = plateOf(true);
       expect(active.fills).toContain('rgb(232, 156, 24)');
       expect(plain.fills).not.toContain('rgb(232, 156, 24)');
-      // Plain: 3 px (at the furniture scale) under the token. Active: under the ring's 8 px and 2 px more.
-      expect(active.y - plain.y).toBeCloseTo(10 - 3 * furnitureScale(50), 5);
+      // Plain: 3 px (at the furniture scale) under the token. Active: under the ring's 9 px and 2 px more.
+      expect(active.y - plain.y).toBeCloseTo(11 - 3 * furnitureScale(50), 5);
+    });
+
+    it('hangs under the outermost ring of a token that is only selected: the lilac ring, its edge and 2 px more', () => {
+      const plateAt = (selected: boolean) => {
+        const ctx = makeMockCtx();
+        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Tamsin' })], nameMode: 'always', selectedTokenId: selected ? 'a' : null }), viewport3x3);
+        return (ctx.calls.filter((c) => c.method === 'translate').map((c) => c.args as number[]).slice(-1)[0])[1];
+      };
+      // Plain: 3 px (at the furniture scale) under the token. Selected: 2 gap + 4 lilac + 1 edge, then 2.
+      expect(plateAt(true) - plateAt(false)).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
+    });
+
+    it('hangs 3 px of visible gap under a hostile NPC\'s disposition rim too: the rim (3) counts with the 1 px edge the other rings have', () => {
+      const plateAt = (extra: Record<string, unknown>) => {
+        const ctx = makeMockCtx();
+        drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin', ...extra })], nameMode: 'always' }), viewport3x3);
+        return (ctx.calls.filter((c) => c.method === 'translate').map((c) => c.args as number[]).slice(-1)[0])[1];
+      };
+      expect(plateAt({ disposition: TokenDisposition.HOSTILE }) - plateAt({})).toBeCloseTo(6 - 3 * furnitureScale(50), 5);
     });
 
     it('inks the name in the map\'s dark on the gold', () => {
@@ -771,7 +776,7 @@ describe('drawTokens', () => {
       return ctx.calls.filter((c) => c.method === 'arc').map((c) => c.args[2] as number);
     }
 
-    it('rings and washes only the pointed-at token', () => {
+    it('washes only the pointed-at token and marks it with a pointer, no ring', () => {
       const peeked = makeMockCtx();
       drawTokens(peeked, baseTokenState({
         tokens: [makeToken('a'), makeToken('b')],
@@ -783,9 +788,18 @@ describe('drawTokens', () => {
         tokens: [makeToken('a'), makeToken('b')],
       }), viewport3x3);
 
-      expect(count(peeked, 'stroke')).toBe(2); // casing + core
-      // Exactly one extra fill: the wash over the pointed-at token
-      expect(count(peeked, 'fill')).toBe(count(plain, 'fill') + 1);
+      expect(count(peeked, 'stroke')).toBe(0);
+      // The wash over the pointed-at token, and the pointer's three discs (ring, edge, fill).
+      expect(count(peeked, 'fill')).toBe(count(plain, 'fill') + 1 + 3);
+    });
+
+    it('leaves the mouse hover as its own thin outline: one stroke, no wash, no mark', () => {
+      const hovered = makeMockCtx();
+      drawTokens(hovered, baseTokenState({ tokens: [makeToken('a')], hoverTokenId: 'a', isGM: false }), viewport3x3);
+      const plain = makeMockCtx();
+      drawTokens(plain, baseTokenState({ tokens: [makeToken('a')], isGM: false }), viewport3x3);
+      expect(count(hovered, 'stroke')).toBe(1);
+      expect(count(hovered, 'fill')).toBe(count(plain, 'fill'));
     });
 
     it('draws nothing when no row is hovered', () => {
@@ -806,16 +820,18 @@ describe('drawTokens', () => {
         tokens: [hidden], peekTokenId: 'h', isGM: false,
       }), viewport3x3);
       expect(count(playerCtx, 'stroke')).toBe(0);
+      // Nor the wash or the pointer mark: nothing at all is drawn for it.
+      expect(count(playerCtx, 'fill')).toBe(0);
 
       const gmCtx = makeMockCtx();
       drawTokens(gmCtx, baseTokenState({
         tokens: [hidden], peekTokenId: 'h', isGM: true,
       }), viewport3x3);
-      // The peek ring's two strokes, and the hidden token's dashed ring's two.
-      expect(count(gmCtx, 'stroke')).toBe(4);
+      expect(count(gmCtx, 'stroke')).toBe(0);
+      expect(count(gmCtx, 'fill')).toBeGreaterThan(0);
     });
 
-    it('sits outside the turn ring so both can show at once', () => {
+    it('leaves the gold ring as it is: a pointed-at acting token shows one ring, not two', () => {
       const ctx = makeMockCtx();
       drawTokens(ctx, baseTokenState({
         tokens: [makeToken('a')],
@@ -823,12 +839,8 @@ describe('drawTokens', () => {
         peekTokenId: 'a',
       }), viewport3x3);
 
-      // Four strokes: turn casing + core, then peek casing + core
-      expect(count(ctx, 'stroke')).toBe(4);
-
-      // radius 25. The turn ring's band ends at 25+8 = 33; the peek band (5 wide, centre 2.5 out) starts there.
-      const rings = arcRadii(ctx).filter((r) => r > 25);
-      expect(rings).toEqual([29, 30.5, 35.5, 36]);
+      expect(count(ctx, 'stroke')).toBe(2);
+      expect(arcRadii(ctx).filter((r) => r > 25 && r < 40)).toEqual([29.5, 30.5]);
     });
   });
 });
@@ -848,13 +860,13 @@ describe('the selection ring', () => {
       selectedTokenId: 'b',
     }), viewport3x3);
 
-    expect(count(ctx, 'stroke')).toBe(2); // background band + accent ring
+    expect(count(ctx, 'stroke')).toBe(3); // background band + accent ring + dark edge
     expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
-    // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan.
-    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)']);
-    // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..29.5.
+    // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan, then the background again as the edge.
+    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)', 'rgb(20, 20, 19)']);
+    // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..31, the edge 31..32.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 28.25]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);
   });
 
   it("starts past an NPC's disposition ring, so the ring never paints over it", () => {
@@ -864,9 +876,9 @@ describe('the selection ring', () => {
       selectedTokenId: 'a',
     }), viewport3x3);
 
-    // The disposition ring is 3 wide (25..28); the band 28..30, the ring 30..32.5.
+    // The disposition ring is 3 wide (25..28); the band 28..30, the ring 30..34, the edge 34..35.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 27);
-    expect(ring.map((c) => c.args[2])).toEqual([29, 31.25]);
+    expect(ring.map((c) => c.args[2])).toEqual([29, 32, 34.5]);
   });
 
   it('draws nothing with no token selected', () => {
@@ -876,16 +888,15 @@ describe('the selection ring', () => {
     expect(count(ctx, 'stroke')).toBe(0);
   });
 
-  it("starts past the GM's hidden ring, so a hidden token's two rings never cross", () => {
+  it("sits tight on a hidden token for the GM: the mark is no ring, so nothing lies between", () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { visible: false })], selectedTokenId: 'a', isGM: true }), viewport3x3);
 
-    // The hidden ring's casing reaches 25+4+1.75 = 30.75; the band 30.75..32.75, the ring 32.75..35.25.
-    const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 30);
-    expect(ring.map((c) => c.args[2])).toEqual([31.75, 34]);
+    const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25 && (c.args[2] as number) < 40);
+    expect(ring.map((c) => c.args[2])).toEqual([26, 29, 31.5]);
   });
 
-  it('sits inside the gold turn ring and the tracker ring, which move out past it, so all three show at once', () => {
+  it('sits inside the gold turn ring, which moves out past it, so both show at once', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a')],
@@ -895,10 +906,29 @@ describe('the selection ring', () => {
       pulsePhase: 1,
     }), viewport3x3);
 
-    expect(count(ctx, 'stroke')).toBe(6);
-    // Selection ring (band 26, lilac 28.25) reaches 29.5; the gold ring starts there (band 33.5, gold 35: 4 dark between, 3 gold);
-    // the tracker ring starts past the gold ring's edge at 37.5.
-    expect(arcRadii(ctx).filter((r) => r > 25)).toEqual([33.5, 35, 40, 40.5, 26, 28.25]);
+    expect(count(ctx, 'stroke')).toBe(4); // no edge on the lilac: the gold's dark band lies outside it
+    // Selection ring (band 26, lilac 29) reaches 31; the gold ring starts there (band 35.5, gold 36.5: 3 dark between, 5 gold).
+    expect(arcRadii(ctx).filter((r) => r > 25 && r < 40)).toEqual([35.5, 36.5, 26, 29]);
+  });
+
+  it('keeps every ring inside the clearance the action bar and effect links start past, even on a hostile token acting and selected', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({
+      tokens: [makeToken('a', { disposition: TokenDisposition.HOSTILE })], currentTurnTokenId: 'a', selectedTokenId: 'a',
+    }), viewport3x3);
+    // The gold's dark band is the outermost ink, 9 wide from 25 + 3 (disposition) + 6 (selection): its centre is 38.5, its edge 43.
+    expect(arcRadii(ctx).filter((r) => r > 25 && r < 39)).toContain(38.5);
+    expect(43 - 25).toBeLessThanOrEqual(TOKEN_RINGS_CLEARANCE);
+  });
+
+  it('keeps the lilac ring inside the clearance with its dark edge, on a hostile token that is only selected', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({
+      tokens: [makeToken('a', { disposition: TokenDisposition.HOSTILE })], selectedTokenId: 'a',
+    }), viewport3x3);
+    // The edge is the outermost ink: 1 wide from 25 + 3 (disposition) + 6 (selection), its centre 34.5, its outer edge 35.
+    expect(Math.max(...arcRadii(ctx).filter((r) => r > 25))).toBe(34.5);
+    expect(35 - 25).toBeLessThanOrEqual(TOKEN_RINGS_CLEARANCE);
   });
 
   it('leaves the token itself the same size: the disc is 25 with and without the rings', () => {
@@ -941,7 +971,7 @@ describe('the selection ring', () => {
     expect(rotations[0]).toBeCloseTo(Math.PI / 2);
     // The ghost stands on the middle square, centre (75, 75), and carries the ring.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
-    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 26], [75, 75, 28.25]]);
+    expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[75, 75, 26], [75, 75, 29], [75, 75, 31.5]]);
   });
 });
 
@@ -960,6 +990,22 @@ describe('the HP bar under a token', () => {
     expect(ctx.calls.some((c) => c.method === 'fillText' && (c.args[0] === '7/13' || c.args[0] === '+4'))).toBe(false);
   });
 
+  it('stands clear of the lilac selection ring, its dark edge and 2 px more, also with every bar level (a selected token\'s bar lay over the ring by about 4 px)', () => {
+    const figureY = (extra: Record<string, unknown>, token = hurt()) => {
+      const ctx = makeMockCtx();
+      drawTokens(ctx, baseTokenState({ tokens: [token], isGM: true, ...extra }), viewport3x3);
+      // The bar's top: the last translate before its figures.
+      const at = ctx.calls.findIndex((c) => c.method === 'fillText' && String(c.args[0]).includes('7'));
+      return (ctx.calls.slice(0, at).filter((c) => c.method === 'translate').slice(-1)[0].args as number[])[1];
+    };
+    // Plain: 3 px (at the furniture scale) over the token. Selected: 2 gap + 4 lilac + 1 edge, then 2.
+    expect(figureY({}) - figureY({ selectedTokenId: 'a' })).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
+    // The level variant lifts every bar to the tallest badge's slot, which a plain token's ring (9 px) already clears; a hostile NPC's rim (3 px) pushes its ring past the slot, so its bar rises.
+    const hostile = () => ({ ...hurt(), disposition: TokenDisposition.HOSTILE });
+    expect(figureY({ barsLevel: true }) - figureY({ barsLevel: true, selectedTokenId: 'a' })).toBeGreaterThanOrEqual(0);
+    expect(figureY({ barsLevel: true }, hostile()) - figureY({ barsLevel: true, selectedTokenId: 'a' }, hostile())).toBeGreaterThan(0);
+  });
+
   it("shows a player no bar for a creature whose HP bar the DM keeps hidden", () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [{ ...hurt(), showHpBar: false }], isGM: false }), viewport3x3);
@@ -968,7 +1014,7 @@ describe('the HP bar under a token', () => {
 });
 
 describe('a token hidden from the players', () => {
-  it('is drawn for the DM at three quarters, with a dashed ring round it', () => {
+  it('is drawn for the DM at three quarters, with a mark at its upper left and no ring round it', () => {
     const hidden = makeToken('a', { position: { x: 1, y: 1 }, visible: false });
     const ctx = makeMockCtx();
     const alphas: number[] = [];
@@ -976,13 +1022,24 @@ describe('a token hidden from the players', () => {
     ctx.arc = (x: number, y: number, r: number, s0: number, e: number, ccw?: boolean) => { alphas.push(ctx.globalAlpha); arc(x, y, r, s0, e, ccw); };
     drawTokens(ctx, baseTokenState({ tokens: [hidden], isGM: true }), viewport3x3);
     expect(alphas[0]).toBe(0.75);
-    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(true);
+    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
+    expect(count(ctx, 'stroke')).toBe(0);
+    // The mark's three discs, centred on the rim at the upper left (drawn in the badges' own units, from the token's centre).
+    expect(ctx.calls.filter((c) => c.method === 'arc' && Math.abs((c.args[0] as number) + 25 * Math.SQRT1_2) < 0.01).length).toBe(3);
   });
 
-  it('draws no hidden ring for a visible token', () => {
+  it('draws no mark for a visible token, and none for a player', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { position: { x: 1, y: 1 } })], isGM: true }), viewport3x3);
     expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
+    expect(ctx.calls.filter((c) => c.method === 'arc' && Math.abs((c.args[0] as number) + 25 * Math.SQRT1_2) < 0.01).length).toBe(0);
+  });
+
+  it('shows a spirit-layer token to the GM with a mark and no dashed ring', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { position: { x: 1, y: 1 }, layer: TokenLayer.SPIRIT })], isGM: true, gmShowSpiritTokens: true }), viewport3x3);
+    expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
+    expect(count(ctx, 'stroke')).toBe(0);
   });
 });
 
@@ -1017,8 +1074,8 @@ describe('a held token', () => {
     const arcs = recordArcs(ctx);
     drawTokens(ctx, baseTokenState({ tokens: [held], draggedToken: held, heldDrawnAt: { x: 2, y: 0 }, selectedTokenId: 'a' }), viewport3x3);
 
-    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 26], [125, 125, 28.25]]);
-    expect(count(ctx, 'stroke')).toBe(2);
+    expect(arcs.map(({ x, y, r }) => [x, y, r])).toEqual([[125, 125, 25], [125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);
+    expect(count(ctx, 'stroke')).toBe(3);
   });
 
   it('is drawn once, as the faded copy, and nowhere else', () => {
@@ -2113,5 +2170,44 @@ describe('token states on the map (approved token mock, 13.12.)', () => {
     // Both ends stay on their rims.
     expect(Math.hypot(bent[0], bent[1])).toBeCloseTo(10);
     expect(Math.hypot(bent[4] - 100, bent[5])).toBeCloseTo(10);
+  });
+});
+
+describe('the state badges', () => {
+  it('are 40 % of the token, at least 20 and at most 40, each centred on the rim', () => {
+    for (const [box, size] of [[50, 20], [56, 22.4], [112, 40]] as const) {
+      const layout = badgeLayout(box, box / 2, furnitureScale(box));
+      expect(layout.size).toBeCloseTo(size, 5);
+      const d = (box / 2) * Math.SQRT1_2;
+      expect(layout.at.harmful).toEqual({ x: -d, y: d });
+      expect(layout.at.beneficial).toEqual({ x: d, y: d });
+      expect(layout.at.neutral).toEqual({ x: d, y: -d });
+    }
+  });
+
+  it('put a full-art token\'s badges on the corners of its box', () => {
+    expect(badgeLayout(100, 50, 1, true).at.neutral).toEqual({ x: 50, y: -50 });
+  });
+
+  it('hang past the edge only where they do: neutral above, harmful and beneficial below, none for a token without', () => {
+    expect(badgeReach(56, 28, 1, [], false)).toEqual({ above: 0, below: 0 });
+    const reach = badgeReach(56, 28, 1, [{ kind: 'neutral', icon: 'neutral', count: 1 }], false);
+    // size 22.4: centre 19.8 out from the middle, its edge 11.2 + 3.5 further, the rim at 28.
+    expect(reach.above).toBeCloseTo(19.8 + 11.2 + 3.5 - 28, 1);
+    expect(reach.below).toBe(0);
+  });
+
+  it('keep the name plate clear of them: it stands under the lowest badge ring', () => {
+    const plateY = (conditions: string[]) => {
+      const ctx = makeMockCtx();
+      drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Maren', conditions })], nameMode: 'always' }), viewport3x3);
+      // The plate's translate comes before the badges' (drawTokens draws the plates first).
+      const moves = ctx.calls.filter((c) => c.method === 'translate').map((c) => c.args as number[]);
+      return moves[0][1];
+    };
+    const reach = badgeReach(50, 25, furnitureScale(50), [{ kind: 'harmful', icon: 'prone', count: 1 }]);
+    // The token ends at y 150; the plate starts 2 px under the badge's ring (and 3 px under the token when none hangs below).
+    expect(plateY(['Prone'])).toBeCloseTo(150 + reach.below + 2, 5);
+    expect(plateY([])).toBeCloseTo(150 + 3 * furnitureScale(50), 5);
   });
 });
