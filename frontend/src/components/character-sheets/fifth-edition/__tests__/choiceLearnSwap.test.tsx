@@ -184,7 +184,7 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toHaveAccessibleDescription('Choose one to replace.');
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
-    expect(screen.getByText('Replacing Beast Speech. Choose its replacement.')).toBeInTheDocument();
+    expect(screen.getByText('Choose its replacement.')).toBeInTheDocument();
     expect(screen.getByText('Beast Speech')).toHaveClass('line-through');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
@@ -192,14 +192,14 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByRole('button', { name: 'Choose Ascendant Step' })).toBeDisabled();
     expect(within(screen.getByRole('button', { name: 'Choose Ascendant Step' }).closest('li') as HTMLElement).getByText('Needs level 9')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mire the Mind' }));
-    expect(screen.getByText('Replacing Beast Speech with Mire the Mind.')).toBeInTheDocument();
+    expect(screen.getByText('Press Done to replace it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Take back Mire the Mind' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Keep Beast Speech' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Choose Eldritch Sight' })).toBeDisabled();
     expect(spy).not.toHaveBeenCalled();
     // Another one to go out instead: the replacement stays.
     fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));
-    expect(screen.getByText('Replacing Armor of Shadows with Mire the Mind.')).toBeInTheDocument();
+    expect(screen.getByText('Press Done to replace it.')).toBeInTheDocument();
     done();
     await waitFor(() => expect(spy.mock.calls).toEqual([[[{ action: 'swap', feature: INVOCATIONS, out: 'Armor of Shadows', option: 'Mire the Mind' }]]]));
     expect(server.list().find((c) => c.feature === INVOCATIONS)).toMatchObject({ open: 0, swapOpen: false });
@@ -216,7 +216,7 @@ describe('Replace one (a swap on a class level)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose Eldritch Sight' }));
     done();
     expect(await screen.findByText('Eldritch Invocations: one replaced already at level 5.')).toBeInTheDocument();
-    expect(screen.getByText('Replacing Armor of Shadows with Eldritch Sight.')).toBeInTheDocument();
+    expect(screen.getByText('Press Done to replace it.')).toBeInTheDocument();
   });
 
   it('Replace one pressed again leaves the swap, and only the swap', () => {

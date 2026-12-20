@@ -54,9 +54,8 @@ export interface PickerHint {
   count: number;
   /** Beyond the count: how to make room, or the step of a swap. */
   note?: string;
-  /** In a swap the note stands alone, without the count; `step` is the same in a few words, without the names. */
+  /** In a swap the note stands alone, without the count. */
   swapping: boolean;
-  step?: string;
   problem?: string;
   button?: ReactNode;
 }
@@ -227,7 +226,9 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   const asking = coming.filter((id) => offered.get(id)?.detail === 'required' || picked.get(id)?.detail !== undefined);
   const untold = asking.some((id) => !textOf(id).trim());
   // Complete: no pick is open, or none of the options can be taken (an unmet prerequisite would keep the button off for ever). Judged on the whole choice, never on the rows a search leaves.
-  const complete = (full || ![...picked.keys(), ...offered.keys()].some((id) => !chosen.has(id) && !offered.get(id)?.unmet.length)) && !untold && (!swap || !!swap.in);
+  const complete = (full || ![...picked.keys(), ...offered.keys()].some((id) => !chosen.has(id) && !offered.get(id)?.unmet.length)) && !untold && (!swap || !!swap.in)
+    // Past the count with new ones (another device filled it): the server would refuse again.
+    && (chosen.size <= choice.count || !coming.length);
 
   const changes = (): ChoiceChange[] => {
     const { feature } = choice;
@@ -283,11 +284,10 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   }).sort((a, b) => Number(known.includes(b.id)) - Number(known.includes(a.id)) || a.name.localeCompare(b.name));
 
   const note = swap
-    ? swap.in ? `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` : swap.out ? `Replacing ${nameOf(swap.out)}. Choose its replacement.` : 'Choose one to replace.'
+    ? swap.in ? 'Press Done to replace it.' : swap.out ? 'Choose its replacement.' : 'Choose one to replace.'
     : full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
   const { summary, ...look2 } = look({
     id: countId, picked: chosen.size, count: choice.count, note, swapping: !!swap, problem,
-    ...(swap && { step: swap.in ? 'Press Done to replace it.' : swap.out ? 'Choose its replacement.' : note }),
     // Pressed again it leaves the swap; the rest of the draft stays.
     button: (choice.swapOpen || swap) && <Button type="button" variant="soft" aria-pressed={!!swap} className={swap ? 'bg-fill-on!' : undefined} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}>Replace one</Button>,
   });

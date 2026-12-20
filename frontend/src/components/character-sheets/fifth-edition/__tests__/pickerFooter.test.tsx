@@ -151,6 +151,7 @@ describe('saving the draft', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.');
     // The list read again: the other device's pick beside the draft's.
     expect(screen.getByText('4 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(button('Done')).toBeDisabled();
     press('Take back Beast Speech');
     press('Done');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

@@ -21,7 +21,7 @@ const marks: HintLook = (h) => ({
       <span role="img" aria-label={chosenLine(h)} className="flex shrink-0 gap-1.5">
         {Array.from({ length: Math.max(h.count, h.picked) }, (_, i) => <span key={i} className={cn('size-2.5 rounded-full border-2', i >= h.count ? 'border-danger-ink bg-danger-ink' : i < h.picked ? 'border-brand-ink bg-brand-ink' : 'border-ink-muted')} />)}
       </span>
-      <Words h={h} text={h.problem ?? h.step ?? h.note ?? chosenLine(h)} className="min-w-0 flex-1" />
+      <Words h={h} text={h.problem ?? h.note ?? chosenLine(h)} className="min-w-0 flex-1" />
       {h.button && <div className="shrink-0">{h.button}</div>}
     </div>
   ),
@@ -33,7 +33,7 @@ const footer: HintLook = (h) => ({
   foot: (
     <div className="mt-3 flex shrink-0 items-end gap-3">
       <Words h={h} text={h.problem ?? h.note ?? ''} className="min-w-0 flex-1" />
-      <p className={cn('shrink-0 text-sm leading-5 font-semibold text-ink lining-nums', CAP)}>{chosenLine(h)}</p>
+      {!h.problem && <p className={cn('shrink-0 text-sm leading-5 font-semibold text-ink lining-nums', CAP)}>{chosenLine(h)}</p>}
     </div>
   ),
 });
@@ -44,7 +44,7 @@ const row: HintLook = (h) => {
     summary: (
       <div className="flex min-h-15 items-center gap-3 rounded-xl bg-canvas px-3 py-2 max-sm:min-h-19">
         <Icon className={cn('size-5 shrink-0', h.problem ? 'text-danger-ink' : 'text-brand-ink')} aria-hidden="true" />
-        <Words h={h} text={h.problem ?? h.step ?? hintLine(h)} className="min-w-0 flex-1" />
+        <Words h={h} text={h.problem ?? hintLine(h)} className="min-w-0 flex-1" />
         {h.button && <div className="shrink-0">{h.button}</div>}
       </div>
     ),
