@@ -217,12 +217,12 @@ describe('GmCharacterOverviewModal', () => {
     const card = await screen.findByTestId('overview-card-char-1');
     const tile = (name: string) => within(card).getByRole('group', { name });
     // From the sheet: the form's, the character's temporary hit points as they are.
-    expect(tile('Hit points 9 of 11, 5 temporary')).toHaveTextContent('HP9 / 11+5 temp');
+    expect(tile('Hit points 9 of 11, 5 temporary')).toHaveTextContent('HP9 +5 / 11');
     // Live, as `character.hp.updated` fills the cache.
     act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5, form: { current: 4, max: 11 } }));
-    expect(tile('Hit points 4 of 11, 5 temporary')).toHaveTextContent('HP4 / 11+5 temp');
+    expect(tile('Hit points 4 of 11, 5 temporary')).toHaveTextContent('HP4 +5 / 11');
     act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5 }));
-    expect(tile('Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 / 44+5 temp');
+    expect(tile('Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 +5 / 44');
   });
 
   it('shows a condition listed twice, and a class line the same as the player name, without a duplicate React key', async () => {
