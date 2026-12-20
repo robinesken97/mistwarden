@@ -31,10 +31,11 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, withAreaWalls } from '../../services/areaZones';
 import { tokensSentTo } from '../../utils/spirit-layer';
+import { onTurnChange } from '../../services/effectClock';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import type { AreaDamageEvent } from '../../services/areaZones';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
-import type { TriggerFiredEvent } from '../../services/areaTriggers';
+import { dropStaleCrossings, type TriggerFiredEvent } from '../../services/areaTriggers';
 
 jest.setTimeout(30000);
 
@@ -439,14 +440,16 @@ const combatant = (tokenId: string): CombatantEntry => ({
 const fightOn = (current: string, begun = 1, round = 1) => setState(campaignId, {
   active: true, round, currentTokenId: current, combatants: [combatant(goblin), combatant(paladin)], turnId: randomUUID(), turnsBegun: { [current]: begun },
 });
-interface Heard { told: AreaDamageEvent[]; cards: TriggerFiredEvent[]; player: string[] }
+interface Heard { told: AreaDamageEvent[]; cards: TriggerFiredEvent[]; closed: Array<{ id: string; choice: string }>; player: string[] }
 /** What the GM is told (`area.damage`, `trigger.fired`) and every event the player gets while `act` runs, until `until` holds and then nothing more comes. */
 async function during(act: () => Promise<void>, until: (heard: Heard) => boolean = () => true): Promise<Heard> {
-  const heard: Heard = { told: [], cards: [], player: [] };
+  const heard: Heard = { told: [], cards: [], closed: [], player: [] };
   const told = (event: AreaDamageEvent) => { heard.told.push(event); };
   const card = (event: TriggerFiredEvent) => { heard.cards.push(event); };
   const any = (event: string) => { heard.player.push(event); };
+  const closed = (event: { id: string; choice: string }) => { heard.closed.push(event); };
   gm.on('area.damage', told);
+  gm.on('trigger.resolved', closed);
   gm.on('trigger.fired', card);
   player.onAny(any);
   try {
@@ -456,6 +459,7 @@ async function during(act: () => Promise<void>, until: (heard: Heard) => boolean
   } finally {
     gm.off('area.damage', told);
     gm.off('trigger.fired', card);
+    gm.off('trigger.resolved', closed);
     player.offAny(any);
   }
   return heard;
@@ -506,6 +510,104 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
     expect(skipped.told).toEqual([]);
     const landed = await damageDuring(() => move(goblin, 10, 10), 1);
     expect(onGoblin(landed, 'enter')).toHaveLength(1);
+  });
+
+  describe('a crossing card', () => {
+    const cardRows = () => prisma.triggerCard.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+    /** Nothing of a crossing, its refresh or its drop reaches the player: no trigger event, no dice, no damage, no message. */
+    const playerHeardNothing = (heard: Heard) => expect(heard.player.filter((e) => /dice|trigger|area\.damage|message|chat/.test(e))).toEqual([]);
+    afterEach(() => prisma.triggerCard.deleteMany({ where: { campaignId } }));
+
+    it('is one per zone, creature and turn: a second crossing refreshes it and makes no second, sending nothing', async () => {
+      const [card] = (await dragAcross()).cards;
+      const [was] = await cardRows();
+      const again = await during(async () => {
+        await move(goblin, 6, 10);
+        await sleep(QUIET_MS);
+        await move(goblin, 14, 10);
+      });
+      expect(again.cards).toEqual([]);
+      expect(again.closed).toEqual([]);
+      const rows = await cardRows();
+      expect(rows.map((r) => r.id)).toEqual([card.id]);
+      // The second crossing did happen: it refreshed the card's place in the queue.
+      expect(rows[0].createdAt.getTime()).toBeGreaterThan(was.createdAt.getTime());
+      playerHeardNothing(again);
+    });
+
+    it('drops at the turn change, silently for the players, and the next turn\'s crossing is a card of its own', async () => {
+      const [first] = (await dragAcross()).cards;
+      const changed = await during(async () => {
+        fightOn(goblin, 2);
+        await onTurnChange(server.io, campaignId, { prev: goblin, next: goblin, roundWrapped: false });
+        await sleep(QUIET_MS);
+      }, (h) => h.closed.length >= 1);
+      expect(changed.closed).toEqual([{ id: first.id, areaId: first.areaId, mapId, choice: 'skip' }]);
+      expect(await cardRows()).toEqual([]);
+      playerHeardNothing(changed);
+      const second = await during(async () => { await move(goblin, 6, 10); }, (h) => h.cards.length >= 1);
+      expect(second.cards).toHaveLength(1);
+      expect(second.cards[0].id).not.toBe(first.id);
+      expect((await cardRows()).map((r) => r.id)).toEqual([second.cards[0].id]);
+      expect(await goblinHp()).toBe(60);
+      playerHeardNothing(second);
+    });
+
+    it('drops at the fight\'s end', async () => {
+      const [card] = (await dragAcross()).cards;
+      const ended = await during(async () => { gm.emit('initiative.end'); }, (h) => h.closed.length >= 1);
+      expect(ended.closed.map((c) => c.id)).toEqual([card.id]);
+      expect(await cardRows()).toEqual([]);
+      playerHeardNothing(ended);
+    });
+
+    it('drops with its zone, and Resolve on a card whose zone is gone deals nothing', async () => {
+      await setMode('auto');
+      const [card] = (await dragAcross()).cards;
+      const removed = await during(async () => { expect(await call(gm, 'area:remove', { mapId, areaId: card.areaId })).toMatchObject({ ok: true }); }, (h) => h.closed.length >= 1);
+      expect(removed.closed.map((c) => c.id)).toEqual([card.id]);
+      expect(await cardRows()).toEqual([]);
+      playerHeardNothing(removed);
+      // A card the sweep missed (held again by hand): Resolve answers and deals nothing.
+      const zone = (await place(gm, moonbeam())).id!;
+      const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+      const held = await prisma.triggerCard.create({ data: { id: randomUUID(), campaignId, mapId, card: toJson({ ...card, areaId: zone }), area: toJson(await prisma.mapArea.findUniqueOrThrow({ where: { id: zone } })), token: toJson(tokens.find((t) => t.id === goblin)) } });
+      await prisma.mapArea.delete({ where: { id: zone } });
+      const resolved = await during(async () => { expect(await call(gm, 'trigger.resolve', { id: held.id, choice: 'resolve' })).toMatchObject({ ok: true }); });
+      expect(resolved.told).toEqual([]);
+      expect(await goblinHp()).toBe(60);
+      playerHeardNothing(resolved);
+    });
+
+    it('drops with its creature, and Resolve on a card whose creature left the map deals nothing', async () => {
+      await setMode('auto');
+      const [card] = (await dragAcross()).cards;
+      const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+      const without = toJson(tokens.filter((t) => t.id !== goblin));
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: without } });
+      const resolved = await during(async () => { expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: true }); });
+      expect(resolved.told).toEqual([]);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+      expect(await goblinHp()).toBe(60);
+      // The sweep drops a card whose creature is gone.
+      await during(() => move(goblin, 6, 10), (h) => h.cards.length >= 1);
+      expect(await cardRows()).toHaveLength(1);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: without } });
+      await dropStaleCrossings(server.io, campaignId);
+      expect(await cardRows()).toEqual([]);
+    });
+
+    it('is kept for a reload within its turn and not brought back after it', async () => {
+      const [card] = (await dragAcross()).cards;
+      const reload = () => during(async () => { gm.emit('areas:request', { mapId }); }, (h) => h.cards.length >= 1);
+      expect((await reload()).cards.map((c) => c.id)).toEqual([card.id]);
+      // The turn passed with nobody listening (the state moved on, no sweep ran): a reload does not bring it back.
+      fightOn(goblin, 2);
+      const later = await during(async () => { gm.emit('areas:request', { mapId }); await sleep(QUIET_MS); });
+      expect(later.cards).toEqual([]);
+      expect(await cardRows()).toEqual([]);
+      playerHeardNothing(later);
+    });
   });
 
   it('under auto, applies a crossing along a path the move names (a push)', async () => {
