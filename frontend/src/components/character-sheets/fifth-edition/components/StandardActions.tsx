@@ -92,7 +92,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Tap a field to mark it by hand.`} className="row-group-ruled">
+    <RowGroup data-turn-actions="" as="div" note={`What ${name} still has this turn. Tap a field to mark it by hand.`}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => set({ [slot]: !economy[slot] })} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">

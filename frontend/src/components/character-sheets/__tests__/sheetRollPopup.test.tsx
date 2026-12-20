@@ -155,7 +155,7 @@ describe('closing it', () => {
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
     expect(popup()).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByText('All Skills'), { pointerType: 'touch' });
+    fireEvent.pointerDown(screen.getByText('All skills'), { pointerType: 'touch' });
 
     expect(popup()).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('closing it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 40));
-    fireEvent.mouseDown(screen.getByText('All Skills'));
+    fireEvent.mouseDown(screen.getByText('All skills'));
 
     expect(popup()).toBeInTheDocument();
   });

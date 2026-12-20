@@ -11,7 +11,7 @@ const features = [
   'Keen Senses',
   { name: 'Second Wind', description: 'Regain hit points.', uses: { max: 3, used: 1, recharge: 'long' } },
 ];
-const box = () => screen.getByRole('heading', { name: 'Features & Traits' }).parentElement!;
+const box = () => screen.getByRole('heading', { name: 'Features & traits' }).closest('section')!;
 const pill = (left: number, max = 3) => within(box()).getByRole('button', { name: `Spend a use of Second Wind, ${left} of ${max} left` });
 
 afterEach(() => { vi.useRealTimers(); });

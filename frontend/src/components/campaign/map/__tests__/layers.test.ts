@@ -673,7 +673,7 @@ describe('drawTokens', () => {
       drawTokens(ctx, baseTokenState({ tokens: [makeToken('a')], currentTurnTokenId: 'a' }), viewport3x3);
 
       // The palette's background, then its warning gold (the theme's fallbacks in a test), no hex.
-      expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(232, 156, 24)']);
+      expect(strokes).toEqual(['rgb(3, 3, 2)', 'rgb(232, 156, 24)']);
       // 1x1 token on a 50 px grid, radius 25: the band 25..34 (centre 29.5, 9 wide), the gold 28..33 (centre 30.5, 5 wide).
       expect(ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25).map((c) => c.args[2])).toEqual([29.5, 30.5]);
       expect(ctx.calls.filter((c) => c.method === 'stroke').length).toBe(2);
@@ -765,7 +765,7 @@ describe('drawTokens', () => {
       const text = ctx.fillText.bind(ctx);
       ctx.fillText = (...a: Parameters<typeof ctx.fillText>) => { inks.push(String(ctx.fillStyle)); text(...a); };
       drawNamePlate(ctx, 0, 0, 1, 'Maren', { active: true });
-      expect(inks).toEqual(['rgb(20, 20, 19)']);
+      expect(inks).toEqual(['rgb(3, 3, 2)']);
     });
   });
 
@@ -863,7 +863,7 @@ describe('the selection ring', () => {
     expect(count(ctx, 'stroke')).toBe(3); // background band + accent ring + dark edge
     expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
     // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan, then the background again as the edge.
-    expect(strokes).toEqual(['rgb(20, 20, 19)', 'rgb(186, 175, 230)', 'rgb(20, 20, 19)']);
+    expect(strokes).toEqual(['rgb(3, 3, 2)', 'rgb(186, 175, 230)', 'rgb(3, 3, 2)']);
     // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..31, the edge 31..32.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
     expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);

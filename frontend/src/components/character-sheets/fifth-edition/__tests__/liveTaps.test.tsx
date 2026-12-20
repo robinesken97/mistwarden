@@ -354,7 +354,7 @@ describe('conditions and exhaustion', () => {
   it('toggles a condition and steps exhaustion', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ conditions: ['Prone'], exhaustionLevel: 2 })} live={l} />);
-    const section = screen.getByRole('heading', { name: /^Proficiencies & Senses/ }).parentElement!;
+    const section = screen.getByRole('heading', { name: /^Proficiencies & senses/ }).closest('section')!;
     await userEvent.click(within(section).getByRole('button', { name: 'Edit' }));
     expect(within(section).getByRole('button', { name: 'Prone' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(within(section).getByRole('button', { name: 'Poisoned' }));

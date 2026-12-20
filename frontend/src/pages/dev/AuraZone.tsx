@@ -132,7 +132,7 @@ function SampleMap() {
       for (const [i, c] of centres.entries()) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
+        ctx.fillStyle = themeRgb('bg-surface', '13 13 12');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = TOKENS[i].type === TokenType.NPC ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
