@@ -220,6 +220,7 @@ export const CombatEventSchema = z.object({
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
+  actorTurnsBegun: whole(0, 1_000_000).optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),
   byPlayer: z.literal(true).optional(),

@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (spell zones on the map follow SRD 5.1)
+- In a fight, a zone with dice on entering (Moonbeam, Spirit Guardians) meets a creature that moves through it and stops behind it, once (it was met not at all). A push is judged along its path; a drag names no path, so a crossing judged on the straight line is a card to the DM (Resolve or Skip, as a trigger's): nothing is rolled or applied until the DM resolves it, also under the automatic setting, and a skipped one leaves that turn's entry unused. Outside a fight, and when the DM places a token over the API, only where it lands counts, as before.
+- Such a zone meets a creature on entering at most once per turn: going in, out and in again on one turn deals once (it dealt twice). A new fight is a new turn. Starting a turn inside stays its own hit, and the first entry later that turn deals as before; a creature pushed in on another creature's turn is met once, and again on its own turn.
+- Wall of Fire deals its dice to a creature that ends its turn inside the wall or within 10 ft of its burning side, once, and to one that enters the wall for the first time on a turn; no longer at the start of a turn inside, and moving into the burning side no longer sets off a card. Walls already on a map work this way as they are.
+- A push from a spell (Thunderwave, Gust of Wind, Repelling Blast) holds until its caster's own next turn begins, counted by the turns the caster has begun: a caster the DM sorts ahead of the current creature, or a fight whose current creature leaves the order, no longer loses it early. Events from before keep the old reading.
+
 ### Changed (the spell area card stays off its area, and Move draws the picked square)
 - The tapped area's card stands below its area, else above it, else beside it, else where it covers least of it, always inside the canvas and beside the tool rail; after a move it takes its place again, so it no longer lies over the area's new square. It keeps its side while Move is armed or a pointer is down, so it never jumps under a finger. The area's name plate counts as part of the area.
 - On a map narrower than 480 px the card docks across the edge farther from the area when idle too (it did only while armed), by the same rule: kept while armed or a pointer is down, chosen again after. A docked card is held to the room between its edge and the area (it scrolls, never under 160 px high), so it does not reach over the area.
