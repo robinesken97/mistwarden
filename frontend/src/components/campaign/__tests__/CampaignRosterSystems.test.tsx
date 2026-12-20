@@ -42,6 +42,6 @@ it('labels each character with its system\'s short name, as everywhere else', as
   });
   render(<CampaignRoster />);
 
-  await screen.findByText('Hero 0');
+  await screen.findByText((_, el) => !!el?.classList.contains('row-title') && !!el.textContent?.startsWith('Hero 0'));
   for (const system of systems) expect(screen.getByText(GAME_SYSTEM_SHORT_LABELS[system])).toBeTruthy();
 });

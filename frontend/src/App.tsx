@@ -68,6 +68,7 @@ const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ra
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
+const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
@@ -78,6 +79,7 @@ const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/T
 const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellIcons')) : null;
 const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
+const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -258,6 +260,7 @@ function App() {
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
+          {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
           {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
           {AssetsDev && <Route path="/dev/assets" element={<AssetsDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
@@ -268,6 +271,7 @@ function App() {
           {SpellIcons && <Route path="/dev/spell-icons" element={<SpellIcons />} />}
           {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
+          {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
 
           {/* Catch-all redirect */}

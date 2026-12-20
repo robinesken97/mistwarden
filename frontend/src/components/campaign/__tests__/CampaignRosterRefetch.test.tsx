@@ -2,13 +2,13 @@
  * The roster keeps its list while it refetches, and shows the newest answer.
  *
  * Every refetch (a member joining, a character brought in, an edit saved
- * from the roster) blanked the list to "Loading roster..." until the answer
+ * from the roster) blanked the list to "Loading roster." until the answer
  * came, which dropped a drag or hover in progress, and two refetches that
  * answered out of order left the older roster on screen.
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 
@@ -60,7 +60,7 @@ it('keeps the list on screen while it refetches, and keeps the newest answer', a
   act(() => { handlers['roster.updated']?.(); });
   act(() => { handlers['roster.updated']?.(); });
 
-  expect(screen.queryByText('Loading roster...')).toBeNull();
+  expect(screen.queryByText('Loading roster.')).toBeNull();
   expect(screen.getByText('Ash')).toBeTruthy();
 
   await act(async () => { newer.resolve({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7), member('p2', 'Bryn')] }); await newer.promise; });
@@ -92,9 +92,10 @@ it('shows a character in a form (Wild Shape, Polymorph) with the form\'s hit poi
   druid.characters[0].hp = { current: 30, max: 40, temp: 0, form: { current: 7, max: 11 } };
   getCampaignCharacters.mockResolvedValue({ roster: [member('dm', 'Mara'), druid] });
   render(<CampaignRoster />);
-  const field = await screen.findByLabelText("Hit points of Ash's hero, out of 11");
+  fireEvent.click(await screen.findByTitle('Change hit points'));
+  const field = await screen.findByLabelText(/^Hit points of Ash's hero, out of 11/);
   expect(field).toHaveValue('7');
   act(() => useGameStore.getState().setCharacterHp('p1-char', { current: 30, max: 40, temp: 0 }));
-  expect(await screen.findByLabelText("Hit points of Ash's hero, out of 40")).toHaveValue('30');
+  expect(await screen.findByLabelText(/^Hit points of Ash's hero, out of 40/)).toHaveValue('30');
 });
 

@@ -134,14 +134,20 @@ describe('the preferences routes', () => {
   });
 
   it('merge a change into what is stored', async () => {
-    await user.put(`/api/users/${userId}/preferences`).send({ themeId: 'ocean-depths' });
+    await user.put(`/api/users/${userId}/preferences`).send({ themeId: 'slate-modern' });
     const res = await user.put(`/api/users/${userId}/preferences`).send({ fontId: 'gothic' });
     expect(res.status).toBe(200);
-    expect(res.body.preferences).toEqual({ themeId: 'ocean-depths', fontId: 'gothic' });
+    expect(res.body.preferences).toEqual({ themeId: 'slate-modern', fontId: 'gothic' });
     expect((await user.get(`/api/users/${userId}/preferences`)).body.preferences).toEqual({
-      themeId: 'ocean-depths',
+      themeId: 'slate-modern',
       fontId: 'gothic',
     });
+  });
+
+  it('store a retired theme, sent with a new font by a tab open since before the update, as the one that took its place', async () => {
+    const res = await user.put(`/api/users/${userId}/preferences`).send({ themeId: 'ocean-depths', fontId: 'gothic' });
+    expect(res.status).toBe(200);
+    expect(res.body.preferences).toEqual({ themeId: 'slate-modern', fontId: 'gothic' });
   });
 
   it('refuse a value the app does not offer, and an empty change', async () => {

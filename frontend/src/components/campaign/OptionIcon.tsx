@@ -12,7 +12,6 @@
 import type { ComponentType } from 'react';
 import { Feather, Footprints, GraduationCap, HeartPulse, Leaf, Mountain, ScrollText, Star, User, Users, Wrench } from 'lucide-react';
 import { SymbolDisc } from './TokenSymbol';
-import { SYMBOL_DISC_CENTRE, SYMBOL_DISC_EDGE } from './map/tokenSymbols';
 import { OPTION_RING, choiceSymbol, optionIconKey, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import type { OptionKind } from '@/utils/libraryRowContent';
 
@@ -74,12 +73,13 @@ export default function OptionIcon({ kind, name, picture, className = 'size-10',
   return (
     <div
       aria-hidden="true"
-      className={`${className} rounded-full shrink-0 flex items-center justify-center`}
+      className={`${className} symbol-disc rounded-full shrink-0 flex items-center justify-center`}
       style={{
-        background: `radial-gradient(circle at 50% 40%, ${SYMBOL_DISC_CENTRE}, ${SYMBOL_DISC_EDGE})`,
-        boxShadow: `inset 0 0 0 2px ${ring}, 0 0 0 1px rgb(0 0 0 / 0.5)`,
-        color: `color-mix(in srgb, ${ring} 28%, white)`,
-      }}
+        '--ring': ring,
+        background: 'radial-gradient(circle at 50% 40%, var(--disc-centre), var(--disc-edge))',
+        boxShadow: 'inset 0 0 0 2px var(--disc-ring), 0 0 0 1px var(--disc-outline)',
+        color: 'var(--disc-glyph)',
+      } as React.CSSProperties}
     >
       <Glyph className="size-5" strokeWidth={1.8} />
     </div>

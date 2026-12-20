@@ -3,7 +3,7 @@
 //
 // Lifts the scaffold every hand-rolled modal previously duplicated
 // (AnimatePresence + backdrop + focus trap + labelled dialog + X button),
-// styled with theme tokens so all 28 themes recolor it — NOT the old
+// styled with theme tokens so every theme recolors it — NOT the old
 // hardcoded parchment rgba() that broke non-default themes.
 // ============================================
 

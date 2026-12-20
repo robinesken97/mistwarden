@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-20: four preset themes instead of seventeen; RETIRED_THEMES reads a retired id as its successor. applyThemeColors makes the light discs' symbol filter.
 // Modified for Mistwarden on 2026-12-04: the Cozy Default theme is shown as Warm Earth; its id stays.
 /**
  * CozyVTT Theme Definitions
@@ -126,240 +127,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       spirit: '147 112 219',
     },
   },
-  {
-    id: 'autumn-hearth',
-    name: 'Autumn Hearth',
-    description: 'Warm oranges and deep browns, like a fireside tavern',
-    category: 'warm',
-    colors: {
-      brand: '139 90 43',
-      brandDark: '87 55 24',
-      accent: '210 105 30',
-      accentHover: '230 120 40',
-      accentText: '45 25 10',
-      bgBase: '255 248 240',
-      bgSurface: '248 237 222',
-      bgSurfaceLight: '252 245 236',
-      bgSurfaceDark: '235 218 195',
-      ink: '45 30 15',
-      inkSecondary: '120 90 65',
-      inkMuted: '140 115 90',
-      paper: '255 253 250',
-      danger: '180 45 30',
-      spirit: '160 100 180',
-    },
-  },
-  {
-    id: 'desert-sand',
-    name: 'Desert Sand',
-    description: 'Sandy golds and terracotta for arid adventures',
-    category: 'warm',
-    colors: {
-      brand: '163 110 60',
-      brandDark: '110 70 35',
-      accent: '205 150 75',
-      accentHover: '220 165 85',
-      accentText: '55 35 15',
-      bgBase: '252 245 232',
-      bgSurface: '243 233 215',
-      bgSurfaceLight: '249 242 228',
-      bgSurfaceDark: '230 216 192',
-      ink: '50 35 20',
-      inkSecondary: '115 90 65',
-      inkMuted: '145 125 100',
-      paper: '255 252 247',
-      danger: '185 55 35',
-      spirit: '140 120 190',
-    },
-  },
-  {
-    id: 'rose-garden',
-    name: 'Rose Garden',
-    description: 'Soft pinks and muted rose tones for a romantic feel',
-    category: 'warm',
-    colors: {
-      brand: '155 75 95',
-      brandDark: '110 45 65',
-      accent: '210 140 155',
-      accentHover: '225 155 170',
-      accentText: '55 20 35',
-      bgBase: '255 245 248',
-      bgSurface: '248 234 238',
-      bgSurfaceLight: '252 242 245',
-      bgSurfaceDark: '238 218 224',
-      ink: '50 25 35',
-      inkSecondary: '120 85 95',
-      inkMuted: '150 115 125',
-      paper: '255 252 253',
-      danger: '190 50 50',
-      spirit: '150 100 200',
-    },
-  },
-
-  // ── COOL ──
-  {
-    id: 'ocean-depths',
-    name: 'Ocean Depths',
-    description: 'Deep blues and teals for seafaring campaigns',
-    category: 'cool',
-    colors: {
-      brand: '45 100 130',
-      brandDark: '25 65 90',
-      accent: '100 180 200',
-      accentHover: '120 200 220',
-      accentText: '10 40 55',
-      bgBase: '238 248 255',
-      bgSurface: '225 240 250',
-      bgSurfaceLight: '235 246 253',
-      bgSurfaceDark: '205 225 240',
-      ink: '15 30 50',
-      inkSecondary: '65 90 115',
-      inkMuted: '90 115 140',
-      paper: '250 253 255',
-      danger: '200 55 45',
-      spirit: '100 140 220',
-    },
-  },
-  {
-    id: 'northern-frost',
-    name: 'Northern Frost',
-    description: 'Icy blues and silver for frozen tundra settings',
-    category: 'cool',
-    colors: {
-      brand: '70 110 145',
-      brandDark: '40 70 100',
-      accent: '150 190 215',
-      accentHover: '170 205 225',
-      accentText: '20 40 60',
-      bgBase: '242 248 252',
-      bgSurface: '232 240 248',
-      bgSurfaceLight: '240 246 251',
-      bgSurfaceDark: '215 228 240',
-      ink: '20 35 55',
-      inkSecondary: '75 100 125',
-      inkMuted: '105 125 150',
-      paper: '252 254 255',
-      danger: '195 55 50',
-      spirit: '120 130 210',
-    },
-  },
-  {
-    id: 'enchanted-forest',
-    name: 'Enchanted Forest',
-    description: 'Deep greens and moss for woodland adventures',
-    category: 'cool',
-    colors: {
-      brand: '50 105 70',
-      brandDark: '28 65 42',
-      accent: '130 190 110',
-      accentHover: '150 210 125',
-      accentText: '15 45 25',
-      bgBase: '242 252 244',
-      bgSurface: '230 245 233',
-      bgSurfaceLight: '238 250 240',
-      bgSurfaceDark: '210 232 215',
-      ink: '18 40 25',
-      inkSecondary: '65 100 75',
-      inkMuted: '95 125 100',
-      paper: '250 255 251',
-      danger: '190 50 40',
-      spirit: '130 110 200',
-    },
-  },
-  {
-    id: 'twilight-vale',
-    name: 'Twilight Vale',
-    description: 'Purples and lavender for mystical, fey-touched realms',
-    category: 'cool',
-    colors: {
-      brand: '100 75 140',
-      brandDark: '65 45 100',
-      accent: '170 140 200',
-      accentHover: '190 155 215',
-      accentText: '30 18 50',
-      bgBase: '248 244 255',
-      bgSurface: '240 234 250',
-      bgSurfaceLight: '246 242 253',
-      bgSurfaceDark: '225 218 240',
-      ink: '30 20 50',
-      inkSecondary: '90 75 115',
-      inkMuted: '120 105 145',
-      paper: '253 251 255',
-      danger: '195 50 45',
-      spirit: '140 100 220',
-    },
-  },
 
   // ── DARK ──
-  {
-    id: 'obsidian-night',
-    name: 'Obsidian Night',
-    description: 'Dark mode with warm amber accents',
-    category: 'dark',
-    colors: {
-      brand: '180 155 100',
-      brandDark: '210 180 120',
-      accent: '212 165 116',
-      accentHover: '232 180 130',
-      accentText: '30 20 10',
-      bgBase: '24 24 28',
-      bgSurface: '32 32 38',
-      bgSurfaceLight: '40 40 48',
-      bgSurfaceDark: '18 18 22',
-      ink: '230 225 215',
-      inkSecondary: '170 160 145',
-      inkMuted: '130 125 115',
-      paper: '45 45 52',
-      danger: '220 75 65',
-      spirit: '160 130 230',
-    },
-  },
-  {
-    id: 'shadow-realm',
-    name: 'Shadow Realm',
-    description: 'Deep dark with crimson highlights for horror campaigns',
-    category: 'dark',
-    colors: {
-      brand: '170 70 70',
-      brandDark: '200 90 90',
-      accent: '190 80 80',
-      accentHover: '210 100 95',
-      accentText: '255 230 230',
-      bgBase: '20 18 22',
-      bgSurface: '30 27 33',
-      bgSurfaceLight: '38 35 42',
-      bgSurfaceDark: '15 13 17',
-      ink: '225 215 220',
-      inkSecondary: '165 150 158',
-      inkMuted: '125 115 120',
-      paper: '42 38 45',
-      danger: '220 65 55',
-      spirit: '150 90 200',
-    },
-  },
-  {
-    id: 'deep-dungeon',
-    name: 'Deep Dungeon',
-    description: 'Dark stone grey with emerald green accents',
-    category: 'dark',
-    colors: {
-      brand: '80 170 120',
-      brandDark: '100 200 145',
-      accent: '90 185 130',
-      accentHover: '110 205 150',
-      accentText: '10 35 20',
-      bgBase: '22 25 28',
-      bgSurface: '30 34 38',
-      bgSurfaceLight: '38 42 48',
-      bgSurfaceDark: '16 18 22',
-      ink: '220 228 225',
-      inkSecondary: '155 168 162',
-      inkMuted: '115 128 122',
-      paper: '40 45 50',
-      danger: '215 70 60',
-      spirit: '120 140 220',
-    },
-  },
   {
     id: 'midnight-court',
     name: 'Midnight Court',
@@ -386,29 +155,6 @@ export const PRESET_THEMES: ThemeDefinition[] = [
 
   // ── NEUTRAL ──
   {
-    id: 'parchment-classic',
-    name: 'Parchment Classic',
-    description: 'Clean, traditional paper-and-ink aesthetic',
-    category: 'neutral',
-    colors: {
-      brand: '85 85 85',
-      brandDark: '50 50 50',
-      accent: '160 130 90',
-      accentHover: '180 148 105',
-      accentText: '40 30 15',
-      bgBase: '250 247 240',
-      bgSurface: '242 238 228',
-      bgSurfaceLight: '248 245 237',
-      bgSurfaceDark: '228 222 210',
-      ink: '35 35 35',
-      inkSecondary: '100 95 88',
-      inkMuted: '130 125 118',
-      paper: '255 253 248',
-      danger: '185 55 40',
-      spirit: '130 110 180',
-    },
-  },
-  {
     id: 'slate-modern',
     name: 'Slate Modern',
     description: 'Clean modern greys with blue-grey accent',
@@ -429,54 +175,6 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       paper: '252 253 255',
       danger: '195 55 45',
       spirit: '110 120 200',
-    },
-  },
-
-  // ── VIBRANT ──
-  {
-    id: 'dragonfire',
-    name: 'Dragonfire',
-    description: 'Bold reds and charcoal for high-energy combat',
-    category: 'vibrant',
-    colors: {
-      brand: '170 55 50',
-      brandDark: '120 35 30',
-      accent: '230 140 50',
-      accentHover: '245 160 65',
-      accentText: '50 25 5',
-      bgBase: '255 247 242',
-      bgSurface: '250 238 230',
-      bgSurfaceLight: '253 244 238',
-      bgSurfaceDark: '240 225 215',
-      ink: '40 25 22',
-      inkSecondary: '115 85 78',
-      inkMuted: '145 115 108',
-      paper: '255 252 250',
-      danger: '200 45 35',
-      spirit: '150 100 190',
-    },
-  },
-  {
-    id: 'arcane-storm',
-    name: 'Arcane Storm',
-    description: 'Electric blues and violet for high-magic settings',
-    category: 'vibrant',
-    colors: {
-      brand: '60 80 175',
-      brandDark: '35 50 130',
-      accent: '140 110 220',
-      accentHover: '160 130 240',
-      accentText: '15 10 45',
-      bgBase: '242 244 255',
-      bgSurface: '232 235 252',
-      bgSurfaceLight: '240 242 254',
-      bgSurfaceDark: '218 222 245',
-      ink: '20 22 50',
-      inkSecondary: '75 80 125',
-      inkMuted: '105 110 150',
-      paper: '250 251 255',
-      danger: '200 55 50',
-      spirit: '140 100 230',
     },
   },
 ];
@@ -560,8 +258,43 @@ export const FONT_OPTIONS: FontOption[] = [
 // Helpers
 // ────────────────────────────────────────────────────
 
+/**
+ * The preset themes Mistwarden no longer offers (2026-12-20: four instead of
+ * seventeen), each with the one that takes its place: a light theme becomes a
+ * light one and a dark theme a dark one.
+ *
+ * The one table for what the database migration does not reach: the browser's
+ * cached theme (ThemeContext, `cozyvtt_user_theme`), an older server's answer,
+ * a tab opened before the update, and the theme pickers. The server keeps the
+ * same table (backend/src/validators/appearance.ts) and the migration
+ * 20261220120000_retired_themes wrote it into the stored settings; keepInStep.test.ts
+ * and the migration's test hold all three to it.
+ */
+export const RETIRED_THEMES: Readonly<Record<string, string>> = {
+  'autumn-hearth': 'cozy-default',
+  'desert-sand': 'cozy-default',
+  'rose-garden': 'cozy-default',
+  'dragonfire': 'cozy-default',
+  'parchment-classic': 'cozy-default',
+  'ocean-depths': 'slate-modern',
+  'northern-frost': 'slate-modern',
+  'enchanted-forest': 'slate-modern',
+  'twilight-vale': 'slate-modern',
+  'arcane-storm': 'slate-modern',
+  'obsidian-night': 'mistwarden',
+  'shadow-realm': 'mistwarden',
+  'deep-dungeon': 'midnight-court',
+};
+
+/** A stored theme id as the app knows it now: a retired one is its successor, anything else (a current id, `custom`, an unknown id) stays as it is. */
+export function currentThemeId(id: string): string {
+  return Object.prototype.hasOwnProperty.call(RETIRED_THEMES, id) ? RETIRED_THEMES[id] : id;
+}
+
+/** The preset theme an id names, a retired id naming its successor; undefined for `custom` and an unknown id (the caller falls back to PRESET_THEMES[0]). */
 export function getThemeById(id: string): ThemeDefinition | undefined {
-  return PRESET_THEMES.find(t => t.id === id);
+  const current = currentThemeId(id);
+  return PRESET_THEMES.find(t => t.id === current);
 }
 
 export function getFontById(id: string): FontOption | undefined {
@@ -647,12 +380,16 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
   // to 15%: the alert and badge classes, deepened to 25 or 30% on hover), and
   // plain text on a wash of the ink (an inset panel or a hovered row at 5 to
   // 10%).
+  // Light themes: buttons and fields are the surface under a wash of the ink, 17 % where hovered or chosen (index.css --color-fill, --color-fill-on).
+  const light = relativeLuminance(parseRgb(basis.paper)) >= 0.18;
+  const onFill = light ? [over(colors.ink, basis.bgSurface, 0.1), over(colors.ink, basis.bgSurface, 0.17)] : [];
   const andItsTint = (fill: string) => [
     ...everywhere,
+    ...onFill,
     ...everywhere.map((bg) => over(fill, bg, 0.15)),
     ...everywhere.map((bg) => over(fill, bg, 0.3)),
   ];
-  const andInkWash = [...everywhere, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
+  const andInkWash = [...everywhere, ...onFill, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
   const brandText = ensureReadableChannels('255 255 255', colors.brand);
 
   return {
@@ -691,7 +428,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
       [`--rgb-token-${kind}-ink`, ensureReadableOnAll(TOKEN_HUES[kind], andItsTint(TOKEN_HUES[kind]))],
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
-    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
@@ -729,6 +466,40 @@ export function applyThemeColors(colors: ThemeColors): void {
   const scheme = relativeLuminance(parseRgb(colors.paper)) < 0.18 ? 'dark' : 'light';
   root.style.colorScheme = scheme;
   root.dataset.scheme = scheme;
+  paintSymbolInk(colors.ink);
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * The filter that paints the white symbol files of the round symbol discs in
+ * the theme's ink on a light theme (index.css, `.symbol-disc img`). Made and
+ * coloured here, with the scheme it serves: a page that is light always has
+ * it, whatever its HTML holds, and it always carries the ink of the theme on
+ * screen. A filter `url()` that names nothing leaves the white symbol white,
+ * which on a light disc cannot be seen.
+ */
+function paintSymbolInk(ink: string): void {
+  let flood = document.querySelector('#ms-symbol-ink feFlood');
+  if (!flood) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.setAttribute('style', 'position:absolute');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const filter = document.createElementNS(SVG_NS, 'filter');
+    filter.setAttribute('id', 'ms-symbol-ink');
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    flood = document.createElementNS(SVG_NS, 'feFlood');
+    const cut = document.createElementNS(SVG_NS, 'feComposite');
+    cut.setAttribute('in2', 'SourceAlpha');
+    cut.setAttribute('operator', 'in');
+    filter.append(flood, cut);
+    svg.append(filter);
+    (document.body ?? document.documentElement).append(svg);
+  }
+  flood.setAttribute('flood-color', `rgb(${ink.split(' ').join(', ')})`);
 }
 
 /**

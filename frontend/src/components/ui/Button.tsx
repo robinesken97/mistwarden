@@ -35,7 +35,7 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
   secondary: 'btn-secondary',
   danger: 'btn-danger',
   // Ghost is new with this component — quiet toolbar/inline actions.
-  // Theme tokens only, so it follows all 28 themes.
+  // Theme tokens only, so it follows every theme.
   ghost:
     'bg-transparent text-ink px-4 py-2 rounded-ui font-medium ' +
     'hover:bg-surface transition-colors duration-200 ' +
@@ -89,7 +89,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         ref={ref}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-50 disabled:cursor-not-allowed', className)}
+        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-60 disabled:cursor-not-allowed', className)}
         {...rest}
       >
         {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}

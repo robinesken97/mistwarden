@@ -1,0 +1,237 @@
+// Added for Mistwarden on 2026-12-20.
+// ============================================
+// /dev/themes-table: the WHOLE table page (DesktopTable around the real MapCanvas, SessionPanels and the party panel) with sample
+// data, for the theme check (draft-themes, dev only, never in a production build). The server is answered by panelHarness's adapter
+// (plus the appearance, so the theme in the query is what ThemeProvider paints) and a small socket that plays the sample rolls,
+// fog and spell areas. The grounds are self-drawn (pages/dev/themes/*.svg).
+//   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
+//   ?ground=dungeon|meadow
+//   ?tab=party|dice  which tab is open on the left (default party)
+//   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
+//   ?reaction=0      without the reaction card
+// ============================================
+
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
+import { useEffect, useMemo, useState } from 'react';
+import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import type { MapArea } from '@/types/areas';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { SpellAreaCampaign } from '@/utils/spells';
+import type { ReactionOffer } from '@/types/economy';
+import { getThemeById, applyThemeColors, applyFont, getFontById, deriveReadableTokens, FONT_OPTIONS } from '@/themes';
+import DesktopTable from '@/components/campaign/DesktopTable';
+import { TableHosts, type TableParts } from '@/components/campaign/tableHosts';
+import SessionPanels from '@/components/campaign/SessionPanels';
+import CampaignRoster from '@/components/campaign/CampaignRoster';
+import TokenRoster from '@/components/campaign/TokenRoster';
+import MapCanvas from '@/components/campaign/MapCanvas';
+import PreparingBanner from '@/components/campaign/PreparingBanner';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
+import { api } from '@/services/api';
+import { sampleEvents, sampleRolls } from './eventSample';
+import { Table, token, noop, CAMPAIGN_ID } from './panelHarness';
+import dungeonUrl from './themes/dungeon.svg?url';
+import meadowUrl from './themes/meadow.svg?url';
+
+const Q = new URLSearchParams(window.location.search);
+const THEME = Q.get('theme') ?? 'mistwarden';
+const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
+const TAB = Q.get('tab') ?? 'party';
+const RAIL = Q.get('rail') ?? 'effects';
+const CELL = 70;
+// The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
+localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'dice' && Q.get('tab') !== 'initiative' }));
+
+// The theme the app would paint: set before the first render, and again whenever the page's own ThemeProvider repaints it.
+const paintTheme = () => {
+  const theme = getThemeById(THEME);
+  if (theme) applyThemeColors(theme.colors);
+  applyFont(getFontById(Q.get('font') ?? '') ?? FONT_OPTIONS[0]);
+};
+paintTheme();
+(window as unknown as { __paintTheme: () => void }).__paintTheme = paintTheme;
+/** The page's colours are the theme's: the base, the paper, one derived ink and the scheme, as the root carries them now. */
+(window as unknown as { __themeCheck: () => string[] }).__themeCheck = () => {
+  const theme = getThemeById(THEME);
+  const root = document.documentElement;
+  const read = (name: string) => root.style.getPropertyValue(name).trim();
+  if (!theme) return [`no theme ${THEME}`];
+  const wrong: string[] = [];
+  if (read('--rgb-bg-base') !== theme.colors.bgBase) wrong.push('bg-base');
+  if (read('--rgb-paper') !== theme.colors.paper) wrong.push('paper');
+  if (read('--rgb-accent-ink') !== deriveReadableTokens(theme.colors)['--rgb-accent-ink']) wrong.push('accent-ink');
+  if (!root.dataset.scheme) wrong.push('scheme');
+  return wrong;
+};
+
+// ── The socket: a bus that plays the sample data to whoever listens ──
+
+const handlers: Record<string, Array<(data: unknown) => void>> = {};
+const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??= []).push(cb); };
+const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
+const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
+
+const FOG_COLS = Math.ceil((16 * CELL) / 32), FOG_ROWS = Math.ceil((12 * CELL) / 32);
+/** The lower right corner and the edge are still hidden. */
+const fogState = () => ({
+  fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+});
+const rawSocket = {
+  on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
+  off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
+  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => fire('fog:updated', { mapId: 'keep', fogState: fogState() }), 50); },
+  connected: true,
+};
+const SOCKET = new Proxy({}, {
+  get: (_t, key) => {
+    if (key === 'then') return undefined;
+    if (key === 'getSocket') return () => rawSocket;
+    if (key === 'isConnected') return () => true;
+    if (key === 'off') return unlisten;
+    if (key === 'requestAreas') return () => setTimeout(() => fire('onAreasState', { mapId: 'keep', areas: AREAS }), 50);
+    if (typeof key === 'string' && /^on[A-Z]/.test(key)) return (cb: (data: unknown) => void) => listen(key, cb);
+    return () => undefined;
+  },
+});
+
+// The api reads the dice panel makes, answered here.
+const stub = api as unknown as Record<string, unknown>;
+stub.getDiceRolls = async () => ({ rolls: [] });
+stub.listDiceMacros = async () => ({ macros: [] });
+stub.getCharacter = async () => ({ character: { id: 'char-aria', data: { inspiration: false }, updatedAt: '' } });
+
+// The reads the panels make that panelHarness's server does not answer yet.
+const ROSTER = [
+  ['p1', 'Ilse', 'char-aria', 'Aria', 27, 31, 0], ['p2', 'Tomas', 'char-borin', 'Borin', 38, 44, 5], ['p3', 'Mara', 'char-cael', 'Cael', 6, 22, 0],
+].map(([userId, userName, id, name, current, max, temp]) => ({
+  userId, userName, userAvatar: null, role: CampaignRole.PLAYER, joinedAt: '2026-12-01T00:00:00.000Z',
+  characters: [{ id, name, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', userId, hp: { current, max, temp } }],
+}));
+const client = (api as unknown as { client: { defaults: { adapter: (config: { url?: string; method?: string }) => Promise<unknown> } } }).client;
+const baseAdapter = client.defaults.adapter;
+client.defaults.adapter = (config) => {
+  const url = (config.url ?? '').replace(/\?.*$/, '');
+  const answer = (data: unknown) => Promise.resolve({ data, status: 200, statusText: '', headers: {}, config });
+  if ((config.method ?? 'get') === 'get') {
+    if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: false } });
+    if (url.endsWith('/notes')) return answer({ notes: [], folders: [] });
+    if (url.endsWith('/gallery')) return answer({ pictures: [], folders: [] });
+    if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
+  }
+  return baseAdapter(config);
+};
+
+// ── The scene ──
+
+const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
+  token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
+const TOKENS: Token[] = [
+  tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
+  tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
+  tk('cael', 'Cael', 4, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-cael', conditions: ['Prone'], hp: { current: 6, max: 22, temp: 0 } } as Partial<Token>),
+  tk('ogre', 'Ogre', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE, { size: { width: 2, height: 2 }, conditions: ['Poisoned'], hp: { current: 28, max: 59, temp: 0 } } as Partial<Token>),
+  tk('goblin', 'Goblin Boss', 10, 8, TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
+  tk('merchant', 'Merchant', 3, 4, TokenType.NPC, TokenDisposition.NEUTRAL, { hp: { current: 9, max: 9, temp: 0 } } as Partial<Token>),
+  tk('guide', 'Old Guide', 7, 4, TokenType.NPC, TokenDisposition.FRIENDLY, { hp: { current: 11, max: 11, temp: 0 } } as Partial<Token>),
+  tk('crate', 'Supply crate', 8, 10, TokenType.OBJECT, TokenDisposition.NEUTRAL, { showHpBar: false }),
+  tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
+];
+
+const area = (id: string, over: Partial<MapArea>): MapArea => ({
+  id, authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 15, widthFt: null,
+  exact: true, element: 'none', animated: false, label: null, spellId: null,
+  followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
+  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+  createdAt: '2026-12-14T00:00:00.000Z', ...over,
+});
+const AREAS: MapArea[] = [
+  area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
+  area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
+];
+
+const OFFER: ReactionOffer = {
+  id: 'r2', kind: 'event', eventId: 'ev-1', reactorTokenId: 'aria', mapId: 'keep', reactorName: 'Aria', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
+  text: "Goblin Boss's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+} as ReactionOffer;
+
+const seed = () => {
+  useGameStore.getState().setTokens(TOKENS, 'keep');
+  useGameStore.setState({
+    selectedTokenId: 'aria', selectedTokenIds: ['aria'],
+    combat: {
+      active: true, round: 2, currentTokenId: 'aria',
+      combatants: TOKENS.filter((t) => t.hp).map((t, i) => ({
+        tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: 20 - i, hp: t.hp, type: t.type === TokenType.PLAYER ? 'player' : 'npc', disposition: t.disposition, characterId: t.characterId,
+        economy: { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
+      })),
+    },
+  } as never);
+  useCombatEvents.setState({ events: TAB === 'dice' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+};
+
+function Inner() {
+  const { campaign } = useCampaign();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    seed();
+    setReady(true);
+    // The sample rolls (as RailDice plays them) and the areas, once the panels listen.
+    const id = window.setTimeout(() => {
+      for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
+      fire('onAreasState', { mapId: 'keep', areas: AREAS });
+      useGameStore.getState().selectToken('aria');
+    }, 600);
+    // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
+    const press = TAB === 'party' ? 0 : window.setTimeout(() => {
+      [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB)?.click();
+    }, 300);
+    const rail = RAIL === 'none' ? 0 : window.setTimeout(() => {
+      const names: Record<string, string> = { effects: 'Active effects', gm: 'DM tools' };
+      [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label') === names[RAIL])?.click();
+    }, 900);
+    // The selected token keeps its ring; its details card would cover the map.
+    const close = window.setTimeout(() => document.querySelector<HTMLElement>('button[aria-label="Close details"]')?.click(), 1500);
+    return () => { window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
+  }, []);
+  const parts: TableParts = useMemo(() => ({
+    map: (
+      <div className="flex h-full w-full flex-col">
+        <PreparingBanner />
+        <div className="min-h-0 flex-1"><MapCanvas onEditToken={noop} onShowShortcuts={noop} /></div>
+      </div>
+    ),
+    session: <SessionPanels />,
+    party: <div className="space-y-4"><CampaignRoster /><TokenRoster onEditToken={noop} /></div>,
+  }), []);
+  if (!campaign || !ready) return null;
+  return (
+    <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
+      <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
+        <TableHosts parts={parts}>
+          <DesktopTable layout="wide" campaign={campaign} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
+        </TableHosts>
+      </SpellAreaCampaign.Provider>
+      <TableNoticeHost />
+      <TableTurnPrompts userId="dm" isGm automation={campaign.automation} />
+    </div>
+  );
+}
+
+export default function ThemesTable() {
+  const wide = !window.matchMedia(COMPACT_LAYOUT_QUERY).matches;
+  return (
+    <Table tokens={TOKENS} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
+      <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'tablet'}>
+        <Inner />
+      </LayoutProvider>
+    </Table>
+  );
+}
+
+export { CampaignRole };
