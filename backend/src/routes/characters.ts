@@ -48,7 +48,7 @@ import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
-import { withStoredForm } from '../services/transform';
+import { endForm, formOf, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -1548,6 +1548,12 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
         error: 'Forbidden',
         message: 'Only the character owner can delete this character',
       });
+    }
+
+    // A form ends first, as every other way ends it (services/transform.ts): the bound tokens look as they did, its row ends.
+    if (character.campaignId && formOf(character.data)) {
+      const formCampaign = character.campaignId;
+      await bestEffort('the form of a deleted character', async () => { await endForm(getSocketInstance(), formCampaign, id, 'ended'); });
     }
 
     // Off every member's list as it goes, so no list names a character that

@@ -129,7 +129,7 @@ export function inSphere(origin = SPELLS.fireball.origin!): { covered: Token[]; 
   const others = TOKENS.filter((t) => t.id !== 'maren');
   // The app's token y counts from the bottom (the map layer flips the fixture's rows the same way), so tokensInArea gets them flipped.
   const flipped = others.map((t) => ({ ...t, position: { x: t.position.x, y: ROWS - 1 - t.position.y } }));
-  const inside = new Set(tokensInArea(flipped, outline, FRAME).map((t) => t.id));
+  const inside = new Set(tokensInArea(flipped, outline, FRAME, 'footprint').map((t) => t.id));
   const covered = others.filter((t) => inside.has(t.id));
   const edge = new Set(others.filter((t) => !covered.includes(t) && nearestFromPoint(t, origin) <= radiusPx()).map((t) => t.id));
   return { covered, edge };

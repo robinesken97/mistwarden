@@ -23,6 +23,7 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
 import { hitPointsWithMaxBonus } from '../utils/rules/hitPoints';
 import { readJsonObject, toJson } from '../utils/prisma-json';
+import { readFormHp } from '../utils/characterHp';
 import { tokensFollowEffectSight } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
@@ -71,7 +72,9 @@ async function capHitPoints(io: Server, campaignId: string): Promise<void> {
       await tx.character.update({ where: { id }, data: { data: toJson({ ...sheet, hp: { ...block, current } }) } });
       const effects = rows.flatMap((r) => readEffects([r.effect]) ?? []);
       const max = (block.maximum as number) + hpMaxBonus(sheet, collectModifiers({ sheet, applied: effects }));
-      return { current, max, temp: typeof block.temporary === 'number' ? block.temporary : 0 };
+      // A form keeps its own hit points over these (utils/characterHp.ts): sent beside them, as every hit point send does.
+      const form = readFormHp((block as { form?: unknown }).form);
+      return { current, max, temp: typeof block.temporary === 'number' ? block.temporary : 0, ...(form && { form }) };
     });
     if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
   }

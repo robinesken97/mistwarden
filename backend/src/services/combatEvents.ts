@@ -75,7 +75,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
-import { areaPath, tokensInArea } from '../utils/areaGeometry';
+import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { extractCharacterHp } from '../utils/characterHp';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -256,7 +256,7 @@ export function makesDeathSaves(_token: Token): boolean {
 
 const MAP_SELECT = {
   id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
-  campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true } },
+  campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
 
@@ -609,14 +609,14 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     groupId = randomUUID();
   }
 
-  // The targets: those named, then for a save every creature whose centre is in the area.
+  // The targets: those named, then for a save every creature the area hits (the campaign's rule, utils/areaGeometry.ts areaHitFor).
   const targets: Array<{ token: Token; added: boolean }> = checked.named.map((token) => ({ token, added: false }));
   if (request.kind === 'save' && request.area) {
     const a = request.area;
-    const frame = frameOf(table.map, table.map.campaign.gameSystem);
+    const frame = frameOf(table.map, table.map.campaign.gameSystem, table.map.campaign.rules);
     const { outline } = areaPath({ shape: a.shape, anchorX: a.anchorX, anchorY: a.anchorY, angle: a.angle ?? 0, sizeFt: a.sizeFt, widthFt: a.widthFt ?? null, exact: a.exact ?? false }, frame);
     const creatures = table.tokens.filter((t) => t.type !== 'object' && (t.layer ?? 'token') === 'token');
-    for (const token of tokensInArea(creatures, outline, frame)) {
+    for (const token of tokensInArea(creatures, outline, frame, areaHitFor(a, frame))) {
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
     }
   }
@@ -1090,7 +1090,9 @@ async function skipCardsOfDowned(campaignId: string, event: CombatEvent, target:
 async function ableToReact(campaignId: string, token: Token, sheet: { data: unknown }): Promise<boolean> {
   const now = await hitPointsOf(campaignId, token);
   const conditions = [...(Array.isArray(token.conditions) ? token.conditions : []), ...sheetConditions('FIFTH_EDITION', sheet.data)];
-  return canReact({ conditions, hp: now?.hp ?? token.hp });
+  // In a form its hit points are the ones in play (utils/characterHp.ts): it reacts while the form stands, its own at 0 or not.
+  const inPlay = now?.form ? { ...now.hp, current: now.form.current, max: now.form.maximum } : now?.hp;
+  return canReact({ conditions, hp: inPlay ?? token.hp });
 }
 
 /** The reactions a sheet can take to a hit: none in Polymorph (the form's statistics replace the sheet's), no spell's in Wild Shape (no casting; class features stay). */

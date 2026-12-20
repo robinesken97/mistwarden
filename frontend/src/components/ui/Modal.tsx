@@ -110,12 +110,12 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
  * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
  * the glyph's ink (the icon's 3.9 px of margin counted) ends on the right head line, where the footer's buttons end. The hover fill and the
  * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
- * the svg is a 26 px square (4 px of padding round the 18 px icon, the 8 px right padding pulls the glyph back to where it was), so both stand
- * centred on the glyph and 9 px from the card's edge on a phone, whatever the box's own position.
+ * the svg is a 32 px square (Robin 20.12.: 7 px of padding round the 18 px icon, 3 px of negative right margin keep the glyph where it was), so both
+ * stand centred on the glyph, 14 px from a dialog's edge and 6 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
  */
 const CLOSE_BASE = cn(
   'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
-  '[&>svg]:box-content [&>svg]:p-1 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
+  '[&>svg]:box-content [&>svg]:p-[0.4375rem] [&>svg]:-mr-[0.1875rem] [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
@@ -125,6 +125,25 @@ export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
  * negative margin instead of being shifted, so the control before it moves with it and stands 44 px from the X's box, not 60.
  */
 export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
+
+/**
+ * The air over a dialog's footer buttons equals the card's padding under them (16 px, 24 from sm; Robin 20.12.): the footer's own top padding. A custom
+ * panel (panelClassName) pads 16 on every side. A line that stands directly over the buttons (a refusal, what a pick did) is closer: 12 px of ink, so it
+ * takes that much back from the footer's air with this negative margin.
+ */
+export const OVER_FOOTER = 'mb-[calc(var(--spacing-u12)-var(--foot-air))] empty:mb-0';
+/** The footer's top air as a variable on the panel: the footer's padding and OVER_FOOTER both read it, so they cannot drift apart. A custom panel pads 16 at every width. */
+const FOOT_AIR = '[--foot-air:var(--spacing-u16)]';
+const FOOT_AIR_SM = 'sm:[--foot-air:var(--spacing-u24)]';
+
+/**
+ * A scroll area that reaches the card's right edge while its content stays where it is: the bar stands in the card's free margin, never on the
+ * trailing controls (Robin 20.12.: it lay on the Choose buttons). The margin and the padding are the card's own (16 px, 24 from sm); a hairline
+ * that must stay on the text line belongs to the area's parent.
+ */
+export const SCROLL_TO_EDGE = '-mr-u16 pr-u16 sm:-mr-u24 sm:pr-u24';
+/** The same for a card that pads 16 px at every width (a prompt card, a token card, the area card). */
+export const SCROLL_TO_EDGE_CARD = '-mr-u16 pr-u16';
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
@@ -256,6 +275,7 @@ export default function Modal({
               className={cn(
                 'w-full relative rounded-ui-lg border shadow-2xl',
                 panelClassName ?? cn('p-u16 sm:p-u24 border-ink/10 bg-surface', SIZE_CLASSES[size]),
+                FOOT_AIR, !panelClassName && FOOT_AIR_SM,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
               )}
@@ -333,7 +353,7 @@ export default function Modal({
               {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-u16 shrink-0')}>{footer}</div>}
+              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

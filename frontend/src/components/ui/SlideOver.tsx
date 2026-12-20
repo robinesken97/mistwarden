@@ -240,7 +240,7 @@ export interface SlideOverCloseProps {
 
 /**
  * The panel's X button, named "Close": the dialogs' X (ui/Modal CLOSE_BUTTON), a 44 px box on the head's right padding edge
- * whose small hover fill and keyboard ring stay at least 8 px from the panel's edge. The head must have 16 px of right padding.
+ * whose hover fill and keyboard ring are 32 px, centred on the glyph: 6 px from the panel's edge where the card's padding is 16 (side panel, phone dialog), 14 px elsewhere. The head must have 16 px of right padding.
  */
 export function SlideOverClose({ className, title }: SlideOverCloseProps) {
   const { close } = useSlideOver('SlideOverClose');

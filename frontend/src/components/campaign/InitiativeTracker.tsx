@@ -116,9 +116,8 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 
   return (
     <Modal icon={UserPlus} open={open} onClose={onClose} title="Add Combatant" size="sm">
-      {/* The scroll area reaches the card's edge by its own bleed; the wrapper keeps the block on the card's text line. */}
+      {/* No scroll area of its own: the dialog scrolls, as Start Combat's does. */}
       <div>
-      <div className="-mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
             All visible tokens are already in initiative.
@@ -139,7 +138,8 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                     </span>
                     <RowText
                       title={<span className="text-brand-ink">{token.name}</span>}
-                      tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
+                      // The group head says what it is; the kind word stays only where one group alone has no head.
+                      tag={groups.length > 1 ? undefined : TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
                     />
                   </button>
                   {/* No initiative is shown here on purpose: a combatant joins as "—" and takes its place when something rolls. */}
@@ -148,7 +148,6 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
             </RowGroup>
           ))
         )}
-      </div>
       </div>
     </Modal>
   );

@@ -13,6 +13,7 @@
 //   ?nooptional  Feats and Multiclassing off, so the rules that need them show disabled
 //   ?unseenoff   Kill features on unseen creatures off (on is the SRD default)
 //   ?pushon      Players may push or pull creatures on (off is the SRD default)
+//   ?areacentre  Who is in an area on Centre (the line row off with its reason)
 //   ?numberson   Players see AC and DC on (off is the default)
 // Names are neutral.
 // ============================================
@@ -33,7 +34,7 @@ const PLAYER = QUERY.has('player');
 const EMPTY = QUERY.has('empty');
 const PRACTICE = QUERY.has('practice');
 const NO_OPTIONAL = QUERY.has('nooptional');
-const TABLE_RULES = { ...(QUERY.has('unseenoff') && { unseenKillFeatures: false }), ...(QUERY.has('pushon') && { playersPushFreely: true }) };
+const TABLE_RULES = { ...(QUERY.has('unseenoff') && { unseenKillFeatures: false }), ...(QUERY.has('pushon') && { playersPushFreely: true }), ...(QUERY.has('areacentre') && { areaHit: 'centre' as const }) };
 
 const member = (userId: string, displayName: string, role: string, characterIds: string[] = []) => ({
   id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
