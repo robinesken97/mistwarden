@@ -7,13 +7,13 @@
 // The parts of Armor Class, the spell tiles and the skill menu are the app's own now (term-parts); only the attack's place is a draft.
 import type { ReactNode } from 'react';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { StatPanel } from '@/components/character-sheets/fifth-edition/components/LivePanels';
+import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { Parts, damageGroup, damageNotes, hitNotes, menuRiders, toHitGroup } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { RollPanel } from '@/components/character-sheets/SheetRollPopup';
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { TermName } from '@/components/ui/TermParts';
-import { fifthEditionArmorClassBreakdown, fifthEditionSkillBreakdown, srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import { fifthEditionSkillBreakdown, srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { rollNoteParts, sheetModifiers, type DerivedAttack } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { ItemSummary } from '@/types/items';
@@ -68,12 +68,12 @@ function Attacks({ look, open = true }: { look: 'a' | 'b'; open?: boolean }) {
   );
 }
 
-/** Place A as the sheet shows it: the same rows with no button, and what a press-and-hold on the d20 (the damage die: see the legend) opens. */
+/** Place A as the sheet shows it: the same rows with no button, and what a press-and-hold on the d20 opens today; the damage menu is a draft, the damage die opens none (see the legend). */
 function PlaceA() {
   const sword = attacks()[1];
   const hit = toHitGroup(sword);
   const dmg = damageGroup(sword);
-  // The roll menu adds a feature's dice (Sneak Attack) to the damage: shown as the extra it is, apart from the sum.
+  // DRAFT of a menu that does not exist: no control adds a feature's dice (Sneak Attack) to the damage today (withRiders is built, not wired). Shown as the rolled extra it would be, apart from the sum.
   dmg.dice = [...dmg.dice, ...menuRiders(SHEET).map((o) => ({ label: o.name, dice: ('expression' in o.damage ? o.damage.expression : ''), when: 'once per turn' }))];
   const type = <TermName term={{ label: 'Slashing', amount: 0, kind: 'damage', key: 'slashing' }} />;
   return (
@@ -85,14 +85,11 @@ function PlaceA() {
   );
 }
 
-/** The sheet's Armor Class box as a tap on the tile opens it today: its frame and Done button, the parts inside. */
+/** The sheet as it is, its Armor Class tile tapped (the shoot script taps it): the tile and the box that opens in its place, with its Done button. */
 function ArmorClass() {
-  const computed = fifthEditionArmorClassBreakdown(SHEET_ROOT);
-  return (
-    <div className={CARD}>
-      <StatPanel label="Armor Class" statKey="armorClass" stat={{ value: computed.total, mode: 'computed', computed, incomplete: false }} onClose={noop} />
-    </div>
-  );
+  const character = { id: 'dev', userId: 'dev', name: 'Ilse', gameSystem: 'FIFTH_EDITION', campaignId: null, tokenImageUrl: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    data: { ...(SHEET as object), armorClass: 18, acMode: 'computed', speed: 30, hp: { maximum: 60, current: 60, temporary: 0 }, hitDice: [{ class: 'Rogue', die: 'd8', maximum: 11, remaining: 11 }], currency: {}, conditions: [], savingThrows: {}, passivePerception: 10, initiative: 3 } };
+  return <FifthEditionCharacterView character={character as never} onRoll={noop} />;
 }
 
 function SpellTiles() {

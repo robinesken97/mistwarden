@@ -88,7 +88,7 @@ function DicePart({ extra }: { extra: ExtraDice }) {
 export function Parts({ group, lead, notes = [], center }: { group: WorkGroup; lead?: ReactNode; notes?: PartsNote[]; center?: boolean }) {
   const line = <TermParts terms={group.terms} before={lead} center={center} />;
   const extras = group.dice.length > 0 && group.dice.map((d) => <PartsLine key={d.label} parts={[<DicePart key="d" extra={d} />, ...(d.when ? [<span key="w" className="whitespace-nowrap text-ink-muted">{d.when}</span>] : [])]} />);
-  const said = notes.map((n, i) => <PartsLine key={i} parts={[<span key="t" className="text-ink-muted"><TermName term={n.term} /></span>, ...(n.text ? [<span key="x" className="whitespace-nowrap text-ink-muted">{n.text}</span>] : [])]} />);
+  const said = notes.map((n, i) => <PartsLine key={i} parts={[<span key="t" className="[&_[data-term]]:text-ink-muted"><TermName term={n.term} /></span>, ...(n.text ? [<span key="x" className="whitespace-nowrap text-ink-muted">{n.text}</span>] : [])]} />);
   return !extras && said.length === 0 ? line : <div className="flex flex-col gap-3">{line}{extras}{said}</div>;
 }
 
