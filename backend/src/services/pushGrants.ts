@@ -42,13 +42,15 @@ export interface GrantClock extends FightOrder {
   now: number;
   /** Outside a fight: a later combat event of the campaign, of another cast, has been resolved or applied since. */
   laterResolved?: boolean;
+  /** The turns each combatant has begun (initiativeState.ts turnsBegun): with the event's count, what decides casterTurnBegan. */
+  turnsBegun?: Readonly<Record<string, number>>;
 }
 
 /** Why the event is too old to push from now, or null. */
-function tooOld(event: Pick<CombatEvent, 'round' | 'turn' | 'actor' | 'createdAt'>, clock: GrantClock): string | null {
+function tooOld(event: Pick<CombatEvent, 'round' | 'turn' | 'actor' | 'createdAt' | 'actorTurnsBegun'>, clock: GrantClock): string | null {
   if (clock.active) {
     if (event.round === null) return 'That push came before the fight: it can no longer be made.';
-    if (casterTurnBegan({ round: event.round, turnTokenId: event.turn?.tokenId ?? null }, event.actor?.tokenId ?? '', clock)) return 'That push has passed: it holds until its caster\'s next turn begins.';
+    if (casterTurnBegan({ round: event.round, turnTokenId: event.turn?.tokenId ?? null, casterTurnsBegun: event.actorTurnsBegun }, event.actor?.tokenId ?? '', clock)) return 'That push has passed: it holds until its caster\'s next turn begins.';
     return null;
   }
   if (event.round !== null) return 'That push was for a fight that is over.';

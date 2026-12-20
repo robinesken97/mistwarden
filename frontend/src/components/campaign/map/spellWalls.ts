@@ -2,14 +2,13 @@
 // ============================================
 // A wall spell's side that burns (Wall of Fire): a trigger the DM's placement
 // adds beside the wall, as long as the wall and as deep as the spell says,
-// on the side to the right of the direction the wall was aimed. A creature
-// moving into it sets it off (backend services/areaTriggers.ts), and the
-// card offers its dice and save. It keeps the wall's clock and the
+// on the side to the right of the direction the wall was aimed. The server
+// reads the pair (backend services/areaZones.ts fireWalls): a creature that
+// ends its turn in the wall or on this side takes the wall's dice, and moving
+// into this side sets off no card. It keeps the wall's clock and the
 // concentration that holds it, so both end together.
 //
-// shortcut: the SRD deals the burning side's dice to a creature that ends
-// its turn there; a trigger fires as one moves in. Aim the wall the other way
-// to burn the other side.
+// Aim the wall the other way to burn the other side.
 // ============================================
 
 import { AREA_LIMITS } from '@/constants/areaLimits';
