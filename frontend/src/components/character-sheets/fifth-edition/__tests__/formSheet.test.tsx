@@ -264,7 +264,7 @@ describe('the sheet of a character in a form', () => {
 
   it('tiles: Senses and Type each start where a tile does', () => {
     render(<FifthEditionCharacterView character={character()} form={viewOf()} formTop="tiles" onRoll={vi.fn()} />);
-    const boxes = Array.from(block().querySelectorAll('dl[data-fact-list]'));
+    const boxes = Array.from(block().querySelectorAll('dl[data-fact-list]')).filter((b) => b.querySelector('[data-fact=Senses], [data-fact=Type]'));
     expect(boxes.map((b) => b.className.match(/col-span-(\d)/)?.[1])).toEqual(['3', '2']);
     expect(boxes.map((b) => b.textContent)).toEqual(['SensesPassive Perception 16', 'TypeMedium beast, , CR\u00a01/2'.replace(', ,', ',')]);
   });

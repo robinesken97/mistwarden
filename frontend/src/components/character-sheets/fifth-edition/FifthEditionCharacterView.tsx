@@ -36,7 +36,7 @@ import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, sp
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
 import { SheetHead } from './components/SheetHead';
-import { Fact, FactList, FACT_ICON, NoFact, SenseParts, ConditionParts, type Sense } from './components/FactList';
+import { Fact, FactList, FACT_ICON, NoFact, SenseParts, ConditionParts, ExhaustionValue, exhaustionIcon, type Sense } from './components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
 import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { HitPointsLine } from './components/HitPointsLine';
@@ -958,20 +958,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     rest: restOf(ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]),
   }));
 
-  /** The conditions and the exhaustion level as parts with their state symbols, with the editor and the exhaustion levels in force: a row of the Overview's Proficiencies & senses, and the form's Conditions section. */
-  const conditionLines = () => {
-    const exhaustion = exhaustionLevel(data.exhaustionLevel);
+  /** The conditions as parts with their state symbols, and the editor (the pencil in the head opens it: the conditions and the exhaustion level): the value of the Conditions fact. */
+  const conditionLines = () => (
+    <>
+      <ConditionParts conditions={data.conditions ?? []} />
+      {live && conditionsOpen && <div className="mt-3"><ConditionsEditor conditions={data.conditions ?? []} exhaustion={exhaustionLevel(data.exhaustionLevel)} live={live} /></div>}
+    </>
+  );
+  /** The exhaustion level with its symbol: "0" muted; from 1 the level, with the six cumulative levels in force under it (SRD 5.1, "Exhaustion": every level up to this one applies). */
+  const exhaustionFact = () => {
+    const level = exhaustionLevel(data.exhaustionLevel);
     return (
-      <>
-        <ConditionParts conditions={data.conditions ?? []} exhaustion={exhaustion} />
-        {live && conditionsOpen && <div className="mt-3"><ConditionsEditor conditions={data.conditions ?? []} exhaustion={exhaustion} live={live} /></div>}
-        {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
-        {exhaustion > 0 && (
+      <Fact label="Exhaustion" icon={exhaustionIcon()}>
+        <ExhaustionValue level={level} />
+        {level > 0 && (
           <ol className="mt-3 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
             {exhaustionEffects(data.exhaustionLevel).map((effect) => <li key={effect}>{effect}</li>)}
           </ol>
         )}
-      </>
+      </Fact>
     );
   };
   /** The section's one action, at the right of its header. */
@@ -1039,6 +1044,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               )}
               {proficiencies.tools.trim() && <Fact label="Tools" icon={<ItemKindIcon kind="tool" className={FACT_ICON} />}>{proficiencies.tools}</Fact>}
               <Fact label="Conditions" icon={<ItemKindIcon kind="condition" className={FACT_ICON} />} parts>{conditionLines()}</Fact>
+              {exhaustionFact()}
             </FactList>
           </section>
           {activeEffects()}
@@ -1089,8 +1095,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         state: (
           <>
             <section>
-              <SheetHead icon={Eye} end={conditionsEdit}>Conditions</SheetHead>
-              {conditionLines()}
+              <SheetHead icon={<ItemKindIcon kind="condition" size={20} />} end={conditionsEdit}>Conditions</SheetHead>
+              <FactList>
+                <Fact label="Conditions" icon={<ItemKindIcon kind="condition" className={FACT_ICON} />} parts>{conditionLines()}</Fact>
+                {exhaustionFact()}
+              </FactList>
             </section>
             {activeEffects()}
           </>

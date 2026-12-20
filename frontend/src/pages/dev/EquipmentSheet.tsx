@@ -48,20 +48,20 @@ const weapon = (id: string, name: string, damage: string, costCp: number, proper
   item(id, name, { kind: 'weapon', subtype: 'Martial melee weapons', damage, properties, costCp, ...over });
 
 const ITEMS: ItemSummary[] = [
-  weapon('long', 'Longsword', '1d8 slashing', 1500, ['Versatile (1d10)']),
-  weapon('great', 'Greatsword', '2d6 slashing', 5000, ['Heavy', 'Two-handed']),
-  weapon('flame', 'Flame Tongue', '1d6 piercing', 450_000, ['Finesse', 'Light'], { requiresAttunement: true }),
-  weapon('dagger', 'Dagger', '1d4 piercing', 200, ['Finesse', 'Light', 'Thrown (range 20/60)'], { subtype: 'Simple melee weapons' }),
-  item('plate', 'Plate Armor', { kind: 'armor', subtype: 'Heavy armor', armorClass: '18', costCp: 150_000 }),
-  item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500 }),
-  item('half', 'Adamantine Half Plate of Necrotic Resistance', { kind: 'armor', subtype: 'Medium armor', armorClass: '15 + Dex modifier (max 2)', rarity: 'rare', requiresAttunement: true, costCp: 1_250_000 }),
-  item('shield', 'Shield', { kind: 'shield', armorClass: '+2', costCp: 1000 }),
-  item('ring', 'Ring of Protection', { kind: 'ring', requiresAttunement: true, costCp: 350_000 }),
-  item('cloak', 'Cloak of Protection', { kind: 'wondrous', requiresAttunement: true, costCp: 40_000 }),
-  item('boots', 'Boots of Elvenkind', { kind: 'wondrous', costCp: 25_000 }),
-  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', costCp: 500_000 }),
-  item('arrows', 'Arrows', { kind: 'gear', costCp: 5 }),
-  item('torch', 'Torch', { kind: 'gear', costCp: 1 }),
+  weapon('long', 'Longsword', '1d8 slashing', 1500, ['Versatile (1d10)'], { weightLb: 3 }),
+  weapon('great', 'Greatsword', '2d6 slashing', 5000, ['Heavy', 'Two-handed'], { weightLb: 6 }),
+  weapon('flame', 'Flame Tongue', '1d6 piercing', 450_000, ['Finesse', 'Light'], { requiresAttunement: true, weightLb: 3 }),
+  weapon('dagger', 'Dagger', '1d4 piercing', 200, ['Finesse', 'Light', 'Thrown (range 20/60)'], { subtype: 'Simple melee weapons', weightLb: 1 }),
+  item('plate', 'Plate Armor', { kind: 'armor', subtype: 'Heavy armor', armorClass: '18', costCp: 150_000, weightLb: 65 }),
+  item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500, weightLb: 55 }),
+  item('half', 'Adamantine Half Plate of Necrotic Resistance', { kind: 'armor', subtype: 'Medium armor', armorClass: '15 + Dex modifier (max 2)', rarity: 'rare', requiresAttunement: true, costCp: 1_250_000, weightLb: 40 }),
+  item('shield', 'Shield', { kind: 'shield', armorClass: '+2', costCp: 1000, weightLb: 6 }),
+  item('ring', 'Ring of Protection', { kind: 'ring', requiresAttunement: true, costCp: 350_000, weightLb: 0 }),
+  item('cloak', 'Cloak of Protection', { kind: 'wondrous', requiresAttunement: true, costCp: 40_000, weightLb: 1 }),
+  item('boots', 'Boots of Elvenkind', { kind: 'wondrous', costCp: 25_000, weightLb: 1 }),
+  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', costCp: 500_000, weightLb: 1 }),
+  item('arrows', 'Arrows', { kind: 'gear', costCp: 5, weightLb: 0.05 }),
+  item('torch', 'Torch', { kind: 'gear', costCp: 1, weightLb: 1 }),
 ];
 
 /** A row as the library gives it: its own copy of the kind, the dice and the armor, and the link. */
@@ -69,7 +69,7 @@ const row = (id: string, over: Partial<FifthEditionInventoryItem> = {}): FifthEd
   const lib = ITEMS.find((i) => i.id === id)!;
   const armor = armorOf(lib);
   return {
-    name: lib.name, quantity: 1, ...libraryRowData(lib), ...(armor && { armor }), value: (lib.costCp ?? 0) / 100, requiresAttunement: lib.requiresAttunement,
+    name: lib.name, quantity: 1, ...(lib.weightLb != null && { weight: lib.weightLb }), ...libraryRowData(lib), ...(armor && { armor }), value: (lib.costCp ?? 0) / 100, requiresAttunement: lib.requiresAttunement,
     rarity: (lib.rarity ?? undefined) as FifthEditionInventoryItem['rarity'], libraryItemId: id, libraryAppliedId: id, librarySyncedAt: lib.updatedAt, ...over,
   };
 };
@@ -108,6 +108,11 @@ const TILE_SAMPLES: Sample[] = [
   { id: 'caster', caption: 'A wizard: the Spells tab of the sheet (the section heads)', inventory: KNIGHT, data: { class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], spellcasting: {
     ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
     spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }, { name: 'Hold Person', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] } } },
+  { id: 'caster14', caption: 'A 10th-level wizard with 14 of 14 prepared: the Spellcasting head at its widest (360 px)', inventory: KNIGHT, data: { class: 'Wizard', level: 10, classes: [{ name: 'Wizard', level: 10 }], stats: Object.fromEntries([['strength', 10], ['dexterity', 14], ['constitution', 14], ['intelligence', 18], ['wisdom', 12], ['charisma', 10]].map(([key, n]) => [key, { score: n, modifier: Math.floor(+n / 2) - 5 }])), spellcasting: {
+    ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 1 }, 4: { total: 3, expended: 0 }, 5: { total: 2, expended: 0 } },
+    spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, ...['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Detect Magic', 'Misty Step', 'Invisibility', 'Web', 'Fireball', 'Counterspell', 'Fly', 'Dimension Door', 'Cone of Cold']
+      .map((name, i) => ({ name, level: i < 5 ? 1 : i < 7 ? 2 : i < 10 ? 3 : i < 12 ? 4 : 5, prepared: true })), { name: 'Wall of Force', level: 5, prepared: true }] } } },
+  { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
     { name: 'Action Surge', description: 'One extra action on your turn.', origin: { kind: 'class', owner: 'Fighter', level: 2 } },
