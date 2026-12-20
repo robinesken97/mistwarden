@@ -9,6 +9,10 @@
 //           low       the bear at 3 of 34, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
 //   &own             opens on the character's own sheet (a click on its segment); &own=spells on its Spells tab
+//   &top=tiles       the form's page with the sheet's own tile row on top (B); without it the hit points beside the facts (A)
+//   &rule=auto       the campaign's Equipment slots rule at Auto: the own page's attacks and casting are off (manual too; suggest without it)
+//   &beast           the druid has Beast Spells (18th level): casting goes on
+//   &conc            concentrating on Moonbeam
 //   &temp            5 temporary hit points
 //   &sparse          a reader's sheet: no roll, no buttons but Notes (and Print)
 //   &side            the Combat tab and the token card beside the sheet
@@ -110,6 +114,8 @@ const TAMSIN: FifthEditionCharacterData = {
     .map((key) => [key, { proficient: ['nature', 'perception', 'survival', 'animalHandling'].includes(key), expertise: false }])),
   savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((key) => [key, { proficient: key === 'intelligence' || key === 'wisdom' }])),
   hitDice: [{ class: 'Druid', die: 'd8', maximum: 5, remaining: 4 }],
+  ...(params.has('conc') && { concentration: { spell: 'Moonbeam', duration: 'Concentration, up to 1 minute' } }),
+  ...(params.has('beast') && { features: [{ name: 'Beast Spells', description: '' }] }),
   inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Leather Armor', equipped: true }, { name: 'Druidic Focus' }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
   spellcasting: {
@@ -161,7 +167,7 @@ const RIGHT = new Set([5, 6, 7, 8]);
 const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.parentElement ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
   [1, () => document.querySelector('[data-sheet-header]')],
-  [2, () => document.querySelector('[data-sheet-root] > div > [role=radiogroup]')],
+  [2, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
   [3, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
   [4, () => document.querySelector('[data-sheet-stat-block] dl')],
   [5, () => heading('Actions')],
@@ -188,12 +194,14 @@ function Marks() {
   ))}</>;
 }
 
+const RULES = { automation: { equipSlots: params.get('rule') ?? 'suggest' } };
+
 function Sheet() {
   const [character, setCharacter] = useState(CHARACTER);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
   const [mode, setMode] = useState<RollMode>('normal');
   if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
-  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} onRoll={noop} {...sheetProps} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} formTop={params.get('top') === 'tiles' ? 'tiles' : 'facts'} onRoll={noop} {...sheetProps} rollRules={RULES} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
 }
 
 /** Two taps the pictures and the checks start from. */

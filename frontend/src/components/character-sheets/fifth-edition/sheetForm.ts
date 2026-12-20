@@ -13,7 +13,7 @@ import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game
 import type { Ability, FormView } from '@/utils/rules/transform';
 import { FIFTH_EDITION_SKILLS, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
 
-export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'saves' | 'skills'> {
+export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'> {
   /** The creature's stat block as printed: what it has beside the values worked out (armor, speed, senses, traits, actions). */
   printed: NpcStatBlock;
   /** The form's attacks (its actions that roll to hit), as sheet rows. */
@@ -67,7 +67,8 @@ export function withForm(data: FifthEditionCharacterData, { abilities, saves, sk
     ...data,
     stats,
     attacks,
-    customSkills: [],
+    // Tool checks and homebrew are the character's own proficiencies: they stay where the form keeps them, on its scores.
+    customSkills: keepsProficiencies ? data.customSkills : [],
     savingThrows: Object.fromEntries(ABILITIES.map((a) => [SHEET_ABILITY[a], entry(data.savingThrows?.[SHEET_ABILITY[a]], abilities[a].modifier, saves[a].bonus)])),
     skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map(({ key, ability }) => [key, entry(data.skills?.[key as keyof NonNullable<typeof data.skills>], abilities[ability].modifier, skills[key].bonus)])),
   } as unknown as FifthEditionCharacterData;

@@ -110,6 +110,8 @@ export const SHEET_LINE = 'text-[0.875rem] leading-[1.55] text-ink';
 export const ENTRY_NAME = 'font-bold text-ink italic';
 /** A label before its value in prose: "Languages Common, Elvish". */
 export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
+/** What of the character's own sheet is out of use (a form is on): its figures, words and accents in the muted ink, which still reads (rules §1: 6.3:1). */
+export const OUT_OF_USE = '[--color-ink:var(--color-ink-muted)] [--color-ink-secondary:var(--color-ink-muted)] [--color-brand-ink:var(--color-ink-muted)] [--sheet-accent:var(--color-ink-muted)]';
 /** A pip: 12 px ring in the accent, filled when `on`. */
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';

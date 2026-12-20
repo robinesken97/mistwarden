@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Dices, Eye, Footprints, PawPrint, Shield } from 'lucide-react';
+import { Dices, Eye, Footprints, PawPrint, Shield, Zap } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
@@ -38,7 +38,13 @@ interface Props {
 }
 
 export interface StatBlockSheetParts {
+  /** The hit points beside the facts; with `tiles`, the sheet's row of them, Armor Class, Speed and Initiative over the facts left. */
   hitPoints: ReactNode;
+  tiles?: boolean;
+  /** The creature's initiative bonus. */
+  initiative: string;
+  /** The spell held, if one is. */
+  concentration?: ReactNode;
   /** The scores with their saves. */
   abilities: ReactNode;
   skills: ReactNode;
@@ -229,12 +235,13 @@ function ActionSection({ title, items, kind, onRoll }: {
 
 const FACT_ICON = cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
 
-/** The block across a sheet: hit points beside the facts, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
+/** The block across a sheet: hit points beside the facts (or the tiles over them), the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
 function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
   // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
   const facts: Array<[string, ReactNode, string | false | undefined]> = [
-    ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
-    ['Speed', <Footprints className={FACT_ICON} />, b.speed],
+    ['Armor Class', <Shield className={FACT_ICON} />, !parts.tiles && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
+    ['Speed', <Footprints className={FACT_ICON} />, !parts.tiles && b.speed],
+    ['Initiative', <Zap className={FACT_ICON} />, !parts.tiles && parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses],
     ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities],
     ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances],
@@ -259,15 +266,15 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   );
   const more = (
     <>
-      {section('Skills', parts.skills, 'sheet-ends-in-skills')}
+      {section('All Skills', parts.skills, 'sheet-ends-in-skills')}
       {section('Traits', entries(b.traits))}
     </>
   );
   return (
     <div data-sheet-stat-block className="@container">
-      <div className="grid gap-4 @min-[45rem]:grid-cols-2">
+      <div className={cn('grid gap-4', !parts.tiles && '@min-[45rem]:grid-cols-2')}>
         {parts.hitPoints}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-4 gap-y-3 rounded-xl bg-ink/5 p-4 text-sm leading-5">
+        <dl className={cn(parts.tiles && '@min-[45rem]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]', 'grid grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-4 gap-y-3 rounded-xl bg-ink/5 p-4 text-sm leading-5')}>
           {facts.map(([label, icon, value]) => value && (
             <div key={label} className="contents">
               <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
@@ -276,6 +283,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
           ))}
         </dl>
       </div>
+      {parts.concentration && <div className="mt-4">{parts.concentration}</div>}
       <div className="mt-4">{parts.abilities}</div>
       <div className="mt-(--sheet-gap) grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
         <div className={SHEET_COLUMN}>

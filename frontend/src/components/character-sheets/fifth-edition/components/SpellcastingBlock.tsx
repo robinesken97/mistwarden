@@ -75,8 +75,8 @@ interface SpellcastingBlockProps {
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
-  /** Said once under the title: why nothing here can be cast (the character is in a form). */
-  note?: string;
+  /** The character is in a form: said once under the title, and whether its Cast buttons are off. */
+  outOfUse?: { note: React.ReactNode; off: boolean };
   /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; `line: 'none'` drops the accent line under the head for the group break (16 / hairline / 16). */
   levelHead?: { slots?: 'group' | 'after'; line?: 'none'; /** r14h-2: with `slots`, each gem's tap target 32 px wide (touch) instead of 23. */ gems?: 'wide' };
 }
@@ -943,7 +943,34 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead, note }) => {
+interface TileProps { label: string; value: React.ReactNode; note: React.ReactNode }
+
+const TileWords: React.FC<TileProps> = ({ label, value, note }) => (
+  <>
+    <div data-tile-label className={TILE_LABEL}>{label}</div>
+    <div data-tile-value className={TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]')}>{value}</div>
+    {note ? <div className={TILE_NOTE}>{note}</div> : null}
+  </>
+);
+
+/** A tile that acts takes a whole row: its words pinned to the top, its button in a fixed slot centred on them. */
+const ActionTile: React.FC<TileProps & { name: string; action: React.ReactNode }> = ({ name, action, ...words }) => (
+  <div data-spell-tile={name} className="col-span-2 flex min-h-24 min-w-0 items-start rounded-xl bg-ink/5 px-3 pt-3 pb-2 text-left">
+    <div className="flex w-full min-w-0 items-center gap-3">
+      <div data-tile-text className="flex min-w-0 flex-1 flex-col items-start gap-0.5"><TileWords {...words} /></div>
+      {action ? <div data-tile-slot className="w-24 shrink-0">{action}</div> : null}
+    </div>
+  </div>
+);
+
+/** The spell held, with End: among the Spells tab's tiles, and on the page of a form, which has no such tab. */
+export const ConcentrationTile: React.FC<{ held: FifthEditionConcentration; live?: SheetLive }> = ({ held, live }) => (
+  <ActionTile name="concentrating" label="Concentrating" value={<span className="wrap-break-word">{held.spell}</span>}
+    note={(held.duration?.replace(/^concentration,?\s*/i, '') || 'until ended').toLowerCase()}
+    action={live && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-label={`End concentration on ${held.spell}`} onClick={live.endConcentration}><span className={CAP}>End</span></button>} />
+);
+
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead, outOfUse }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -999,33 +1026,24 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   // Prepare mode only where it can be used: the character prepares, and the sheet may be edited.
   const preparingNow = preparing && !!live && limit.prepares;
   // Save DC and Attack are two-up number tiles. Concentrating and the recovery tile act, so each takes a whole row at every width: text left, its button in a fixed slot on the right.
-  const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode; action?: React.ReactNode }> = [
+  const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = [
     ...(casts ? [
       { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
       { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
     ] : []),
-    ...(held ? [{
-      key: 'concentrating', label: 'Concentrating', value: <i className="wrap-break-word">{held.spell}</i>,
-      note: (held.duration?.replace(/^concentration,?\s*/i, '') || 'until ended').toLowerCase(),
-      action: live && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-label={`End concentration on ${held.spell}`} onClick={live.endConcentration}><span className={CAP}>End</span></button>,
-    }] : []),
-    ...(recovery ? [{
-      key: 'recovery', label: recovery.name, value: recovery.budget,
-      note: recovery.used ? 'used until long rest' : 'slot levels',
-      action: live && !recovery.used && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>,
-    }] : []),
   ];
   const castBlockId = useId();
+  const formNoteId = useId();
   const noLine = levelHead?.line === 'none';
   let drawn = 0;
   const noCasting = sheet ? unproficientArmor(sheet) : [];
-  const castBlock: CastBlock | null = noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
+  const castBlock: CastBlock | null = outOfUse?.off ? { reason: '', mode: 'auto', id: formNoteId } : noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
   const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
 
   return (
     <section>
       <h2 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Spells</span></h2>
-      {note && <Hint className="mb-6">{note}</Hint>}
+      {outOfUse && <div id={formNoteId} className="mb-6">{outOfUse.note}</div>}
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
       <h3 className={cn(HEAD_ROW, '@container mb-3')}>
@@ -1045,7 +1063,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
             : <span data-prepared-count className={cn('tabular-nums', over && 'font-semibold text-warning-ink')}>{countText}</span>)}
         </span>
       </h3>
-      {castBlock && (
+      {castBlock && castBlock.id !== formNoteId && (
         <div id={castBlock.id} data-armor-no-casting role="status" className="mb-2">
           {castBlock.mode === 'auto'
             ? <AutomationHint ruleKey="equipSlots">{castBlock.reason}. Cast is off while it is worn.</AutomationHint>
@@ -1059,26 +1077,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'shrink-0')} onClick={() => setPreparing(false)}><span className={CAP}>Done</span></button>
         </div>
       )}
-      {tiles.length > 0 && <div className={cn('mt-2 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3')}>
-        {tiles.map(({ key, label, value, note, action }) => {
-          const text = (
-            <>
-              <div data-tile-label className={TILE_LABEL}>{label}</div>
-              <div data-tile-value className={TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]')}>{value}</div>
-              {note ? <div className={TILE_NOTE}>{note}</div> : null}
-            </>
-          );
-          if (key !== 'concentrating' && key !== 'recovery') return <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}>{text}</div>;
-          // The text block pins to the top of the tile, the button slot is centred on that block.
-          return (
-            <div key={key} data-spell-tile={key} className="col-span-2 flex min-h-24 min-w-0 items-start rounded-xl bg-ink/5 px-3 pt-3 pb-2 text-left">
-              <div className="flex w-full min-w-0 items-center gap-3">
-                <div data-tile-text className="flex min-w-0 flex-1 flex-col items-start gap-0.5">{text}</div>
-                {action ? <div data-tile-slot className="w-24 shrink-0">{action}</div> : null}
-              </div>
-            </div>
-          );
-        })}
+      {(tiles.length > 0 || held || recovery) && <div className={cn('mt-2 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3')}>
+        {tiles.map(({ key, ...words }) => <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}><TileWords {...words} /></div>)}
+        {held && <ConcentrationTile held={held} live={live} />}
+        {recovery && (
+          <ActionTile name="recovery" label={recovery.name} value={recovery.budget} note={recovery.used ? 'used until long rest' : 'slot levels'}
+            action={live && !recovery.used && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-expanded={recovering} disabled={recovery.spent.length === 0} onClick={() => setRecovering(!recovering)}><span className={CAP}>Recover</span></button>} />
+        )}
       </div>}
       {recovering && recovery && live && <RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} />}
       <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
