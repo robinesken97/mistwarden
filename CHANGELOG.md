@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (calculation look B)
+- Attacks on the sheet and on a form's page: an arrow at the weapon's name opens how each roll is worked out, as parts on one line (ability, proficiency or "Not proficient", the weapon's own bonus, other bonuses, dice from effects such as Bless); damage starts with its type and die. What is open stays open while the sheet is on. "Can be added" is a row of its own per weapon. The calculator button and the text box are gone from the attacks; "Make manual" moved into Edit as "Own values" under Attacks & Spellcasting. On hover, abilities, saves, skills and initiative show the same parts in a styled tip (touch keeps the press-and-hold roll menu).
+
 ### Changed (a character in a form: the stat block is the sheet)
 - The 5E sheet of a character in a Wild Shape or Polymorph opens on the form: its picture and name, its hit points with the character's own in a quiet line, its stat block at the sheet's width. Saves, skills and attacks are the sheet's own parts and roll like them, with the values the rules work out (the better of the druid's and the beast's). The character's own sheet is one tap beside it and says once, at the Equipment and the Spells, what is out of use. Shown on the dev page `/dev/transform`; no sheet in the app passes a form yet.
 - Form sheet: on the character's own page the attacks and the worn and held items rest in the muted ink whatever the Equipment slots rule says. The note on Standard actions stands under the group's head, one sentence with its rule link. Opportunity Attack reads "Use Bite or Claws when a creature you can see leaves your reach."

@@ -27,7 +27,7 @@ export function RollPartsTip({ anchor, workings, hint }: { anchor: HTMLElement; 
   return (
     <FloatingLayer>
       <div ref={bubble} role="tooltip" data-roll-parts-tip style={{ position: 'fixed', left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
-        className={cn(TOOLTIP_BUBBLE, 'pointer-events-none z-70 flex w-max max-w-[min(26rem,calc(100vw-2rem))] flex-col gap-2 [&_.parts-line]:text-[13px]')}>
+        className={cn(TOOLTIP_BUBBLE, 'pointer-events-none z-70 flex w-max max-w-[min(26rem,calc(100vw-2rem))] flex-col gap-2')}>
         <RollWorkingsView workings={workings} />
         {hint && <p className="text-ink-muted">{hint}</p>}
       </div>

@@ -4,7 +4,7 @@
  * of the library (a +1 weapon, no proficiency, versatile), an unarmed strike, a ranged and a thrown weapon, a spell attack and a hand-typed
  * Armor Class; an attack typed in by hand has no arrow; the arrow's state is the sheet's.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList } from '../components/AttacksList';
@@ -15,6 +15,8 @@ import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const fighter = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
@@ -111,5 +113,17 @@ describe('the attack rows on the sheet', () => {
 
   it('formats a signed part', () => {
     expect(formatModifier(3)).toBe('+3');
+  });
+});
+
+describe('Own values, moved into the editor', () => {
+  it('writes the worked-out attack into the attacks list, to change by hand', async () => {
+    const { FifthEditionCharacterEditor } = await import('../FifthEditionCharacterEditor');
+    render(<FifthEditionCharacterEditor character={fighter()} onSave={async () => {}} onCancel={() => {}} />);
+    await userEvent.click(screen.getByRole('tab', { name: /Combat/ }));
+    const button = await screen.findByRole('button', { name: 'Own values for Unarmed Strike' });
+    const before = document.querySelectorAll('input[value="Unarmed Strike"]').length;
+    await userEvent.click(button);
+    expect(document.querySelectorAll('input[value="Unarmed Strike"]').length).toBe(before + 1);
   });
 });

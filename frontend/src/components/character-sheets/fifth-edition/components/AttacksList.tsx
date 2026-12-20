@@ -370,8 +370,9 @@ const AttackEntry: React.FC<{
           {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
         </div>
         {derived && (
+          // The tap area is 44 px and invisible. Hover and focus change the arrow's colour only: a fill would be ink above the title's capitals, and the row's air to its hairline is measured to ink.
           <button type="button" aria-expanded={open} aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={onToggle} data-attack-auto
-            className="-mt-4 -mr-3 grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+            className="-mt-4 -mr-3 grid size-11 shrink-0 place-items-center text-ink-muted hover:text-ink focus-visible:text-brand-ink focus-visible:outline-none">
             <ChevronDown aria-hidden="true" className={cn('size-5 transition-transform', open && 'rotate-180')} />
           </button>
         )}
