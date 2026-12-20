@@ -23,6 +23,13 @@ describe('Survivor', () => {
     expect(turnStartHealing(champion(0))).toEqual([]);
   });
 
+  it('reads a form\'s hit points while the character is in one (Wild Shape), as the heal goes to them', () => {
+    const shaped = (current: number, form: { current: number; maximum: number }) => champion(current, 100, { hp: { current, maximum: 100, temporary: 0, form } });
+    expect(turnStartHealing(shaped(100, { current: 4, maximum: 11 }))).toEqual([{ name: 'Survivor', amount: 8 }]);
+    expect(turnStartHealing(shaped(0, { current: 5, maximum: 11 }))).toEqual([{ name: 'Survivor', amount: 8 }]);
+    expect(turnStartHealing(shaped(10, { current: 11, maximum: 11 }))).toEqual([]);
+  });
+
   it('is had by listing it, not by the class alone', () => {
     expect(turnStartHealing(champion(10, 100, { featuresAndTraits: [] }))).toEqual([]);
   });

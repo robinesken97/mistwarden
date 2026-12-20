@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractCharacterHp } from '../characterHp';
+import { extractCharacterHp, hpInPlay } from '../characterHp';
 
 // ============================================
 // extractCharacterHp
@@ -118,5 +118,17 @@ describe('extractCharacterHp', () => {
     expect(
       extractCharacterHp('HORROR_D100', { hitPoints: { maximum: NaN } })
     ).toBeNull();
+  });
+});
+
+describe('a form (Wild Shape, Polymorph)', () => {
+  it('reads the form\'s hit points beside the character\'s own, and nothing else of it', () => {
+    const sheet = { hp: { maximum: 40, current: 30, temporary: 3, form: { creatureId: 'c-1', name: 'Wolf', current: 7, maximum: 11, looks: [] } } };
+    expect(extractCharacterHp('FIFTH_EDITION', sheet)).toEqual({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } });
+  });
+
+  it('puts the form\'s hit points in play, temporary hit points as they are; without one the own', () => {
+    expect(hpInPlay({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } })).toEqual({ current: 7, max: 11, temp: 3 });
+    expect(hpInPlay({ current: 30, max: 40, temp: 3 })).toEqual({ current: 30, max: 40, temp: 3 });
   });
 });

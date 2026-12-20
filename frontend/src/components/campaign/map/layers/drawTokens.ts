@@ -10,7 +10,7 @@
 import { TOKEN_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
-import type { CharacterHpInfo } from '@/utils/characterHp';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
@@ -772,7 +772,9 @@ export function drawTokens(
     // HP bar — NPC tokens use token.hp (GM-controlled visibility); player
     // tokens follow the character sheet. Shared with the hover panel so the
     // two cannot disagree about what a viewer may see.
-    const hpSource = visibleTokenHp(token, state.characterHpCache, isGM);
+    // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play: the bar and its numbers show those.
+    const visibleHp = visibleTokenHp(token, state.characterHpCache, isGM);
+    const hpSource = visibleHp && hpInPlay(visibleHp);
     // The HP bar sits just above the token, its name plate just under it
     // (both 3 px, the plate's 12 when it flies), as the approved mock places them.
     const tokenTop = displayMode === 'full-art' ? tokenY : centerY - radius;
