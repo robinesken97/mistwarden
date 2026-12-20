@@ -14,7 +14,6 @@ import { commandLook, type MenuAction, type MenuCommand, type MenuItem, type Men
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
-import { INK_LEAD_ROW, inkRef } from '@/components/ui/inkInset';
 
 export interface SheetMenuRowsProps {
   items: MenuItem[];
@@ -83,7 +82,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 }}
                 className={commandClass(item)}
               >
-                {Icon && <Icon ref={inkRef} className={cn('h-5 w-5 shrink-0', INK_LEAD_ROW)} aria-hidden="true" />}
+                {Icon && <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />}
                 <span className="min-w-0 flex-1">{!opens && item.busy?.active ? item.busy.label : item.label}</span>
                 {(opens || chevrons) && <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />}
               </button>

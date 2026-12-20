@@ -4,14 +4,12 @@
 // the lucide set). A head or row whose icon stands first would start right of the content line, by a different
 // amount per icon. The icon's ink box is read from its own geometry (the paths' bounding box less half the stroke),
 // as a fraction of its width, so it is the same at any size or zoom (rules §3: the icon's ink box, never a px nudge).
-// Used on the 20 px (1.25 rem) icons of BlockHeader and the action sheet's rows; two ways to give the inset back:
-//   INK_LEAD_HEAD  the box is pulled left only: the whole head (icon, gap, words) moves left by the inset.
-//   INK_LEAD_ROW   the box is pulled left and the same amount is given back on its right: the row's words stay in
-//                  their column, so the gap from the icon box to them grows by the inset.
+// Used on the 20 px (1.25 rem) icon of BlockHeader: the box is pulled left by the inset, so the whole head (icon, 8 px gap,
+// words) moves left with it. An action sheet's rows would need the words kept in their column, which grows the gap from
+// the icon's box to them by the inset (12 px to 12.8 to 15.3): left to the owner (PR #481).
 // ============================================
 
 export const INK_LEAD_HEAD = 'ml-[calc(var(--ink-lead,0)*-1.25rem)]';
-export const INK_LEAD_ROW = `${INK_LEAD_HEAD} mr-[calc(var(--ink-lead,0)*1.25rem)]`;
 
 /** Sets `--ink-lead` (the ink's left inset, a fraction of the width) on the svg; false where it has no drawn size to read (not rendered yet). */
 function measure(svg: SVGSVGElement): boolean {
