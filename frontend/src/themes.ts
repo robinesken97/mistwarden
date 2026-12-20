@@ -38,6 +38,12 @@ export interface ThemeColors {
   paper: string;
   danger: string;
   spirit: string;
+  /**
+   * The surfaces the coloured inks are worked out on, when a theme wants the
+   * inks of other surfaces than its own (the default theme keeps the coloured
+   * words it had on its first, lighter ground). Unset: the theme's own.
+   */
+  inkBasis?: { bgBase: string; bgSurface: string; bgSurfaceLight: string; paper: string };
 }
 
 export interface ThemeDefinition {
@@ -80,17 +86,19 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       accentHover: '188 177 232',
       accentText: '27 26 29',
       // Calm neutral warm greys (style B): page, card, one fill, and a darker well.
-      bgBase: '20 20 19',
-      bgSurface: '30 30 29',
-      bgSurfaceLight: '40 40 38',
-      bgSurfaceDark: '14 14 13',
+      bgBase: '3 3 2',
+      bgSurface: '13 13 12',
+      bgSurfaceLight: '23 23 21',
+      bgSurfaceDark: '1 1 0',
       ink: '236 235 232',
       inkSecondary: '194 192 182',
       inkMuted: '177 175 167',
       // Panels drawn on paper are cards: the surface, not the fill.
-      paper: '30 30 29',
+      paper: '13 13 12',
       danger: '200 70 60',
       spirit: '160 130 230',
+      // The coloured words keep the look they had on the old, lighter ground (20 / 30 / 30).
+      inkBasis: { bgBase: '20 20 19', bgSurface: '30 30 29', bgSurfaceLight: '40 40 38', paper: '30 30 29' },
     },
   },
 
@@ -631,8 +639,9 @@ function over(fill: string, background: string, alpha: number): string {
 }
 
 export function deriveReadableTokens(colors: ThemeColors): Record<string, string> {
-  const onPage = [colors.bgBase, colors.bgSurface];
-  const onPaper = [colors.paper];
+  const basis = colors.inkBasis ?? colors;
+  const onPage = [basis.bgBase, basis.bgSurface];
+  const onPaper = [basis.paper];
   const everywhere = [...onPage, ...onPaper];
   // Coloured text also sits on its own colour's tint (a chip or panel at 10
   // to 15%: the alert and badge classes, deepened to 25 or 30% on hover), and
@@ -643,7 +652,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     ...everywhere.map((bg) => over(fill, bg, 0.15)),
     ...everywhere.map((bg) => over(fill, bg, 0.3)),
   ];
-  const andInkWash = [...everywhere, over(colors.ink, colors.paper, 0.1), over(colors.ink, colors.bgSurface, 0.1)];
+  const andInkWash = [...everywhere, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
   const brandText = ensureReadableChannels('255 255 255', colors.brand);
 
   return {
@@ -682,7 +691,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
       [`--rgb-token-${kind}-ink`, ensureReadableOnAll(TOKEN_HUES[kind], andItsTint(TOKEN_HUES[kind]))],
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
-    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, colors.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
