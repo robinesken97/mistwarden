@@ -225,6 +225,11 @@ export interface CombatEvent {
   /** The fight's round and whose turn it was; null outside a fight (websocket/initiativeState.ts; 0 before the first turn). */
   round: number | null;
   turn: CombatCreature | null;
+  /**
+   * Server only, never sent to a player (combatEventView.ts): how many turns of its own the actor had begun in the fight when the
+   * event was made (initiativeState.ts turnsBegun), for casterTurnBegan. Absent outside a fight and on older events.
+   */
+  actorTurnsBegun?: number;
   /** Display only, never read to decide anything: the to-hit and damage parts as the sheet built them (#328 AttackPart[]); typed once that lands. */
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
@@ -257,7 +262,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer' | 'actorTurnsBegun'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
@@ -402,15 +407,23 @@ export interface FightOrder {
 
 /**
  * Whether what an event granted its caster (a push: Thunderwave, Repelling Blast) is over: it holds until the caster's
- * own next turn begins, however late the event's rolls came in. That turn is later in the event's round where the event
- * was made before the caster's turn in it, else in the next round. Where the order no longer holds the caster or the
- * creature whose turn it was, it holds for the event's own round.
- * shortcut: read off the order as it is now, so a caster the GM moves down the order after its turn has the push until
- * that place comes up; keep the turn each combatant last began (initiativeState.ts startTurn) if that ever matters.
+ * own next turn begins, however late the event's rolls came in. Where the event kept the count of turns its caster had
+ * begun (`casterTurnsBegun`) and the fight counts them (`turnsBegun`, the server's copy: initiativeState.ts), it is over
+ * once that count has grown, whatever the GM does to the order meanwhile. Else, read off the order as it is now: that
+ * turn is later in the event's round where the event was made before the caster's turn in it, else in the next round.
+ * Where the order no longer holds the caster, or (uncounted) the creature whose turn it was, it holds for the event's
+ * own round.
  */
-export function casterTurnBegan(event: { round: number; turnTokenId: string | null }, casterTokenId: string, fight: FightOrder): boolean {
+export function casterTurnBegan(
+  event: { round: number; turnTokenId: string | null; casterTurnsBegun?: number },
+  casterTokenId: string,
+  fight: FightOrder & { turnsBegun?: Readonly<Record<string, number>> },
+): boolean {
   const place = (tokenId: string | null) => fight.combatants.findIndex((c) => c.tokenId === tokenId);
   const caster = place(casterTokenId);
+  if (event.casterTurnsBegun !== undefined && fight.turnsBegun && caster !== -1) {
+    return fight.round < event.round ? true : (fight.turnsBegun[casterTokenId] ?? 0) > event.casterTurnsBegun;
+  }
   const turn = place(event.turnTokenId);
   if (fight.round < event.round || caster === -1 || turn === -1) return fight.round !== event.round;
   const round = turn < caster ? event.round : event.round + 1;
