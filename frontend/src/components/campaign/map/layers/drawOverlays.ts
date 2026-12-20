@@ -494,7 +494,9 @@ export function drawAoEOverlay(
       return { x: c.x - tw / 2, y: c.y - th / 2, w: tw, h: th + NAME_PLATE_HEIGHT / zoom };
     });
     const edge = reach ? areaBounds(reach) : null;
-    labelY = areaPlateY(edge ? edge.minY : outline.centre.y - outline.radius, edge ? edge.maxY : outline.centre.y + outline.radius, { x: outline.centre.x - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g);
+    // A turnEnd area's plate stands just outside its reach.
+    const off = edge ? h / 2 + 8 / zoom : 0;
+    labelY = areaPlateY(edge ? edge.minY - off : outline.centre.y - outline.radius, edge ? edge.maxY + off : outline.centre.y + outline.radius, { x: outline.centre.x - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g);
   }
   drawLabelPlate(ctx, label, outline.kind === 'circle' ? outline.centre.x : ox, labelY, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
 

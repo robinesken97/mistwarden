@@ -9,7 +9,7 @@
  */
 
 import { moveMultiplier, pathCostFt, stepCosts, straightPath } from '../../utils/movementCost';
-import { areaDifficultCells, areaMovementCosts, areaPath, placedAreaPath, pointInArea, turnEndStand, type AreaFrame } from '../../utils/areaGeometry';
+import { areaDifficultCells, areaMovementCosts, areaPath, placedAreaPath, pointInArea, tokensInPlacedArea, turnEndStand, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { feetInside, timesDice, withinAreaReach, zoneEffect } from '../areaZones';
 import { pushMessage, pushSent, segmentCrosses, walkPush } from '../forcedMove';
@@ -192,6 +192,15 @@ describe('a Flaming Sphere stands in a square (turnEnd)', () => {
       expect(pointInArea(placed.hit, centre(11, 11))).toBe(true);
       expect(pointInArea(placed.hit, centre(12, 10))).toBe(false);
     }
+  });
+
+  it('lists in its Covers the creatures it hits, a large one by its nearest square, and a plain area by token centres as before', () => {
+    const near = tok('near', 11, 9);
+    const ogre = tok('ogre', 11, 11, { size: { width: 2, height: 2 } });
+    const far = tok('far', 12, 10);
+    expect(tokensInPlacedArea([near, ogre, far], sphere(), FRAME).map((t) => t.id)).toEqual(['near', 'ogre']);
+    const plain = area({ sizeFt: 5, exact: false });
+    expect(tokensInPlacedArea([tok('in', 10, 10), tok('beside', 11, 10)], plain, FRAME).map((t) => t.id)).toEqual(['in', 'beside']);
   });
 
   it('leaves every other area as areaPath has it, and a hex map too', () => {

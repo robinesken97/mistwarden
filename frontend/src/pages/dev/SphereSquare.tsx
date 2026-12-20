@@ -35,11 +35,11 @@ const AROUND: Array<[string, number, number]> = [
 const OFF: Array<[string, number, number]> = [['Giant Spider', 3, 0]];
 
 interface Disc { name: string; col: number; row: number; friendly: boolean }
-const discs = (home: { col: number; row: number }): Disc[] => [
+const discs = (home: { col: number; row: number }, free?: readonly string[]): Disc[] => [
   ...AROUND.map(([name, dx, dy]) => ({ name, col: home.col + dx, row: home.row + dy, friendly: false })),
   ...OFF.map(([name, dx, dy]) => ({ name, col: home.col + dx, row: home.row + dy, friendly: false })),
   { name: 'Ilse', col: 9, row: 5, friendly: true },
-];
+].filter((d) => !free?.includes(d.name));
 
 const sphere = (anchorX: number, anchorY: number, exact: boolean): MapArea => ({
   id: 'fs', authorId: null, audience: 'ALL', shape: 'sphere', anchorX, anchorY, angle: 0, sizeFt: 5, widthFt: null,
@@ -58,14 +58,15 @@ const hitByRule = (area: MapArea, d: Disc) => {
 };
 
 type Mode = 'placed' | 'selected' | 'preview' | 'move';
-interface State { id: string; title: string; note: string; mode: Mode; anchor: { x: number; y: number }; exact: boolean; to?: { x: number; y: number } }
+/** `lane`: creatures left out so the way Move takes is clear (a creature in it would stop the sphere and take its dice at once). */
+interface State { id: string; title: string; note: string; mode: Mode; anchor: { x: number; y: number }; exact: boolean; to?: { x: number; y: number }; lane?: readonly string[] }
 
 const HOME_MIDDLE = middle(HOME.col, HOME.row);
 const STATES: State[] = [
   { id: '1', title: 'Placed on a square', note: 'The sphere in its square, its reach (3 x 3) quiet round it. Rings: who ends a turn there and is hit.', mode: 'placed', anchor: HOME_MIDDLE, exact: false },
-  { id: '2', title: 'Left on a grid line by an earlier version', note: 'Stored on a crossing: the square its anchor lies in stays the truth, drawn there.', mode: 'placed', anchor: { x: HOME_MIDDLE.x - CELL / 2, y: HOME_MIDDLE.y - CELL / 2 }, exact: false },
+  { id: '2', title: 'Left on a grid line by an earlier version', note: 'Stored freely on a crossing: the square its anchor lies in stays the truth, drawn there.', mode: 'placed', anchor: { x: HOME_MIDDLE.x - CELL / 2, y: HOME_MIDDLE.y - CELL / 2 }, exact: true },
   { id: '3', title: 'Placed freely (Alt held)', note: 'The point is off the middle: the sphere still stands in the square.', mode: 'preview', anchor: { x: HOME_MIDDLE.x + 17, y: HOME_MIDDLE.y - 14 }, exact: true },
-  { id: '4', title: 'Tapped, Move picked', note: 'Where it would stop: the sphere in the middle of the square, its reach quiet.', mode: 'move', anchor: HOME_MIDDLE, exact: false, to: { x: middle(8, 3).x - 11, y: middle(8, 3).y + 9 } },
+  { id: '4', title: 'Tapped, Move picked', note: 'Where it would stop: the sphere in the middle of the square, its reach quiet.', mode: 'move', anchor: HOME_MIDDLE, exact: false, to: { x: middle(8, 3).x - 11, y: middle(8, 3).y + 9 }, lane: ['Ogre', 'Giant Spider'] },
   { id: '5', title: 'Tapped, what it covers', note: 'The white rings are those the dice meet; the Covers list of the card counts the same.', mode: 'selected', anchor: HOME_MIDDLE, exact: false },
 ];
 
@@ -91,7 +92,7 @@ function Stage({ state }: { state: State }) {
       for (let i = 0; i <= ROWS; i++) { ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(COLS * CELL, i * CELL); ctx.stroke(); }
       const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: CELL, mapWidth: COLS, mapHeight: ROWS };
       const area = sphere(state.anchor.x, state.anchor.y, state.exact);
-      const list = discs(HOME);
+      const list = discs(HOME, state.lane);
       const dots = list.map((d) => ({ ...middle(d.col, d.row), r: CELL / 2 }));
       if (state.mode === 'preview') {
         drawAoEOverlay(ctx, {

@@ -296,13 +296,24 @@ export function turnEndStand(
  */
 export function withinTurnEndReach(
   area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'>,
-  token: { position: Pt; size?: { width: number; height: number } },
+  token: { position: Pt; size?: { width: number; height: number } | null },
   frame: AreaFrame
 ): boolean {
   const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
   const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
   const squares = Math.max(gap(cell.x, token.position.x, token.size?.width ?? 1), gap(cell.y, token.position.y, token.size?.height ?? 1));
   return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
+}
+
+/** The tokens a placed area covers, as its Covers list names them: those within a `turnEnd` area's reach, else those whose centre is inside its outline. */
+export function tokensInPlacedArea<T extends CentredToken>(
+  tokens: readonly T[],
+  area: AreaSpec & { damageWhen?: string | null; kind?: string },
+  frame: AreaFrame
+): T[] {
+  return turnEndStand(area, frame)
+    ? tokens.filter((t) => withinTurnEndReach(area, t, frame))
+    : tokensInArea(tokens, areaPath(area, frame).outline, frame);
 }
 
 /**
