@@ -122,7 +122,7 @@ describe('DiceMacroManager', () => {
     const { onMacrosChanged } = renderManager();
     await waitFor(() => expect(listDiceMacros).toHaveBeenCalled());
 
-    expect(screen.getByLabelText('Macro name')).toHaveAttribute('placeholder', 'Name, e.g. Sneak attack');
+    expect(screen.getByLabelText('Macro name')).toHaveAttribute('placeholder', 'Name, e.g. Random weather');
     fireEvent.change(screen.getByLabelText('Macro name'), { target: { value: 'Random weather' } });
     fireEvent.change(screen.getByLabelText('Macro expression'), { target: { value: '1d100' } });
     fireEvent.click(screen.getByRole('button', { name: /add/i }));

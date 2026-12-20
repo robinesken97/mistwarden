@@ -25,6 +25,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
+import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import PromptCard from '@/components/ui/PromptCard';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
@@ -204,7 +205,7 @@ export function SavesCard({ event, busy = false, folded = false, draft, onLater,
       )}
       ruled
       primary={{ label: 'Resolve now', onClick: onResolve, disabled: busy, soft: true }}
-      secondary={onLater && { label: 'Later', onClick: onLater, ghost: true }}
+      secondary={onLater && { label: 'Later', onClick: onLater }}
       aria-label={`${eventTitle(event)}, saves`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
@@ -233,7 +234,7 @@ function TargetList({ children }: { children: ReactNode }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   });
-  return <li ref={ref} className={cn('-mx-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain px-2 max-sm:max-h-[38dvh]', scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
+  return <li ref={ref} className={cn('-ml-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
 
 /** The list's own outer air stays (a negative margin would scroll it by itself); 12 px under the last row, as under the hairline after it. */
