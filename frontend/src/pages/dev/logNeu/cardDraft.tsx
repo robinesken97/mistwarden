@@ -15,7 +15,7 @@ import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows, typeWord } from './FormF';
+import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows } from './FormF';
 import { Token } from './FormN';
 import { outcomeLook, YourSave } from './outcome';
 import { RollVs } from './parts';
@@ -62,11 +62,10 @@ const formL: CardDraft = {
   },
 };
 
-/** The measures of a card in form F, the longest number of its head and rows and what stands under the head's number. */
+/** The measures of a card in form F: the longest number of its head and rows. */
 const varsF = (event: CombatEventSent, own = false) => {
-  const { head, rows } = combatEventRows(event, { viewerIsGm: true });
-  const parts = head.damage?.parts ?? [];
-  return figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), rows, own, true, typeWord(parts, false) ?? '');
+  const { rows } = combatEventRows(event, { viewerIsGm: true });
+  return figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), rows, own, true);
 };
 
 /** "Maren casts | 3rd level": the log's first line with who acts in place of the spell; `named`: the title does not name the spell, so the line does. */

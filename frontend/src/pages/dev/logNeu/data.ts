@@ -88,6 +88,9 @@ const EXTRA_ROLLS = {
   flameDamage: roll('r-flame-damage', 5, 'Brann', '1d8+3+3d6+2d6+2d6+1d6', [[6, 8], ...d6(4, 5, 2), ...d6(3, 6), ...d6(5, 4), ...d6(3)], of('ev-flame', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }),
     [{ expression: '1d8+3+3d6', type: 'slashing' }, { expression: '2d6', type: 'fire' }, { expression: '2d6', type: 'radiant' }, { expression: '1d6', type: 'force' }]),
   meteor: roll('r-meteor', 0.2, 'Ilse', '20d6+20d6', [...faces(6, ...FIRE_FACES), ...faces(6, ...BLUDGEON_FACES)], of('ev-meteor', 'damage', 'Meteor Swarm', { userId: 'u-ilse', userName: 'Pia' }), [{ expression: '20d6', type: 'fire' }, { expression: '20d6', type: 'bludgeoning' }]),
+  // Round 13 (?cut=word): Brann's Maul on the Bandit, 2d6+3 bludgeoning: a word wider than its group, to see where the column gives way.
+  maul: roll('r-maul', 5, 'Brann', '1d20+5', d20(15), of('ev-maul', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
+  maulDamage: roll('r-maul-damage', 5, 'Brann', '2d6+3', d6(4, 5), of('ev-maul', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }), [{ expression: '2d6+3', type: 'bludgeoning' }]),
   meteorBandit: roll('r-meteor-bandit', 0.2, 'Bandit', '1d20+1', d20(7), of('ev-meteor', 'save', 'Dexterity', npc)),
   meteorScout: roll('r-meteor-scout', 0.2, 'Scout', '1d20+2', d20(3), of('ev-meteor', 'save', 'Dexterity', npc)),
   meteorFanatic: roll('r-meteor-fanatic', 0.2, 'Cult Fanatic', '1d20+2', d20(15), of('ev-meteor', 'save', 'Dexterity', npc)),
@@ -166,6 +169,12 @@ const FLAME: FightEvent = {
   damage: { rollId: 'r-flame-damage', parts: [{ amount: 20, type: 'slashing' }, { amount: 9, type: 'fire' }, { amount: 9, type: 'radiant' }, { amount: 3, type: 'force' }], total: 41 },
   targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 41, applied: true, defenses: [] } }],
 };
+/** Round 13: a Maul hit, "bludgeoning" is the longest type word. */
+const MAUL: FightEvent = {
+  ...at('maul'), id: 'ev-maul', kind: 'attack', weapon: { name: 'Maul' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('maul'),
+  damage: { rollId: 'r-maul-damage', parts: [{ amount: 12, type: 'bludgeoning' }], total: 12 },
+  targets: [{ creature: BANDIT, ac: 12, outcome: 'hit', damage: { amount: 12, applied: true, defenses: [] } }],
+};
 const FIRE_SUM = sum(FIRE_FACES);
 const BLUDGEON_SUM = sum(BLUDGEON_FACES);
 /** Ilse's Meteor Swarm: 20d6 fire and 20d6 bludgeoning on five creatures; the Imp is immune to fire, Brann resists it, the Cult Fanatic made its save. */
@@ -190,7 +199,7 @@ export const SPLITS: Record<string, Record<string, readonly TypeTook[]>> = {
   'ev-edge': { bandit: [{ type: 'slashing', amount: 8, marks: [] }, { type: 'fire', amount: 3, marks: ['resistance'] }] },
 };
 /** The entries only ?cut=types shows. */
-const EXTRAS: readonly string[] = ['ev-flame', 'ev-meteor'];
+const EXTRAS: readonly string[] = ['ev-flame', 'ev-meteor', 'ev-maul'];
 
 // What Tamsin's player is sent. A creature that is no player character: its outcome, half and "applied" only.
 const noDc = (event: CombatEventSent, targets: CombatTargetSent[]): CombatEventSent => ({ ...event, against: event.against?.kind === 'dc' ? { kind: 'dc', ability: event.against.ability } : event.against, targets });
@@ -203,7 +212,7 @@ const firePlayer = (event: CombatEventSent): CombatEventSent => {
 };
 const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
   const fire = applied ? FIRE_APPLIED : FIRE;
-  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, EDGE, CRIT, CURE, fire, FLAME, METEOR];
+  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, EDGE, CRIT, CURE, fire, FLAME, METEOR, MAUL];
   return [
     noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
     noDc(ACID, [{ creature: BANDIT, outcome: 'fail', damage: { applied: true } }, { creature: FANATIC, outcome: 'success' }]),
@@ -215,11 +224,12 @@ const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
     firePlayer(fire),
     { ...FLAME, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
     firePlayer(METEOR),
+    { ...MAUL, targets: [{ creature: BANDIT, outcome: 'hit', damage: { applied: true } }] },
   ];
 };
 
 /** ?cut=: a part of the fight alone, for the reading test (every form shows the same entries). */
-const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'], types: ['ev-hit', 'ev-edge', 'ev-flame', 'ev-meteor'], single: ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure'] };
+const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'], types: ['ev-hit', 'ev-edge', 'ev-flame', 'ev-meteor'], single: ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure'], word: ['ev-maul'] };
 
 export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string | null; applied?: boolean } = {}): { events: Record<string, CombatEventSent>; rolls: DiceRolledEvent[] } {
   const only = cut ? CUTS[cut] : undefined;

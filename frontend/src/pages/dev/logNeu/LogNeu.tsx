@@ -10,7 +10,7 @@
 //   ?dice=closed|d20|open   the dice by a tap | the deciding d20 beside its number | every die all the time
 //   ?input=fold         the panel's input area as one line (a separate proposal)
 //   ?at=sheet           the sheet's roll log instead of the Dice tab, its open list as a panel of limited width
-//   ?cut=attacks|fireball|pair|types|single   a part of the fight alone (types: several damage types, single: one target); ?applied the Fireball once it is through
+//   ?cut=attacks|fireball|pair|types|single|word   a part of the fight alone (types: several damage types, single: one target, word: a type word wider than its number); ?applied the Fireball once it is through
 //   ?target=head   an attack on ONE target keeps its damage in the head (else it stands in the target's row, behind the vertical line)
 //   ?flow               the Dice tab at its full height, no scroll area
 // The Dice tab is the real DiceRoller (RailDice) and the sheet's log the real PlayRollLog; a form other than 0 is put into their list in

@@ -179,37 +179,44 @@ describe('/dev/log-neu', () => {
         expect(container.querySelector('[data-outcome-cell]')?.textContent).toBe('');
       });
 
-      it('the damage column has a hairline in every row of every entry, and the cell right of it is never empty: a number, a dash, the outcome (O) or the effect (E), a clock or a hand', () => {
+      it('the damage column has a hairline in every row of every entry; the outcome stands left of it, the cell right of it is never empty: a number, a dash, a condition with its word, a clock or a hand', () => {
         const { container } = list();
         for (const key of ['ev-hold', 'ev-acid', 'ev-hit', 'ev-miss', 'ev-crit', 'ev-cure', 'ev-fire']) {
           const a = act(container, `event:${key}`);
           expect(a.querySelectorAll('[data-column-line]')).toHaveLength(a.querySelectorAll('[data-target]').length);
           for (const f of a.querySelectorAll('[data-target] [data-figure]')) expect(f.querySelector('[data-number], [data-outcome], [data-dash], svg')).not.toBeNull();
         }
-        // O: where nobody takes damage there is no outcome column left of the line (roll || outcome), a miss says its cross right of it.
-        expect(act(container, 'event:ev-hold').querySelectorAll('[data-target] [data-outcome-cell]')).toHaveLength(0);
-        expect(act(container, 'event:ev-miss').querySelector('[data-figure] [data-outcome]')).not.toBeNull();
-        // Mixed entry (Acid Splash): the Bandit failed and took damage, its outcome stands left of the line; the Cult Fanatic saved, its outcome right of it.
+        // The outcome of every row that is not waiting stands left of the line, whether it took damage or not: a miss says its cross there, a dash right of it.
+        const [scout, hold] = act(container, 'event:ev-hold').querySelectorAll('[data-target]');
+        expect(scout.querySelector('[data-figure]')?.textContent).toBe('Paralyzed');
+        expect(scout.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(hold.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(hold.querySelector('[data-figure] [data-dash]')).not.toBeNull();
+        const miss = act(container, 'event:ev-miss');
+        expect(miss.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(miss.querySelector('[data-figure] [data-dash]')).not.toBeNull();
+        // Mixed entry (Acid Splash): the Bandit failed and took damage, the Cult Fanatic saved: both outcomes left, a number and a dash right.
         const [bandit, fanatic] = act(container, 'event:ev-acid').querySelectorAll('[data-target]');
         expect(bandit.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
         expect(bandit.querySelector('[data-figure] [data-number]')?.textContent).toBe('5');
-        expect(fanatic.querySelector('[data-outcome-cell] [data-outcome]')).toBeNull();
-        expect(fanatic.querySelector('[data-figure] [data-outcome]')).not.toBeNull();
+        expect(fanatic.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(fanatic.querySelector('[data-figure] [data-dash]')).not.toBeNull();
         // Healing is said by the heart, the number and its word: no outcome at all.
         expect(act(container, 'event:ev-cure').querySelector('[data-outcome]')).toBeNull();
-        // Waiting says so right of the line (a clock, a hand), never left.
+        // Waiting says so right of the line (a clock, a hand), never left, on the same axis as a dash.
         const fire = [...act(container, 'event:ev-fire').querySelectorAll('[data-target]')];
-        expect(fire.slice(-2).map((t) => t.querySelectorAll('[data-figure] [data-outcome]').length)).toEqual([1, 1]);
+        expect(fire.slice(-2).map((t) => t.querySelectorAll('[data-figure] [data-axis] [data-outcome]').length)).toEqual([1, 1]);
+        expect(fire.slice(-2).map((t) => t.querySelectorAll('[data-outcome-cell] [data-outcome]').length)).toEqual([0, 0]);
       });
 
-      it('?cell=E: a row without a number says its effect, a dash for nothing and the condition with its word; the outcome stays left of the line', () => {
-        look('?cell=E');
-        const { container } = list();
-        const [scout, fanatic] = act(container, 'event:ev-hold').querySelectorAll('[data-target]');
-        expect(scout.querySelector('[data-figure]')?.textContent).toBe('Paralyzed');
-        expect(scout.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
-        expect(fanatic.querySelector('[data-figure] [data-dash]')).not.toBeNull();
-        expect(act(container, 'event:ev-miss').querySelector('[data-figure] [data-dash]')).not.toBeNull();
+      it('a word wider than its number (a Maul\'s "bludgeoning") stands under symbol and number as one group, and the cell for a miss has the same axis', () => {
+        const { container } = list({}, { cut: 'word' });
+        const row = act(container, 'event:ev-maul').querySelector('[data-target]')!;
+        expect(row.querySelector('[data-type-word]')?.textContent).toBe('bludgeoning');
+        expect(row.querySelector('[data-figure] [data-number]')?.textContent).toBe('12');
+        expect(row.querySelectorAll('[data-figure] [data-symbols] [role=img]')).toHaveLength(1);
+        expect(row.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(act(list().container, 'event:ev-miss').querySelector('[data-axis]')).not.toBeNull();
       });
 
       it('?target=head keeps an attack\'s damage in the head; its row has the line and says its outcome right of it', () => {
