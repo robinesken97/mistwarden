@@ -77,7 +77,7 @@ function AreaState({ title, note, ...card }: { title: string; note: string } & P
   );
 }
 
-/** The card as the map puts it: under its area, moved into a small canvas by its own height; armed, shrunk, and docked across a canvas under 480 px. */
+/** The card as the map puts it: under its area, above it where there is no room below; armed, shrunk, and docked across a canvas under 480 px. */
 function OnTheMap({ armed = false }: { armed?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -88,11 +88,11 @@ function OnTheMap({ armed = false }: { armed?: boolean }) {
       <MockNote>
         {armed
           ? <><b>On the map, Move armed.</b> The card keeps to its head, Move and its line, and on a canvas under 480 px docks across the edge farther from the area (the area is in the upper part, so the foot).</>
-          : <><b>On the map, near the foot.</b> The card stays inside the canvas whatever its height: the area&apos;s box ends at the foot, so it moves up (and scrolls if the canvas is shorter than the card).</>}
+          : <><b>On the map, near the foot.</b> There is no room below the area, so the card goes above it, or beside it, and never lies over it; it stays inside the canvas whatever its height (and scrolls if the canvas is shorter than the card).</>}
       </MockNote>
       <div ref={box} className={cn('relative w-full overflow-hidden rounded-xl bg-canvas ring-1 ring-ink/12', armed ? 'h-[40rem]' : 'h-[34rem]')}>
-        {armed && size.width > 0 && <div aria-hidden="true" className="absolute size-10 rounded-full border-2 border-danger-ink bg-danger-ink/20" style={{ left: at.x - 20, top: at.y - 40 }} />}
-        {size.width > 0 && <AreaCardFloat area={MOONBEAM} covers={covered(3)} move={armed ? move({ reach: { feet: 60, cost: 'action' }, armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' }) : move({ reach: { feet: 60, cost: 'action' } })} at={at} bounds={size} onClose={() => undefined} onDelete={() => undefined} />}
+        {size.width > 0 && <div aria-hidden="true" className="absolute size-10 rounded-full border-2 border-danger-ink bg-danger-ink/20" style={{ left: at.x - 20, top: at.y - 40 }} />}
+        {size.width > 0 && <AreaCardFloat area={MOONBEAM} covers={covered(3)} move={armed ? move({ reach: { feet: 60, cost: 'action' }, armed: true, ready: false, words: 'Tap or drag on the map to where it goes.' }) : move({ reach: { feet: 60, cost: 'action' } })} box={{ minX: at.x - 20, maxX: at.x + 20, minY: at.y - 40, maxY: at.y }} bounds={size} onClose={() => undefined} onDelete={() => undefined} />}
       </div>
     </div>
   );
