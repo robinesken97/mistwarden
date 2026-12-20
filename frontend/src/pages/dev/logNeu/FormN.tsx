@@ -9,10 +9,6 @@
 // ============================================
 
 import { Fragment, type ReactNode } from 'react';
-import { EyeOff } from 'lucide-react';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
-import { Who } from '@/components/ui/FeedLine';
-import Tooltip from '@/components/ui/Tooltip';
 import { RolledBoxes } from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
 import { rollMode } from '@/utils/rollKinds';
@@ -21,9 +17,9 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import type { CombatTargetRow, RowCreature } from '@/utils/combatEventRows';
 import { LOOKS } from './data';
-import { figureOf, ownFigure, type Act, type Run } from './model';
+import { figureOf, ownFigure, wordRow, type Act, type Run } from './model';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
-import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName } from './parts';
+import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, FigureWord, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName, typesNote } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
 
@@ -34,13 +30,6 @@ function Token({ creature }: { creature: RowCreature }) {
   return <TokenSymbolAvatar token={token as never} type={look?.type} disposition={look?.disposition} className="size-8" />;
 }
 
-/** A name in a narrow column: "(hidden)" as its symbol, so the name keeps its line; the words are in its tooltip. */
-const NameN = ({ creature }: { creature: RowCreature }) => (creature.realName === null ? <Name creature={creature} /> : (
-  <span className="whitespace-nowrap">
-    <Who>{creature.realName}</Who>{' '}<span className={cn('ml-0.5 inline-flex text-ink-muted', ICON_ON_CAPS_14)}><Tooltip content="Its name is hidden from the players." tap><EyeOff role="img" aria-label="Name hidden from the players" strokeWidth={1.8} className="block size-3.5" /></Tooltip></span>
-  </span>
-));
-
 const WORD = cn('text-sm leading-5 font-bold whitespace-nowrap', CAP);
 
 /** A creature's own save against what the cast set: "10 vs DC 15", or "17 save" where the viewer is not sent the DC. Null: it rolled none (or the viewer is not sent it). */
@@ -49,37 +38,51 @@ function saveOf(act: Act, row: CombatTargetRow): ReactNode {
   return row.roll && <RollVs total={row.roll.total} against={{ label: 'DC', value: against?.kind === 'dc' ? against.dc : null }} word="save" />;
 }
 
-/** A creature met by one cast of several: its token, its name, then what it came to, its outcome and its save. */
-function Tile({ act, row }: { act: Act; row: CombatTargetRow }) {
+/** What a creature's save came to under its row once it is opened: the die, its bonus, the total. The row keeps its place; the dice come under it. */
+function SaveUnder({ act, row }: { act: Act; row: CombatTargetRow }) {
+  const save = act.item.kind === 'event' && row.roll ? act.item.rolls.find((r) => r.id === row.roll?.rollId) : undefined;
+  return save && row.roll ? <SaveProof save={save} face={row.roll.face} total={row.roll.total} /> : null;
+}
+
+/** A creature met by one cast of several: its token, its name, then line by line its outcome (one x in every tile), what it came to with its words, its save and marks. */
+function Tile({ act, row, open, word }: { act: Act; row: CombatTargetRow; open: boolean; word: boolean }) {
   const figure = figureOf(act, row);
   const outcome = outcomeOf(act, row);
-  const save = saveOf(act, row);
-  const rest = [save, ...notes(row)].filter(Boolean);
+  const rest = [saveOf(act, row), ...notes(row, { down: false }), word && typesNote(figure)].filter(Boolean);
   return (
     <div data-target={row.key} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-u8">
       <Token creature={row.creature} />
       <div className="flex min-h-8 flex-col justify-center gap-y-u12">
-        <span className={cn('text-base leading-[calc(1cap+.5rem)] [overflow-wrap:anywhere]', CAP)}><NameN creature={row.creature} /></span>
-        <span className="flex flex-wrap items-center gap-x-u8 gap-y-u12">
-          {figure && <span className="flex items-center gap-u4"><span className="-my-1 flex"><Symbols figure={figure} size={14} /></span><span className={cn('text-base leading-5 lining-nums', CAP, figure.open ? 'text-ink-muted' : 'font-extrabold text-ink')}>{figure.amount}</span></span>}
-          {outcome && <span className={cn(WORD, outcome.ink)} data-outcome="">{outcome.word}</span>}
-          {rest.map((note, i) => <span key={i} className={cn('text-sm leading-5 text-ink-muted', CAP)}>{note}</span>)}
-        </span>
+        <span className={cn('text-base leading-[calc(1cap+.5rem)] [overflow-wrap:anywhere]', CAP)}><Name creature={row.creature} /></span>
+        {outcome && <span className={cn(WORD, outcome.ink)} data-outcome="">{outcome.word}</span>}
+        {figure && (
+          <span className="flex flex-wrap items-center gap-x-u8 gap-y-u12">
+            <span className="flex items-center gap-u4"><span className="-my-1 flex"><Symbols figure={figure} size={14} /></span><span className={cn('text-base leading-5 lining-nums', CAP, figure.open ? 'text-ink-muted' : 'font-extrabold text-ink')}>{figure.amount}</span></span>
+            <FigureWord figure={figure} row={row} word={word} className="justify-start" />
+          </span>
+        )}
+        {rest.length > 0 && <span className="flex flex-wrap items-center gap-x-u8 gap-y-u12">{rest.map((note, i) => <span key={i} className={cn('text-sm leading-5 text-ink-muted', CAP)}>{note}</span>)}</span>}
+        {open && <SaveUnder act={act} row={row} />}
       </div>
     </div>
   );
 }
 
-/** A creature as the app's row: its token, its name over how it went (outcome, its own save if it rolled one, its marks), at the right what it came to. */
-function CreatureRow({ act }: { act: Act }) {
+/** A creature as the app's row: its token, its name over how it went (outcome, its own save if it rolled one, its marks), at the right what it came to with its words under it. */
+function CreatureRow({ act, open }: { act: Act; open: boolean }) {
   const row = act.rows[0];
   const o = outcomeOf(act, row);
+  const figure = figureOf(act, row);
+  const word = wordRow(act) === row;
   return (
-    <Row
-      flush data-target={row.key} lead={<Token creature={row.creature} />} title={<NameN creature={row.creature} />}
-      line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null })])}
-      trailing={<FigureOnLine figure={figureOf(act, row)} />}
-    />
+    <div>
+      <Row
+        flush data-target={row.key} lead={<Token creature={row.creature} />} title={<Name creature={row.creature} />}
+        line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null }, { down: false }), word && typesNote(figure)])}
+        trailing={<FigureOnLine figure={figure} under={<FigureWord figure={figure} row={row} word={word} />} />}
+      />
+      {open && <div className="pt-4 pl-6"><div className="pl-4"><SaveUnder act={act} row={row} /></div></div>}
+    </div>
   );
 }
 
@@ -91,20 +94,6 @@ function SaveProof({ save, face, total }: { save: DiceRolledEvent; face: number 
       <RolledBoxes roll={save} kind="save" />
       {bonus !== 0 && <span className={cn('text-base leading-5 lining-nums', CAP)}>{bonus > 0 ? '+' : '\u2212'}{Math.abs(bonus)} = <b className="font-semibold text-ink">{total}</b></span>}
     </span>
-  );
-}
-
-/** A cast's creature opened: the same row, its save under its name, its outcome in a column beside the amount (the result card's row). */
-function SaveRow({ act, row }: { act: Act; row: CombatTargetRow }) {
-  const outcome = outcomeOf(act, row);
-  const save = act.item.kind === 'event' && row.roll ? act.item.rolls.find((r) => r.id === row.roll?.rollId) : undefined;
-  return (
-    <Row
-      flush data-target={row.key} lead={<Token creature={row.creature} />} title={<NameN creature={row.creature} />}
-      className="[&_.library-row-parts]:items-center!"
-      line={partsOf([save && row.roll && <SaveProof key="save" save={save} face={row.roll.face} total={row.roll.total} />, ...notes(row)])}
-      trailing={<><span className={cn('w-[4.5rem] text-center text-base leading-5 font-bold whitespace-nowrap', CAP, outcome?.ink)} data-outcome="">{outcome?.word}</span><FigureOnLine figure={figureOf(act, row)} /></>}
-    />
   );
 }
 
@@ -121,20 +110,18 @@ const deedParts = (act: Act) => {
 /** At the right of a deed's line: a check's total, a shot's damage, or what a cast over several creatures rolled. */
 const DeedFigure = ({ act }: { act: Act }) => {
   const own = ownFigure(act);
-  return act.kind === 'cast' ? <Rolled act={act} /> : own ? <FigureOnLine figure={own} /> : null;
+  return act.kind === 'cast' ? <Rolled act={act} /> : own ? <FigureOnLine figure={own} under={<FigureWord figure={own} row={null} word />} /> : null;
 };
 
-/** Under a deed's line: the creatures, and opened the dice of the roll above them. */
+/** Under a deed's line: the creatures, and opened the dice of the roll above them. Opening never re-lays the creatures: each keeps its place, its own dice come under it. */
 function DeedBody({ act, open }: { act: Act; open: boolean }) {
-  const saves = act.kind === 'cast';
-    return (
+  const first = wordRow(act);
+  return (
     <>
       {open && act.roll && <DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} />}
       {open && act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
-      {(act.rows.length > 1 || (open && saves)) && (open
-        ? act.rows.map((row) => <SaveRow key={row.key} act={act} row={row} />)
-        : <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-4">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} />)}</div>)}
-      {act.rows.length === 1 && !(open && saves) && <CreatureRow act={act} />}
+      {act.rows.length > 1 && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-4">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} open={open} word={row === first} />)}</div>}
+      {act.rows.length === 1 && <CreatureRow act={act} open={open} />}
     </>
   );
 }

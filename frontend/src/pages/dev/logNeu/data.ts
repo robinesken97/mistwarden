@@ -18,7 +18,7 @@ import type { TokenIcon } from '@/utils/tokenIcons';
 export type Viewer = 'gm' | 'player';
 
 /** An event with the weapon's name the server's next change sends (PR #469: `CombatEvent.weapon`, `CombatEventHead.weapon`); plain CombatEventSent once that is in dev. */
-export type FightEvent = CombatEventSent & { weapon?: { name: string } };
+export type FightEvent = CombatEventSent & { weapon?: { name: string; /** NOT sent today either: a bow draws a bow, not a sword (round 3). */ ranged?: boolean } };
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const creature = (tokenId: string, name: string, more: Partial<CombatCreature> = {}): CombatCreature => ({ tokenId, mapId: 'm1', name, ...more });
@@ -153,10 +153,10 @@ export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string |
 }
 
 /** NOT sent today (DiceRoll has no round or turn): whose turn a roll of its own fell in, and who rolled it, by token. */
-export const PLACES: Record<string, { tokenId: string; round: number | null; turnOf: 'skarn' | null }> = {
+export const PLACES: Record<string, { tokenId: string; round: number | null; turnOf: 'skarn' | null; /** The weapon is ranged (NOT sent today): its symbol is a bow. */ ranged?: true }> = {
   'r-perception': { tokenId: 'odo', round: null, turnOf: null },
-  'r-bow': { tokenId: 'brann', round: null, turnOf: null },
-  'r-bow-damage': { tokenId: 'brann', round: null, turnOf: null },
+  'r-bow': { tokenId: 'brann', round: null, turnOf: null, ranged: true },
+  'r-bow-damage': { tokenId: 'brann', round: null, turnOf: null, ranged: true },
   'r-stealth': { tokenId: 'skarn', round: 2, turnOf: 'skarn' },
 };
 export const turnCreature = (viewer: Viewer) => (viewer === 'gm' ? SKARN_GM : SKARN);

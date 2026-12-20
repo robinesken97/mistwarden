@@ -57,4 +57,37 @@ describe('/dev/log-neu', () => {
     expect(player).not.toMatch(/DC\s?\d/);
     expect(player).toContain('17 save');
   });
+
+  it.each(['B', 'N'] as const)('form %s: the damage says what it is in words (its type, "damage" for several) in the first row of an act only, and "Down" stands after the amount', (form) => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form={form} dice="closed" />);
+    const text = (key: string) => container.querySelector(`[data-entry~="${key}"]`)?.textContent ?? '';
+    expect(text('event:ev-hit')).toMatch(/17\s*damage/);
+    expect(text('event:ev-hit')).toContain('Slashing + radiant');
+    expect(text('event:ev-crit')).toMatch(/10\s*slashing\s*Down/);
+    expect(text('event:ev-crit')).not.toMatch(/Down.*10/);
+    expect(text('r-bow')).toMatch(/8\s*piercing/);
+    // The Fireball: one word for its six creatures, on the first.
+    expect([...(container.querySelector('[data-entry~="event:ev-fire"]')?.querySelectorAll('[data-figure-word]') ?? [])].map((e) => e.textContent)).toEqual(['fire']);
+  });
+
+  it('form B names who is hit after "to"; a cast\'s creatures stand plain under it', () => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form="B" dice="closed" />);
+    expect(container.querySelector('[data-entry~="event:ev-hit"] [data-target]')?.textContent).toContain('to Skarn');
+    expect(container.querySelector('[data-entry~="event:ev-cure"] [data-target]')?.textContent).toContain('to Odo');
+    expect(container.querySelector('[data-entry~="event:ev-hold"]')?.textContent).not.toContain('to Scout');
+  });
+
+  it.each(['B', 'N'] as const)('form %s: a hidden name is the eye with its words for screen readers, never "(hidden)", and a bow is a bow', (form) => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form={form} dice="closed" />);
+    expect(container.textContent).not.toContain('(hidden)');
+    expect(container.querySelectorAll('[aria-label="Name hidden from the players"]').length).toBeGreaterThan(2);
+    expect(container.querySelector('[data-entry~="r-bow"] .lucide-bow-arrow')).not.toBeNull();
+    expect(container.querySelector('[data-entry~="event:ev-hit"] .lucide-sword')).not.toBeNull();
+  });
+
+  it('form N: opening a Fireball keeps its creatures in their places, the dice come under them', () => {
+    const keys = (dice: 'closed' | 'open') => [...render(<Fight {...fight('gm')} viewer="gm" form="N" dice={dice} />).container.querySelectorAll('[data-entry~="event:ev-fire"] [data-target]')].map((t) => (t as HTMLElement).dataset.target);
+    expect(keys('open')).toEqual(keys('closed'));
+    expect(keys('open')).toHaveLength(6);
+  });
 });

@@ -36,6 +36,8 @@ export interface Act {
   /** An attack nobody was picked for. */
   noTarget: boolean;
   secret: boolean;
+  /** A bow or a sling, not a blade: the symbol of the deed. */
+  ranged: boolean;
   time: string;
   round: number | null;
   turn: RowCreature | null;
@@ -66,7 +68,7 @@ export function toActs(items: readonly LogItem[], viewer: Viewer): Act[] {
         key: item.key, item, kind: item.event.kind === 'heal' ? 'heal' : head.spell ? 'cast' : 'attack', who, what: head.spell?.name ?? (item.event as FightEvent).weapon?.name ?? 'Attack', word: null, head, rows,
         roll: find(head.roll?.rollId), total: head.roll?.total ?? null,
         rolled: heal ? { total: heal.result, parts: [], roll: heal } : head.damage && { total: head.damage.total, parts: head.damage.parts, roll: find(head.damage.rollId) },
-        noTarget: false, secret: head.secret, time: head.createdAt, round: head.round, turn, own: turn?.tokenId != null && turn.tokenId === who.tokenId,
+        noTarget: false, secret: head.secret, ranged: (item.event as FightEvent).weapon?.ranged === true, time: head.createdAt, round: head.round, turn, own: turn?.tokenId != null && turn.tokenId === who.tokenId,
       });
       continue;
     }
@@ -82,7 +84,7 @@ export function toActs(items: readonly LogItem[], viewer: Viewer): Act[] {
     }
     acts.push({
       key: item.key, item, kind: kind ?? 'custom', who: { name: roll.characterName ?? roll.userName ?? '', realName: roll.realName ?? null, tokenId, masked: false }, what, word: kind === 'check' || kind === 'save' ? kind : null,
-      head: null, rows: [], roll, total: roll.result, rolled: null, noTarget: kind === 'attack', secret: roll.secret === true, time: roll.timestamp, round, turn, own: turn !== null && turn.tokenId === tokenId,
+      head: null, rows: [], roll, total: roll.result, rolled: null, noTarget: kind === 'attack', secret: roll.secret === true, ranged: PLACES[roll.id ?? '']?.ranged === true, time: roll.timestamp, round, turn, own: turn !== null && turn.tokenId === tokenId,
     });
   }
   return acts;
@@ -100,6 +102,14 @@ export function figureOf(act: Act, row: CombatTargetRow): Figure | null {
   // A player is not told what a creature took: an attack's dice are on the table, so the sum stands here, muted, as rolled.
   if (act.kind === 'attack' && row.outcome === 'hit' && act.rolled) return { amount: act.rolled.total, types, heal: false, open: true, tip: `${act.rolled.total} rolled.` };
   return null;
+}
+
+/** The word a damage figure stands with where it stands alone: its type ("slashing"), or "damage" when there are several (the types follow in words). No word for healing or a total. */
+export const damageWord = (figure: Figure): string | null => (figure.heal || figure.types.length === 0 ? null : figure.types.length === 1 ? figure.types[0] : 'damage');
+
+/** The row of an act whose figure carries the words: the first one with damage. Later rows keep their symbols alone. */
+export function wordRow(act: Act): CombatTargetRow | null {
+  return act.rows.find((r) => { const f = figureOf(act, r); return f !== null && damageWord(f) !== null; }) ?? null;
 }
 
 /** The figure an act has of its own: a check's total, the damage of a shot without a target. */

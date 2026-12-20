@@ -6,7 +6,7 @@
 // ============================================
 
 import type { CSSProperties, ReactNode } from 'react';
-import { Dices, Heart, Shield, Sword, WandSparkles } from 'lucide-react';
+import { BowArrow, Dices, EyeOff, Heart, Shield, Sword, WandSparkles } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
@@ -28,7 +28,7 @@ import { dieForExpression } from '@/utils/rollFormula';
 import { damageTermTypes, displayExpression, rollMode, type RollKind } from '@/utils/rollKinds';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
-import type { Act, Figure } from './model';
+import { damageWord, type Act, type Figure } from './model';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -50,28 +50,36 @@ export function RoundBar({ round, first }: { round: number; first: boolean }) {
 }
 
 /** The time after a name; the turn that runs says so, so the newest entry is the one under it (or the last one there is). */
-export const Time = ({ at, now = false }: { at: string; now?: boolean }) => <span className={cn('ml-2 text-sm font-normal whitespace-nowrap text-ink-muted', TIME_LINE)}>{now ? 'now' : stamp(at)}</span>;
+export const Time = ({ at, now = false, className }: { at: string; now?: boolean; className?: string }) => <span className={cn('ml-2 text-sm font-normal whitespace-nowrap text-ink-muted', TIME_LINE, className)}>{now ? 'now' : stamp(at)}</span>;
 
 /** The turn's head: the name 18/700 flush left between two hairlines, 16 px of ink to each (Robin 16.12.); right under the round's bar it has no upper hairline. */
 export function TurnHead({ turn, at, now, underBar }: { turn: RowCreature; at: string; now: boolean; underBar: boolean }) {
   return (
-    <div className={cn('border-b border-ink/12 py-4', !underBar && 'border-t')}>
+    <div data-turn-head="" className={cn('border-b border-ink/12 py-4', !underBar && 'border-t')}>
       <div className={cn('text-lg leading-6 [overflow-wrap:anywhere]', CAP)}><TurnName turn={turn} /><Time at={at} now={now} /></div>
     </div>
   );
 }
-export const TurnName = ({ turn }: { turn: RowCreature }) => <><span className="font-bold text-brand-ink">{turn.realName ?? turn.name}</span><span className="text-ink-muted">{'\u2019s\u00a0turn'}</span>{turn.realName && <Hidden />}</>;
+export const TurnName = ({ turn }: { turn: RowCreature }) => <><span className="font-bold text-brand-ink">{turn.realName ?? turn.name}</span><span className="text-ink-muted">{'\u2019s\u00a0turn'}</span>{turn.realName && <HiddenMark word />}</>;
 
 // ---- names and deeds ----
 
-const Hidden = () => <>{' '}<span className="font-normal whitespace-nowrap text-ink-muted">(hidden)</span></>;
+/** "Hidden" one way everywhere: the eye, its words in the tooltip and for screen readers; the word beside it only where there is room (a turn's head). */
+export function HiddenMark({ word = false }: { word?: boolean }) {
+  return (
+    <span className="whitespace-nowrap font-normal text-ink-muted">{' '}
+      <span className={cn('ml-0.5 inline-flex', ICON_ON_CAPS_14)}><Tooltip content="Its name is hidden from the players." tap><EyeOff role="img" aria-label="Name hidden from the players" strokeWidth={1.8} className="block size-3.5" /></Tooltip></span>
+      {word && <span className={cn('ml-1 text-sm', TIME_LINE)} aria-hidden="true">hidden</span>}
+    </span>
+  );
+}
 /** A creature by the name the viewer is sent; the DM's own name of one kept from the table, marked as the live log marks it. */
-export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <Hidden />}</>;
+export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <HiddenMark />}</>;
 
 /** The symbol of what was done: sword, wand, heart, or the die that was rolled. */
 export function DeedIcon({ act, className = 'size-5', die = 20 }: { act: Act; className?: string; die?: number }) {
   const cls = cn('shrink-0 text-brand-ink', className);
-  if (act.kind === 'attack') return <Sword aria-hidden="true" strokeWidth={1.8} className={cls} />;
+  if (act.kind === 'attack') return act.ranged ? <BowArrow aria-hidden="true" strokeWidth={1.8} className={cls} /> : <Sword aria-hidden="true" strokeWidth={1.8} className={cls} />;
   if (act.kind === 'cast') return <WandSparkles aria-hidden="true" strokeWidth={1.8} className={cls} />;
   if (act.kind === 'heal') return <Heart aria-hidden="true" strokeWidth={1.8} className={cls} />;
   const face = dieForExpression(displayExpression(act.roll?.expression ?? '', act.roll?.breakdown));
@@ -122,9 +130,10 @@ export function Rolled({ act, children }: { act: Act; children?: ReactNode }) {
   if (number === null) return null;
   return (
     <span className="flex items-center gap-u8 whitespace-nowrap" data-rolled="">
-      {children}
-      {act.kind === 'cast' && act.rolled && <Symbols figure={{ amount: 0, heal: false, open: false, tip: null, types: act.rolled.parts.flatMap((p) => (p.type ? [p.type] : [])) }} />}
-      <span className={cn('text-base leading-5 text-ink-muted lining-nums', CAP)}><b className="font-semibold text-ink">{number}</b> {word}</span>
+      {children && <span className="-my-1 flex">{children}</span>}
+      {act.kind === 'cast' && act.rolled && <span className="-my-1 flex"><Symbols figure={{ amount: 0, heal: false, open: false, tip: null, types: act.rolled.parts.flatMap((p) => (p.type ? [p.type] : [])) }} /></span>}
+      {/* The number and its words in boxes of fixed width: every roll's number and every d20 stand on one x, whatever the words ("to hit", "vs AC 15", "rolled"). */}
+      <span className={cn('text-base leading-5 text-ink-muted lining-nums', CAP)}><b className="inline-block w-[2.25ch] text-right font-semibold text-ink">{number}</b><span className="ml-1 inline-block w-[4rem] text-left">{word}</span></span>
     </span>
   );
 }
@@ -140,15 +149,18 @@ export function RollVs({ total, against, word, mode }: { total: number; against:
 
 const symbolWord = (key: string, symbol: ReactNode, word: string, className?: string) => <span key={key} className={cn('whitespace-nowrap', className)}><span className={cn('mr-1 inline-flex', ICON_ON_CAPS_14)}>{symbol}</span>{word}</span>;
 
-/** "AC 15", "Immune", "Paralyzed", "Down": symbol and word, never a symbol alone. Half is left out: a passed save says it. */
-export function notes(row: CombatTargetRow): ReactNode[] {
+/** "AC 15", "Immune", "Paralyzed", "Down": symbol and word, never a symbol alone. Half is left out: a passed save says it. `down` false: the state word stands after the amount instead (FigureWord). */
+export function notes(row: CombatTargetRow, { down = true }: { down?: boolean } = {}): ReactNode[] {
   return [
     row.ac !== null && <span key="ac" className="whitespace-nowrap"><Shield aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} />AC {row.ac}</span>,
     ...(row.damage?.marks ?? []).filter((m) => m !== 'half').map((m) => symbolWord(m, <ElementIcon name={CONSEQUENCE_MARKS[m].icon} size={14} />, CONSEQUENCE_MARKS[m].word)),
     ...row.consequences.map((c, i) => (c.kind === 'condition' ? symbolWord(`c${i}`, <StateIcon name={c.condition} size={14} />, c.condition[0].toUpperCase() + c.condition.slice(1), 'font-bold text-warning-ink')
-      : c.kind === 'down' || c.kind === 'killed' ? symbolWord(`c${i}`, <StateIcon name="unconscious" size={14} />, c.kind === 'down' ? 'Down' : 'Killed', 'font-bold text-danger-ink') : null)),
+      : down && (c.kind === 'down' || c.kind === 'killed') ? symbolWord(`c${i}`, <StateIcon name="unconscious" size={14} />, c.kind === 'down' ? 'Down' : 'Killed', 'font-bold text-danger-ink') : null)),
   ];
 }
+
+/** Several damage types named in words, for the second line of the row that carries the first figure ("Slashing + radiant"); one type is named under its figure already. */
+export const typesNote = (figure: Figure | null): ReactNode => (figure && figure.types.length > 1 ? <span key="types" className="whitespace-nowrap">{figure.types.map((t, i) => (i === 0 ? damageTypeName(t) : damageTypeName(t).toLowerCase())).join(' + ')}</span> : null);
 
 /** The row's outcome as one plain word and its ink: the same words and colours as the live log's. */
 export function outcomeOf(act: Act, row: CombatTargetRow): { word: string; ink: string } | null {
@@ -176,13 +188,27 @@ export function Symbols({ figure, size = 16 }: { figure: Figure; size?: number }
 
 /** --fig-widest: the list's figures (a line each), so every figure is centred in one box, flush on the list's right line (DiceResult widestTotal's way); --fig-slot: its symbols. */
 export const figureColumn = (figures: readonly string[], types: number): CSSProperties => ({ '--fig-widest': `"${[...new Set(figures)].join('\\A ')}"`, '--fig-slot': types > 1 ? '2.5rem' : '1.375rem' } as CSSProperties);
-export function FigureOnLine({ figure, before }: { figure: Figure | null; /** In the symbol's slot instead of it: a check's d20. */ before?: ReactNode }) {
+export function FigureOnLine({ figure, before, under }: { figure: Figure | null; /** In the symbol's slot instead of it: a check's d20. */ before?: ReactNode; /** Under the figure, 12 px of ink down (FigureWord). */ under?: ReactNode }) {
   const value = <span className={cn(FIGURE, figure?.open ? 'font-medium text-ink-muted' : figure?.heal ? 'font-extrabold text-success-ink' : 'font-extrabold text-ink')}>{figure?.amount}</span>;
-  return (
+  const line = (
     <span data-figure="" className={cn('flex', !figure && 'invisible')} aria-hidden={figure ? undefined : true}>
-      <OnLine end slot="var(--fig-slot)" symbol={before ? <span className="mr-u8 flex">{before}</span> : figure && <span className="-my-1 mr-1.5 flex"><Symbols figure={figure} /></span>} widest={[<span key="w" className={cn(FIGURE, 'font-extrabold text-center after:whitespace-pre after:content-(--fig-widest)')} />]}>
+      <OnLine end slot="var(--fig-slot)" symbol={before ? <span className="mr-u8 -my-1 flex">{before}</span> : figure && <span className="-my-1 mr-1.5 flex"><Symbols figure={figure} /></span>} widest={[<span key="w" className={cn(FIGURE, 'font-extrabold text-center after:whitespace-pre after:content-(--fig-widest)')} />]}>
         {figure?.tip ? <Tooltip content={figure.tip} side="bottom" tap>{value}</Tooltip> : value}
       </OnLine>
+    </span>
+  );
+  return under ? <span className="flex flex-col items-end gap-y-u12">{line}{under}</span> : line;
+}
+
+/** Under a figure, right on its line: what it is in words (the first row of an act: its type, or "damage" for several) and the state it brought, after the amount ("Down"). Null: nothing to say. */
+export function FigureWord({ figure, row, word, className }: { figure: Figure | null; row: CombatTargetRow | null; /** This row carries the words (the first with damage). */ word: boolean; className?: string }) {
+  const kind = word && figure ? damageWord(figure) : null;
+  const state = row?.consequences.find((c) => c.kind === 'down' || c.kind === 'killed');
+  if (!kind && !state) return null;
+  return (
+    <span data-figure-word="" className={cn('flex items-center justify-end gap-x-u12 text-sm leading-5 whitespace-nowrap text-ink-muted', className)}>
+      {kind && <span className={CAP}>{kind}</span>}
+      {state && symbolWord('state', <StateIcon name="unconscious" size={14} />, state.kind === 'down' ? 'Down' : 'Killed', cn(CAP, 'font-bold text-danger-ink'))}
     </span>
   );
 }
