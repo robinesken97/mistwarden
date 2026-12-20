@@ -21,7 +21,6 @@
 
 import React from 'react';
 import { Calculator, ChevronDown, Play, Sword } from 'lucide-react';
-import Button from '@/components/ui/Button';
 import { FactsLine, Parts, damageGroup, damageNotes, hitNotes, toHitGroup } from './attackParts';
 import { TermName } from '@/components/ui/TermParts';
 import Tooltip from '@/components/ui/Tooltip';
@@ -36,7 +35,7 @@ import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerive
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { dieForExpression } from '@/utils/rollFormula';
+import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -100,19 +99,20 @@ interface AttacksListProps {
   mods?: readonly SourcedModifier[];
   /** The character, to put Reckless on it; without one (or a table) Reckless Attack is not offered. */
   characterId?: string | null;
-  /** DRAFT, pictures only (dev page /dev/auto-button): where the worked-out breakdown stands. Left out, it is the calculator button of today; b: the name line opens (chevron), the rolls are ruled rows; d: the same with the shapeshift branch's layout (to hit and damage side by side, copied from `ui-transform-2`). Both leave the sentence out: its figures stand in the rolls. */
+  /** DRAFT, pictures only (dev page /dev/auto-button): where the worked-out breakdown stands. Left out, it is the calculator button of today; b: the name line opens (chevron), the rolls are ruled rows; d: the same with the shapeshift branch's layout (to hit and damage side by side, copied from `ui-transform-2`). Both leave the sentence out: its figures stand in the rolls. a: the sentence and the plain rolls of today with no calculator button (the breakdown stands in the roll menu). Make manual is in none of them (it moves to Edit). */
   autoLook?: AutoLook;
   /** DRAFT: the breakdown starts open. */
   autoOpen?: boolean;
 }
 
-export type AutoLook = 'b' | 'd';
+export type AutoLook = 'a' | 'b' | 'd';
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
 const NAME = 'font-bold text-ink';
 /** A symbol inline in 13/18 text, on its cap band (as the dice log's type header). */
 const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
+const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** Up to 10 ft (a reach weapon) or no range given: melee. */
@@ -275,7 +275,7 @@ const AttackEntry: React.FC<{
   });
 
   // DRAFT (looks b and d): the name line opens, and what the numbers are made of stands in the rolls' own second lines.
-  const sheetLook = !!autoLook && !!derived;
+  const sheetLook = (autoLook === 'b' || autoLook === 'd') && !!derived;
   const parts = sheetLook && open;
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
@@ -310,7 +310,7 @@ const AttackEntry: React.FC<{
       <RollEntry
         key={key}
         expression={rolled.expression}
-        headline={headParts.join(' +')}
+        headline={formatFormula(headParts.join('+'))}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}
@@ -329,8 +329,8 @@ const AttackEntry: React.FC<{
     <>
       <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
       {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
-      {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
-      {properties.length > 0 && <> {properties.join(', ')}.</>}
+      {attack.damageRoll && <> Hit: {formatFormula(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+      {properties.length > 0 && <> {cap(properties.join(', '))}.</>}
       {attack.notes && <> {attack.notes}</>}
       {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
     </>
@@ -373,11 +373,6 @@ const AttackEntry: React.FC<{
   const after = [
     // In the roll entries' text column: a 44 px die slot, then the 12 px gap.
     ...critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>),
-    ...(parts && onMakeManual ? [(
-      <div key="manual" data-attack-source className="grid grid-cols-[2.75rem_1fr] gap-x-3">
-        <div className="col-start-2 flex flex-col items-start"><Button variant="soft" onClick={() => { setOpen(false); onMakeManual(derived!); }}>Make manual</Button></div>
-      </div>
-    )] : []),
     ...(hit?.then === 'offer' && firstLine && onRollDamage ? [
       <div key="offer" data-attack-offer className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">Roll the damage if it hits.</AutomationHint></div></div>,
     ] : []),
@@ -397,7 +392,7 @@ const AttackEntry: React.FC<{
             <FactsLine className="mt-3" parts={[
               attackKind(attack).replace(/( Attack)?:$/, ''),
               ...(attack.range == null ? [] : [<TermName key="range" term={{ label: `${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`, amount: 0, kind: 'distance' }} />]),
-              ...properties,
+              ...properties.map(cap),
             ]} />
             {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
           </div>

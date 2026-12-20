@@ -73,7 +73,7 @@ describe('casting a healing spell', () => {
     open(['Disciple of Life', 'Supreme Healing']);
     fireEvent.click(screen.getByRole('radio', { name: '2nd' }));
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker).toHaveTextContent('2d8 +7at 2nd level');
+    expect(picker).toHaveTextContent('2d8 + 7at 2nd level');
     // The slots left stand in the level heads, never doubled in the note.
     expect(picker).toHaveTextContent('Upcast: +1d8 healing per level above 1st');
     expect(picker).not.toHaveTextContent('Left:');

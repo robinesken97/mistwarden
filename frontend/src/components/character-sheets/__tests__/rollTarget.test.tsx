@@ -81,7 +81,7 @@ describe('Auto: the app sets the mode from the target', () => {
   it('a poisoned attacker on a prone target: the two cancel, Normal and one d20, as rolled', () => {
     const onRoll = panel(table(FANATIC), rules('auto', ['poisoned']));
     expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Roll 1d20 +7' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll 1d20 + 7' })).toBeInTheDocument();
     rollIt();
     expect(onRoll.mock.calls[0][0]).toBe('1d20+7');
   });

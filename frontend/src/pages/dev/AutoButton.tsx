@@ -73,10 +73,22 @@ function RollMenus() {
 
 const CARD = 'rounded-xl border border-ink/12 bg-surface p-4';
 
-function Attacks({ look }: { look?: 'b' | 'd' }) {
+function Attacks({ look, open = true }: { look?: 'a' | 'b' | 'd'; open?: boolean }) {
   return (
     <div className={`${CARD} ${SHEET_COLUMN}`}>
-      <AttacksList attacks={[]} derived={attacks()} onRollAttack={noop} onRollDamage={noop} onMakeManual={noop} autoLook={look} autoOpen />
+      <AttacksList attacks={[]} derived={attacks()} onRollAttack={noop} onRollDamage={noop} onMakeManual={noop} autoLook={look} autoOpen={open} />
+    </div>
+  );
+}
+
+/** Place A as the sheet shows it: the attacks with no button, the open roll menu under them. */
+function PlaceA() {
+  const sword = attacks()[1];
+  const hit = toHitGroup(sword);
+  return (
+    <div className="flex flex-col items-start gap-6">
+      <Attacks look="a" open={false} />
+      <Menu expression={`1d20${hit.total}`} purpose={`Attack, ${sword.name}`} parts={<Parts group={hit} lead="To hit" notes={hitNotes(sword)} />} />
     </div>
   );
 }
@@ -139,8 +151,10 @@ function Proficiency() {
 }
 
 const STATES: Array<[string, string, () => ReactNode]> = [
-  ['a', 'A: roll menu', () => <RollMenus />],
+  ['a', 'A: no button, the roll menu under the attacks', () => <PlaceA />],
+  ['a-menus', 'A: the roll menus of attack and damage', () => <RollMenus />],
   ['b', 'B: name line opens', () => <Attacks look="b" />],
+  ['b-zu', 'B: closed', () => <Attacks look="b" open={false} />],
   ['angriff-neu', 'The shapeshift branch\'s attack row, opened', () => <Attacks look="d" />],
   ['ac', 'Armor Class panel', () => <ArmorClass />],
   ['dc', 'Spell save DC tile', () => <SpellTiles />],

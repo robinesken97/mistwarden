@@ -49,7 +49,7 @@ describe('worked-out attacks on the sheet', () => {
     const section = within(actions());
     expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
     expect(section.getByRole('button', { name: /To hit \+5/ })).toBeInTheDocument();
-    expect(section.getByText('1d8+3')).toBeInTheDocument();
+    expect(section.getByText('1d8 + 3')).toBeInTheDocument();
     const auto = section.getByRole('button', { name: 'How Longsword is worked out' });
     expect(auto.querySelector('svg')).toBeInTheDocument();
     expect(auto.textContent).toBe('');
@@ -190,7 +190,7 @@ describe('two-weapon fighting on the sheet', () => {
     render(<FifthEditionCharacterView character={pair()} onRoll={vi.fn()} />);
     const section = within(actions());
     expect(section.getByText(/Dagger \(Off-hand\)\./)).toBeInTheDocument();
-    expect(section.getByText(/finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
+    expect(section.getByText(/Finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
     // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
     fireEvent.click(section.getByRole('button', { name: 'How Dagger (Off-hand) is worked out' }));
     expect(actions().querySelector('[data-attack-source]')!.textContent).toContain('Damage 1d4 = 1d4 + ');
