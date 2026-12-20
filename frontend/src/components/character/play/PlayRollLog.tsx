@@ -9,14 +9,14 @@
 
 import { Fragment, type CSSProperties, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
+import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import DiceResult, { Formula, LOG_AIR, ON_RESULT_COLUMN, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
 import EventEntry, { EventLine, resultWidth } from '@/components/campaign/combat/EventLog';
 import { combatColumns, eventHead } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
-import SpellAndLevel from '@/components/ui/SpellAndLevel';
+import SpellAndLevel, { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
 import { cn } from '@/utils/cn';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -157,7 +157,7 @@ function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn:
             ) : p && verb && what ? (
               <>
                 {verb}{' '}
-                {verb === 'casts' && <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(LINE_ICON, 'text-ink')} />}
+                {verb === 'casts' && <CastSymbol name={what} className={LINE_ICON} />}
                 <What>{what}</What>{filler}
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}

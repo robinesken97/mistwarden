@@ -30,6 +30,7 @@ import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { DiscContent } from '@/components/campaign/TokenSymbol';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
@@ -595,12 +596,13 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
       <BlockHeader tone="sub" as="h4" count={placed.length}>Areas on this scene</BlockHeader>
       <ul aria-label="Areas on this scene" className="row-list">
         {placed.map((area) => {
-          const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId)?.school : null);
+          const symbol = spellSymbol(area.spellId ? spells.data?.find((s) => s.id === area.spellId) : null);
           return (
             <EffectRow
               key={area.id}
-              icon={<img src={symbol.src} alt="" className="size-2/3" draggable={false} />}
+              icon={<DiscContent src={symbol.src} icon={symbol.icon} />}
               ring={symbol.ring}
+              tier={symbol.tier}
               name={area.label ?? (area.kind === 'trigger' ? 'Trigger' : 'Area')}
               parts={areaParts(area, tokens)}
               actions={[{ label: 'End', onClick: () => onEnd(area) }]}
