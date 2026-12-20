@@ -19,7 +19,7 @@
 
 import type { MapArea } from '@/types/areas';
 import type { AreaElement } from '@/constants/areaLimits';
-import { areaBounds, makesDifficult, placedAreaPath, pointInArea, traceArea, type AreaFrame, type AreaOutline } from '../aoeGeometry';
+import { areaBounds, areaHitFor, areaHitsToken, makesDifficult, placedAreaPath, pointInArea, traceArea, type AreaFrame, type AreaOutline, type CreatureHit } from '../aoeGeometry';
 import { hatchArea } from './drawDifficult';
 import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
@@ -93,6 +93,15 @@ export function areasAnimate(areas: readonly MapArea[], frame: AreaFrame, showGm
   return areas.some((a) => (showGmOnly || a.audience === 'ALL') && moves(a) && overlaps(areaBounds(placedAreaPath(a, frame).hit), visible));
 }
 
+/** A drawn token as its area dots read it: its centre and radius in map pixels, and its place and size on the grid (left out: by its centre). */
+export interface DotToken {
+  x: number;
+  y: number;
+  r: number;
+  position?: { x: number; y: number };
+  size?: { width: number; height: number } | null;
+}
+
 export interface AreasLayerState {
   areas: readonly MapArea[];
   frame: AreaFrame;
@@ -109,8 +118,8 @@ export interface AreasLayerState {
   cache: AreaFxCache;
   /** What this device draws (Display on this device › Show on map); everything when left out. */
   show?: AreaShow;
-  /** The tokens this screen draws, by centre and radius: each gets a dot per area it stands in. */
-  dotTokens?: ReadonlyArray<{ x: number; y: number; r: number }>;
+  /** The tokens this screen draws, by centre and radius, and where they stand: each gets a dot per area that hits it (areaHitFor). */
+  dotTokens?: ReadonlyArray<DotToken>;
 }
 
 /** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
@@ -165,7 +174,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
-  const dotAreas: Array<{ outline: AreaOutline; colour: string }> = [];
+  const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string }> = [];
   for (const area of state.areas) {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
     if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
@@ -176,7 +185,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       continue;
     }
     const style = areaStyle(area.element);
-    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, colour: style.stroke });
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: style.stroke });
     const box = areaBounds(path.outline);
     if (!overlaps(path.reach ? areaBounds(path.reach) : box, state.visible)) continue;
     ctx.save();
@@ -248,7 +257,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   if (dotAreas.length > 0) {
     ctx.save();
     for (const t of state.dotTokens ?? []) {
-      const colours = dotAreas.filter((a) => pointInArea(a.outline, t)).map((a) => a.colour).slice(0, 3);
+      // An area whose box the token's box does not reach cannot hit it: most pairs end here, before the squares are tested.
+      const colours = dotAreas
+        .filter((a) => t.x + t.r > a.box.minX && t.x - t.r < a.box.maxX && t.y + t.r > a.box.minY && t.y - t.r < a.box.maxY)
+        .filter((a) => (t.position ? areaHitsToken(a.outline, state.frame, { position: t.position, size: t.size }, a.hit) : pointInArea(a.outline, t)))
+        .map((a) => a.colour)
+        .slice(0, 3);
       const d = Math.max(7 / zoom, t.r * 0.5);
       colours.forEach((colour, i) => {
         ctx.beginPath();
