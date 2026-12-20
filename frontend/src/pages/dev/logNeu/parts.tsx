@@ -159,9 +159,6 @@ export function notes(row: CombatTargetRow, { down = true }: { down?: boolean } 
   ];
 }
 
-/** Several damage types named in words, for the second line of the row that carries the first figure ("Slashing + radiant"); one type is named under its figure already. */
-export const typesNote = (figure: Figure | null): ReactNode => (figure && figure.types.length > 1 ? <span key="types" className="whitespace-nowrap">{figure.types.map((t, i) => (i === 0 ? damageTypeName(t) : damageTypeName(t).toLowerCase())).join(' + ')}</span> : null);
-
 /** The row's outcome as one plain word and its ink: the same words and colours as the live log's. */
 export function outcomeOf(act: Act, row: CombatTargetRow): { word: string; ink: string } | null {
   if (row.state === 'waiting') return { word: 'Waiting', ink: 'text-ink-muted' };
@@ -200,7 +197,7 @@ export function FigureOnLine({ figure, before, under }: { figure: Figure | null;
   return under ? <span className="flex flex-col items-end gap-y-u12">{line}{under}</span> : line;
 }
 
-/** Under a figure, right on its line: what it is in words (the first row of an act: its type, or "damage" for several) and the state it brought, after the amount ("Down"). Null: nothing to say. */
+/** Under a figure, right on its line: what it is in words (the first row of an act: its damage types) and the state it brought, after the amount ("Down"). Null: nothing to say. */
 export function FigureWord({ figure, row, word, className }: { figure: Figure | null; row: CombatTargetRow | null; /** This row carries the words (the first with damage). */ word: boolean; className?: string }) {
   const kind = word && figure ? damageWord(figure) : null;
   const state = row?.consequences.find((c) => c.kind === 'down' || c.kind === 'killed');

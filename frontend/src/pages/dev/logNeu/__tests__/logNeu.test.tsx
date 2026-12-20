@@ -58,11 +58,10 @@ describe('/dev/log-neu', () => {
     expect(player).toContain('17 save');
   });
 
-  it.each(['B', 'N'] as const)('form %s: the damage says what it is in words (its type, "damage" for several) in the first row of an act only, and "Down" stands after the amount', (form) => {
+  it.each(['B', 'N'] as const)('form %s: the damage says what it is in words (its damage types) in the first row of an act only, and "Down" stands after the amount', (form) => {
     const { container } = render(<Fight {...fight('gm')} viewer="gm" form={form} dice="closed" />);
     const text = (key: string) => container.querySelector(`[data-entry~="${key}"]`)?.textContent ?? '';
-    expect(text('event:ev-hit')).toMatch(/17\s*damage/);
-    expect(text('event:ev-hit')).toContain('Slashing + radiant');
+    expect(text('event:ev-hit')).toMatch(/17\s*slashing \+ radiant/);
     expect(text('event:ev-crit')).toMatch(/10\s*slashing\s*Down/);
     expect(text('event:ev-crit')).not.toMatch(/Down.*10/);
     expect(text('r-bow')).toMatch(/8\s*piercing/);

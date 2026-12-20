@@ -9,7 +9,7 @@ import { RolledBoxes } from '@/components/campaign/DiceResult';
 import { cn } from '@/utils/cn';
 import type { CombatTargetRow } from '@/utils/combatEventRows';
 import { figureOf, ownFigure, wordRow, type Act } from './model';
-import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, FigureWord, Level, LINE, Name, NAME_FIRST, notes, outcomeOf, Parts, Rolled, SMALL, Time, typesNote } from './parts';
+import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, FigureWord, Level, LINE, Name, NAME_FIRST, notes, outcomeOf, Parts, Rolled, SMALL, Time } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
 
@@ -26,7 +26,7 @@ function CreatureLine({ act, row, open, saves, word }: { act: Act; row: CombatTa
   const name = aimed ? <span key="name"><span className="font-normal text-ink-muted">to </span><Name creature={row.creature} /></span> : <Name key="name" creature={row.creature} />;
   return (
     <div data-target={row.key} className={cn('grid items-center gap-x-u8', saves ? 'grid-cols-[minmax(0,1fr)_1.5rem_5.75rem_auto]' : 'grid-cols-[minmax(0,1fr)_5.75rem_auto]')}>
-      <Parts className={cn('min-w-0', NAME_FIRST)} parts={[name, ...notes({ ...row, ac: null }, { down: false }), word && typesNote(figure)]} />
+      <Parts className={cn('min-w-0', NAME_FIRST)} parts={[name, ...notes({ ...row, ac: null }, { down: false })]} />
       {saves && <span className={cn('text-center text-base leading-5 text-ink-muted lining-nums', CAP)} data-save-total="">{row.roll?.total}</span>}
       <span className={cn('flex justify-center text-center text-base leading-(--row-l2-lh) font-bold whitespace-nowrap', OUTCOME, outcome?.ink)}><span className={CAP} data-outcome="">{outcome?.word}</span></span>
       <FigureOnLine figure={figure} />

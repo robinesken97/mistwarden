@@ -19,7 +19,7 @@ import type { CombatTargetRow, RowCreature } from '@/utils/combatEventRows';
 import { LOOKS } from './data';
 import { figureOf, ownFigure, wordRow, type Act, type Run } from './model';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
-import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, FigureWord, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName, typesNote } from './parts';
+import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, FigureWord, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
 
@@ -50,7 +50,7 @@ function SaveUnder({ act, row, indent = false }: { act: Act; row: CombatTargetRo
 function Tile({ act, row, open, word }: { act: Act; row: CombatTargetRow; open: boolean; word: boolean }) {
   const figure = figureOf(act, row);
   const outcome = outcomeOf(act, row);
-  const rest = [saveOf(act, row), ...notes(row, { down: false }), word && typesNote(figure)].filter(Boolean);
+  const rest = [saveOf(act, row), ...notes(row, { down: false })].filter(Boolean);
   return (
     <div data-target={row.key} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-u8">
       <Token creature={row.creature} />
@@ -80,7 +80,7 @@ function CreatureRow({ act, open }: { act: Act; open: boolean }) {
     <div>
       <Row
         flush data-target={row.key} lead={<Token creature={row.creature} />} title={<Name creature={row.creature} />}
-        line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null }, { down: false }), word && typesNote(figure)])}
+        line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null }, { down: false })])}
         trailing={<FigureOnLine figure={figure} under={<FigureWord figure={figure} row={row} word={word} />} />}
       />
       {open && <SaveUnder act={act} row={row} indent />}

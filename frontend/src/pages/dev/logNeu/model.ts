@@ -104,8 +104,8 @@ export function figureOf(act: Act, row: CombatTargetRow): Figure | null {
   return null;
 }
 
-/** The word a damage figure stands with where it stands alone: its type ("slashing"), or "damage" when there are several (the types follow in words). No word for healing or a total. */
-export const damageWord = (figure: Figure): string | null => (figure.heal || figure.types.length === 0 ? null : figure.types.length === 1 ? figure.types[0] : 'damage');
+/** The word a damage figure stands with where it stands alone: its type ("slashing"), or each of them ("slashing + radiant"). No word for healing or a total. */
+export const damageWord = (figure: Figure): string | null => (figure.heal || figure.types.length === 0 ? null : figure.types.join(' + '));
 
 /** The row of an act whose figure carries the words: the first one with damage. Later rows keep their symbols alone. */
 export function wordRow(act: Act): CombatTargetRow | null {
