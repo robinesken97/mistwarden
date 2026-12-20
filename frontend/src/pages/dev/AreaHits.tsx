@@ -73,6 +73,11 @@ const SCENES: Record<string, Scene> = {
     areas: [area('fbh', { ...at(7, 5), element: 'fire', label: 'Fireball', sizeFt: 20 })],
     discs: [],
   },
+  'flaming-sphere': {
+    title: 'Flaming Sphere, 3 x 3 squares',
+    areas: [area('fs', { ...at(7.5, 5.5), element: 'fire', label: 'Flaming Sphere', sizeFt: 5, damageWhen: 'turnEnd', exact: false })],
+    discs: [{ x: 6, y: 4, letter: 'W', hostile: true }, { x: 9, y: 6, letter: 'G', hostile: true }, { x: 7, y: 7, letter: 'P' }],
+  },
   aim: {
     title: 'Aiming a Fireball',
     areas: [],

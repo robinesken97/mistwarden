@@ -179,6 +179,18 @@ describe('the switch', () => {
     expect(drawn(true)).toBe(1);
   });
 
+  it('a Flaming Sphere draws its sphere alone with the switch off, and its 3 x 3 squares lit with it on', () => {
+    const sphere = area({ damageWhen: 'turnEnd', sizeFt: 5, anchorX: 325, anchorY: 325, exact: true, shape: 'sphere' });
+    const corners = (calls: Array<{ method: string; args: unknown[] }>) => calls.filter((c) => c.method === 'lineTo').map((c) => String(c.args.slice(0, 2)));
+    const off = draw([sphere], { ...SHOWN, hits: false });
+    expect(lit(off)).toBe(0);
+    // No 3 x 3 outline of its own: the far corner of squares 250 to 400 is not traced.
+    expect(corners(off)).not.toContain('400,400');
+    const on = draw([sphere], { ...SHOWN, hits: true });
+    expect(lit(on)).toBe(1);
+    expect(corners(on)).toContain('400,400');
+  });
+
   it('lights the hexes of a hex map', () => {
     expect(lit(draw([area()], { ...SHOWN, hits: true }, true, frame({ gridType: 'hexPointy', width: 20, height: 20 })))).toBe(1);
   });

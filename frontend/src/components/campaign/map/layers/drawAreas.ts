@@ -24,7 +24,7 @@ import { hatchArea } from './drawDifficult';
 import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
-import { areaPlateY, areaSizeLabel, drawReach } from './drawOverlays';
+import { areaPlateY, areaSizeLabel } from './drawOverlays';
 import { areaHitLoops, drawHitLoops } from './drawHitCells';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
@@ -230,7 +230,6 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     }
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
-    if (path.reach) drawReach(ctx, path.reach, style.stroke, zoom);
     // "Squares that are hit": the squares the area counts, above its effect and its edge, under the label (the label stands the same on and off).
     if (state.show?.hits) drawHitLoops(ctx, areaHitLoops(area, path.hit, state.frame), style.stroke, zoom, state.lightMap);
 
@@ -306,7 +305,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
 export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame; /** This device shows the squares that are hit. */ hits?: boolean; lightMap?: boolean }, viewport: Viewport): void {
   const style = areaStyle(state.area.element);
   const moved = { ...state.area, anchorX: state.to.x, anchorY: state.to.y };
-  const { outline, reach, hit } = placedAreaPath(moved, state.frame);
+  const { outline, hit } = placedAreaPath(moved, state.frame);
   const px = 1 / viewport.zoom;
   ctx.save();
   traceArea(ctx, outline);
@@ -317,6 +316,5 @@ export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area:
   ctx.strokeStyle = style.stroke;
   ctx.stroke();
   ctx.restore();
-  if (reach) drawReach(ctx, reach, style.stroke, viewport.zoom);
   if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), style.stroke, viewport.zoom, state.lightMap);
 }

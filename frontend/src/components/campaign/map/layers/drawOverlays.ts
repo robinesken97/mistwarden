@@ -349,7 +349,7 @@ export function drawRuler(
   ctx.restore();
 }
 
-import { aimAngle, areaBounds, areaCellSetting, placedAreaPath, traceArea, type AreaHitSetting, type AreaOutline, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
+import { aimAngle, areaBounds, areaCellSetting, placedAreaPath, traceArea, type AreaHitSetting, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -445,17 +445,6 @@ export function aoePreviewSpec(state: AoEOverlayState, frame: GridFrame): AreaSp
   };
 }
 
-/** What a `turnEnd` area's dice meet (Flaming Sphere's 3 x 3 squares): the area's own stroke, quieter and thinner, solid so it never reads as GM-only or a move target. */
-export function drawReach(ctx: CanvasRenderingContext2D, reach: AreaOutline, stroke: string, zoom: number): void {
-  ctx.save();
-  traceArea(ctx, reach);
-  ctx.globalAlpha = 0.45;
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1 / zoom;
-  ctx.stroke();
-  ctx.restore();
-}
-
 /** The size label an area is drawn with: `20 ft`, or a line's `60 ft × 5 ft`. */
 export function areaSizeLabel(spec: Pick<AreaSpec, 'shape' | 'sizeFt' | 'widthFt'>): string {
   return spec.shape === 'line' ? `${spec.sizeFt} ft × ${spec.widthFt ?? 5} ft` : `${spec.sizeFt} ft`;
@@ -482,7 +471,6 @@ export function drawAoEOverlay(
   traceArea(ctx, outline);
   ctx.fill();
   ctx.stroke();
-  if (reach) drawReach(ctx, reach, 'rgba(147, 51, 234, 0.8)', zoom);
   if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting(spec, areaFrame)), 'rgba(147, 51, 234, 0.8)', zoom, state.lightMap);
 
   // Size label: a circle's on its edge, else over the area's point.
