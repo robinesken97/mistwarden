@@ -755,7 +755,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           )}
           {hpOpen && live && !onOwnPage && (
             <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
-              <HitPointPanel max={form?.maximum ?? data.hp?.maximum ?? 1} current={form?.current ?? data.hp?.current ?? data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
+              <HitPointPanel max={form ? undefined : data.hp?.maximum ?? 1} current={form?.current ?? data.hp?.current ?? data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
             </div>
           )}
         </div>
@@ -969,7 +969,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock note={onOwnPage && !castsInForm ? `You cannot cast spells as ${held.name}. A spell you concentrate on goes on.` : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock note={onOwnPage && !castsInForm ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )

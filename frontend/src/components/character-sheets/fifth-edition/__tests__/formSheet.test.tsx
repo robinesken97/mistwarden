@@ -105,6 +105,8 @@ describe('the sheet of a character in a form', () => {
     const live = { hitPoints, setMaxHitPoints: vi.fn(), slotsOnCast: 'manual', concentrationMode: 'manual', pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
     render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} live={live} />);
     await userEvent.click(screen.getByRole('button', { name: /Brown Bear Hit Points 26 of 34, Tamsin 31 \/ 31, 5 temporary/ }));
+    // The maximum is the creature's: the panel does not offer the character's own there.
+    expect(screen.queryByLabelText('Max')).toBeNull();
     await userEvent.type(screen.getByLabelText('Amount'), '7');
     await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
     expect(hitPoints).toHaveBeenCalledWith('damage', 7, false);
