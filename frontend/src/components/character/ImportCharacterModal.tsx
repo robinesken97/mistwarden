@@ -197,7 +197,7 @@ export default function ImportCharacterModal({
           <ModalLead>
             Any character JSON works here, including one exported from another Mistwarden
             instance. Publishing it as a template makes it available for everyone here to
-            copy — the original character is not affected.
+            copy. The original character is not affected.
           </ModalLead>
         )}
         {/* File Upload Area */}

@@ -25,7 +25,7 @@ const noop = () => {};
 
 const macro = (id: string, name: string, expression: string, purpose: string | null = null) => ({ id, userId: 'u1', campaignId: 'c1', name, expression, characterName: null, purpose, createdAt: '', updatedAt: '' });
 // The requests the dialogs make, answered with sample data (a dev page has no server).
-(api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: [macro('m1', 'Sneak attack', '3d6'), macro('m2', 'Initiative', '1d20+3', 'Initiative'), macro('m3', 'Random weather', '1d100'), macro('m4', 'Flat bonus', '+5')] });
+(api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: [macro('m1', 'Sneak attack', '3d6'), macro('m2', 'Initiative', '1d20+3', 'Initiative'), macro('m3', 'Random weather', '1d100'), macro('m4', 'Flat bonus', '+5'), macro('m5', 'Meteor', '8d6+12')] });
 
 export default function DialogAir() {
   if (WHICH === 'import-book') return <ImportBookDialog open onClose={noop} onImported={noop} />;

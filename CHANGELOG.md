@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (creature rows: one look, and the dialogs' second round of air)
+- A row that names a creature or token carries its ring through `CombatantPicture` and its name in the accent ink, bold: Start Combat, "Bring everyone here" and Covers on the spell area's card (a masked name never reaches the picture's alt text). Start Combat says why a ring is dimmed: a downed creature has the combat list's red "Down" line.
+- A pill after a row's name ("spirit", a controller) follows the name's last word in the same line, also when the name wraps, never at the row's end in one row and at the name in another. "Bring everyone here" in a dialog has no frame of its own, so names have 32 px more at 360 and wrap to two lines.
+- The mark of a radio or checkbox row ends on the row's right line.
+- New Character Template and Import book: a field's last ink is 24 px from the next label and the last note 24 px from the buttons; Import book's labels are 14/600 in full ink (the shared field label and note), its "Replace entries" setting is a row.
+- Keyboard shortcuts: one table for both groups (one key column, descriptions on one x), key caps 12 px from each hairline, no hairline under a sub-header. Saved rolls: a flat number shows a plus in its slot and its row is as tall as the others, values centred on their column, the placeholder is no longer cut, and Add fills the bar.
+- Lead texts of New Character Template, Import Template and Keyboard shortcuts are short sentences without semicolons or dashes.
+
 ### Fixed (the Flaming Sphere stands in a square, and is drawn as what it hits)
 - A Flaming Sphere (any `turnEnd` area) stands in one square: it is placed, previewed (Alt or Snap off too) and moved to the middle of the square, never on a grid line or part-way in. It used to be drawn as a 10 ft circle (round the point it was dropped on with Alt or Snap off, else round the middle of its square), while its dice went to everyone within 5 ft of the square that point lay in (3 x 3 squares), so creatures outside the circle were hit, lopsided where it lay on a grid line.
 - The map draws it as the sphere in its square (5 ft across) with its reach, the 3 x 3 squares the dice meet, as a quiet outline round it; the same for the placing preview and the square Move would stop in. Tapping it picks it anywhere in its reach, and the **Covers** list names the creatures the dice meet (a large one by its nearest square), as the server counts them.

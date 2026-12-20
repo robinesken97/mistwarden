@@ -28,8 +28,7 @@ import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import TitleTile from '@/components/ui/TitleTile';
-import FramedPicture from '@/components/assets/FramedPicture';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { Hint } from '@/components/ui/Block';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -94,10 +93,9 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
   const rows = covers.map((t) => (
     <Row
       key={t.id}
-      title={tokenDisplayName(t)}
-      lead={t.imageUrl
-        ? <FramedPicture src={t.imageUrl} alt="" className="size-10 shrink-0 rounded-full border-2 border-moss-green/20 object-cover" />
-        : <TokenSymbolAvatar token={t} type={t.type} disposition={t.disposition} characterId={t.characterId} className="size-10" />}
+      title={<span className="text-brand-ink">{tokenDisplayName(t)}</span>}
+      lead={<CombatantPicture entry={tokenPictureEntry(t)} token={t} down={false} slot decorative />}
+      // The name in the accent ink, as the combat list's (rules §2).
     />
   ));
   // Armed: the map waits for a pick, so the card keeps to what the pick needs.

@@ -17,7 +17,7 @@
 // Every length is a token in index.css (--row-*); nothing here is a literal.
 // ============================================
 
-import { useId, type HTMLAttributes, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from './Block';
 
@@ -55,13 +55,26 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
 export const ROW_TITLE = 'row-title text-base';
 export const ROW_LINE = 'row-line text-sm';
 
+/**
+ * The title with its pill after the last word, both in one inline-block (a last word longer than the line still breaks inside it): WebKit breaks before an inline-flex box whatever a word
+ * joiner says, so the pill would drop to a line of its own. A title that is no plain text (or a span of plain text) keeps the joiner.
+ */
+function TitleWithPill({ title, children }: { title: ReactNode; children: ReactNode }) {
+  const wrapper = isValidElement<{ children?: ReactNode }>(title) && typeof title.props.children === 'string' ? title : null;
+  const text = wrapper ? (wrapper.props.children as string) : typeof title === 'string' ? title : null;
+  if (text === null) return <>{title}{'\u2060'}{children}</>;
+  const cut = text.trimEnd().lastIndexOf(' ') + 1;
+  const part = (t: string) => (wrapper ? cloneElement(wrapper, undefined, t) : t);
+  return <>{cut > 0 && part(text.slice(0, cut))}<span className="inline-block max-w-full">{part(text.slice(cut))}{children}</span></>;
+}
+
 /** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
 export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode; pill?: ReactNode }) {
   return (
     <span className="row-text">
       {pill
-        // The pill's 20 px box overhangs the capitals by 4 px above and below (-my-1), so the title line keeps its height.
-        ? <span className={cn(ROW_TITLE, 'flex items-center gap-2')}><span className="[text-box:trim-both_cap_alphabetic]">{title}</span><span className="-my-1 flex shrink-0">{pill}</span></span>
+        // The pill follows the name's last word in the same line: a wrapped name leaves it at its end, not at the row's side (index.css .row-pill).
+        ? <span className={ROW_TITLE}><TitleWithPill title={title}><span className="row-pill">{pill}</span></TitleWithPill></span>
         : <span className={ROW_TITLE}>{title}</span>}
       {(line || tag) && <span id={lineId} className={ROW_LINE}>{tag && <span className={line ? 'row-line-tag row-line-tag-sep' : 'row-line-tag'}>{tag}</span>}{line}</span>}
     </span>
