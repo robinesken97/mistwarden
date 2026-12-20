@@ -103,7 +103,7 @@ import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import AbilityIcon from '@/components/ui/AbilityIcon';
-import AbilityWord from '@/components/ui/AbilityWord';
+import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import type { Ability } from '@/utils/levelUp';
 import { DieIcon } from '@/components/ui/DieButton';
 import Tooltip from '@/components/ui/Tooltip';
@@ -259,6 +259,18 @@ const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']
 const abilityWords = (keys: readonly Ability[]) => keys.map((key, i) => (
   <Fragment key={key}>{i > 0 && (i === keys.length - 1 ? ' and ' : ', ')}<AbilityWord ability={key} /></Fragment>
 ));
+/** A vital stat named in a sentence: the tile's own symbol (rules §5), then its name, like an ability word beside it. */
+function StatWord({ stat, children }: { stat: 'ac' | 'speed' | 'init'; children: string }) {
+  const Icon = VITAL_SYMBOLS[stat].icon;
+  return (
+    <span className="whitespace-nowrap text-ink-secondary">
+      <Icon aria-hidden="true" strokeWidth={2} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} />
+      <span className="font-bold">{children}</span>
+    </span>
+  );
+}
+/** The form's name as one word for a line: no break inside it ("Black Bear's" never splits across two lines). */
+const glued = (name: string) => name.replace(/ /g, '\u00a0');
 const BODY_SCORES: readonly Ability[] = ['strength', 'dexterity', 'constitution'];
 const MIND_SCORES: readonly Ability[] = ['intelligence', 'wisdom', 'charisma'];
 const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
@@ -941,14 +953,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onOwnPage && (
-        <Hint className="mt-3 text-center">While you are {withArticle(held.name)}, its AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : <>, {abilityWords(BODY_SCORES)}</>} count.</Hint>
+        <Hint className="mt-3 text-center">While you are {withArticle(glued(held.name))}, its <StatWord stat="ac">AC</StatWord>, <StatWord stat="speed">Speed</StatWord>, <StatWord stat="init">Initiative</StatWord>{held.mind === 'form' ? ' and all six abilities' : <>, {abilityWords(BODY_SCORES)}</>} count.</Hint>
       )}
       {/* The beast's page says the reverse: which scores are the form's (marked) and which the character's own (Wild Shape; Polymorph leaves none). */}
       {form && (
         <Hint className="mt-3 text-center">
           {form.mind === 'own'
-            ? <>{abilityWords(BODY_SCORES)} (marked) are the {form.name}&apos;s, {abilityWords(MIND_SCORES)} are {data.characterName || 'the character'}&apos;s own.</>
-            : <>All six abilities (marked) are the {form.name}&apos;s, none are {data.characterName || 'the character'}&apos;s own.</>}
+            ? <>{abilityWords(BODY_SCORES)} (marked) are the {glued(form.name)}&apos;s, {abilityWords(MIND_SCORES)} are {data.characterName || 'the character'}&apos;s own.</>
+            : <>All six abilities (marked) are the {glued(form.name)}&apos;s, none are {data.characterName || 'the character'}&apos;s own.</>}
         </Hint>
       )}
     </div>
@@ -1178,8 +1190,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderAbilities()}
       {renderDeathSaves()}
       {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. */}
-      {/* 24 px of ink from the tab row to what is under it: the strip's own top air, or (no strip) the grid's 16 and 8 more. */}
-      <div className={cn('@container', !(hasSpellcasting(data) && data.spellcasting) && 'mb-2')}>
+      {/* 24 px of ink from the tab row to what is under it: the strip's own top air, or (no strip) the grid's 16 and 12 more: the first head's 20 px symbol rises 4 px over its box. */}
+      <div className={cn('@container', !(hasSpellcasting(data) && data.spellcasting) && 'mb-3')}>
         <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
         {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
       </div>
