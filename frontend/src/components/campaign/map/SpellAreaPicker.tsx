@@ -66,7 +66,7 @@ export default function SpellAreaPicker({ campaignId, chosen, onPick, trigger = 
         aria-describedby={hintId}
         placeholder="Choose a spell"
         name={chosen?.label}
-        symbol={chosen && <SymbolDisc {...spellSymbol(about?.school)} className="size-10" />}
+        symbol={chosen && <SymbolDisc {...spellSymbol(about)} className="size-10" />}
         parts={chosen && parts ? parts : about ? [levelInWords(about.level), ...about.parts] : []}
         onClick={() => setPicking(true)}
       />
@@ -114,7 +114,7 @@ function SpellDialog({ campaignId, chosenId, anySpell, onPick, onClose }: { camp
       query={spells}
       total={all.length}
       rows={shown.map((s) => ({
-        id: s.id, name: s.name, group: levelInWords(s.level), symbol: spellSymbol(s.school),
+        id: s.id, name: s.name, group: levelInWords(s.level), symbol: spellSymbol(s),
         parts: [placedArea(s) ? areaInBrief(placedArea(s)!) : 'No area', durationInBrief(s.duration)].filter((p): p is string => !!p),
       }))}
       onPick={(id) => {
