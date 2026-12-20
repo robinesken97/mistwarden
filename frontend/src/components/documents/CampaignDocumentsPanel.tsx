@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Ellipsis, FileText, Folder, FolderInput, Library, Loader2, Pencil, Plus, ScrollText, Search, Trash2, Unlink, Upload } from 'lucide-react';
 import { Button, Input, Modal } from '@/components/ui';
+import { Hint } from '@/components/ui/Block';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from '@/components/campaign/LibraryScroll';
 import { LibraryEmpty } from '@/components/campaign/LibraryControls';
@@ -103,6 +104,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   // GM only: what could be added from the Library.
   const [mine, setMine] = useState<Asset[] | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** A refused add, kept apart from the panel's error: load() clears that one and its alert sits behind the dialog. */
+  const [pickerError, setPickerError] = useState('');
   /** The library documents chosen in the open picker; nothing is added before Done (Robin 19.12.), Cancel and the X drop them. */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
   const [showUpload, setShowUpload] = useState(false);
@@ -241,23 +244,27 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     }
   };
 
-  const closePicker = () => { setPickerOpen(false); setChosen(new Set()); };
-  const toggleChosen = (id: string) => setChosen((c) => { const n = new Set(c); if (!n.delete(id)) n.add(id); return n; });
+  const closePicker = () => { setPickerOpen(false); setChosen(new Set()); setPickerError(''); };
+  const toggleChosen = (id: string) => { setPickerError(''); setChosen((c) => { const n = new Set(c); if (!n.delete(id)) n.add(id); return n; }); };
 
   /** Done: links the chosen documents one after the other; a refusal keeps the dialog open with what is left. */
   const addChosen = async () => {
     setBusyKey('a');
     setError(null);
+    setPickerError('');
     const left = new Set(chosen);
+    let current = '';
     try {
       for (const id of chosen) {
+        current = id;
         await api.linkCampaignDocument(campaignId, id);
         left.delete(id);
       }
       closePicker();
     } catch (err) {
       setChosen(left);
-      setError(apiErrorMessage(err) ?? 'Could not add that document.');
+      const name = mine?.find((a) => a.id === current)?.name ?? 'that document';
+      setPickerError(`Could not add ${name}. ${apiErrorMessage(err) ?? ''}`.trim());
     } finally {
       await load();
       setBusyKey(null);
@@ -489,6 +496,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
                 ))}
               </ul>
             )}
+            <Hint role="alert" className="mt-4 text-danger-ink! empty:mt-0">{pickerError}</Hint>
           </Modal>
         </>
       )}

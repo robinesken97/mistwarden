@@ -395,7 +395,8 @@ function QueueFromAudio({ campaignId, userId, isGM, className }: { campaignId: s
 }
 
 function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: string; userId: string | undefined; isGM: boolean; onClose: () => void }) {
-  const { socket } = useWebSocket();
+  const { socket, status } = useWebSocket();
+  const sent = useRef(false);
   const [audio, setAudio] = useState<Asset[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
@@ -414,6 +415,9 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
     setAdded((s) => new Set(s).add(asset.id));
   };
   const done = () => {
+    if (sent.current) return;
+    if (!socket || status !== 'connected') { setError('Not connected to the table. Your choice is kept, try Done again once it is back.'); return; }
+    sent.current = true;
     for (const { assetId, at } of queued) socket?.emitAtmosphereQueue({ action: 'add', assetId, at });
     onClose();
   };

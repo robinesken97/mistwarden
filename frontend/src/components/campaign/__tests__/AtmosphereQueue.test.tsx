@@ -22,8 +22,9 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { youtube: { enabled: youtubeOn } } }) }));
+let wsStatus = 'connected';
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emitAtmosphereQueue, emitAtmosphereControl: vi.fn(), emitAtmosphereEffectSet: vi.fn() }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emitAtmosphereQueue, emitAtmosphereControl: vi.fn(), emitAtmosphereEffectSet: vi.fn() }, status: wsStatus }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: role === 'GM' ? 'dm' : 'p1', platformRole: 'USER' } }) }));
 vi.mock('@/services/api', () => {
@@ -77,6 +78,29 @@ describe('the queue', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Rain to the end of the queue' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     expect(emitAtmosphereQueue.mock.calls).toEqual([[{ action: 'add', assetId: 'a1', at: 'next' }], [{ action: 'add', assetId: 'a1', at: 'end' }]]);
+  });
+
+  it('sends once when Done is pressed twice, and says so in the dialog and keeps the choice when the socket is down', async () => {
+    role = 'PLAYER';
+    (api.listAssets as ReturnType<typeof vi.fn>).mockResolvedValue({ assets: [
+      { id: 'a1', name: 'Rain', type: 'AUDIO', scope: 'GLOBAL', filename: 'rain.mp3' },
+    ], pagination: { page: 1, limit: 25, total: 1, totalPages: 1 } });
+    useAtmosphereStore.getState().setNowPlaying(state({ playersMayQueue: true }), Date.now());
+    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    const open = async () => { fireEvent.click(screen.getByRole('button', { name: /Queue a track from your audio/ })); return screen.findByRole('dialog', { name: 'Add to the queue' }); };
+    wsStatus = 'disconnected';
+    const dialog = await open();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Rain to the end of the queue' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(emitAtmosphereQueue).not.toHaveBeenCalled();
+    expect(within(screen.getByRole('dialog', { name: 'Add to the queue' })).getByRole('alert')).toHaveTextContent(/not connected/i);
+    wsStatus = 'connected';
+    // The mock is read at render: one more pick re-renders the dialog with the socket back.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Play Rain next' }));
+    const doneButton = within(screen.getByRole('dialog', { name: 'Add to the queue' })).getByRole('button', { name: 'Done' });
+    fireEvent.click(doneButton);
+    fireEvent.click(doneButton);
+    expect(emitAtmosphereQueue.mock.calls).toEqual([[{ action: 'add', assetId: 'a1', at: 'end' }], [{ action: 'add', assetId: 'a1', at: 'next' }]]);
   });
 
   it('shows a player the queue and the playlist it goes back to, with nothing to change while the DM has not opened it', () => {
