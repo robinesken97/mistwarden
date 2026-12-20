@@ -285,6 +285,12 @@ export default function RulesSettings() {
               v ? 'Players may push or pull creatures now.' : 'Players push or pull only when a spell lets them now.')} />
           </SettingsRow>
           {is5e && (
+            <SettingsRow label="Cast spells in a form" hint="A character in Wild Shape or Polymorph casts as in their own shape. When off, they cannot, but for Beast Spells.">
+              <OnOff label="Cast spells in a form" checked={table.castInForm} onChange={(v) => saveTable({ castInForm: v },
+                v ? 'Characters in a form may cast spells now.' : 'Characters in a form cannot cast spells now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

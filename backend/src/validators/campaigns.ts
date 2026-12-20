@@ -48,6 +48,7 @@ export const RulesSchema = z.object({
   encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),
   unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
   playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
+  castInForm: z.boolean({ error: 'castInForm must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 

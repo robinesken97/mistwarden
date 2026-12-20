@@ -432,6 +432,8 @@ describe('the table rules', () => {
     await saved({ rules: { unseenKillFeatures: false } });
     fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures' }));
     await saved({ rules: { playersPushFreely: true } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Cast spells in a form' }));
+    await saved({ rules: { castInForm: true } });
   });
 
   it('turn encumbrance off, to the simple rule or to the variant with the one switch it always was, and keep today\'s meaning for today\'s value', async () => {
