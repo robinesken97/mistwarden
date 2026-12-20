@@ -108,6 +108,8 @@ const adapter: AxiosAdapter = (config) => {
   const answer = (data: unknown, status = 200) => Promise.resolve({ data, status, statusText: '', headers: {}, config } as AxiosResponse);
   const fail = (status: number, message: string) => Promise.reject(Object.assign(new Error(message), { isAxiosError: true, config, response: { status, data: { error: message }, headers: {}, config, statusText: '' } }));
   const method = config.method ?? 'get';
+  // /dev/themes-table: the theme in the query is the instance's, so ThemeProvider's own fetch paints it again, not Mistwarden.
+  if (url === '/api/auth/appearance') return answer({ themeId: query.get('theme') ?? 'mistwarden', fontId: query.get('font') ?? 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/maps` && method === 'get') return STATE === 'error' ? fail(500, 'Failed to load scenes.') : answer({ maps: MAPS, folders: FOLDERS });
   if (/\/maps\/[^/]+$/.test(url) && method === 'get') return answer({ map: MAPS.find((m) => url.endsWith(`/${m.id}`)) ?? MAPS[0] });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/sessions` && method === 'get') return STATE === 'error' ? fail(500, 'Could not load past sessions.') : answer({ sessions: SESSIONS });
@@ -164,8 +166,8 @@ const SOCKET = new Proxy({}, {
   get: (_t, key) => (key === 'then' ? undefined : key === 'emitInitiativeNext' && OPEN === 'skip' ? () => Promise.resolve({ ok: false, error: TURN_CARDS_OPEN }) : () => undefined),
 });
 
-export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, activeSession = null, tokens = TOKENS, mapOverrides = {} }: {
-  children: ReactNode; gm?: boolean; status?: CampaignStatus; activeSession?: { id: string; sessionNumber: number; startedAt: string } | null; tokens?: Token[]; mapOverrides?: Partial<CampaignMap>;
+export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, activeSession = null, tokens = TOKENS, mapOverrides = {}, socket = SOCKET }: {
+  children: ReactNode; socket?: unknown; gm?: boolean; status?: CampaignStatus; activeSession?: { id: string; sessionNumber: number; startedAt: string } | null; tokens?: Token[]; mapOverrides?: Partial<CampaignMap>;
 }) {
   const [campaign] = useState(() => campaignOf(status));
   const current = ACTIVE_MAP ? { ...ACTIVE_MAP, tokens, ...mapOverrides } : null;
@@ -179,7 +181,7 @@ export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, 
   return (
     <AuthContext.Provider value={{ user } as never}>
       <CampaignContext.Provider value={value}>
-        <WebSocketContext.Provider value={{ socket: SOCKET, connected: true, joinedEpoch: 1 } as never}>
+        <WebSocketContext.Provider value={{ socket, status: 'connected', connected: true, joinedEpoch: 1 } as never}>
           {children}
         </WebSocketContext.Provider>
       </CampaignContext.Provider>

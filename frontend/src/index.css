@@ -731,6 +731,31 @@ select:not([multiple], [size]) {
   background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
+/* The round symbol discs (SymbolDisc, OptionIcon): dark with a white symbol on a dark theme. A light theme turns them over: the theme's fill, the symbol in its ink, the ring darkened
+   toward the ink so it shows 3:1 on paper. The map's tokens (map/tokenSymbols.ts) stay dark in every theme: the map does not follow the theme. */
+:root {
+  --disc-centre: #3b3752;
+  --disc-edge: #15141c;
+  --disc-ink: #fff;
+  --disc-outline: rgb(0 0 0 / 0.5);
+}
+.symbol-disc {
+  --disc-ring: var(--ring);
+  --disc-glyph: color-mix(in srgb, var(--ring) 28%, white);
+}
+[data-scheme='light'] {
+  --disc-centre: rgb(var(--rgb-bg-surface-light));
+  --disc-edge: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
+  --disc-ink: rgb(var(--rgb-ink));
+  --disc-outline: rgb(var(--rgb-ink) / 0.16);
+}
+/* The symbol files are white pictures: one filter turns them dark on a light disc, no second set. */
+[data-scheme='light'] .symbol-disc img { filter: brightness(0); opacity: 0.9; }
+[data-scheme='light'] .symbol-disc {
+  --disc-ring: color-mix(in srgb, var(--ring) 58%, rgb(var(--rgb-ink)));
+  --disc-glyph: color-mix(in srgb, var(--disc-ring) 70%, rgb(var(--rgb-ink)));
+}
+
 [data-scheme='light'] { --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink))); }
 
 [data-scheme='light'] select:not([multiple], [size]) {
