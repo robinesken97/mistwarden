@@ -92,6 +92,13 @@ describe('Faerie Fire', () => {
     expect([light.brightRadius * 5, light.dimRadius * 5]).toEqual([0, 10]);
   });
 
+  it('outlines a creature the cube touches by one of its squares, under the table rule areaHit; by its centre under `centre`', () => {
+    // Huge, its left column in the cube's right column: the centre of its space is a square and a half outside.
+    const huge = { id: 'troll', position: { x: 12, y: 8 }, size: { width: 3, height: 3 } };
+    expect(tokenLightAreas(cube, { ...FRAME, areaHit: 'touch' }, [huge], faerie.tokenLight!).map((l) => l.followTokenId)).toEqual(['troll']);
+    expect(tokenLightAreas(cube, { ...FRAME, areaHit: 'centre' }, [huge], faerie.tokenLight!)).toEqual([]);
+  });
+
   it('holds each light by the cube\'s concentration, so they end with it', () => {
     const inside = token('goblin', 10, 9);
     expect(tokenLightAreas({ ...cube, concentrationOf: 'druid' }, FRAME, [inside], faerie.tokenLight!)[0].concentrationOf).toBe('druid');

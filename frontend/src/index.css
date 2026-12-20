@@ -259,6 +259,12 @@
   @apply bg-surface border border-ink/10 rounded-ui shadow-lg;
 }
 
+/* A thing that floats over the page (a dialog, a menu, a tooltip, a prompt card) has its edge from a hairline, because on the dark default a
+   black shadow and a black backdrop no longer set it apart: its border is the ink at a fifth, where a lighter theme keeps the faint one. */
+[data-scheme='dark'] :is([role='dialog'], [role='menu'], [role='listbox'], [role='tooltip'], .float-edge) {
+  border-color: rgb(var(--rgb-ink) / 0.22);
+}
+
 @utility btn-primary {
   /* Cozy Button — canonical button styles.
      Do NOT use these classes on <button> elements directly; render
@@ -465,10 +471,10 @@
     --rgb-accent-text: 27 26 29;
 
     /* Backgrounds */
-    --rgb-bg-base: 20 20 19;
-    --rgb-bg-surface: 30 30 29;
-    --rgb-bg-surface-light: 40 40 38;
-    --rgb-bg-surface-dark: 14 14 13;
+    --rgb-bg-base: 3 3 2;
+    --rgb-bg-surface: 13 13 12;
+    --rgb-bg-surface-light: 23 23 21;
+    --rgb-bg-surface-dark: 1 1 0;
 
     /* Text (secondary and muted are the default theme's derived values) */
     --rgb-ink: 236 235 232;
@@ -476,7 +482,7 @@
     --rgb-ink-muted: 177 175 167;
 
     /* Utility */
-    --rgb-paper: 30 30 29;
+    --rgb-paper: 13 13 12;
 
     /* Theme D: hover and chosen fill sit 10 steps above the fill (40 -> 50), not the 12 % ink mix the other schemes keep. */
     --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 95%, rgb(var(--rgb-ink)));

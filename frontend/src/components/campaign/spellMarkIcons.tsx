@@ -142,7 +142,7 @@ export default function SpellMarkIcon({ mark, size = 20 }: { mark: Exclude<Spell
   const [kind, name] = mark.split(':') as ['state' | 'lucide', string];
   if (kind === 'state') return <StateIcon name={name as StateIconName} size={size} />;
   const Icon = SPELL_MARK_LUCIDE[name as SpellMarkLucide];
-  return <Icon aria-hidden="true" strokeWidth={1.6} viewBox={INK_ORIGIN[name as SpellMarkLucide]} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} className="shrink-0" />;
+  return <Icon aria-hidden="true" strokeWidth={1.6} viewBox={INK_ORIGIN[name as SpellMarkLucide] ?? '0 0 24 24'} style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }} className="shrink-0" />;
 }
 
 // The disc's one way in for a symbol that is a component is DiscSymbol.icon (utils/optionIcons.ts): a spell's mark or damage-type symbol reaches it as one, drawn at its own 20 px

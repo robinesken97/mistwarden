@@ -78,6 +78,7 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
+import { zonesAfterAreaRule } from '../services/areaZones';
 import { combatRollsKeptFrom } from '../services/combatEvents';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
@@ -871,6 +872,14 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
 
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+    // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
+    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined) {
+      try {
+        await zonesAfterAreaRule(campaignId);
+      } catch (error) {
+        logger.warn('The rule for who is in an area was saved; its zones follow at the next move', { err: error, campaignId });
+      }
+    }
     // The areas' save DCs follow the switch (services/mapAreas.ts areaForReader); players read the current map alone.
     if (playersSeeTargetNumbers !== undefined && campaign.currentMapId) await resendAreas(campaignId, campaign.currentMapId);
 

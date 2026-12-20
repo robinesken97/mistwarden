@@ -6,6 +6,7 @@
 // Placeholder symbols, known to the owner: the sword (Action) and the circle with a plus (Bonus action).
 // ============================================
 
+import { useId } from 'react';
 import { CirclePlus, Footprints, Sword, type LucideIcon } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { cn } from '@/utils/cn';
@@ -17,7 +18,7 @@ const WORD: Record<TurnSlot, string> = { action: 'Action', bonus: 'Bonus action'
 const Words = ({ long, short }: { long: string; short: string }) => (<><span className="@max-[24rem]:hidden">{long}</span><span className="@min-[24rem]:hidden">{short}</span></>);
 
 /**
- * One optical size: every symbol's INK is 21.6 px high (a Lucide drawing at its 1.6 stroke, cropped to its ink by the viewBox so the box IS the
+ * One optical size: every symbol's INK is 21.6 px high at the browser's text size, set in rem (a Lucide drawing at its 1.6 stroke, cropped to its ink by the viewBox so the box IS the
  * ink; the sword is drawn 10 % larger because a diagonal reads smaller than a ring). Reaction's own 24 px glyph stands in the same 22 px frame.
  */
 const INK_H = 21.6;
@@ -29,11 +30,11 @@ const CROP: Record<'sword' | 'plus' | 'feet', { box: [number, number, number, nu
 function Cropped({ k }: { k: keyof typeof CROP }) {
   const { box: [x, y, w, h], icon: Icon } = CROP[k];
   const scale = INK_H / h;
-  return <Icon viewBox={`${x} ${y} ${w} ${h}`} width={w * scale} height={INK_H} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
+  return <Icon viewBox={`${x} ${y} ${w} ${h}`} style={{ width: `${(w * scale) / 16}rem`, height: `${INK_H / 16}rem` }} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
 }
 function Symbol({ slot }: { slot: TurnSlot | 'move' }) {
   const glyph = slot === 'reaction' ? <ElementIcon name="reaction" size={24} /> : slot === 'move' ? <Cropped k="feet" /> : slot === 'action' ? <Cropped k="sword" /> : <Cropped k="plus" />;
-  return <span aria-hidden="true" className="flex h-6 w-[22px] shrink-0 items-center justify-center overflow-visible">{glyph}</span>;
+  return <span aria-hidden="true" className="flex h-6 w-[1.375rem] shrink-0 items-center justify-center overflow-visible">{glyph}</span>;
 }
 
 /**
@@ -61,6 +62,7 @@ export interface TurnFieldsProps {
 }
 
 export default function TurnFields({ action, bonus, reaction, movementFt, budgetFt = null, counted = true, onToggle }: TurnFieldsProps) {
+  const uid = useId();
   const spentOf: Record<TurnSlot, boolean> = { action, bonus, reaction };
   const share = budgetFt ? Math.min(1, movementFt / budgetFt) : null;
   const moveTone = tone(budgetFt !== null && movementFt >= budgetFt);
@@ -71,13 +73,12 @@ export default function TurnFields({ action, bonus, reaction, movementFt, budget
       <>
         <span className={t.symbol}><Symbol slot={slot} /></span>
         <span className={cn('whitespace-nowrap text-sm leading-5', t.word)}>{slot === 'bonus' ? <Words long="Bonus action" short="Bonus" /> : WORD[slot]}</span>
-        <span className={cn('text-sm leading-5', t.state)}>{spent ? 'Used' : 'Ready'}</span>
+        <span id={`${uid}-${slot}`} className={cn('text-sm leading-5', t.state)}>{spent ? 'Used' : 'Ready'}</span>
       </>
     );
     if (!onToggle) return <div key={slot} className={FIELD}>{inner}</div>;
-    const words = `${WORD[slot]} ${spent ? 'used' : 'ready'}`;
     return (
-      <button key={slot} type="button" aria-pressed={spent} aria-label={`${words}. Mark it ${spent ? 'ready' : 'used'}`} onClick={() => onToggle(slot)} className={cn(FIELD, TAP)}>
+      <button key={slot} type="button" aria-pressed={spent} aria-label={WORD[slot]} aria-describedby={`${uid}-${slot}`} onClick={() => onToggle(slot)} className={cn(FIELD, TAP)}>
         {inner}
       </button>
     );
@@ -85,7 +86,7 @@ export default function TurnFields({ action, bonus, reaction, movementFt, budget
   return (
     // A narrow card lets the row reach 8 px past the card's text lines (a clickable row's hover fill may), so "Reaction" keeps 6 px or more to the pressed fill.
     <div className="@container">
-      <div role="group" aria-label="This turn" className={cn('grid gap-1 @max-[24rem]:-mx-2', counted ? 'grid-cols-4' : 'grid-cols-3')}>
+      <div role="group" aria-label="This turn" className={cn('grid items-start gap-1 @max-[24rem]:-mx-2', counted ? 'grid-cols-4' : 'grid-cols-3')}>
         {(['action', 'bonus', 'reaction'] as const).map(slotField)}
         {counted && (
           <div className={FIELD}>
