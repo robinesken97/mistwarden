@@ -8,8 +8,7 @@
 //
 // Query:
 //   ?as=gm|player|spectator   who looks (player: Ilse, spectator: Kai); default gm
-//   ?hp=row|opened            where the stepper stands (CampaignRoster `hpControl`); default row
-//   ?open=0,2                 variant opened: the rows whose stepper starts open (by their place in the list)
+//   ?open=0,2                 the rows whose stepper starts open (by their place in the list)
 //   ?state=empty|error|loading   the roster's other states
 //   ?extra                    a long name, a character with no hit points, one of another system, three-digit hit points
 //   ?tall                     the panel tall enough for every row (the pictures)
@@ -36,7 +35,6 @@ import { PanelBody, Rail, Table, TOKENS, noop, useWide } from './panelHarness';
 
 const query = new URLSearchParams(window.location.search);
 const AS = (['player', 'spectator'] as const).find((who) => who === query.get('as')) ?? 'gm';
-const HP = query.get('hp') === 'opened' ? 'opened' : 'row';
 const OPEN = (query.get('open') ?? '').split(',').filter(Boolean).map(Number);
 const STATE = (['empty', 'error', 'loading'] as const).find((s) => s === query.get('state')) ?? 'filled';
 const EXTRA = query.has('extra');
@@ -123,10 +121,10 @@ function Seat({ children }: { children: ReactNode }) {
   );
 }
 
-/** Variant 'opened': presses the chevrons of the rows named in ?open once the roster has drawn. */
+/** Presses the chevrons of the rows named in ?open once the roster has drawn. */
 function useOpenRows() {
   useEffect(() => {
-    if (HP !== 'opened' || OPEN.length === 0) return undefined;
+    if (OPEN.length === 0) return undefined;
     let cancelled = false;
     (async () => {
       for (let i = 0; i < 60 && !cancelled; i++) {
@@ -146,7 +144,7 @@ function PartyTab() {
   useOpenRows();
   return (
     <div className="flex flex-col gap-y-(--block-gap)">
-      <CampaignRoster hpControl={HP} />
+      <CampaignRoster />
       {AS === 'gm' && <TokenRoster onEditToken={noop} />}
     </div>
   );
@@ -177,7 +175,7 @@ export default function PartyDev() {
       <Seat>
         {wide ? (
           <main className="min-h-page bg-canvas p-4 text-ink">
-            <Rail label={`Party tab, ${AS}, stepper in the ${HP === 'row' ? 'row' : 'opened row'}, state ${STATE}`} height={TALL ? 'h-[72rem]' : 'h-[48rem]'}>
+            <Rail label={`Party tab, ${AS}, state ${STATE}`} height={TALL ? 'h-[72rem]' : 'h-[48rem]'}>
               <div className="flex h-full flex-col">
                 <Header />
                 <div className="relative min-h-0 flex-1"><PanelBody><PartyTab /></PanelBody></div>

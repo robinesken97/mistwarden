@@ -9,7 +9,8 @@
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { HP_HUES, TOKEN_HUES, hpTier, hueColour } from '@/utils/tokenColours';
-import { useState, useEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { useState, useEffect, useLayoutEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
@@ -53,13 +54,7 @@ import { cn } from '@/utils/cn';
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
 
-/**
- * Where a row's hit point stepper stands (pilot: the owner picks by picture, see party/legende.md). 'row': minus, figure and plus in every row;
- * 'opened': the row shows the figure and the stepper opens under it.
- */
-export type RosterHpControl = 'row' | 'opened';
-
-export default function CampaignRoster({ hpControl = 'row' }: { hpControl?: RosterHpControl }) {
+export default function CampaignRoster() {
   const { campaign, viewedMap, userRole } = useCampaign();
   const characterHpCache = useCharacterHp();
   const { socket } = useWebSocket();
@@ -89,7 +84,7 @@ export default function CampaignRoster({ hpControl = 'row' }: { hpControl?: Rost
   // The character Remove from Campaign asks about. Kept apart from the menu,
   // which closes as soon as the item is chosen.
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  // Variant 'opened': the characters whose hit point stepper is open.
+  // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
 
   // Each fetch is numbered and only the newest answer is shown: two
@@ -367,7 +362,6 @@ export default function CampaignRoster({ hpControl = 'row' }: { hpControl?: Rost
     coarsePointer,
     campaignSystem: campaign?.gameSystem ?? null,
     characterHpCache,
-    hpControl,
     opened,
     onToggleOpened: toggleOpened,
     onCharacterClick: handleCharacterClick,
@@ -520,8 +514,7 @@ interface RowsEnv {
   /** The campaign's system: a character's pill shows only where its own differs. */
   campaignSystem: string | null;
   characterHpCache: Record<string, CharacterHpInfo>;
-  hpControl: RosterHpControl;
-  /** Variant 'opened': the characters whose stepper is open. */
+  /** The characters whose stepper is open. */
   opened: ReadonlySet<string>;
   onToggleOpened: (characterId: string) => void;
   onCharacterClick: (characterId: string) => void;
@@ -544,9 +537,9 @@ function PresenceLine({ userName, online, children }: { userName: string; online
         role="img"
         aria-label={`${userName} is ${online ? 'in session' : 'not in session'}`}
         title={online ? 'In session' : 'Not in session'}
-        className={cn('size-2.5 shrink-0 rounded-full', online ? 'bg-success' : 'bg-ink/30')}
+        className={cn('size-2.5 shrink-0 rounded-full', online ? 'bg-success' : 'bg-ink/55')}
       />
-      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+      <span data-presence-text="" className="[text-box:trim-both_cap_alphabetic]">{children}</span>
     </span>
   );
 }
@@ -571,8 +564,14 @@ const OWN_EVENTS = {
 /** The column of figures: one width for the longest figure ("138 +12 / 144"), so every figure of the card stands on one centre line. */
 const FIGURE_COLUMN = 'flex w-[6.75rem] shrink-0 items-center justify-center';
 
-/** B's chevron on its own: its 44 px target hangs round the 16 px icon, the finger-controls minimum is taken off so it keeps the slot's width. */
-const CHEVRON_BUTTON = 'hit-44 flex size-4 min-h-0! min-w-0! shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand';
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+
+/**
+ * The chevron's slot is 30 px: the 16 px icon with 14 px to the figure's column. Its target is 44 px wide and high, the last 14 px of it hang
+ * past the row's right line (-mr-3.5), so it touches neither the figure's target nor changes the row's width or height.
+ */
+const CHEVRON_SLOT = 'w-[1.875rem] shrink-0';
+const CHEVRON_BUTTON = cn('flex h-11 w-11 -my-2 -mr-3.5 shrink-0 items-center justify-center rounded-sm', FOCUS_RING);
 
 /** A member's rows: one per character, and for a member with no character one row of their own (the DM's always, with the crown). */
 function MemberRows({ member, env, isOnline }: { member: RosterMember; env: RowsEnv; isOnline: boolean }) {
@@ -606,7 +605,7 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
  * A character's row: a click or a tap opens the sheet, and a right-click or a finger's long-press the character's menu. The GM drags it
  * onto the map, with a mouse from anywhere on the row and on a touch screen from the grip at its start only, which never long-presses:
  * an iPad's own drag would otherwise lift the row at about the time the menu opens. The hit points are at the row's end, the bar under the
- * row's text; where the stepper stands is `hpControl`.
+ * row's text; the stepper stands in the opened row.
  */
 function CharacterLine({ character, userName, isOnline, env }: { character: RosterMember['characters'][number]; userName: string; isOnline: boolean; env: RowsEnv }) {
   const longPress = useLongPress((at) => env.onCharacterMenu(at, character.id, character.userId));
@@ -630,17 +629,17 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   const lastCrit = useLastDamageWasCrit();
   const [crit, setCrit] = useState(lastCrit);
   useEffect(() => setCrit(lastCrit), [lastCrit]);
-  const step = (delta: -1 | 1) => {
+  // One step (−1, +1) or a typed amount (−8, +5): the server takes the temporary points first and stops healing at the maximum.
+  const step = (delta: number) => {
     env.onHpDelta(character.id, delta, downed && delta < 0 && crit);
     // Any hit point change ends the crit's pre-set: the next hit is another one.
     clearLastDamageCrit();
   };
 
-  const inRow = env.hpControl === 'row';
-  const open = !inRow && canAdjust && env.opened.has(character.id);
+  const open = canAdjust && env.opened.has(character.id);
   const panelId = `roster-hp-${character.id}`;
-  // A stepper stands under the bar where the viewer may change the points: in every row (A), or in the opened ones (B).
-  const stepper = shownHp && canAdjust && (inRow || open) && (
+  // The stepper stands under the bar in an opened row, where the viewer may change the points.
+  const stepper = shownHp && open && (
     <HpStepper
       current={shownHp.current}
       max={shownHp.max}
@@ -648,44 +647,73 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       label={character.name}
       onSet={(value) => env.onHpSet(character.id, value)}
       onStep={step}
+      onAmount={step}
       className="h-11"
     />
   );
-  const critPill = downed && canAdjust && (inRow || open) && (
+  const critPill = downed && open && (
     <TogglePill hit on={crit} onToggle={() => setCrit((on) => !on)} title="−1 as a critical hit: two death save failures" data-crit-pill>Crit</TogglePill>
   );
 
   // The figure's column: one x and one width in every row of the card, for all figures and the crit pill alike (a row's bar and stepper never give way to it).
-  const chevron = open ? <ChevronUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
   const toggle = {
     ...OWN_EVENTS,
     onClick: (e: SyntheticEvent) => { e.stopPropagation(); env.onToggleOpened(character.id); },
     'aria-expanded': open,
     'aria-controls': panelId,
-    title: 'Change hit points',
   };
+  // A tap on the figure opens the row and puts the caret in the field in the same tap: iOS raises the keyboard only for a focus inside the tap itself,
+  // so the row is drawn at once (flushSync) and the field focused before the handler returns.
+  const typeHitPoints = (e: SyntheticEvent) => {
+    e.stopPropagation();
+    flushSync(() => env.onToggleOpened(character.id));
+    document.getElementById(panelId)?.querySelector('input')?.focus();
+  };
+  const chevronButton = (
+    <button type="button" {...toggle} title="Change hit points" aria-label={`${open ? 'Close' : 'Change'} hit points of ${character.name}`} className={CHEVRON_BUTTON}>
+      {open ? <ChevronUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
+    </button>
+  );
   const trailing = !shownHp ? undefined
-    : inRow ? (
-      // A: the stepper holds the figure; the column keeps only the crit pill, or the figure of a row nobody here may change.
-      canAdjust ? (critPill ? <div {...OWN_EVENTS} className={cn(FIGURE_COLUMN, '-my-2')}>{critPill}</div> : undefined)
-        : <div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div>
-    ) : !canAdjust ? (
-      // B, a row nobody here may change: the figure in the column, the chevron's slot empty.
-      <div className="flex items-center gap-2"><div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div><span className="w-4 shrink-0" aria-hidden="true" /></div>
+    : !canAdjust ? (
+      // A row nobody here may change: the figure in the column, the chevron's slot empty.
+      <div className="flex items-center"><div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div><span className={CHEVRON_SLOT} aria-hidden="true" /></div>
     ) : open ? (
-      // B, opened: the figure has moved into the stepper; the column holds the crit pill, if one is due.
-      <div className="flex items-center gap-2">
+      // Opened: the figure has moved into the stepper; the column holds the crit pill, if one is due.
+      <div className="flex items-center">
         <div {...OWN_EVENTS} className={cn(FIGURE_COLUMN, '-my-2')}>{critPill}</div>
-        <button type="button" {...toggle} aria-label={`Close hit points of ${character.name}`} className={CHEVRON_BUTTON}>{chevron}</button>
+        {chevronButton}
       </div>
     ) : (
-      // B, closed: the figure and the chevron are one button; -my-2 keeps a finger-controls panel's 44 px button from growing the 40 px ring's row.
-      <button type="button" {...toggle} className="hit-44 -my-2 flex items-center gap-2 rounded-sm text-base focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
-        <span className={FIGURE_COLUMN}><HpFigure hp={shownHp} /></span>
-        <span className="sr-only">, change hit points of {character.name}</span>
-        {chevron}
-      </button>
+      // Closed: two targets of 44 px that do not touch, the figure (opens the row and the keyboard) and the chevron (opens the row alone); -my-2 keeps them from growing the 40 px ring's row.
+      <div className="flex items-center">
+        <button type="button" {...toggle} onClick={typeHitPoints} title="Type hit points" className={cn(FIGURE_COLUMN, '-my-2 h-11 rounded-sm text-base', FOCUS_RING)}>
+          <HpFigure hp={shownHp} />
+          <span className="sr-only">, type hit points of {character.name}</span>
+        </button>
+        {chevronButton}
+      </div>
     );
+
+  // The bar stands 12 px of ink under the player's name and 12 px over the hairline: the row's 12 px air counts from the ring, whose bottom hangs
+  // a few px under the name's baseline (40 px ring, two centred lines), so the gap is measured and the bar's margin takes up the difference.
+  const item = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = item.current;
+    if (!el) return undefined;
+    const fit = () => {
+      const name = el.querySelector<HTMLElement>('[data-presence-text]');
+      const bar = el.querySelector<HTMLElement>('.row-details > :first-child');
+      if (!name || !bar) return;
+      bar.style.marginTop = '0px';
+      bar.style.marginTop = `${12 - (bar.getBoundingClientRect().top - name.getBoundingClientRect().bottom)}px`;
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const picture = (
     <CombatantPicture
@@ -696,7 +724,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
     />
   );
   // On a touch screen the grip stands in the padding left of the ring and costs the row no width: the rings and texts of every row keep their two lines.
-  // Its target is 44 high and reaches 14 px into the ring.
+  // Its target is 44 high and 30 wide: it ends where the ring begins, so a tap on the ring opens the sheet.
   const showGrip = canDrag && env.coarsePointer;
   const grip = showGrip && (
     <span
@@ -704,14 +732,14 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       draggable
       title={dragTitle}
       aria-hidden="true"
-      className="touch-target absolute inset-y-0 -left-[1.875rem] z-10 my-auto inline-flex h-11 w-11 cursor-grab items-center justify-center rounded-sm text-ink-secondary active:cursor-grabbing"
+      className="absolute inset-y-0 -left-[1.875rem] z-10 my-auto inline-flex h-11 w-[1.875rem] cursor-grab items-center justify-end rounded-sm text-ink-secondary active:cursor-grabbing"
     >
       <GripVertical className="size-4" />
     </span>
   );
 
   return (
-    <div data-row-item="">
+    <div data-row-item="" ref={item}>
       <Row
         onClick={() => env.onCharacterClick(character.id)}
         onPointerDown={longPress.onPointerDown}

@@ -69,21 +69,27 @@ beforeEach(() => {
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
+/** The stepper stands in the opened row: the chevron opens it. */
+const openHitPoints = () => fireEvent.click(screen.getByTitle('Change hit points'));
+const FIELD = /^Hit points of Ash's hero, out of 10/;
+
 it('makes the hit point buttons and the field big enough for a finger', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
+  openHitPoints();
 
   for (const name of ['−1 HP', '+1 HP']) {
     expect(classesOf(screen.getByTitle(name))).toContain('touch-target');
   }
   // 16 pixels on a touch screen, so focusing the field does not zoom the page on an iPad.
-  expect(classesOf(screen.getByLabelText("Hit points of Ash's hero, out of 10"))).toContain('pointer-coarse:text-base');
+  expect(classesOf(screen.getByLabelText(FIELD))).toContain('pointer-coarse:text-base');
 });
 
 it('sets the hit points typed into the field, clamped to the maximum, and keeps them on Escape', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
-  const field = screen.getByLabelText("Hit points of Ash's hero, out of 10") as HTMLInputElement;
+  openHitPoints();
+  const field = screen.getByLabelText(FIELD) as HTMLInputElement;
   expect(field.value).toBe('7');
 
   fireEvent.focus(field);
@@ -281,7 +287,7 @@ describe("the DM's drag of a character onto the map", () => {
     expect(row).toHaveAttribute('draggable', 'false');
     expect(grip()).toHaveAttribute('draggable', 'true');
     expect(grip()).toHaveAttribute('title', "Drag Ash's hero onto the map");
-    expect(classesOf(grip())).toContain('touch-target');
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['h-11', 'w-[1.875rem]']));
 
     const finger = contact('touch', 1);
     finger.down(grip()!, at(10, 40));
@@ -300,7 +306,7 @@ describe("the DM's drag of a character onto the map", () => {
     render(<CampaignRoster />);
     await screen.findByText("Ash's hero");
 
-    expect(classesOf(grip())).toEqual(expect.arrayContaining(['absolute', '-left-[1.875rem]', 'h-11', 'w-11']));
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['absolute', '-left-[1.875rem]', 'h-11', 'w-[1.875rem]']));
     expect(document.querySelector('.row-details-grip, .row-grip')).toBeNull();
   });
 
