@@ -1,18 +1,23 @@
 // Added for Mistwarden on 2026-12-20.
 // ============================================
-// The DM's cards (components/campaign/combat/CombatCards.tsx) with the head and the rows of the log's forms L and F (?rows=l | f of
-// /dev/target-pick), and the log beside them in the same form. The card's title already names the spell, so the head says who casts it and at
-// what level, never the spell again.
+// The cards of a fight (components/campaign/combat/CombatCards.tsx) in the log's forms L and F (?rows=l | f of /dev/target-pick), the log
+// beside them in the same form. The card's title already names the spell, so the head says who casts it and at what level, never the spell
+// again. F: the head and the rows are the log's own (FormF.tsx ActionHead, TargetRows), the player's save card too.
 // ============================================
 
 import type { ReactNode } from 'react';
 import type { CardDraft } from '@/components/campaign/combat/CombatCards';
 import { What, Who } from '@/components/ui/FeedLine';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows } from './FormF';
 import { Token } from './FormN';
-import { RollVs } from './parts';
+import { CAP, RollVs } from './parts';
+import Press from './Press';
 import { againstDc, DeedHead, DeedLines, lineVars, rolledAmount, Targets } from './TargetLine';
 
 /** The creature's token as the log draws it; the crowd state's ids carry a number. */
@@ -30,16 +35,16 @@ function Doing({ head }: { head: CombatEventHead }) {
   return who ? <>{who}<span className="text-ink-secondary"> asks for a saving throw</span></> : <span className="text-ink-secondary">A saving throw is asked</span>;
 }
 
-/** `ruled`: the rows of form L, a hairline between them; else F's, the card being their surface. */
-export const cardDraft = (ruled: boolean): CardDraft => ({
+const facts = (head: CombatEventHead, event: CombatEventSent) => ({ ac: event.targets.length === 1 && typeof event.targets[0].ac === 'number' ? event.targets[0].ac : null, attack: head.against?.kind === 'ac' && head.roll });
+
+const formL: CardDraft = {
   head: (event, note): ReactNode => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
-    const ac = event.targets.length === 1 && typeof event.targets[0].ac === 'number' ? event.targets[0].ac : null;
-    const facts = head.against?.kind === 'ac' && head.roll ? <RollVs total={head.roll.total} against={{ label: 'AC', value: ac }} word="to hit" mode={head.roll.mode} /> : againstDc(head);
+    const { ac, attack } = facts(head, event);
     return (
       <div style={cardVars(event)} className={WORDS_LINE}>
         <DeedHead ring={<Ring creature={head.actor} />} title={<Doing head={head} />}>
-          <DeedLines facts={facts} rolled={head.damage && rolledAmount(head.damage, rows)} waiting={event.stage === 'rolled'} />
+          <DeedLines facts={attack ? <RollVs total={attack.total} against={{ label: 'AC', value: ac }} word="to hit" mode={attack.mode} /> : againstDc(head)} rolled={head.damage && rolledAmount(head.damage, rows)} waiting={event.stage === 'rolled'} />
           {note && <div className="row-line text-sm">{note}</div>}
         </DeedHead>
       </div>
@@ -48,9 +53,59 @@ export const cardDraft = (ruled: boolean): CardDraft => ({
   rows: (event, actionOf) => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
     return (
-      <div style={cardVars(event)} className={cn(WORDS_LINE, ruled ? 'pt-1' : 'pt-2')}>
-        <Targets rows={rows} ruled={ruled} stage={head.stage} parts={head.damage?.parts ?? []} ringOf={(row) => <Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'} actionOf={actionOf} />
+      <div style={cardVars(event)} className={cn(WORDS_LINE, 'pt-1')}>
+        <Targets rows={rows} ruled stage={head.stage} parts={head.damage?.parts ?? []} ringOf={(row) => <Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'} actionOf={actionOf} />
       </div>
     );
   },
-});
+};
+
+/** The measures of a card in form F, the longest number of its head and rows. */
+const varsF = (event: CombatEventSent) => figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)));
+
+/** "Maren casts | 3rd level": the log's first line with who acts in place of the spell; `named`: the title does not name the spell, so the line does. */
+function deedF({ actor, spell, against, weapon }: CombatEventHead, named: boolean): ReactNode[] {
+  const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
+  if (spell) return [<span key="what">{who}<span className="text-ink-secondary">{who ? ' casts' : 'Cast'}</span>{named && <>{' '}<CastSymbol name={spell.name} className={cn('mr-1.5 ml-0.5 inline-block size-4 text-brand-ink', ICON_ON_CAPS_16)} /><What>{spell.name}</What></>}</span>, spell.level];
+  if (against?.kind === 'ac') return [<span key="what">{who}<span className="text-ink-secondary"> attacks</span></span>, weapon && <span className="text-base text-ink"><What>{weapon.name}</What></span>];
+  return [<span key="what">{who}<span className="text-ink-secondary">{who ? ' asks for a saving throw' : 'A saving throw is asked'}</span></span>];
+}
+
+const formF = (rolls: readonly DiceRolledEvent[]): CardDraft => {
+  const headOf = (event: CombatEventSent, note: ReactNode, named = false) => {
+    const { head, rows } = combatEventRows(event, { viewerIsGm: true });
+    const { ac, attack } = facts(head, event);
+    const damage = head.damage && { ...head.damage, heal: false, roll: rolls.find((r) => r.id === head.damage?.rollId) ?? null };
+    const line = (open?: boolean) => (
+      <ActionHead ring={<Ring creature={head.actor} />} deed={deedF(head, named)} facts={attack ? attackFacts(attack.total, ac, attack.mode) : saveFacts(head)} note={note} rolled={damage && { ...damage, applied: true }} open={open} />
+    );
+    return (
+      <div style={varsF(event)} className={WORDS_LINE} data-rows={rows.length}>
+        {damage?.roll ? <Press label={`${head.actor?.name ?? ''}, the damage`} always={false}>{(open) => <>{line(open)}{open && <div className="pt-4 pl-[calc(var(--row-ring)+var(--row-lead-gap))]"><DeedDice roll={null} rollKind="damage" rolled={damage} event={{ event, rolls }} /></div>}</>}</Press> : line()}
+      </div>
+    );
+  };
+  return {
+    head: headOf,
+    rows: (event, actionOf) => {
+      const { head, rows } = combatEventRows(event, { viewerIsGm: true });
+      return (
+        <div style={varsF(event)} className={cn(WORDS_LINE, 'pt-1')}>
+          <TargetRows rows={rows} stage={head.stage} rolled={head.damage} rolls={rolls} attack={head.against?.kind === 'ac'} proposal ringOf={(row) => <Ring creature={row.creature} />} actionOf={actionOf} />
+        </div>
+      );
+    },
+    own: {
+      head: (event, note) => headOf(event, note, true),
+      row: (event, tokenId, line) => (
+        <div style={varsF(event)} className={cn(WORDS_LINE, 'pt-1')}>
+          <TargetRows rows={combatEventRows(event).rows.filter((r) => r.creature.tokenId === tokenId)} stage={event.stage} rolled={null} rolls={[]} attack={false} ringOf={(row) => <Ring creature={row.creature} />}
+            own={{ word: <span data-outcome="yours" className={cn('text-sm leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span>, line }} />
+        </div>
+      ),
+    },
+  };
+};
+
+/** `lines`: form L; else F, whose head and rows open to the dice of `rolls`. */
+export const cardDraft = (lines: boolean, rolls: readonly DiceRolledEvent[] = []): CardDraft => (lines ? formL : formF(rolls));

@@ -2,7 +2,7 @@
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fight } from '../data';
-import Fight, { FORMS } from '../forms';
+import Fight, { FORMS, type FightProps } from '../forms';
 import { logItems, toActs } from '../model';
 import { cardDraft } from '../cardDraft';
 import type { Look } from '../TargetLine';
@@ -94,8 +94,8 @@ describe('/dev/log-neu', () => {
     expect(keys('open')).toHaveLength(6);
   });
 
-  describe.each(['L', 'F'] as const)('form %s', (form) => {
-    const list = (look?: Look, viewer: 'gm' | 'player' = 'gm') => render(<Fight {...fight(viewer)} viewer={viewer} form={form} dice="closed" look={look} />);
+  describe('form L', () => {
+    const list = (look?: Look, viewer: 'gm' | 'player' = 'gm') => render(<Fight {...fight(viewer)} viewer={viewer} form="L" dice="closed" look={look} />);
     const rowsOf = (container: HTMLElement, key: string) => [...container.querySelectorAll(`[data-act="${key}"] [data-target]`)].map((t) => t.textContent);
 
     it('has one row per creature with amount, save total and outcome; the attacker\'s number stays on the attacker\'s line', () => {
@@ -140,12 +140,86 @@ describe('/dev/log-neu', () => {
     });
   });
 
-  it.each([true, false])('the DM\'s cards in the forms L and F (ruled %s): the spell is named once, by the title, and a waiting save keeps its button', (ruled) => {
+  describe('form F', () => {
+    const list = (more: Partial<FightProps> = {}, given: Parameters<typeof fight>[1] = {}) => render(<Fight {...fight(more.viewer ?? 'gm', given)} viewer="gm" form="F" dice="closed" {...more} />);
+    const act = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-act="${key}"]`)!;
+    const head = (container: HTMLElement, key: string) => act(container, key).querySelector('[data-action-head]');
+    const rowsOf = (container: HTMLElement, key: string) => [...act(container, key).querySelectorAll('[data-target]')].map((t) => t.textContent);
+
+    it('a row reads name, save, outcome and at the far right what the creature took', () => {
+      const { container } = list();
+      expect(rowsOf(container, 'event:ev-fire')).toEqual(['Bandit10Fail28', 'Cult Fanatic16Success14', 'Imp8Fail0', 'Brann17Success7', 'OdoWaiting', expect.stringMatching(/^Skarn.*DM\u2019s call$/)]);
+      expect(head(container, 'event:ev-fire')?.textContent).toMatch(/^Fireball3rd level\W*28DC\s?15\s?DEXfire$/);
+    });
+
+    it('says what was rolled once, in the head; a lone target only what differs from it', () => {
+      const { container } = list();
+      expect(head(container, 'event:ev-hit')?.textContent).toMatch(/17.*22 vs AC 15.*slashing \+ radiant$/);
+      expect(rowsOf(container, 'event:ev-hit').join()).not.toMatch(/\d/);
+      expect(rowsOf(container, 'event:ev-crit')).toEqual(['OdoDownCritical hit']);
+      const halved = fight('gm');
+      const hit = halved.events['ev-hit'];
+      const events = { ...halved.events, 'ev-hit': { ...hit, targets: [{ ...hit.targets[0], damage: { amount: 8, applied: true, defenses: ['resistance' as const] } }] } };
+      const other = render(<Fight {...halved} events={events} viewer="gm" form="F" dice="closed" />).container;
+      expect(head(other, 'event:ev-hit')?.textContent).toContain('17');
+      expect(rowsOf(other, 'event:ev-hit')[0]).toMatch(/Hit8$/);
+    });
+
+    it('names the type once, under the head\'s number; ?word=rows under every number', () => {
+      const words = (more?: Partial<FightProps>) => [...act(list(more).container, 'event:ev-fire').querySelectorAll('[data-type-word]')].map((w) => w.textContent);
+      expect(words()).toEqual(['fire']);
+      expect(words({ word: 'rows' })).toEqual(['fire', 'fire', 'fire', 'fire', 'fire']);
+    });
+
+    it('numbers are bold once the hit points are changed, regular before', () => {
+      const bold = (container: HTMLElement) => [...act(container, 'event:ev-fire').querySelectorAll('[data-number]')].map((n) => n.hasAttribute('data-applied'));
+      expect(bold(list().container)).toEqual([false, false, false, false, false]);
+      expect(bold(list({}, { applied: true }).container)).toEqual(Array(7).fill(true));
+    });
+
+    it('a number without a symbol of its own has the dice beside it, a save\'s head a d20, nobody else', () => {
+      const { container } = list();
+      expect(head(container, 'r-perception')?.querySelectorAll('.lucide-dices')).toHaveLength(1);
+      expect(head(container, 'event:ev-miss')?.querySelectorAll('.lucide-dices')).toHaveLength(1);
+      expect(act(container, 'event:ev-fire').querySelectorAll('[data-roll] .lucide-dices')).toHaveLength(4);
+      expect(head(container, 'event:ev-fire')?.querySelectorAll('.lucide-dices')).toHaveLength(0);
+    });
+
+    it('the head opens to every die by its source, a row to its own save; nothing else moves', () => {
+      const { container, getByRole } = list();
+      const rows = () => [...container.querySelectorAll('[data-target]')].map((t) => t.outerHTML);
+      const before = rows();
+      fireEvent.click(getByRole('button', { name: 'Imp, show the dice' }));
+      fireEvent.click(act(container, 'event:ev-hit').querySelector<HTMLElement>('button[aria-expanded]')!);
+      fireEvent.click(act(container, 'event:ev-fire').querySelector<HTMLElement>('button[aria-expanded]')!);
+      expect(rows()).toEqual(before);
+      expect([...container.querySelectorAll('[data-row-dice]')].map((d) => d.textContent)).toEqual([expect.stringMatching(/5.*1d20 \+ 3.*Immune/)]);
+      expect([...act(container, 'event:ev-hit').querySelectorAll('[data-source]')].map((d) => d.textContent)).toEqual([expect.stringMatching(/^To hit17.*9.*22$/), expect.stringMatching(/^Longsword51d8 \+ 38slashing$/), expect.stringMatching(/^Divine Smite452d69radiant$/)]);
+      expect(act(container, 'event:ev-fire').querySelector('[data-dice]')?.textContent).toMatch(/^63425134.*8d6/);
+      expect(act(container, 'event:ev-hold').querySelector('[data-opens]')).toBeNull();
+    });
+
+    it('a player has the rolled sum as today, and no dice or type where a number is not sent', () => {
+      const { container } = list({ viewer: 'player' });
+      expect(head(container, 'event:ev-fire')?.textContent).toContain('28');
+      expect(rowsOf(container, 'event:ev-fire')).toEqual(['BanditFail', 'Cult FanaticSuccess', 'Brann17Success', 'OdoWaiting', 'Unknown creatureDM\u2019s call']);
+      expect(act(container, 'event:ev-fire').querySelectorAll('[data-target] .lucide-dices')).toHaveLength(1);
+      expect(act(container, 'event:ev-fire').querySelectorAll('[data-target] [data-number]')).toHaveLength(0);
+    });
+  });
+
+  it('the player\'s save card in form F: who casts what, the DC once, their own row', () => {
+    const { container } = render(<StateCard step={3} spell="fireball" event={buildEvent('fireball', 'rolled', ['odo', 'tamsin'])} card={null} draft={cardDraft(false)} />);
+    expect(container.querySelector('[data-action-head]')?.textContent).toMatch(/Maren casts Fireball3rd level.*28DC\s?15\s?DEXfire/);
+    expect([...container.querySelectorAll('[data-target]')].map((t) => t.textContent)).toEqual([expect.stringMatching(/^TamsinDEX.*Your save$/)]);
+  });
+
+  it.each([true, false])('the DM\'s cards in the forms L and F (L: %s): the spell is named once, by the title, and a waiting save keeps its button', (ruled) => {
     const { container, getByRole } = render(<StateCard step={4} spell="fireball" event={buildEvent('fireball', 'rolled', ['odo'])} card={null} draft={cardDraft(ruled)} />);
     expect(container.textContent?.match(/Fireball/g)).toHaveLength(1);
     expect(container.textContent).toContain('4 of 5 saves are in.');
     expect(container.querySelectorAll('[data-target]')).toHaveLength(5);
-    expect(container.querySelectorAll('[data-target-line]')).toHaveLength(ruled ? 4 : 0);
+    expect(container.querySelectorAll('[data-target-line]')).toHaveLength(4);
     expect(getByRole('button', { name: 'Roll the save for Odo' })).toBeInTheDocument();
   });
 });

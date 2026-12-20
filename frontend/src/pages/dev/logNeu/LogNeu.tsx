@@ -2,8 +2,9 @@
 // ============================================
 // /dev/log-neu: the dice log thought through anew (Robin, 19.12.), the forms of one and the same fight in the real places. A dev-only
 // route (App.tsx, never in a production build); nothing here is in the app.
-//   ?form=0|K|B|A|N|N1|L|F   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired; one row per creature, parted by lines (L) or lying on surfaces (F)
-//   ?damage=right   L and F: what a creature took right of the outcome (else left) | ?marks=under   what changed it under the amount (else beside) | ?ring=24   small rings
+//   ?form=0|K|B|A|N|N1|L|F   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired; one row per creature, parted by lines (L) or each deed on a surface (F, the owner's choice)
+//   ?word=rows      F: the damage's type in words under every number (else once, under the head's)
+//   ?damage=right   L: what a creature took right of the outcome (else left) | ?marks=under   what changed it under the amount (else beside) | ?ring=24   small rings
 //   ?viewer=gm|player   the DM, or Tamsin's player, who looks on
 //   ?dice=closed|d20|open   the dice by a tap | the deciding d20 beside its number | every die all the time
 //   ?input=fold         the panel's input area as one line (a separate proposal)
@@ -26,6 +27,7 @@ import RailDice, { type RailState } from '../RailDice';
 import { fight, type Viewer } from './data';
 import Fight, { FORMS, type DiceMode, type Form } from './forms';
 import { CAP } from './parts';
+import type { WordIn } from './FormF';
 import type { Look } from './TargetLine';
 
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
@@ -35,6 +37,7 @@ const VIEWER: Viewer = pick('viewer', ['gm', 'player'] as const, 'gm');
 const DICE: DiceMode = pick('dice', ['closed', 'd20', 'open'] as const, FORM === 'B' ? 'd20' : 'closed');
 const FIGHT = fight(VIEWER, { cut: params.get('cut'), applied: params.has('applied') });
 const LOOK: Look = { damage: pick('damage', ['left', 'right'] as const, 'left'), marks: pick('marks', ['beside', 'under'] as const, 'beside') };
+const WORD: WordIn = pick('word', ['head', 'rows'] as const, 'head');
 const RAIL: RailState = {
   role: VIEWER === 'gm' ? 'GM' : 'PLAYER', rolls: FIGHT.rolls, events: FIGHT.events,
   macros: [['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball', '8d6'], ['Hit Die', '1d10+2'], ['Stat roll', '4d6kh3']]
@@ -54,12 +57,16 @@ function useElement(selector: string): HTMLElement | null {
   return el;
 }
 
-/** The form in the real log's scroller, its own entries hidden (page CSS below); at the newest entry, as the live log opens. */
+/** The form in the real log's scroller, its own entries hidden (page CSS below); at the newest entry, as the live log opens. Form F: an entry higher than the scroller (a Fireball over the open input on an iPad) opens at its head, 12 px over the turn's ring, not at its last rows. */
 function InLog({ children }: { children: ReactNode }) {
   const log = useElement('[role=log]');
   useLayoutEffect(() => {
     if (!log) return;
-    const down = () => { log.scrollTop = log.scrollHeight; };
+    const down = () => {
+      log.scrollTop = log.scrollHeight;
+      const turn = FORM === 'F' ? [...log.querySelectorAll<HTMLElement>('[data-turn]')].pop() : undefined;
+      if (turn) log.scrollTop += Math.min(0, turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 12);
+    };
     const sized = new ResizeObserver(down);
     sized.observe(log);
     const timer = window.setTimeout(down, 400);
@@ -94,7 +101,7 @@ const SHEET_PANEL = cn(
 
 export default function LogNeu() {
   const [folded, setFolded] = useState(params.get('input') === 'fold');
-  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} ring={params.get('ring') === '24' ? 24 : undefined} look={LOOK} /></InLog>;
+  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} ring={params.get('ring') === '24' ? 24 : undefined} look={LOOK} word={WORD} /></InLog>;
   if (params.get('at') === 'sheet') {
     return (
       <div className={cn(FORM !== '0' && SHEET_PANEL)}>

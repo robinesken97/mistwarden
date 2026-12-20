@@ -7,6 +7,7 @@
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import AbilityWord from './AbilityWord';
+import { DieIcon } from './DieButton';
 import ElementIcon from './ElementIcon';
 
 /** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
@@ -22,10 +23,10 @@ export const DC_ABILITY_GAP = 'ml-2';
  * "[target] DC 15": the DC once, in the head of a cast (Robin 18.12., 05/06c), never in a row. The target is the picked arrow-in-target symbol (ElementIcon dc).
  * With `ability`, the pair "DC 15 [symbol] DEX" as one unit that never breaks inside (a line too short takes it whole).
  */
-export default function DcPart({ dc, ability, className }: { dc: number; ability?: Ability; className?: string }) {
+export default function DcPart({ dc, ability, d20 = false, className }: { dc: number; ability?: Ability; /** DRAFT (dev pages, the dice log's form F): a d20 between the target and the number. */ d20?: boolean; className?: string }) {
   return (
     <span data-dc="" className={cn('whitespace-nowrap', className)}>
-      <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
+      <ElementIcon name="dc" size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />{d20 && <DieIcon face={20} size={16} className={cn('mr-1 inline-block', ICON_ON_CAPS_16)} />}DC {dc}{/* A real space for readers and copy, out of the layout: the visible gap is the margin. */}<span className="sr-only">{' '}</span>
       {ability && <AbilityWord ability={ability} className={DC_ABILITY_GAP} />}
     </span>
   );

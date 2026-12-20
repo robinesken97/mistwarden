@@ -3,8 +3,9 @@
 // The one fight every form of /dev/log-neu draws, for two viewers: the DM, and Tamsin's player, who looks on. Each viewer's copy is written
 // out by hand after backend/src/services/combatEventView.ts (projectCombatEvent), never worked out here (as ../eventSample.ts does it):
 // no Armor Class, no DC, no roll and no amount of a creature that is not a player character, no secret roll, no creature off their sight (the imp).
-// Four things here the server does not send today, each named where it stands: whether a weapon is ranged (FightEvent), a heal with its target (the
-// 'heal' event), the round and turn of a roll that is no event's (PLACES), and the token's looks (LOOKS; on the map they are in the game store).
+// Five things here the server does not send today, each named where it stands: whether a weapon is ranged (FightEvent), a heal with its target (the
+// 'heal' event), the round and turn of a roll that is no event's (PLACES), which
+// source a damage die came from (SOURCES), and the token's looks (LOOKS; on the map they are in the game store).
 // Names: SRD 5.1 or invented.
 // ============================================
 
@@ -12,6 +13,7 @@ import type { DiceRolledEvent } from '@/types';
 import { rollDice } from '@/utils/dice-parser';
 import type { CombatCreature, CombatEventSent, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { DamageType } from '@/utils/rules/effects/model';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { TokenIcon } from '@/utils/tokenIcons';
 
@@ -158,6 +160,12 @@ export const PLACES: Record<string, { tokenId: string; round: number | null; tur
   'r-bow': { tokenId: 'brann', round: null, turnOf: null, ranged: true },
   'r-bow-damage': { tokenId: 'brann', round: null, turnOf: null, ranged: true },
   'r-stealth': { tokenId: 'skarn', round: 2, turnOf: 'skarn' },
+};
+/** NOT sent today (a roll's parts carry an expression and a type, no name): what each part of a damage roll came from, a critical's extra dice apart. */
+export interface DiceSource { name: string; type: DamageType | null; expression: string; faces: number[]; sum: number }
+export const SOURCES: Record<string, readonly DiceSource[]> = {
+  'r-hit-damage': [{ name: 'Longsword', type: 'slashing', expression: '1d8+3', faces: [5], sum: 8 }, { name: 'Divine Smite', type: 'radiant', expression: '2d6', faces: [4, 5], sum: 9 }],
+  'r-crit-damage': [{ name: 'Scimitar', type: 'slashing', expression: '1d6+2', faces: [5], sum: 7 }, { name: 'Critical hit', type: 'slashing', expression: '1d6', faces: [3], sum: 3 }],
 };
 export const turnCreature = (viewer: Viewer) => (viewer === 'gm' ? SKARN_GM : SKARN);
 

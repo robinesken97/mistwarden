@@ -79,9 +79,11 @@ export interface SavePromptCardProps {
   atTable: boolean;
   busy?: boolean;
   onAnswer: (answer: CombatSaveAnswer) => void;
+  /** DRAFT (GmCardProps.draft). */
+  draft?: CardDraft;
 }
 
-export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = false, onAnswer }: SavePromptCardProps) {
+export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = false, draft, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
   const [entered, setTyped] = useState('');
   // The GM may switch the dice back to the app while the card is open: what was typed no longer counts.
@@ -101,14 +103,18 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
       : prompt.spell ? <>{cast} strikes you</> : <>You are asked for a <What>saving throw</What></>;
+  const note = event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.');
+  const own = event && draft?.own;
   return (
     <PromptCard
       title="Saving throw"
       icon={ShieldCheck}
-      leadAir
+      leadAir={!own}
+      ruled={own !== undefined}
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
-      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
-      row={(
+      head={own && event && own.head(event, note)}
+      note={note}
+      row={own && event ? <li className="list-none">{own.row(event, tokenId, ability && <><AbilityWord ability={abilityOf(ability)} />{bonus !== null && ` ${formatModifier(bonus)}`}</>)}</li> : (
         <StaticLibraryRow
           symbol={<TokenSymbolAvatar token={token} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
           name={prompt.name}
@@ -172,6 +178,8 @@ interface GmCardProps {
 export interface CardDraft {
   head: (event: CombatEventSent, note: ReactNode) => ReactNode;
   rows: (event: CombatEventSent, actionOf?: (row: CombatTargetRow) => ReactNode) => ReactNode;
+  /** The player's own save: its head, and its row with the line under the name. */
+  own?: { head: (event: CombatEventSent, note: ReactNode) => ReactNode; row: (event: CombatEventSent, tokenId: string, line: ReactNode) => ReactNode };
 }
 
 export function SavesCard({ event, busy = false, folded = false, draft, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {

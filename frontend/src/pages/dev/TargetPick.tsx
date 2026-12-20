@@ -51,9 +51,8 @@ const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
 const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
-/** ?rows=l | f (steps 4 and 5): the DM's cards with the head and the rows of the log's form L or F (/dev/log-neu?form=L), and that log beside them; a draft. */
+/** ?rows=l | f (steps 3 to 5): the cards with the head and the rows of the log's form L or F (/dev/log-neu?form=L), and that log beside them; a draft. ?nonote: no mock note, for the pictures. */
 const DRAFT = query.get('rows') === 'l' ? 'L' as const : query.get('rows') === 'f' ? 'F' as const : null;
-const DRAFT_CARD = DRAFT && cardDraft(DRAFT === 'L');
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
 const COVER_B = query.get('cover') === 'b';
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
@@ -163,7 +162,7 @@ export default function TargetPick() {
   const edgeOpen = pickList.filter((c) => c.edge && !chosenNow.includes(c.token.id)).map((c) => c.token.id);
   const blockedIds = pickList.filter((c) => c.blocked).map((c) => c.token.id);
   const when = `Round 2, Maren's turn`;
-  const note = noteFor();
+  const note = !query.has('nonote') && noteFor();
 
   const map = (
     <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', CARDS && !AFTER && 'max-[819px]:h-[18rem] max-[819px]:flex-none')}>
@@ -201,7 +200,7 @@ export default function TargetPick() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
         <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-          {DRAFT ? <Fight events={{ [event.id]: sentTo(event, 'gm', FLAGS) }} rolls={rollsOf(spell, event)} viewer="gm" form={DRAFT} dice="closed" />
+          {DRAFT ? <Fight events={{ [event.id]: sentTo(event, STEP === 3 ? 'tamsin' : 'gm', FLAGS) }} rolls={rollsOf(spell, event)} viewer={STEP === 3 ? 'player' : 'gm'} form={DRAFT} dice="closed" />
             : <LogList event={event} spell={spell} form="narrow" viewer={STEP === 3 ? 'tamsin' : 'gm'} flags={FLAGS} />}
         </div>
       </div>
@@ -221,11 +220,11 @@ export default function TargetPick() {
         )}
         {CARDS && !AFTER && (
           <div style={at ? { '--cx': `${at.x}px`, '--cy': `${at.y}px` } as React.CSSProperties : undefined} className={cn('flex shrink-0 justify-end px-4 pb-4 min-[820px]:absolute min-[820px]:z-10', COVER_B ? 'min-[820px]:left-(--cx) min-[820px]:top-(--cy) min-[820px]:w-[min(36rem,calc(100%-2rem))] min-[820px]:p-0' : 'min-[820px]:inset-x-0 min-[820px]:bottom-0')}>
-            <div ref={cardBox} className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} folded={COVER_B} draft={DRAFT_CARD ?? undefined} /></div>
+            <div ref={cardBox} className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} folded={COVER_B} draft={DRAFT ? cardDraft(DRAFT === 'L', rollsOf(spell, event)) : undefined} /></div>
           </div>
         )}
       </div>
-      <aside className={cn(RAIL, 'relative')}>
+      <aside className={cn(RAIL, 'relative', /* the wide table's own rail (DesktopTable), which the surfaces of form F stand out from */ DRAFT === 'F' && 'lg:bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]')}>
         <Marker n={1} className="max-[819px]:-top-3 max-[819px]:left-4 min-[820px]:-left-2.5 min-[820px]:top-28" />
         {rail}
       </aside>

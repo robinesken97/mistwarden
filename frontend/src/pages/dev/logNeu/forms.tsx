@@ -16,6 +16,7 @@ import type { Viewer } from './data';
 import { EntryA } from './FormA';
 import { EntryB } from './FormB';
 import { EntryK } from './FormK';
+import { BlocksF, figureVars, type WordIn } from './FormF';
 import { BlocksN } from './FormN';
 import { BlocksN2 } from './FormN2';
 import { lineVars, LookContext, type Look } from './TargetLine';
@@ -28,9 +29,9 @@ export type Form = (typeof FORMS)[number];
 export type DiceMode = 'closed' | 'd20' | 'open';
 
 const LOOK: Look = { damage: 'left', marks: 'beside' };
-export interface FightProps { events: Readonly<Record<string, CombatEventSent>>; rolls: readonly DiceRolledEvent[]; viewer: Viewer; form: Form; dice: DiceMode; /** L's and F's rings in px: 32, or the named variant 24. */ ring?: number; /** Their two open choices. */ look?: Look }
+export interface FightProps { events: Readonly<Record<string, CombatEventSent>>; rolls: readonly DiceRolledEvent[]; viewer: Viewer; form: Form; dice: DiceMode; /** L's rings in px: 32, or the named variant 24. */ ring?: number; /** L's two open choices. */ look?: Look; /** F: where the damage's type stands in words. */ word?: WordIn }
 
-export default function Fight({ events, rolls, viewer, form, dice, ring, look = LOOK }: FightProps) {
+export default function Fight({ events, rolls, viewer, form, dice, ring, look = LOOK, word = 'head' }: FightProps) {
   const acts = useMemo(() => toActs(logItems(events, rolls), viewer), [events, rolls, viewer]);
   const columns = useMemo(() => combatColumns(Object.values(events), rolls.filter((r) => !r.combatEventId || r.kind === 'heal').map((r) => String(r.result))), [events, rolls]);
   const today = { ...rollColumns([], columns.totals), '--roll-result': resultWidth(columns), '--dmg-digits': `${columns.amountDigits}ch`, '--dmg-col': columns.maxMarks > 3 ? '4.75rem' : columns.amountDigits > 2 ? '4.5rem' : '3.875rem' } as CSSProperties;
@@ -38,7 +39,7 @@ export default function Fight({ events, rolls, viewer, form, dice, ring, look = 
   const rowForm = form === 'L' || form === 'F';
   const groups = rounds(acts);
   const lastRun = groups[groups.length - 1]?.runs.slice(-1)[0];
-  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(rowForm && lineVars(acts.flatMap((a) => a.rows), columns.amountDigits, ring)) };
+  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(form === 'L' && lineVars(acts.flatMap((a) => a.rows), columns.amountDigits, ring)), ...(form === 'F' && figureVars(Math.max(2, ...acts.flatMap((a) => [a.rolled?.total ?? a.total ?? 0, ...a.rows.map((r) => r.damage?.amount ?? r.heal?.amount ?? 0)]).map((n) => String(n).length)))) };
   return (
     <div className={cn('@container flex flex-col', LOG_AIR, groups[0]?.round == null ? '-mt-4' : '', rowForm || form === 'N1' ? '-mb-6' : '-mb-4')} style={style} data-fight={form}>
       {groups.map((group, g) => (
@@ -46,7 +47,7 @@ export default function Fight({ events, rolls, viewer, form, dice, ring, look = 
           {group.round !== null && <RoundBar round={group.round} first={g === 0 || rowForm || form === 'N1'} />}
           {group.runs.map((run, r) => (
             <Fragment key={run.key}>
-              {rowForm ? <LookContext.Provider value={look}><BlocksN2 run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} surface={form === 'F'} /></LookContext.Provider> : form === 'N' || form === 'N1' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} grouped={form === 'N1'} /> : (
+              {form === 'F' ? <BlocksF run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} wordIn={word} /> : form === 'L' ? <LookContext.Provider value={look}><BlocksN2 run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} /></LookContext.Provider> : form === 'N' || form === 'N1' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} grouped={form === 'N1'} /> : (
                 <>
                   {run.turn && <TurnHead turn={run.turn} at={run.acts[0].time} now={run === lastRun} underBar={r === 0} />}
                   {/* The hairline between two entries of one turn; the first stands under the head's own. */}

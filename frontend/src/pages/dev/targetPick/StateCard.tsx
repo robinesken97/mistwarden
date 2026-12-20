@@ -41,7 +41,7 @@ export default function StateCard({ step, spell, event, card, folded = false, dr
     } as CombatSavePrompt;
     const facts = FACTS.tamsin;
     return (
-      <SavePromptCard prompt={prompt} event={card === 'choice' ? undefined : sentTo(event, 'tamsin')} token={tokenById('tamsin')} atTable={card === 'table'} onAnswer={none}
+      <SavePromptCard prompt={prompt} event={card === 'choice' ? undefined : sentTo(event, 'tamsin')} token={tokenById('tamsin')} atTable={card === 'table'} draft={draft} onAnswer={none}
         bonusOf={(a) => (a === 'dex' ? facts.dexBonus : a === 'wis' ? facts.wisBonus : -1)} />
     );
   }
