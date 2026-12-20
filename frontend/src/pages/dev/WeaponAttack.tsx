@@ -93,7 +93,7 @@ function SheetWindow({ children }: { children: ReactNode }) {
   return (
     <div className={SHEET_SHELL_OVERLAY}>
       <div role="dialog" aria-modal="true" aria-label="Brann" className={SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[1100px]')}>
-        <div className="flex justify-end px-3 pt-2 sm:px-6"><button type="button" aria-label="Close dialog" className="touch-target inline-flex size-11 items-center justify-center rounded-lg"><X className="size-5 text-stone-gray" /></button></div>
+        <div className="flex items-center justify-between gap-3 px-3 pt-2 sm:px-6"><MockNote>The Target line is a proposal, not built. The rest is the sheet as it is today.</MockNote><button type="button" aria-label="Close dialog" className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-lg"><X className="size-5 text-stone-gray" /></button></div>
         <div ref={root} data-scroll="sheet" className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6 sm:pt-2">
           <FifthEditionCharacterView character={BRANN} onRoll={none} onRollForResult={async () => ({ made: true, result: FREE })} />
           {slot && createPortal(children, slot)}
@@ -136,7 +136,7 @@ export default function WeaponAttack() {
         )}
       </div>
       <aside className="relative flex min-h-0 w-full shrink-0 flex-col border-t border-ink/12 bg-surface min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]">
-        {!sheet && <Marker n={1} className="max-[819px]:-top-3 max-[819px]:left-4 min-[820px]:-left-2.5 min-[820px]:top-4" />}
+        {!sheet && <Marker n={1} className="max-[819px]:-top-3 max-[819px]:left-4 min-[820px]:-left-2.5 min-[820px]:top-[3.9rem]" />}
         {pick ? <PickPanel weapon="Handaxe" list={FAR} normal={THROW.normal} long={THROW.long} /> : (
           <>
             <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
