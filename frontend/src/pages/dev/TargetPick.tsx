@@ -43,6 +43,10 @@ const MARKS = query.has('marks');
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
 const OPENED = query.has('open');
+/** r14h: the sheet's spell list for the level-head variants: no block open (?plain, ?scroll), levels with all slots used (?spent=3,4), ?slots=group|after, ?line=none, ?gems=wide (32 px gem targets; implies slots=group). */
+const PLAIN = query.has('plain');
+const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
+const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
@@ -185,7 +189,7 @@ export default function TargetPick() {
   }
 
   const rail = (() => {
-    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} /></div></div>;
+    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} plain={PLAIN} scroll={query.has('scroll')} spent={SPENT} levelHead={LEVEL_HEAD} /></div></div>;
     if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     return (

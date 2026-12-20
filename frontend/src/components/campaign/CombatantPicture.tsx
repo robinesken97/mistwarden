@@ -17,8 +17,8 @@ export function tokenPictureEntry(token: Token): CombatantPictureEntry {
   return { name: tokenDisplayName(token), imageUrl: token.imageUrl, type: token.type ?? 'npc', disposition: token.disposition ?? null, characterId: token.characterId ?? null };
 }
 
-/** Whose turn it is, round the picture: 2 px of the row's own fill, then a 2 px ring in the accent. Drawn outside the picture, so a downed fighter's dimmed picture leaves it at full strength. */
-const TURN_RING = 'shadow-[0_0_0_2px_var(--color-fill-on),0_0_0_4px_var(--color-accent)]';
+/** Whose turn it is: the picture's own 2 px border turns the map's turn gold (Robin 19.12., lilac is selected), one ring the size of every row's, drawn over the picture so a downed fighter's dimmed picture leaves it at full strength. */
+const TURN_RING = 'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:border-2 after:border-warning-ink';
 
 /** From the hit points this viewer sees, else from what the server says in their place. */
 export function combatantDown(entry: CombatantEntry): boolean {
@@ -27,7 +27,7 @@ export function combatantDown(entry: CombatantEntry): boolean {
 
 /**
  * A combatant's picture, one block for the combat list and the Start Combat dialog: the token's picture in a round frame, else its symbol,
- * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) stands outside the picture.
+ * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) is drawn over the picture's border.
  */
 export default function CombatantPicture({ entry, token, active = false, down, coarsePointer = false, slot = false, decorative = false }: {
   entry: CombatantPictureEntry; token?: Token; active?: boolean; down: boolean; coarsePointer?: boolean;
@@ -49,9 +49,9 @@ export default function CombatantPicture({ entry, token, active = false, down, c
       />
     </span>
   ) : (
-    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring stands outside it.
-    <div className={cn('rounded-full', !slot && 'border-2 border-transparent')}>
-      <span className={cn('block rounded-full', active && TURN_RING)}>
+    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is the box's border.
+    <div className={cn('rounded-full', !slot && 'border-2 border-transparent', active && TURN_RING)}>
+      <span className="block rounded-full">
         <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={cn(slot ? 'w-10 h-10' : 'w-7 h-7', down && 'opacity-50')} />
       </span>
     </div>
