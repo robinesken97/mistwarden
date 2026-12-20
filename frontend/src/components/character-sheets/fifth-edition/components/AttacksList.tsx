@@ -57,7 +57,7 @@ import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
 import { SHEET_CHIP, SHEET_LINE, CAP, OUT_OF_USE } from '../sheetStyle';
 import { SheetHead } from './SheetHead';
 import ElementIcon from '@/components/ui/ElementIcon';
-import StandardActions from './StandardActions';
+import StandardActions, { StandardActionParts, TurnSlotWords } from './StandardActions';
 
 type Attack = FifthEditionAttack;
 
@@ -399,7 +399,6 @@ const AttackEntry: React.FC<{
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const STANDARD_NAMES = <span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span>;
 
 /** The melee attacks to hand: an attack named as an inventory item counts while it is equipped; one named as none (a fist, a bite) always. */
 export function opportunityAttacks(attacks: readonly Attack[], inventory: readonly FifthEditionInventoryItem[] = []): string[] {
@@ -450,7 +449,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   };
   const firstWithRiders = riders.some((r) => r.effectId) ? 0 : -1;
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
-  const standardLine = <p className={cn(SHEET_LINE, '[text-box:trim-both_cap_alphabetic]')}>{STANDARD_NAMES}</p>;
+  const standardLine = <StandardActionParts />;
   return (
     <>
       <section>
@@ -486,7 +485,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
               <span className={NAME}>Opportunity Attack.</span> Use {orList(reactions)} when a creature you can see leaves your reach.
             </p>
           )}
-          {!form && <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (action, bonus, reaction) are on the Spells tab.</p>}
+          {!form && <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (<TurnSlotWords />) are on the Spells tab.</p>}
         </section>
       )}
     </>
@@ -517,7 +516,7 @@ export const StandardActionsSection: React.FC<{ characterId: string }> = ({ char
   return (
     <section>
       <SheetHead icon={Play}>Standard actions</SheetHead>
-      <StandardActions characterId={characterId} target={target} fallback={<p className={SHEET_LINE}>{STANDARD_NAMES}</p>} />
+      <StandardActions characterId={characterId} target={target} fallback={<StandardActionParts />} />
     </section>
   );
 };

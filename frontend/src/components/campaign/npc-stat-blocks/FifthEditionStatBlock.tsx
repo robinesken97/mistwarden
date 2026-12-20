@@ -39,9 +39,8 @@ interface Props {
 }
 
 export interface StatBlockSheetParts {
-  /** The hit points beside the facts; with `tiles`, the sheet's row of them, Armor Class, Speed and Initiative over the facts left. */
+  /** The hit points beside the facts. */
   hitPoints: ReactNode;
-  tiles?: boolean;
   /** The creature's initiative bonus. */
   initiative: string;
   /** The spell held, if one is. */
@@ -238,13 +237,13 @@ function ActionSection({ title, items, kind, onRoll }: {
 
 const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
 
-/** The block across a sheet: hit points beside the facts (or the tiles over them), the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
+/** The block across a sheet: hit points beside the facts, the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
 function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
   // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
   const facts: Array<[string, ReactNode, ReactNode]> = [
-    ['Armor Class', <Shield className={FACT_ICON} />, !parts.tiles && `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
-    ['Speed', <Footprints className={FACT_ICON} />, !parts.tiles && b.speed],
-    ['Initiative', <Zap className={FACT_ICON} />, !parts.tiles && parts.initiative],
+    ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
+    ['Speed', <Footprints className={FACT_ICON} />, b.speed],
+    ['Initiative', <Zap className={FACT_ICON} />, parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
     ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
     ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances && <DamageWords text={b.damageResistances} />],
@@ -279,21 +278,9 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   );
   return (
     <div data-sheet-stat-block className="@container">
-      <div className={cn('grid gap-4', !parts.tiles && '@min-[45rem]:grid-cols-2')}>
+      <div className="grid gap-4 @min-[45rem]:grid-cols-2">
         {parts.hitPoints}
-        {parts.tiles ? (
-          // Under the tile row: each fact is a box of its own that starts where a tile does (the row's five columns: Armor Class and Hit Points, then Speed and Initiative), as tall as its line with 16 px around.
-          <div className="grid grid-cols-1 gap-2 @min-[45rem]:grid-cols-5">
-            {shown.filter(([label]) => label === 'Senses' || label === 'Type').map((fact) => (
-              <FactList key={fact[0]} className={cn(FACT_BOX, fact[0] === 'Senses' ? '@min-[45rem]:col-span-3' : '@min-[45rem]:col-span-2')}>{row(fact)}</FactList>
-            ))}
-            {shown.some(([label]) => label !== 'Senses' && label !== 'Type') && (
-              <FactList className={cn(FACT_BOX, '@min-[45rem]:col-span-5')}>{shown.filter(([label]) => label !== 'Senses' && label !== 'Type').map(row)}</FactList>
-            )}
-          </div>
-        ) : (
-          <FactList className={cn(FACT_BOX, 'content-center')}>{shown.map(row)}</FactList>
-        )}
+        <FactList className={cn(FACT_BOX, 'content-center')}>{shown.map(row)}</FactList>
       </div>
       {parts.concentration && <div className="mt-4">{parts.concentration}</div>}
       <div className="mt-4">{parts.abilities}</div>

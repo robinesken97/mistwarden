@@ -28,8 +28,15 @@ import { AutomationLink } from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import TurnFields from '@/components/ui/TurnFields';
 import { Input } from '@/components/ui/Input';
+import ActionIcon from '@/components/ui/ActionIcon';
+import ElementIcon from '@/components/ui/ElementIcon';
+import Tooltip from '@/components/ui/Tooltip';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { CirclePlus, Sword } from 'lucide-react';
+import { PART_ICON } from './FactList';
 import { movementRule } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
+import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { cn } from '@/utils/cn';
 
 /** The Use slot: as wide as "Active" in the soft button. */
@@ -43,6 +50,34 @@ export interface StandardActionsProps {
   target?: { tokenId?: string; name: string };
   /** What the section shows out of a fight. */
   fallback: ReactNode;
+}
+
+/** The actions the sheet names out of a fight (the turn card's rows, without Grapple and Shove). */
+const OUT_OF_FIGHT: readonly TurnRowKey[] = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'];
+
+/** Out of a fight: each action as an inline part, its symbol (the one its row in a fight has) and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+export function StandardActionParts() {
+  return (
+    <p className="parts-line text-sm">
+      <span className="library-row-parts">
+        {TURN_ROWS.filter((row) => OUT_OF_FIGHT.includes(row.key)).map(({ key, name, meta }) => (
+          <Tooltip key={key} content={meta} tap className="whitespace-nowrap text-ink">
+            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary')} />{name}
+          </Tooltip>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+/** "(action, bonus, reaction)" in a sentence: each word with the turn card's symbol before it. */
+export function TurnSlotWords() {
+  const icon = cn('mr-1 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
+  return (
+    <>
+      <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={icon} />action</span>, <span className="whitespace-nowrap"><CirclePlus aria-hidden="true" strokeWidth={1.6} className={icon} />bonus</span>, <span className="whitespace-nowrap"><ElementIcon name="reaction" size={14} className={icon} />reaction</span>
+    </>
+  );
 }
 
 export default function StandardActions({ fallback, ...props }: StandardActionsProps) {

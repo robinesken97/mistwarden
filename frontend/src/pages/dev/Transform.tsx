@@ -9,7 +9,7 @@
 //           low       the bear at 3 of 19, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
 //   &own             opens on the character's own sheet (a click on its segment); &own=spells on its Spells tab
-//   &top=tiles       the form's page with the sheet's own tile row on top (B); without it the hit points beside the facts (A)
+//   &mark=text       the abilities the form gives: only symbol, short name and score in the colour (default `field`: their cells on a quiet tint)
 //   &rule=auto       the campaign's Equipment slots rule at Auto: the own page's attacks and casting are off (manual too; suggest without it)
 //   &beast           the druid has Beast Spells (18th level): casting goes on
 //   &cast            the campaign's rule castInForm is on (Rules tab, later from the server): casting goes on
@@ -121,7 +121,7 @@ const TAMSIN: FifthEditionCharacterData = {
   ...(FX && { conditions: ['Charmed'] }),
   ...(params.has('conc') && { concentration: { spell: 'Moonbeam', duration: 'Concentration, up to 1 minute' } }),
   ...(params.has('beast') && { features: [{ name: 'Beast Spells', description: '' }] }),
-  inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Leather Armor', equipped: true }, { name: 'Druidic Focus' }],
+  inventory: [{ name: 'Quarterstaff', equipped: true, weight: 4, kind: 'weapon', subtype: 'Simple melee weapons', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'] }, { name: 'Leather Armor', equipped: true, weight: 10, kind: 'armor', subtype: 'Light armor', armor: { kind: 'light', base: 11 } }, { name: 'Druidic Focus', weight: 1 }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
   spellcasting: {
     ability: 'wisdom', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
@@ -218,7 +218,7 @@ function Sheet() {
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
   const [mode, setMode] = useState<RollMode>('normal');
   if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
-  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} formTop={params.get('top') === 'tiles' ? 'tiles' : 'facts'} onRoll={noop} {...sheetProps} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} markTaken={params.get('mark') === 'text' ? 'text' : 'field'} onRoll={noop} {...sheetProps} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
 }
 
 /** Two taps the pictures and the checks start from. */

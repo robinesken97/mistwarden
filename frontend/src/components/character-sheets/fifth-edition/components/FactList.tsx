@@ -23,7 +23,9 @@ import { SKILL_ICONS } from './skillIcons';
 
 /** A fact's label symbol, 14 px before the label (the spell facts' look). */
 export const FACT_ICON = cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
-const PART_ICON = cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14);
+export const PART_ICON = cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14);
+/** A row with a 14 px symbol: the symbol rises over the capitals by half the difference, and the 12 px of air count to its top and bottom (rules §2, the row's highest ink), so the row takes that rise on both sides. */
+const SYMBOL_ROW = 'py-[calc(.75rem+var(--ov))] first:pt-(--ov) last:pb-(--ov) [--ov:.125rem] supports-[width:1cap]:[--ov:calc((.875rem-1cap)/2)]';
 /** Text on its capitals and its baseline: the 12 px of the row's air is ink. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
@@ -31,12 +33,15 @@ export function FactList({ children, className, ...rest }: { children: ReactNode
   return <dl {...rest} data-fact-list="" className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-sm leading-5', className)}>{children}</dl>;
 }
 
-/** One fact: its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves. */
-export function Fact({ icon, label, children, parts = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean }) {
+/**
+ * One fact: its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves.
+ * `bare`: the value has the whole row, no label or symbol shown (the label stays for a screen reader), for a row under a head of the same name.
+ */
+export function Fact({ icon, label, children, parts = false, bare = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean; bare?: boolean }) {
   return (
-    <div data-fact={label} className="col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 py-3 first:border-t-0 first:pt-0 last:pb-0">
-      <dt className={cn('whitespace-nowrap text-ink-muted', TRIM)}>{icon}{label}</dt>
-      <dd className={cn('min-w-0 text-ink', !parts && TRIM)}>{children}</dd>
+    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
+      <dt className={bare ? 'sr-only' : cn('whitespace-nowrap text-ink-muted', TRIM)}>{bare ? label : <>{icon}{label}</>}</dt>
+      <dd className={cn('min-w-0 text-ink', !parts && TRIM, bare && 'col-span-2')}>{children}</dd>
     </div>
   );
 }
@@ -97,20 +102,16 @@ export function SenseParts({ senses }: { senses: readonly Sense[] }) {
 
 const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
 const SUMMARIES = new Map(Object.entries(CONDITION_TEXTS).map(([name, { summary }]) => [conditionKey(name), summary]));
-SUMMARIES.set('exhaustion', CONDITION_TEXTS.Exhausted.summary);
 
-/** The conditions (and exhaustion, as a level) as a line of parts: each its state symbol in its kind's colour, a tooltip with its few words. */
-export function ConditionParts({ conditions, exhaustion }: { conditions: readonly string[]; exhaustion: number }) {
-  const states = [
-    ...conditions.map((name, index) => ({ ...conditionState(name), key: `${index}:${name}`, name })),
-    ...(exhaustion > 0 ? [{ ...conditionState('Exhaustion'), key: 'exhaustion', name: `Exhaustion ${exhaustion}` }] : []),
-  ];
+/** The conditions as a line of parts: each its state symbol in its kind's colour, a tooltip with its few words. */
+export function ConditionParts({ conditions }: { conditions: readonly string[] }) {
+  const states = conditions.map((name, index) => ({ ...conditionState(name), key: `${index}:${name}`, name }));
   if (states.length === 0) return <p className={TRIM}><NoFact /></p>;
   return (
     <p className="parts-line">
       <span className="library-row-parts">
         {states.map((state) => {
-          const summary = SUMMARIES.get(conditionKey(state.name.replace(/\s+\d+$/, '')));
+          const summary = SUMMARIES.get(conditionKey(state.name));
           const part = (
             <>
               <StateIcon name={state.icon} size={14} className={cn(PART_ICON, KIND_INK[state.kind])} />
@@ -126,6 +127,12 @@ export function ConditionParts({ conditions, exhaustion }: { conditions: readonl
     </p>
   );
 }
+
+/** The exhaustion level: its state symbol before the label (a tooltip says what it is), "0" muted, the level in ink. */
+export const exhaustionIcon = () => <StateIcon name={conditionState('Exhaustion').icon} size={14} className={FACT_ICON} />;
+export const ExhaustionValue = ({ level }: { level: number }) => (level > 0
+  ? <span className="font-semibold lining-nums tabular-nums">{level}</span>
+  : <NoFact><span className="lining-nums tabular-nums">0</span></NoFact>);
 
 // ── Damage types in running words ──
 

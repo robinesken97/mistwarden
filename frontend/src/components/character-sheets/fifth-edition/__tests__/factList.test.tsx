@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-20.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ConditionParts, DamageWords, Fact, FactList, SenseParts, parseSenses } from '../components/FactList';
+import { ConditionParts, DamageWords, ExhaustionValue, Fact, FactList, SenseParts, exhaustionIcon, parseSenses } from '../components/FactList';
 
 describe('parseSenses', () => {
   it('splits a creature\'s printed senses into distances and passive scores', () => {
@@ -24,12 +24,15 @@ describe('the fact list', () => {
     expect(container.querySelectorAll('.library-row-parts > span > svg')).toHaveLength(2);
     expect(screen.getByText('Senses').parentElement!.textContent).toBe('SensesDarkvision 60 ft.Passive Perception 13');
   });
-  it('says None, muted, for no conditions and puts the exhaustion level among them', () => {
-    const { rerender } = render(<ConditionParts conditions={[]} exhaustion={0} />);
+  it('says None, muted, for no conditions, and the exhaustion level is a fact of its own, 0 muted', () => {
+    const { rerender } = render(<ConditionParts conditions={[]} />);
     expect(screen.getByText('None')).toHaveClass('text-ink-muted');
-    rerender(<ConditionParts conditions={['Charmed']} exhaustion={2} />);
+    rerender(<ConditionParts conditions={['Charmed']} />);
     expect(screen.getByText('Charmed')).toBeTruthy();
-    expect(screen.getByText('Exhaustion 2')).toBeTruthy();
+    rerender(<FactList><Fact label="Exhaustion" icon={exhaustionIcon()}><ExhaustionValue level={0} /></Fact></FactList>);
+    expect(screen.getByText('0').parentElement).toHaveClass('text-ink-muted');
+    rerender(<FactList><Fact label="Exhaustion" icon={exhaustionIcon()}><ExhaustionValue level={2} /></Fact></FactList>);
+    expect(screen.getByText('2')).toHaveClass('font-semibold');
   });
   it('puts a symbol before each damage type of a printed resistance and keeps the other words', () => {
     const { container } = render(<DamageWords text="bludgeoning, piercing, and slashing from nonmagical attacks" />);
