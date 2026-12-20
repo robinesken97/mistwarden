@@ -599,13 +599,13 @@ export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hi
  * Whether an area hits a creature. `footprint`: the centre of its whole
  * footprint inside, as before. Otherwise: on a square grid, any square it
  * stands on, whatever its size; on a hex map, its one hex. A token placed
- * between squares (a map that does not snap) keeps its footprint's centre.
+ * between squares (freely, or on a map that does not snap) stands on its own
+ * squares where it is: (x + i, y + j) for its size, the fraction kept.
  */
 export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): boolean {
   if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame));
   if (isHexGrid(frame)) return cellTouched(outline, frame, token.position, hit);
   const { x, y } = token.position;
-  if (!Number.isInteger(x) || !Number.isInteger(y)) return pointInArea(outline, tokenCentre(token, frame));
   const w = Math.max(1, Math.ceil(token.size?.width ?? 1));
   const h = Math.max(1, Math.ceil(token.size?.height ?? 1));
   for (let dx = 0; dx < w; dx++) {

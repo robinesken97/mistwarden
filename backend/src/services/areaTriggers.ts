@@ -54,7 +54,7 @@ import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { areaHitFor, areaHitsToken, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaOutline, type CreatureHit, type Pt } from '../utils/areaGeometry';
-import { cellAt, isHexGrid, squareOrigin, tokenCentre } from '../utils/tokenCentre';
+import { cellAt, cellCentre, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import type { AbilityKey, DamageType } from '../utils/rules/effects/model';
@@ -169,12 +169,17 @@ export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreature
 /**
  * Whether a token moved into the outline: the area hits it (areaHitsToken by
  * `hit`) nowhere at first and then somewhere along the way, or where it
- * stopped. The way is the path the move names (the squares it crossed), else
- * the straight line; a move that starts inside counts only where it leaves and
- * comes back in. A teleport only lands. By squares (`touch`, `centre`), the
- * way is walked a quarter square at a time, each point taken as the square or
- * hex the token would stand on there; by `footprint`, or on a map whose tokens
- * stand between squares, as the point its centre passes.
+ * stopped; a move that starts inside counts only where it leaves and comes
+ * back in. A teleport only lands.
+ *
+ * By squares (`touch`, `centre`, a share): with a path, the squares it names
+ * and the end, each where the token stands there, and nothing between them,
+ * so a diagonal step never enters the squares beside it. Without one, the
+ * straight line, sampled an odd number of times per square: between whole
+ * squares each sample is rounded to the square it lies in (an odd count never
+ * lands on a tie), otherwise the token stands where the sample is. On a hex
+ * map each sample is the hex under it. By `footprint`, the point its centre
+ * passes, a quarter square at a time, as before.
  */
 export function movedInto(
   outline: AreaOutline,
@@ -187,34 +192,55 @@ export function movedInto(
   hit: CreatureHit = 'footprint',
 ): boolean {
   const centreAt = (position: { x: number; y: number }) => tokenCentre({ ...token, position }, frame);
-  const whole = (p: { x: number; y: number }) => Number.isInteger(p.x) && Number.isInteger(p.y);
-  const bySquares = hit !== 'footprint' && [from, to, ...(path ?? [])].every(whole);
-  const w = token.size?.width ?? 1;
-  const h = token.size?.height ?? 1;
-  // The square (or hex) a token whose centre is at `c` stands on: its position, rounded to the grid.
-  const standsAt = (c: Pt): { x: number; y: number } => {
-    if (isHexGrid(frame)) return cellAt(c, frame);
-    const o = squareOrigin(frame);
-    return { x: Math.round((c.x - o.x) / frame.gridSize - w / 2), y: Math.round(frame.height - (c.y - o.y) / frame.gridSize - h / 2) };
-  };
-  const insideAt = (c: Pt) => (bySquares ? areaHitsToken(outline, frame, { ...token, position: standsAt(c) }, hit) : pointInArea(outline, c));
-  const start = centreAt(from);
-  let inside = bySquares ? areaHitsToken(outline, frame, { ...token, position: from }, hit) : pointInArea(outline, start);
-  if (teleport) return !inside && (bySquares ? areaHitsToken(outline, frame, { ...token, position: to }, hit) : pointInArea(outline, centreAt(to)));
-  // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
-  // token.move.end, sends none; only a push does); read the drag's path once it sends one.
-  const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
-  for (let c = 1; c < corners.length; c++) {
-    const [a, b] = [corners[c - 1], corners[c]];
-    const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      const now = insideAt({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  if (hit === 'footprint') {
+    const start = centreAt(from);
+    let inside = pointInArea(outline, start);
+    if (teleport) return !inside && pointInArea(outline, centreAt(to));
+    // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
+    // token.move.end, sends none; only a push does); read the drag's path once it sends one.
+    const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
+    for (let c = 1; c < corners.length; c++) {
+      const [a, b] = [corners[c - 1], corners[c]];
+      const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const now = pointInArea(outline, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        if (now && !inside) return true;
+        inside = now;
+      }
+    }
+    return false;
+  }
+  const at = (position: { x: number; y: number }) => areaHitsToken(outline, frame, { ...token, position }, hit);
+  let inside = at(from);
+  if (teleport) return !inside && at(to);
+  const enters = (positions: Iterable<{ x: number; y: number }>) => {
+    for (const p of positions) {
+      const now = at(p);
       if (now && !inside) return true;
       inside = now;
     }
+    return false;
+  };
+  if (path && path.length > 0) return enters([...path, to]);
+  return enters(straightSamples(from, to, frame));
+}
+
+/** The positions a token passes on the straight line from `from` to `to`, `to` last (movedInto without a path). */
+function* straightSamples(from: Pt, to: Pt, frame: AreaFrame): Generator<Pt> {
+  const hex = isHexGrid(frame);
+  const a = hex ? cellCentre(from, frame) : from;
+  const b = hex ? cellCentre(to, frame) : to;
+  const squares = Math.hypot(b.x - a.x, b.y - a.y) / (hex ? frame.gridSize : 1);
+  // Odd, so a whole start and end never put a sample half way between two squares.
+  const steps = 2 * Math.ceil(squares * 2) + 1;
+  const whole = [from, to].every((p) => Number.isInteger(p.x) && Number.isInteger(p.y));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    if (hex) yield cellAt(p, frame);
+    else yield whole ? { x: Math.round(p.x), y: Math.round(p.y) } : p;
   }
-  return false;
 }
 
 // ── Firing ──

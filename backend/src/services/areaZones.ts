@@ -216,17 +216,18 @@ const MAP_FRAME = {
 type FramedMap = Prisma.MapGetPayload<{ select: typeof MAP_FRAME }>;
 
 /**
- * The frame an area is worked out in, as the page draws it (MapCanvas areaFrame): with the campaign's `rules`, who is in an
- * area by its table rules `areaHit` and `lineHit` (utils/rules/tableRules.ts; left out, their defaults).
+ * The frame an area is worked out in, as the page draws it (MapCanvas areaFrame). With the campaign's `rules` (the stored
+ * value, null included), who is in an area by its table rules `areaHit` and `lineHit` (utils/rules/tableRules.ts, their
+ * defaults where it sets none). Without them, no rule: AreaFrame reads that as `centre`. Every reader of who is in an
+ * area passes the rules; a frame for walls, light, a dispel or an area's own move needs none.
  */
 export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'feetPerSquare'>, gameSystem?: string | null, rules?: unknown): AreaFrame {
-  const { areaHit, lineHit } = tableRulesOf(rules);
+  const table = rules === undefined ? null : tableRulesOf(rules);
   return {
     width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType, gridOffsetX: map.gridOffsetX, gridOffsetY: map.gridOffsetY,
     feetPerSquare: map.feetPerSquare ?? 5,
     coneRule: gameSystem === 'FANTASY_D20' ? 'quarter-circle' : 'width-equals-distance',
-    areaHit,
-    lineHit,
+    ...(table && { areaHit: table.areaHit, lineHit: table.lineHit }),
   };
 }
 
@@ -819,6 +820,18 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
     if (!rows.some((r) => { const id = sourceArea(r); return !!id && id.startsWith(AURA_PREFIX) && tokenIds.has(id.split(':')[2]); })) return;
   }
   for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
+/**
+ * The campaign's `areaHit` or `lineHit` changed (routes/campaigns.ts): each of its maps with an area works out its zones
+ * again, so a creature that counts only since the change gets its zone's row and one that no longer counts loses it.
+ * Rows only: no dice on entering and no trigger, for nobody moved. Auras read no table rule and stay as they are.
+ */
+export async function zonesAfterAreaRule(campaignId: string): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId, areas: { some: { kind: 'area' } } }, select: { id: true } });
+  if (maps.length === 0) return;
+  const io = getSocketInstance();
+  for (const map of maps) await syncZones(io, campaignId, map.id);
 }
 
 /**

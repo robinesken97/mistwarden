@@ -174,7 +174,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
-  const dotAreas: Array<{ outline: AreaOutline; hit: CreatureHit; colour: string }> = [];
+  const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string }> = [];
   for (const area of state.areas) {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
     if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
@@ -185,7 +185,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       continue;
     }
     const style = areaStyle(area.element);
-    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, hit: areaHitFor(area, state.frame), colour: style.stroke });
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: style.stroke });
     const box = areaBounds(path.outline);
     if (!overlaps(path.reach ? areaBounds(path.reach) : box, state.visible)) continue;
     ctx.save();
@@ -257,7 +257,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   if (dotAreas.length > 0) {
     ctx.save();
     for (const t of state.dotTokens ?? []) {
-      const colours = dotAreas.filter((a) => (t.position ? areaHitsToken(a.outline, state.frame, { position: t.position, size: t.size }, a.hit) : pointInArea(a.outline, t))).map((a) => a.colour).slice(0, 3);
+      // An area whose box the token's box does not reach cannot hit it: most pairs end here, before the squares are tested.
+      const colours = dotAreas
+        .filter((a) => t.x + t.r > a.box.minX && t.x - t.r < a.box.maxX && t.y + t.r > a.box.minY && t.y - t.r < a.box.maxY)
+        .filter((a) => (t.position ? areaHitsToken(a.outline, state.frame, { position: t.position, size: t.size }, a.hit) : pointInArea(a.outline, t)))
+        .map((a) => a.colour)
+        .slice(0, 3);
       const d = Math.max(7 / zoom, t.r * 0.5);
       colours.forEach((colour, i) => {
         ctx.beginPath();

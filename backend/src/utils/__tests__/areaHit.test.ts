@@ -211,11 +211,13 @@ describe('the creatures an area hits', () => {
     expect(zoneTargets([guardians, fog], [holder, large], touch, new Set()).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
   });
 
-  it('a token placed between squares keeps the centre of its space', () => {
-    // Over the touched square (11, 9) in part, its centre 105 px from the circle's, 5 px past its edge.
-    const between = { position: { x: 11.6, y: 9.5 }, size: { width: 1, height: 1 } };
-    expect(areaHitsToken(circle, touch, between, 'touch')).toBe(false);
-    expect(areaHitsToken(circle, touch, { position: { x: 11, y: 9 } }, 'touch')).toBe(true);
+  it('a token placed between squares stands on its own squares where it is, the fraction kept', () => {
+    // Large at 11.6 / 9.5: its squares run from x 580 to 680; the 10 ft circle reaches x 600 on its row. The centre of its space is 132 px off.
+    const large = { position: { x: 11.6, y: 9.5 }, size: { width: 2, height: 2 } };
+    expect(areaHitsToken(circle, touch, large, 'touch')).toBe(true);
+    expect(areaHitsToken(circle, touch, large, 'footprint')).toBe(false);
+    // Its own square from x 605: 108 px from the circle's centre at its nearest, so out.
+    expect(areaHitsToken(circle, touch, { position: { x: 12.1, y: 9.5 } }, 'touch')).toBe(false);
   });
 
   it('a glyph\'s burst meets each creature it touches', () => {
@@ -263,6 +265,26 @@ describe('entering and leaving along a path', () => {
   it('a move that leaves enters nothing; one that leaves and comes back enters', () => {
     expect(movedInto(circle, touch, walker, B, A, false, [mid], 'touch')).toBe(false);
     expect(movedInto(circle, touch, walker, B, B, false, [mid, A, mid], 'touch')).toBe(true);
+  });
+
+  it('a diagonal step enters neither square beside it, with a path or on the straight line', () => {
+    const square = (x: number, y: number): AreaOutline => ({ kind: 'polygon', points: [
+      { x: x * G, y: (H - y - 1) * G }, { x: (x + 1) * G, y: (H - y - 1) * G }, { x: (x + 1) * G, y: (H - y) * G }, { x: x * G, y: (H - y) * G },
+    ] });
+    const one = tok('one', 50, 950);
+    for (const beside of [square(1, 1), square(0, 0)]) {
+      expect(movedInto(beside, touch, one, { x: 1, y: 0 }, { x: 0, y: 1 }, false, [{ x: 0, y: 1 }], 'touch')).toBe(false);
+      expect(movedInto(beside, touch, one, { x: 1, y: 0 }, { x: 0, y: 1 }, false, undefined, 'touch')).toBe(false);
+      expect(movedInto(beside, touch, one, { x: 1, y: 0 }, { x: 0, y: 1 }, false, [{ x: 0, y: 1 }], 'centre')).toBe(false);
+    }
+    expect(movedInto(square(0, 1), touch, one, { x: 1, y: 0 }, { x: 0, y: 1 }, false, [{ x: 0, y: 1 }], 'touch')).toBe(true);
+    expect(movedInto(square(0, 1), touch, one, { x: 1, y: 0 }, { x: 0, y: 1 }, false, undefined, 'touch')).toBe(true);
+  });
+
+  it('a token between squares walks on its own squares where it is', () => {
+    // From 4.4 to 8.4 on the circle's corner row: its square reaches x 470 at 8.4, past the circle's corner square's edge.
+    expect(movedInto(circle, touch, walker, { x: 4.4, y: 11 }, { x: 8.4, y: 11 }, false, undefined, 'touch')).toBe(true);
+    expect(movedInto(circle, touch, walker, { x: 4.4, y: 11 }, { x: 6.4, y: 11 }, false, undefined, 'touch')).toBe(false);
   });
 
   it('counts the feet walked on touched squares', () => {

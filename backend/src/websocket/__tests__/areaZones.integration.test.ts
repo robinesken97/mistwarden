@@ -26,10 +26,10 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { onAreaTurn, passAreaTime, withAreaWalls } from '../../services/areaZones';
+import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule } from '../../services/areaZones';
 import { tokensSentTo } from '../../utils/spirit-layer';
 import { onTurnChange } from '../../services/effectClock';
 import { afterTokenMoved } from '../../services/tokenMoved';
@@ -191,6 +191,34 @@ describe('Aura of Protection', () => {
     await move(paladin, 10, 2);
     expect(await rowsSoon({ tokenId: ally }, 0)).toEqual([]);
     expect(await rowsOf({ characterId: paladinChar })).toHaveLength(1);
+  });
+});
+
+describe('the table rule for who is in an area changes', () => {
+  afterEach(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+  });
+
+  it('gives the zone\'s row to a creature that counts only since the change, and takes it back, with no dice on entering', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'centre' } } });
+    // Large, beside the 10 ft circle: one of its squares is touched, the centre of its space is 132 px off.
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === goblin ? { ...t, position: { x: 12, y: 10 }, size: { width: 2, height: 2 } } : t))) } });
+    const { x, y } = centre(10, 10);
+    expect(await place(gm, { effect: 'slowed', label: 'Web', anchorX: x, anchorY: y })).toMatchObject({ ok: true });
+    expect(await place(gm, { effect: 'damage', label: 'Moonbeam', damage: '2d10', damageType: 'radiant', anchorX: x, anchorY: y })).toMatchObject({ ok: true });
+    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
+
+    const noDice = expectNoEvent(gm, 'area.damage', QUIET_MS);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'touch' } } });
+    await zonesAfterAreaRule(campaignId);
+    expect((await rowsOf({ tokenId: goblin })).map((r) => (r.effect as { name: string }).name)).toContain('Web');
+    await noDice;
+    expect(await goblinHp()).toBe(60);
+
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'centre' } } });
+    await zonesAfterAreaRule(campaignId);
+    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
   });
 });
 
