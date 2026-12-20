@@ -900,12 +900,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           })}
         </div>
       </div>
-      {/* Untrimmed (no Hint): a trimmed line is no whole pixel high, and WebKit then sets the heads below 1 px off their icons. 12 px of ink. */}
       {onOwnPage && (
-        <p className="mt-2 text-center text-sm leading-5 text-ink-secondary">Until you revert, AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : ', STR, DEX and CON'} are those of {held.name}.</p>
+        <Hint className="mt-3 text-center">Until you revert, AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : ', STR, DEX and CON'} are those of {held.name}.</Hint>
       )}
       {onRoll && (
-        <p className="mt-2 text-center text-sm leading-5 text-ink-secondary">Click to roll. Right-click or long-press: advantage, disadvantage, breakdown.</p>
+        <Hint className="mt-3 text-center">Click to roll. Right-click or long-press: advantage, disadvantage, breakdown.</Hint>
       )}
     </div>
   );
