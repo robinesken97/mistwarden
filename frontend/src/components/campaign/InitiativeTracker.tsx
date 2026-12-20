@@ -481,7 +481,7 @@ function CombatantRow({
           data-combatant-name={entry.tokenId}
           title="Open the stat block"
           onClick={onOpenStatBlock}
-          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
               take the next line instead, as the padding would break that word in a narrow rail. */}
@@ -504,7 +504,7 @@ function CombatantRow({
             const rect = e.currentTarget.getBoundingClientRect();
             onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
           }}
-          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
           <span className={`block ${NAME_TRIM}`}>{name}</span>
@@ -1239,6 +1239,8 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
               lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
               title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
               pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
+              // The dimmed picture says why, as the list's second line does.
+              line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
               trailing={(
                 <OnOff
                   label={`${tokenDisplayName(c)} surprised`}

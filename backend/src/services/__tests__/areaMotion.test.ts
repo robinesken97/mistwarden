@@ -9,7 +9,7 @@
  */
 
 import { moveMultiplier, pathCostFt, stepCosts, straightPath } from '../../utils/movementCost';
-import { areaDifficultCells, areaMovementCosts, areaPath, type AreaFrame } from '../../utils/areaGeometry';
+import { areaDifficultCells, areaMovementCosts, areaPath, placedAreaPath, pointInArea, tokensInPlacedArea, turnEndStand, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { feetInside, timesDice, withinAreaReach, zoneEffect } from '../areaZones';
 import { pushMessage, pushSent, segmentCrosses, walkPush } from '../forcedMove';
@@ -151,6 +151,63 @@ describe('an area moved by its caster (Flaming Sphere)', () => {
     expect(withinAreaReach(sphere, tok('t', 11, 11), FRAME)).toBe(true);
     expect(withinAreaReach(sphere, tok('t', 9, 10), FRAME)).toBe(true);
     expect(withinAreaReach(sphere, tok('t', 12, 10), FRAME)).toBe(false);
+  });
+});
+
+describe('a Flaming Sphere stands in a square (turnEnd)', () => {
+  const sphere = (over: Record<string, unknown> = {}) => ({ ...area({ sizeFt: 5, exact: false }), damageWhen: 'turnEnd', ...over });
+  const hit = (a: ReturnType<typeof sphere>, t: Token) => withinAreaReach(a, t, FRAME);
+
+  it('hits all eight neighbours and its own square, and nobody two squares off', () => {
+    const a = sphere();
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) expect(hit(a, tok('t', 10 + dx, 10 + dy))).toBe(true);
+    for (const [x, y] of [[12, 10], [8, 10], [10, 12], [10, 8], [12, 12], [8, 12], [12, 9]]) expect(hit(a, tok('t', x, y))).toBe(false);
+  });
+
+  it('counts a large creature by its nearest square', () => {
+    expect(hit(sphere(), tok('ogre', 11, 11, { size: { width: 2, height: 2 } }))).toBe(true);
+    expect(hit(sphere(), tok('ogre', 12, 10, { size: { width: 2, height: 2 } }))).toBe(false);
+    expect(hit(sphere(), tok('ogre', 7, 8, { size: { width: 3, height: 2 } }))).toBe(true);
+  });
+
+  it('is the square the anchor lies in, wherever in it: a sphere left on a crossing or off its middle hits the same 3 x 3', () => {
+    const middle = centre(10, 10);
+    for (const [dx, dy] of [[0, 0], [-25, -25], [24, 24], [-25, 20], [24, -25]]) {
+      const a = sphere({ anchorX: middle.x + dx, anchorY: middle.y + dy });
+      expect(turnEndStand(a, FRAME)?.centre).toEqual(middle);
+      expect(hit(a, tok('t', 11, 9))).toBe(true);
+      expect(hit(a, tok('t', 12, 10))).toBe(false);
+    }
+  });
+
+  it('is drawn as it hits: the sphere is its square\'s inscribed circle, the reach lies on the grid lines of its 3 x 3, exact or not', () => {
+    for (const exact of [false, true]) {
+      const a = sphere({ exact, anchorX: centre(10, 10).x - 25, anchorY: centre(10, 10).y - 25 });
+      const placed = placedAreaPath(a, FRAME);
+      expect(placed.outline).toEqual({ kind: 'circle', centre: centre(10, 10), radius: 25 });
+      const m = centre(10, 10);
+      expect(placed.reach).toEqual({ kind: 'polygon', points: [{ x: m.x - 75, y: m.y - 75 }, { x: m.x + 75, y: m.y - 75 }, { x: m.x + 75, y: m.y + 75 }, { x: m.x - 75, y: m.y + 75 }] });
+      for (const p of (placed.reach as { points: Array<{ x: number; y: number }> }).points) { expect(p.x % 50).toBe(0); expect(p.y % 50).toBe(0); }
+      // What is picked by is the reach; the token centres of the eight neighbours lie in it, those two squares off do not.
+      expect(pointInArea(placed.hit, centre(11, 11))).toBe(true);
+      expect(pointInArea(placed.hit, centre(12, 10))).toBe(false);
+    }
+  });
+
+  it('lists in its Covers the creatures it hits, a large one by its nearest square, and a plain area by token centres as before', () => {
+    const near = tok('near', 11, 9);
+    const ogre = tok('ogre', 11, 11, { size: { width: 2, height: 2 } });
+    const far = tok('far', 12, 10);
+    expect(tokensInPlacedArea([near, ogre, far], sphere(), FRAME).map((t) => t.id)).toEqual(['near', 'ogre']);
+    const plain = area({ sizeFt: 5, exact: false });
+    expect(tokensInPlacedArea([tok('in', 10, 10), tok('beside', 11, 10)], plain, FRAME).map((t) => t.id)).toEqual(['in', 'beside']);
+  });
+
+  it('leaves every other area as areaPath has it, and a hex map too', () => {
+    const plain = area({ sizeFt: 5, exact: false });
+    expect(placedAreaPath(plain, FRAME)).toMatchObject({ outline: areaPath(plain, FRAME).outline, reach: null });
+    expect(turnEndStand({ ...plain, damageWhen: 'turnEnd' }, { ...FRAME, gridType: 'hexPointy' })).toBeNull();
+    expect(turnEndStand({ ...plain, damageWhen: 'moved' }, FRAME)).toBeNull();
   });
 });
 
