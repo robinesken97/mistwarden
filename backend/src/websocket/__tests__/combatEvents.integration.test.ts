@@ -981,10 +981,9 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     await quiet();
     for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain('Shadow Claw');
     for (const r of (await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body.rolls as Rolled[]) expect(JSON.stringify(r)).not.toContain('Shadow Claw');
-    // The rolls are stored once for all their readers: named as an attack, not by the weapon.
-    const rolls = await prisma.diceRoll.findMany({ where: { combatEventId: shadow.eventId! }, select: { label: true, purpose: true } });
-    expect(rolls.length).toBeGreaterThan(0);
-    expect(JSON.stringify(rolls)).not.toContain('Shadow Claw');
+    // The rolls are stored once, whole (the GM's copy); each reader is sent them as the creature's name rule says (dice.ts alsoNames).
+    const rolls = await prisma.diceRoll.findMany({ where: { combatEventId: shadow.eventId! }, select: { label: true } });
+    expect(rolls.map((r) => r.label)).toEqual(['Shadow Claw', 'Shadow Claw']);
   });
 
   it('spends the actor\'s reaction by hand only under manual opportunity attacks, in a fight, once a round', async () => {

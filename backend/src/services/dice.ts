@@ -131,6 +131,8 @@ export interface CombatRoll {
     /** Who the event's own read of the map sends a creature by name (namedToOf), so the roll does not read the map again. */
     namedTo?: (tokenId: string) => NamedTo;
   };
+  /** Words that tell who the creature is (its weapon's name, services/combatEvents.ts): taken out where its name is (withoutNames). */
+  alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
 }
@@ -322,7 +324,7 @@ export async function rollForMember(
       expression,
       result: rollResult.total,
       // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
-      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }) }),
+      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
@@ -416,7 +418,7 @@ export async function rollForMember(
   const copyFor = (reader: HpReader): RollSent => {
     const copy = reader.role === 'GM' ? gmData : rollData;
     const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
-    if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName]);
+    if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, ...(combat?.alsoNames ?? [])]);
     if (!toMembers || reader.role === 'GM') return named;
     const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };

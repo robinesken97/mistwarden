@@ -1125,3 +1125,76 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
     expect(MEMBERS.some((who) => last(who, made2.masked) !== undefined)).toBe(true);
   });
 });
+
+/**
+ * A weapon's name follows the rule a roll names its creature by (#467, utils/logVisibility.ts rollNamedTo): on the lit
+ * map with the wall, the orc east of it attacks Alice's wizard west of it with a named weapon. Alice and Bob are sent the
+ * target, not the orc; Carl and the spectator are sent neither; a member who joins afterwards is on no list. None of
+ * them reads the weapon's name: not on the event (its actor is masked), not in a roll's label or purpose ("Unknown
+ * creature" in its place), not in the dice history, the re-send after a reload or the AI summary. The GM reads it whole.
+ */
+describe('a creature a member is not sent attacks with a named weapon', () => {
+  const WEAPON = `Hooked glaive ${runId}`;
+  type Roll = { characterName: string | null; purpose: string | null; label: string | null; combatEventId?: string };
+  let eventId = '';
+  let lateId = '';
+  let from = new Date();
+  const seen = {} as Record<Who, Array<[string, unknown]>>;
+  const agentFor = async (address: string) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: address, password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const historyOf = async (address: string) => ((await (await agentFor(address)).get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', attack('orc', 'pc', 110, { weapon: { name: WEAPON } }));
+    expect(asked).toMatchObject({ ok: true });
+    eventId = asked.eventId!;
+    await until(() => of('gm', 'dice.rolled').filter((p) => (p as Roll).combatEventId === eventId).length >= 2, 'the attack and damage rolls');
+    await barrier();
+    for (const who of WHO) seen[who] = [...heard[who]];
+    lateId = (await createTestUser({ email: email('late'), displayName: 'Sweep late' })).id;
+    await prisma.campaignMembership.create({ data: { userId: lateId, campaignId, role: 'PLAYER', characterIds: [] } });
+  });
+
+  afterAll(async () => {
+    await prisma.campaignMembership.deleteMany({ where: { userId: lateId } });
+    await prisma.user.deleteMany({ where: { id: lateId } });
+  });
+
+  it('names the weapon to the GM on the event and the rolls, and sends Alice the event with its actor masked, so the rest is meaningful', () => {
+    expect(last('gm', eventId)?.weapon).toEqual({ name: WEAPON });
+    const gmRolls = seen.gm.filter(([e, p]) => e === 'dice.rolled' && (p as Roll).combatEventId === eventId).map(([, p]) => p as Roll);
+    expect(gmRolls.map((r) => r.label)).toEqual([WEAPON, WEAPON]);
+    expect(last('alice', eventId)?.actor).toMatchObject({ masked: true });
+    const aliceRolls = seen.alice.filter(([e, p]) => e === 'dice.rolled' && (p as Roll).combatEventId === eventId).map(([, p]) => p as Roll);
+    expect(aliceRolls.length).toBeGreaterThan(0);
+    for (const r of aliceRolls) expect(r).toMatchObject({ characterName: 'Unknown creature', label: 'Unknown creature' });
+  });
+
+  it.each(MEMBERS)('%s reads the weapon\'s name nowhere: live, in the dice history, the re-send after a reload, the AI summary', async (who) => {
+    expect(JSON.stringify(seen[who])).not.toContain(WEAPON);
+    expect(JSON.stringify(await historyOf(email(who)))).not.toContain(WEAPON);
+    expect(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))).not.toContain(WEAPON);
+    expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain(WEAPON);
+  });
+
+  it('a member who joins afterwards reads it nowhere either: the history, the re-send, the AI summary', async () => {
+    expect(JSON.stringify(await historyOf(email('late')))).not.toContain(WEAPON);
+    expect(JSON.stringify(await openCombatEvents(campaignId, 'PLAYER', lateId))).not.toContain(WEAPON);
+    expect(await visibleLog(campaignId, lateId, false, from, new Date())).not.toContain(WEAPON);
+  });
+});

@@ -453,14 +453,10 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
  * sent that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
  * someone the finished event would not.
  */
-async function audiences(campaignId: string, event: CombatEvent): Promise<{ event: CombatRoll['audience']; target: (tokenId: string) => CombatRoll['audience']; namesActor: boolean }> {
+async function audiences(campaignId: string, event: CombatEvent): Promise<{ event: CombatRoll['audience']; target: (tokenId: string) => CombatRoll['audience'] }> {
   const members = (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } }));
   const viewerOf = await viewersFor(campaignId, event, members);
-  const sent = members.flatMap((m) => {
-    const copy = projectCombatEvent(event, viewerOf(m));
-    return copy ? [{ member: m, copy }] : [];
-  });
-  const gets = new Set(sent.map(({ member }) => member.userId));
+  const gets = new Set(members.filter((m) => projectCombatEvent(event, viewerOf(m)) !== null).map((m) => m.userId));
   // Who is sent a creature by name, read off the same sight, so a roll does not read it again (services/dice.ts namedToOf).
   const players = members.filter((m) => m.role !== 'GM');
   const namedTo = (tokenId: string) => {
@@ -469,8 +465,6 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   };
   return {
     event: Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId)), { namedTo }),
-    // Every member the event's rolls go to is sent the actor's name: what may name the rolls by the actor's weapon.
-    namesActor: sent.every(({ copy }) => !copy.actor || !('masked' in copy.actor)),
     target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
   };
 }
@@ -495,6 +489,8 @@ interface Asked {
   member: CombatMember;
   table: { map: TableMap; tokens: Token[] };
   actor: Token | null;
+  /** Words that tell who the actor is (an attack's weapon): its rolls take them out where they take out the actor's name (dice.ts alsoNames). */
+  alsoNames?: string[];
 }
 
 /** Check who asks: the map they may read, an actor they control (the GM any), targets they are sent (the GM any). */
@@ -539,7 +535,7 @@ async function rollFor(io: Server, asked: Asked, eventId: string, audience: Comb
     ...data,
     ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
     ...(asked.actor?.characterId && asked.member.role !== 'GM' && { characterId: asked.actor.characterId }),
-  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }) });
+  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }), ...(asked.alsoNames && { alsoNames: asked.alsoNames }) });
   return rolled.ok ? rolled.roll : null;
 }
 
@@ -681,7 +677,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     if (!taken.ok) return taken;
     await resendInitiativeState(io, campaignId);
   }
-  const asked: Asked = { member, table, actor };
+  const asked: Asked = { member, table, actor, ...(request.kind === 'attack' && request.weapon && { alsoNames: [request.weapon.name] }) };
   try {
     await storeEvent(campaignId, event);
     // A save answered at once must not be overwritten by this request's later, older copy.
@@ -743,9 +739,9 @@ async function resolveAttack(
   mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: Casting | null, at: CardMoment,
 ): Promise<boolean> {
   const campaignId = asked.member.campaignId;
-  // Named by its spell, else its weapon, as the sheet's own roll path names the roll: the weapon only where every
-  // reader of the rolls is sent the actor's name (a masked actor's weapon would tell who it is), as the event's copy keeps it.
-  const name = request.spell?.name ?? (audience.namesActor ? request.weapon?.name : undefined) ?? 'Attack';
+  // Named by its spell, else its weapon, as the sheet's own roll path names the roll. A reader not sent the actor by name
+  // reads the weapon's as "Unknown creature" too (asked.alsoNames), as the event's copy leaves it out.
+  const name = request.spell?.name ?? request.weapon?.name ?? 'Attack';
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: request.roll.expression, kind: 'attack', purpose: request.spell || request.weapon ? `${name} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
