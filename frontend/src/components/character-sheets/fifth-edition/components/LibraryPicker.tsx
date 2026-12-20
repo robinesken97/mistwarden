@@ -34,8 +34,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import type { DiscSymbol } from '@/utils/optionIcons';
-import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
+import { itemDisplayName, itemMeta, itemSymbol, libraryItemFacts, rangeInBrief, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
 import { FilterSelect, metaNodes } from '@/components/campaign/LibraryRow';
 import { LibraryFilterRow } from '@/components/campaign/LibraryControls';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
@@ -63,7 +62,7 @@ interface Row {
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
-  symbol?: DiscSymbol;
+  symbol?: SpellSymbolSpec;
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
   /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */
@@ -255,7 +254,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
       groupPicture={classed ? (group) => classPicture({ name: group }) : undefined}
       rows={placed.map(([group, s]) => {
         const facts: React.ReactNode[] = [levelPart && levelInWords(s.level), s.school, s.castingTime, s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
-        return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s.school), details: <SpellDetails campaignId={campaignId} spell={s} bare />, ...rowState?.(s) };
+        return { id: s.id, name: s.name, parts: facts, group, symbol: spellSymbol(s), details: <SpellDetails campaignId={campaignId} spell={s} bare />, ...rowState?.(s) };
       })}
       onPick={(id) => onPick(spells.find((s) => s.id === id)!)}
       onClose={onClose}

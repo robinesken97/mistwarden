@@ -14,7 +14,7 @@
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
-//   ?c=info (?player; ?role=x | plain: round 13c variants of the role pill)  Campaign info dialog
+//   ?c=info (?player; ?role=plain: no pill; ?role=pill-baseline: the pill's word on the label's baseline; ?role=pill-up1 / pill-up2: the pill 1 / 2 px higher)  Campaign info dialog
 //   ?c=roster&state=empty|filled|long        Tokens, in the Party tab (GM only)
 //   ?sheet                                   (with ?c=initiative) the phone's real panel: the Initiative tab's panel as SessionPanels draws it, in DesktopTable's phone dock (full width, from the top to the 57 px tab row,
 //                                           tall header, finger-controls), whose class strings are copied from DesktopTable (checked 2026-12-16 against dev 60ebee1e), not imported
@@ -46,8 +46,9 @@ import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, 
 
 const NAME_CAP = 12;
 const params = new URLSearchParams(window.location.search);
-/** ?role=x | plain: the role pill's round 13c variants. */
-const ROLE_LOOK = params.get('role') === 'x' ? 'x' : params.get('role') === 'plain' ? 'plain' : 'pill';
+/** ?role=plain: the role without its pill; ?role=pill-baseline: the pill's word on the label's baseline; ?role=pill-up1 / pill-up2: the pill 1 / 2 px higher. */
+const ROLE_LOOKS = ['plain', 'pill-baseline', 'pill-up1', 'pill-up2'] as const;
+const ROLE_LOOK = ROLE_LOOKS.find((look) => look === params.get('role')) ?? 'pill';
 /** ?n=24: that many fighters, whatever the state holds. */
 const COUNT = Number(params.get('n')) || 0;
 /** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */

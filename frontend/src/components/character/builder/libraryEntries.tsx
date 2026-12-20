@@ -118,7 +118,7 @@ export function SpellEntry({ campaignId, spell, origin, onRemove }: { campaignId
   return (
     <Entry origin={origin} name={spell.name}
       action={<button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`} className="touch-target inline-flex items-center text-xs text-brand-ink hover:underline">Remove</button>}
-      symbol={<SymbolDisc {...spellSymbol(row?.school)} className="size-10" />}
+      symbol={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />}
       type={spellType(row?.school)} line={row ? spellLine(row) : { value: levelInWords(spell.level), facts: [] }}>
       {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} /> : 'Not in the Spell Library.'}
     </Entry>

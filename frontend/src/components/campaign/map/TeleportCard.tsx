@@ -93,7 +93,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           aria-describedby={hintId}
           placeholder="Choose a spell"
           name={spell.name}
-          symbol={<SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}
+          symbol={<SymbolDisc {...spellSymbol(spell)} className="size-10" />}
           parts={parts}
           onClick={() => setPicking(true)}
           // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
@@ -191,7 +191,7 @@ function SpellDialog({ campaignId, chosenName, onPick, onClose }: { campaignId: 
       query={spells}
       total={all.length}
       rows={shown.map((s) => ({
-        id: s.id, name: s.name, group: levelInWords(s.level), symbol: spellSymbol(s.school),
+        id: s.id, name: s.name, group: levelInWords(s.level), symbol: spellSymbol(s),
         parts: [s.range, castingInBrief(s.castingTime)].filter((p): p is string => !!p),
       }))}
       onPick={(id) => {
