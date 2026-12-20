@@ -36,7 +36,7 @@ import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerive
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { dieForExpression } from '@/utils/rollFormula';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -117,7 +117,6 @@ const NAME = 'font-bold text-ink';
 /** A symbol inline in 13/18 text, on its cap band (as the dice log's type header). */
 const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
-const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** Up to 10 ft (a reach weapon) or no range given: melee. */
@@ -334,8 +333,8 @@ const AttackEntry: React.FC<{
     <>
       <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
       {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
-      {attack.damageRoll && <> Hit: {formatFormula(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
-      {properties.length > 0 && <> {cap(properties.join(', '))}.</>}
+      {attack.damageRoll && <> Hit: {formulaInWords(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+      {properties.length > 0 && <> {capital(properties.join(', '))}.</>}
       {attack.notes && <> {attack.notes}</>}
       {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
     </>
@@ -397,7 +396,7 @@ const AttackEntry: React.FC<{
             <FactsLine className="mt-3" parts={[
               attackKind(attack).replace(/( Attack)?:$/, ''),
               ...(attack.range == null ? [] : [<TermName key="range" term={{ label: `${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`, amount: 0, kind: 'distance' }} />]),
-              ...properties.map(cap),
+              ...properties.map(capital),
             ]} />
             {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
           </div>
