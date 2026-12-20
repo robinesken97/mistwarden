@@ -134,8 +134,8 @@ export function TargetLine({ row, stage, type, ring, rolls, attack, amounts = tr
   );
 }
 
-/** "half on a success", once, in the head; null where the event does not say what a success does (no damage, or an attack). */
-export const onSuccessWord = (damage: 'half' | 'none' | undefined, head: CombatEventHead | null) => (head?.damage && head.against?.kind === 'dc' && damage ? `${damage} on a success` : null);
+/** "half on a success", once, in the head; where the event does not say, half, as the server reads it (services/combatEvents.ts). Null without damage or a save. */
+export const onSuccessWord = (damage: 'half' | 'none' | undefined, head: CombatEventHead | null) => (head?.damage && head.against?.kind === 'dc' ? `${damage ?? 'half'} on a success` : null);
 
 /** The facts are the head's last line, under the figure's: they may use the figure's column too. */
 export const UNDER_FIGURE = 'mr-[calc(-1*(var(--amount-col)+.75rem))]';

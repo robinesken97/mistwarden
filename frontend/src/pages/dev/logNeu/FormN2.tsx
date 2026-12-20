@@ -63,7 +63,8 @@ function Deed({ act, head, dice }: { act: Act; /** The turn's first deed stands 
   );
   const name = `${act.who.realName ?? act.who.name}, ${act.what}`;
   return (
-    <div data-act={act.key} className={cn(!head && 'relative mt-1 pt-[calc(.25rem+1px)] before:absolute before:top-0 before:right-0 before:left-[calc(var(--row-ring)+var(--row-lead-gap))] before:h-px before:bg-ink/12')}>
+    <div data-act={act.key}>
+      {!head && <div data-short-line="" className="my-1 ml-[calc(var(--row-ring)+var(--row-lead-gap))] border-t border-ink/12" />}
       {hasDice(act) ? <Press label={name} always={always} className="py-3">{(open) => <>{line}{open && <DeedDice act={act} />}</>}</Press> : <div className="py-3">{line}</div>}
       {act.rows.length > 0 && event && (
         <div className="pl-[calc(var(--row-ring)+var(--row-lead-gap))]" data-targets=""><div className="mt-2 [--row-lead-gap:.5rem]">
