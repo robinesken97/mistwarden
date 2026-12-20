@@ -6,7 +6,7 @@
 
 import type { Token } from '@/types';
 import { TokenLayer } from '@/types';
-import type { CharacterHpInfo } from '@/utils/characterHp';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { tokenFogCell } from './coords';
 import { gridFrame } from './layers/types';
 import { hexDistance, isHexGrid, shiftCell, type GridFrame } from '@/utils/tokenCentre';
@@ -60,7 +60,8 @@ export function isTokenDowned(
   characterHpCache: Record<string, CharacterHpInfo>
 ): boolean {
   const hp = effectiveTokenHp(token, characterHpCache);
-  return hp !== null ? hp.current <= 0 : token.down === true;
+  // In a form the form's hit points are the ones in play (a Polymorph may be cast on a creature at 0).
+  return hp !== null ? hpInPlay(hp).current <= 0 : token.down === true;
 }
 
 /**

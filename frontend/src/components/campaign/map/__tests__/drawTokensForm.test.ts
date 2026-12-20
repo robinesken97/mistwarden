@@ -7,29 +7,29 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { drawTokens, type TokenDrawState } from '../layers/drawTokens';
+import { drawTokens, DOWN_MARKER_STROKES, type TokenDrawState } from '../layers/drawTokens';
 import type { Viewport } from '../layers/types';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 
-/** A canvas context that records each text written, and each rectangle filled with its width. */
+/** A canvas context that records each text written, and the colour of each stroke. */
 function recordingContext() {
   const texts: string[] = [];
-  const rects: number[] = [];
+  const strokes: string[] = [];
   const target: Record<string, unknown> = { globalAlpha: 1, strokeStyle: '', fillStyle: '' };
   const ctx = new Proxy(target, {
     get(t, prop: string) {
       if (prop in t) return t[prop];
       return (...args: unknown[]) => {
         if (prop === 'fillText') texts.push(String(args[0]));
-        if (prop === 'fillRect') rects.push(Number(args[2]));
+        if (prop === 'stroke') strokes.push(String(t.strokeStyle));
         return { addColorStop: () => undefined, width: 10, actualBoundingBoxAscent: 7 };
       };
     },
     set(t, prop: string, value) { t[prop] = value; return true; },
   });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, rects };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, texts, strokes };
 }
 
 const druid: Token = {
@@ -48,9 +48,9 @@ function draw(hp: CharacterHpInfo, isGM = false) {
     characterHpCache: { 'char-1': hp }, isOwnToken: () => true, currentTurnTokenId: null, pulsePhase: 0.5, peekTokenId: null, selectedTokenId: null,
     symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: true,
   };
-  const { ctx, texts } = recordingContext();
+  const { ctx, texts, strokes } = recordingContext();
   drawTokens(ctx, state, viewport);
-  return texts;
+  return Object.assign(texts, { crossed: DOWN_MARKER_STROKES.every(([colour]) => strokes.includes(colour)) });
 }
 
 describe('the bar of a character in a form', () => {
@@ -67,5 +67,10 @@ describe('the bar of a character in a form', () => {
     const texts = draw({ current: 30, max: 40, temp: 0 });
     expect(texts).toContain('30/40');
     expect(texts).not.toContain('7/11');
+  });
+
+  it('is not crossed out while the form stands, though the character\'s own are at 0 (Polymorph on a creature at 0)', () => {
+    expect(draw({ current: 0, max: 40, temp: 0, form: { current: 5, max: 11 } }).crossed).toBe(false);
+    expect(draw({ current: 0, max: 40, temp: 0 }).crossed).toBe(true);
   });
 });
