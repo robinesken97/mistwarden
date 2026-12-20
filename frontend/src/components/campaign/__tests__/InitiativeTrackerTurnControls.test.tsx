@@ -187,6 +187,23 @@ describe('starting combat', () => {
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['g', 'h'] });
   });
 
+  it("gives each row the combat list's picture in its leading slot, the lead text the shared lead class", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('h', 'Hero', 18, { imageUrl: 'https://example.test/hero.png', type: 'player' }), entry('g', 'Goblin', 12)],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const dialog = screen.getByRole('dialog');
+    const rows = dialog.querySelectorAll('.row.row-lead');
+    expect(rows).toHaveLength(2);
+    // A token with a picture shows it; one without shows its symbol, both in the 40 px slot.
+    expect(rows[0].querySelector('.row-ring img')).toHaveAttribute('alt', 'Hero');
+    expect(rows[1].querySelector('.row-ring img')).not.toBeNull();
+    expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
+  });
+
   it('starts at once under the 2024 surprise rule', () => {
     seat.role = 'GM';
     seat.surprise = '2024-disadvantage-initiative';
