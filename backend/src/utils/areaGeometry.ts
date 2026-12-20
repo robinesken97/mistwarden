@@ -173,7 +173,7 @@ export interface AreaFrame extends GridFrame {
   feetPerSquare: number;
   coneRule: ConeRule;
   /** The campaign setting (utils/rules/tableRules.ts areaHit); left out, `centre`, the rule before squares counted (areaHitFor). */
-  areaHit?: AreaHit;
+  areaHit?: AreaHitSetting;
 }
 
 export type AreaOutline =
@@ -405,9 +405,13 @@ export function areaBounds(outline: AreaOutline): { minX: number; minY: number; 
 /**
  * How a square (or hex) is hit by an area: `touch` when the area covers any
  * part of it, an edge or a corner shared alone not counting; `centre` when its
- * centre lies inside, the edge included.
+ * centre lies inside, the edge included; `{ share }` when the area covers at
+ * least that part of it (a third: 1 / 3), with a small tolerance.
  */
-export type AreaHit = 'touch' | 'centre';
+export type AreaHit = 'touch' | 'centre' | { share: number };
+
+/** The campaign setting (utils/rules/tableRules.ts areaHit): each shape's rule, or the centre as before. */
+export type AreaHitSetting = 'touch' | 'centre';
 
 /**
  * How a creature is hit: by any square it stands on (`touch` or `centre`, as a
@@ -419,7 +423,8 @@ export type CreatureHit = AreaHit | 'footprint';
 
 /**
  * Each shape's rule under the campaign setting `touch`. A line keeps the
- * centre, square by square. One value per shape: change it here.
+ * centre, square by square; `{ share: 1 / 3 }` would count a square a line
+ * covers a third of. One value per shape: change it here.
  */
 export const AREA_HIT_BY_SHAPE: Readonly<Record<string, AreaHit>> = {
   sphere: 'touch',
@@ -441,6 +446,10 @@ export function areaHitFor(area: { shape: string; followTokenId?: string | null 
 
 /** Steps along a sector's arc when it is taken as a polygon (areaOverlap.ts takes it so). */
 const ARC_STEPS = 16;
+/** Steps round a circle when its share of a cell is measured. */
+const CIRCLE_STEPS = 128;
+/** How far under a share a cell may fall and still count: a line at 45 degrees covers its neighbours by exactly a quarter. */
+const SHARE_TOLERANCE = 1e-6;
 
 /** A cell's corners, in map pixels: a square's four, a hex's six (its corner radius gridSize/√3, a point at the top on `hexPointy`). */
 function cellPolygon(cell: Pt, frame: GridFrame): Pt[] {
@@ -465,6 +474,54 @@ function outlinePolygon(outline: AreaOutline): Pt[] | null {
     return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
   });
   return [centre, ...arc];
+}
+
+/** A polygon's area, signed: positive when its corners run clockwise on the map (y down). */
+function signedArea(points: readonly Pt[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return sum / 2;
+}
+
+/** `subject` cut to the convex polygon `clip` (Sutherland–Hodgman): the part of it inside. */
+function clipToConvex(subject: readonly Pt[], clip: readonly Pt[]): Pt[] {
+  const turn = Math.sign(signedArea(clip)) || 1;
+  let out: Pt[] = [...subject];
+  for (let i = 0; i < clip.length && out.length > 0; i++) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const side = (p: Pt) => turn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const input = out;
+    out = [];
+    for (let j = 0; j < input.length; j++) {
+      const p = input[j];
+      const q = input[(j + 1) % input.length];
+      const sp = side(p);
+      const sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) {
+        const t = sp / (sp - sq);
+        out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    }
+  }
+  return out;
+}
+
+/** The part of a cell an outline covers, 0 to 1: the cell cut to the outline's polygon (a circle taken as one of CIRCLE_STEPS sides). */
+function coveredShare(outline: AreaOutline, cell: readonly Pt[]): number {
+  const shape = outline.kind === 'circle'
+    ? Array.from({ length: CIRCLE_STEPS }, (_, i) => ({
+      x: outline.centre.x + outline.radius * Math.cos((2 * Math.PI * i) / CIRCLE_STEPS),
+      y: outline.centre.y + outline.radius * Math.sin((2 * Math.PI * i) / CIRCLE_STEPS),
+    }))
+    : outlinePolygon(outline)!;
+  const whole = Math.abs(signedArea(cell));
+  return whole === 0 ? 0 : Math.abs(signedArea(clipToConvex(cell, shape))) / whole;
 }
 
 /** Whether an edge of `a` (a unit normal, so `eps` is pixels) has `b` wholly on its far side or just on it. */
@@ -502,12 +559,14 @@ function segmentDistance(p: Pt, a: Pt, b: Pt): number {
  * test of the cell against the outline's convex polygon (a cone's arc as a
  * polygon), a circle by the distance to the cell's nearest point; both strict
  * by one small epsilon, so an edge on a grid line is no hit. `centre`: the
- * cell's centre inside, the edge included.
+ * cell's centre inside, the edge included. `{ share }`: the cell cut to the
+ * outline covers at least that part of it.
  */
 export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
   if (hit === 'centre') return pointInArea(outline, cellCentre(cell, frame));
-  const eps = frame.gridSize * 1e-6;
   const square = cellPolygon(cell, frame);
+  if (hit !== 'touch') return coveredShare(outline, square) >= hit.share - SHARE_TOLERANCE;
+  const eps = frame.gridSize * 1e-6;
   if (outline.kind === 'circle') {
     const { centre, radius } = outline;
     if (pointInArea({ kind: 'polygon', points: square }, centre)) return radius > eps;
@@ -544,7 +603,7 @@ export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: Cen
  * setting: under `touch` the shape's own rule (AREA_HIT_BY_SHAPE), under
  * `centre` each cell's centre. An aura passes `centre`.
  */
-export function hitCells(outline: AreaOutline, frame: GridFrame, shape: string, hit: AreaHit): Pt[] {
+export function hitCells(outline: AreaOutline, frame: GridFrame, shape: string, hit: AreaHitSetting): Pt[] {
   const rule: AreaHit = hit === 'touch' ? AREA_HIT_BY_SHAPE[shape] ?? 'touch' : 'centre';
   const box = areaBounds(outline);
   const out: Pt[] = [];
@@ -649,7 +708,7 @@ export function makesDifficult(area: { difficultTerrain?: boolean; effect?: stri
  * left out `centre`), but `centre` for an aura, an area that follows a
  * creature (areaHitFor).
  */
-export const areaCellSetting = (area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): AreaHit =>
+export const areaCellSetting = (area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): AreaHitSetting =>
   (areaHitFor(area, frame) === 'footprint' ? 'centre' : 'touch');
 
 /**

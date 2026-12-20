@@ -99,6 +99,41 @@ describe('the squares an area hits', () => {
   });
 });
 
+describe('a line by the share of each square it covers', () => {
+  /** A snapped 5 x 40 ft line from the square at 525,525, as the app places it (it leaves the square where the aim does). */
+  const line = (deg: number) => outlineOf({ shape: 'line', sizeFt: 40, widthFt: 5, anchorX: 525, anchorY: 525, exact: false, angle: (deg * Math.PI) / 180 });
+  const cells = (o: AreaOutline, hit: Parameters<typeof cellTouched>[3]) => {
+    let n = 0;
+    for (let x = 0; x < touch.width; x++) for (let y = 0; y < touch.height; y++) if (cellTouched(o, touch, { x, y }, hit)) n++;
+    return n;
+  };
+
+  it.each([[0, 8, 8, 8], [12, 8, 11, 13], [27, 10, 11, 11], [35, 9, 9, 12], [45, 6, 6, 16]])(
+    'at %i degrees: %i by centres, %i by a third, %i by a quarter',
+    (deg, byCentre, byThird, byQuarter) => {
+      const o = line(deg);
+      expect(cells(o, 'centre')).toBe(byCentre);
+      expect(cells(o, { share: 1 / 3 })).toBe(byThird);
+      expect(cells(o, { share: 0.25 })).toBe(byQuarter);
+    },
+  );
+
+  it('takes a share of a hex the same way', () => {
+    const c = cellCentre({ x: 4, y: 4 }, hexTouch);
+    const o = outlineOf({ anchorX: c.x, anchorY: c.y, sizeFt: 3.75 }, hexTouch);
+    expect(cellTouched(o, hexTouch, { x: 4, y: 4 }, { share: 1 })).toBe(true);
+    expect(cellTouched(o, hexTouch, { x: 5, y: 4 }, { share: 0.05 })).toBe(true);
+    expect(cellTouched(o, hexTouch, { x: 5, y: 4 }, { share: 0.5 })).toBe(false);
+  });
+
+  it('by touch, an edge on a grid line does not take the next row: from a square\'s edge, and from a corner', () => {
+    expect(cells(line(0), 'touch')).toBe(8);
+    // Placed freely on a grid corner, 10 ft wide: its edges lie on the grid lines a square above and below.
+    const fromCorner = outlineOf({ shape: 'line', sizeFt: 40, widthFt: 10, anchorX: 500, anchorY: 500, exact: true });
+    expect(cells(fromCorner, 'touch')).toBe(16);
+  });
+});
+
 describe('the creatures an area hits', () => {
   const circle = outlineOf({ sizeFt: 10 });
 
