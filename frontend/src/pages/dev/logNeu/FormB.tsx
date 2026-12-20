@@ -30,7 +30,7 @@ function CreatureLine({ act, row, open, saves, word }: { act: Act; row: CombatTa
       {saves && <span className={cn('text-center text-base leading-5 text-ink-muted lining-nums', CAP)} data-save-total="">{row.roll?.total}</span>}
       <span className={cn('flex justify-center text-center text-base leading-(--row-l2-lh) font-bold whitespace-nowrap', OUTCOME, outcome?.ink)}><span className={CAP} data-outcome="">{outcome?.word}</span></span>
       <FigureOnLine figure={figure} />
-      <FigureWord figure={figure} row={row} word={word} className="col-[-2/-1] justify-self-end pt-(--row-l2)" />
+      <FigureWord figure={figure} row={row} word={word} className="col-[1/-1] justify-self-end pt-(--row-l2)" />
       {open && save && <div className="col-span-full pt-(--row-l2)"><DiceLine roll={save} kind="save" /></div>}
     </div>
   );
@@ -59,7 +59,7 @@ export function EntryB({ act, dice, time }: { act: Act; dice: DiceMode; time: bo
               {open && act.rolled?.roll && <div><DiceLine roll={act.rolled.roll} kind="damage" /></div>}
               {act.rows.map((row) => <CreatureLine key={row.key} act={act} row={row} open={open} saves={saves} word={row === first} />)}
               {act.noTarget && (
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-u8"><span className={SMALL}>No target</span><FigureOnLine figure={own} /><FigureWord figure={own} row={null} word={true} className="col-[-2/-1] justify-self-end pt-(--row-l2)" /></div>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-u8"><span className={SMALL}>No target</span><FigureOnLine figure={own} /><FigureWord figure={own} row={null} word={true} className="col-[1/-1] justify-self-end pt-(--row-l2)" /></div>
               )}
             </div>
           </div>
