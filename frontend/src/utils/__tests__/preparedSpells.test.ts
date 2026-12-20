@@ -28,7 +28,7 @@ describe('the maximum of prepared spells, per class', () => {
   });
   it('names its terms, which add up to the number', () => {
     const { computed } = fifthEditionPreparedMax(sheet(classes(['Wizard', 5])));
-    expect(computed?.terms).toEqual([{ label: 'Wizard level', amount: 5 }, { label: 'Intelligence', amount: 3 }]);
+    expect(computed?.terms).toEqual([{ label: 'Wizard level', amount: 5 }, { label: 'Intelligence', amount: 3, kind: 'ability', key: 'intelligence' }]);
     expect(computed?.total).toBe(8);
   });
   it('is at least one, shown as a term so the terms still add up', () => {

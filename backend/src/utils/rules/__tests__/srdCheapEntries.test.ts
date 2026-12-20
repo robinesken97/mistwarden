@@ -25,7 +25,7 @@ const CHAIN_MAIL = { name: 'Chain Mail', equipped: true, armor: { kind: 'heavy',
 describe('SRD spells without a saving throw', () => {
   it('Shield: +5 AC for one round on the caster\'s clock, no concentration; gone with the effect', () => {
     const data = sheet();
-    expect(fifthEditionArmorClassBreakdown(data, mods(data, 'Shield')).terms).toContainEqual({ label: 'Shield', amount: 5 });
+    expect(fifthEditionArmorClassBreakdown(data, mods(data, 'Shield')).terms).toContainEqual(expect.objectContaining({ label: 'Shield', amount: 5 }));
     expect(fifthEditionArmorClassBreakdown(data, mods(data, 'Shield')).total).toBe(17);
     expect(fifthEditionArmorClassBreakdown(data, mods(data)).total).toBe(12);
     expect(spell('Shield')).toMatchObject({ duration: { rounds: 1 } });
@@ -116,7 +116,7 @@ describe('SRD spells without a saving throw', () => {
 
   it('Warding Bond: +1 AC and saves, resistance to every damage type, 1 hour', () => {
     const data = sheet();
-    expect(fifthEditionArmorClassBreakdown(data, mods(data, 'Warding Bond')).terms).toContainEqual({ label: 'Warding Bond', amount: 1 });
+    expect(fifthEditionArmorClassBreakdown(data, mods(data, 'Warding Bond')).terms).toContainEqual(expect.objectContaining({ label: 'Warding Bond', amount: 1 }));
     expect(fifthEditionSaveBreakdown(data, 'wisdom', mods(data, 'Warding Bond')).total).toBe(fifthEditionSaveBreakdown(data, 'wisdom', mods(data)).total + 1);
     for (const type of ['fire', 'slashing', 'psychic'] as const) expect(defendedDamage(data, [spell('Warding Bond')], 10, type).amount).toBe(5);
     expect(defendedDamage(data, [], 10, 'fire').amount).toBe(10);

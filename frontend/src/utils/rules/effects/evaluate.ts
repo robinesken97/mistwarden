@@ -14,8 +14,8 @@
 
 import {
   ABILITY_KEYS,
-  ABILITY_LABELS,
   FIFTH_EDITION_ABILITY_NAMES,
+  abilityTermOf,
   armorDrawbacks,
   fifthEditionWornArmor,
   readLevelFormula,
@@ -202,6 +202,11 @@ export function holds(when: When | undefined, tags: Record<SheetTag, boolean>): 
   return (when ?? []).every((tag) => tags[tag as SheetTag] === true);
 }
 
+/** A term named after what gives it (a spell, an item, a condition, a feature or table effect), its kind from the source's. */
+export const sourceTerm = (source: EffectSource, amount: number): BreakdownTerm => ({
+  label: source.name, amount, kind: source.kind === 'spell' || source.kind === 'item' || source.kind === 'condition' ? source.kind : 'effect',
+});
+
 /**
  * The terms the given targets get from `bonus` modifiers, in the order the
  * modifiers come. A bonus of dice only (Bless) is a roll, not a number: it is
@@ -212,7 +217,7 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'bonus' || !targets.includes(m.target) || m.amount === undefined || !holds(m.when, tags)) return [];
     const amount = formulaValue(m.amount, data);
-    return amount ? [{ label: source.name, amount }] : [];
+    return amount ? [sourceTerm(source, amount)] : [];
   });
 }
 
@@ -283,7 +288,7 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'set' || m.target !== target || !holds(m.when, tags)) return [];
     const terms = formulaTerms(m.value, data, source.name);
-    if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, { label: ABILITY_LABELS[m.plusAbility], amount: abilityKeyModifier(data, m.plusAbility) });
+    if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, abilityTermOf(m.plusAbility, abilityKeyModifier(data, m.plusAbility)));
     return [{ terms, ifHigher: m.ifHigher === true, label: source.name, ...(m.asWalk === true && { asWalk: true as const }) }];
   });
 }
@@ -404,7 +409,7 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
     const key = m.key.trim().toLowerCase();
     const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
-    if (gain > 0 && (!best || gain > best.amount)) best = { label: source.name, amount: gain };
+    if (gain > 0 && (!best || gain > best.amount)) best = sourceTerm(source, gain);
   }
   return best ? [best] : [];
 }

@@ -52,7 +52,7 @@ describe('spellHeal', () => {
   });
   it('Blessed Healer is reported for the caster, apart from the roll', () => {
     const heal = spellHeal({ ...cure, slotLevel: 3, abilityMod: 3, mods: mods(['Disciple of Life', 'Blessed Healer']) });
-    expect(heal?.selfTerms).toEqual([{ label: 'Blessed Healer', amount: 5 }]);
+    expect(heal?.selfTerms).toEqual([{ label: 'Blessed Healer', amount: 5, kind: 'effect' }]);
     expect(heal?.expression).toBe('3d8+3+5');
   });
   it('a cantrip gets no modifiers', () => {

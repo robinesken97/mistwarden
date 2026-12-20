@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the terms of a worked-out value know what they are)
+- A breakdown's terms carry a `kind` (ability, proficiency, expertise, skill, save, die, damage type, AC, HP, speed, distance, spell, item, effect, condition) and a `key`, filled where the terms are made (skills, saves, initiative, spell DC and attack, Armor Class, attacks, effect bonuses), in both copies of the rules files. New `ui/TermParts` draws terms as inline parts with their symbols (the ability's short name, the proficiency, skill and save symbols, a condition's pictogram) and keeps today's sentence as its accessible name. No number changes and nothing on screen uses it yet.
+
 ### Fixed (block heads start on the content line)
 - A block header's icon (Inventory, Equipment) starts with its ink on the content's left line, as the words under it do, where the icon's own air used to put the ink 0.8 to 3.3 px right (2.5 px for the Backpack and the Shield). The icon's ink box is read from its geometry (`ui/inkInset.ts`); the whole head (icon, the 8 px gap, the words) moves left by that inset. The action sheet's rows are not changed yet: the same fix there grows the gap from the icon to the words (see the PR).
 

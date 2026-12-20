@@ -27,7 +27,10 @@ describe('deriveAttacks', () => {
   it('melee: Strength and proficiency to hit, Strength to damage', () => {
     const [row] = derive(sheet([equipped('Longsword', { quantity: 1 })]));
     expect(row).toMatchObject({ name: 'Longsword', mode: 'computed', source: 'srd', ability: 'str', attackBonus: 6, damageRoll: '1d8+3', damageType: 'slashing', range: 5, derivedFrom: { inventoryIndex: 0 } });
-    expect(row.toHit.terms).toEqual([{ label: 'Strength', amount: 3 }, { label: 'Proficiency', amount: 3 }]);
+    expect(row.toHit.terms).toEqual([expect.objectContaining({ label: 'Strength', amount: 3 }), expect.objectContaining({ label: 'Proficiency', amount: 3 })]);
+    // What each term is, for the screen's symbols (frontend ui/TermParts); the words stay as they were.
+    expect(row.toHit.terms).toEqual([{ label: 'Strength', amount: 3, kind: 'ability', key: 'strength' }, { label: 'Proficiency', amount: 3, kind: 'proficiency' }]);
+    expect(row.damage.terms).toEqual([{ label: 'Strength', amount: 3, kind: 'ability', key: 'strength' }]);
   });
 
   it('versatile: both dice', () => {
@@ -73,7 +76,7 @@ describe('deriveAttacks', () => {
   it('a magic bonus in the name adds to hit and damage', () => {
     const [row] = derive(sheet([equipped('+1 Longsword')]));
     expect(row).toMatchObject({ attackBonus: 7, damageRoll: '1d8+4' });
-    expect(row.toHit.terms).toContainEqual({ label: 'Longsword +1', amount: 1 });
+    expect(row.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Longsword +1', amount: 1 }));
   });
 
   it('a ranged magic weapon: "+2 Shortbow" adds 2 to hit and damage', () => {
@@ -103,7 +106,7 @@ describe('deriveAttacks', () => {
     ];
     const [row] = derive(sheet([equipped('Longsword')]), effects);
     expect(row.attackBonus).toBe(7);
-    expect(row.toHit.terms).toEqual([{ label: 'Strength', amount: 3 }, { label: 'Proficiency', amount: 3 }, { label: 'Sharp', amount: 1 }]);
+    expect(row.toHit.terms).toEqual([expect.objectContaining({ label: 'Strength', amount: 3 }), expect.objectContaining({ label: 'Proficiency', amount: 3 }), expect.objectContaining({ label: 'Sharp', amount: 1 })]);
     expect(row.toHitDice).toEqual([{ label: 'Bless', dice: '1d4' }]);
     expect(row.damageRoll).toBe('1d8+5');
   });
@@ -138,7 +141,7 @@ describe('deriveAttacks', () => {
       const rows = deriveAll(sheet([equipped('Longsword')]));
       expect(rows.map((r) => r.name)).toEqual(['Longsword', 'Unarmed Strike']);
       expect(rows[1]).toMatchObject({ source: 'srd', ability: 'str', attackBonus: 6, damageRoll: '4', damageType: 'bludgeoning', range: 5, derivedFrom: { feature: 'Unarmed Strike' } });
-      expect(rows[1].damage.terms).toEqual([{ label: 'Unarmed Strike', amount: 1 }, { label: 'Strength', amount: 3 }]);
+      expect(rows[1].damage.terms).toEqual([expect.objectContaining({ label: 'Unarmed Strike', amount: 1 }), expect.objectContaining({ label: 'Strength', amount: 3 })]);
       expect(deriveAll(sheet([], { stats: scores(10, 10) }))[0]).toMatchObject({ attackBonus: 3, damageRoll: '1' });
       expect(deriveAll(sheet([], { stats: scores(1, 10) }))[0].damageRoll).toBe('0');
     });
@@ -235,7 +238,7 @@ describe('deriveAttacks', () => {
       const off = derive(weak).find((r) => r.name.endsWith('(Off-hand)'))!;
       expect(off.damageRoll).toBe('1d4');
       expect(off.attackBonus).toBe(3);
-      expect(off.damage.terms).toEqual([{ label: 'Strength', amount: -1 }, { label: 'Sickle (Off-hand) +1', amount: 1 }]);
+      expect(off.damage.terms).toEqual([expect.objectContaining({ label: 'Strength', amount: -1 }), expect.objectContaining({ label: 'Sickle (Off-hand) +1', amount: 1 })]);
       const frail = sheet([equipped('Club'), equipped('Sickle')], { stats: scores(8, 8) });
       expect(derive(frail)[2].damageRoll).toBe('1d4-1');
     });
