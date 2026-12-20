@@ -105,6 +105,15 @@ const effectOn = (id: string, name: string, modifiers: unknown[]): EffectView =>
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
 /** The six vital tiles in the states a sheet can reach; reached by ?state= only. */
 const TILE_SAMPLES: Sample[] = [
+  { id: 'caster', caption: 'A wizard: the Spells tab of the sheet (the section heads)', inventory: KNIGHT, data: { class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], spellcasting: {
+    ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
+    spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }, { name: 'Hold Person', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] } } },
+  { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
+    { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
+    { name: 'Action Surge', description: 'One extra action on your turn.', origin: { kind: 'class', owner: 'Fighter', level: 2 } },
+    { name: 'Ability Score Increase', description: 'Each ability score goes up by 1.', origin: { kind: 'species', owner: 'Human' } },
+    { name: 'Alert', description: 'Always on the lookout for danger.', origin: { kind: 'feat', owner: 'Alert' } },
+  ] } },
   { id: 'hd-full', caption: 'Hit Dice full', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 5)] } },
   { id: 'hd-empty', caption: 'Hit Dice spent', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 0)] } },
   { id: 'hd-two', caption: 'Two Hit Die pools', inventory: KNIGHT, data: { classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2 }], hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1)] } },

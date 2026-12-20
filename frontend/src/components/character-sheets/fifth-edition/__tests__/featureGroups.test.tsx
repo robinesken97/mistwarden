@@ -33,7 +33,7 @@ const show = (over: Record<string, unknown> = {}, props: Record<string, unknown>
   const character = { ...fifthEditionCharacter({ race: 'Elf', class: 'Wizard', level: 7, classes: [{ name: 'Wizard', level: 7, subclass: 'School of Evocation' }], featuresAndTraits: FEATURES, foretoldRolls: [], ...over }), campaignId: 'c1' };
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FifthEditionCharacterView character={character} {...props} /></QueryClientProvider>);
 };
-const section = () => screen.getByRole('heading', { name: 'Features & Traits' }).parentElement!;
+const section = () => screen.getByRole('heading', { name: 'Features & traits' }).closest('section')!;
 
 describe('the groups', () => {
   it('has one header per origin with its kind, the class with its level, and the hand-entered in Other', () => {
@@ -64,7 +64,7 @@ describe('the groups', () => {
   it('puts the Edit button in the section header', async () => {
     const onEdit = vi.fn();
     show({}, { onEdit });
-    await userEvent.click(within(screen.getByRole('heading', { name: /^Features & Traits/ })).getByRole('button', { name: 'Edit features and traits' }));
+    await userEvent.click(within(screen.getByRole('heading', { name: /^Features & traits/ }).parentElement!).getByRole('button', { name: 'Edit features and traits' }));
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
 });

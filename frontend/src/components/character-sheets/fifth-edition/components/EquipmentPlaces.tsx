@@ -11,7 +11,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Minus, Shield, X } from 'lucide-react';
+import { AlertTriangle, Minus, Package, X } from 'lucide-react';
 import type { FifthEditionAttack as Attack, FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import {
@@ -29,7 +29,6 @@ import { itemDisplayName, itemMeta, itemSymbol, type MetaPart } from '@/utils/li
 import { cn } from '@/utils/cn';
 import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { BlockHeader } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
@@ -37,6 +36,7 @@ import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
 import { pickConflict, type SheetLive } from '../sheetLive';
 import { CAP } from '../sheetStyle';
+import { SheetHead } from './SheetHead';
 import { WithLinkedItems } from './InventoryList';
 
 export interface EquipmentPlacesProps {
@@ -295,13 +295,10 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
 
   return (
     <section ref={root} data-equipment-places="" data-head-ctx="flat" className="sheet-ends-in-rows flex flex-col">
-      <div className="flex items-center gap-3">
-        <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
-        <WarningPill warnings={warnings} />
-      </div>
-      {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title. */}
-      <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
-      <div className="mt-6">
+      <SheetHead icon={Package} end={<WarningPill warnings={warnings} />}>Equipment</SheetHead>
+      {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title's line (index.css .sheet-title + *); empty, it adds nothing. */}
+      <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote ? CAP : 'mt-0!')}>{live?.equipNote}</p>
+      <div className={live?.equipNote ? 'mt-6' : 'mt-3'}>
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
             <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>
