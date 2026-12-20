@@ -324,6 +324,11 @@ export interface DerivedAttack {
   properties: string[];
   /** A versatile weapon's two-handed damage, as a stored row's further damage line. */
   additionalDamage?: Array<{ label: string; damageRoll: string; damageType: string }>;
+  /**
+   * A versatile weapon held in both hands (`damageRoll` its two-handed dice): its one-handed dice with the same bonus,
+   * which a throw rolls (SRD 5.1, Versatile: the larger die is a melee attack's). Not shown; the sheet rolls `damageRoll`.
+   */
+  oneHandedDamageRoll?: string;
   ability: AbilityKey;
   /** False where the sheet's proficiency check says so. */
   proficient: boolean;
@@ -644,6 +649,8 @@ interface Build {
   range: number;
   properties: string[];
   versatile?: string;
+  /** Held in both hands, a versatile weapon's one-handed dice (`dice` are its two-handed ones). */
+  oneHanded?: string;
   dieFrom?: string;
   /** The off-hand attack: no ability modifier in the damage unless negative or `offhandAbility`. */
   offHand?: { ability: boolean };
@@ -679,6 +686,7 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     range: b.range,
     properties: [...b.properties, ...magicStrikeProperty(b.name, mods)],
     ...(b.versatile && { additionalDamage: [{ label: 'Two-handed', damageRoll: damageExpression(b.versatile, damage.total), damageType: b.damageType }] }),
+    ...(b.oneHanded && { oneHandedDamageRoll: damageExpression(b.oneHanded, damage.total) }),
     ability: b.ability,
     proficient: b.proficient,
     riders,
@@ -774,6 +782,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       range: stats.ranged ? stats.range?.normal ?? reach : reach,
       properties: stats.range && !stats.ranged ? [...stats.properties.map((p) => (p === 'thrown' ? `thrown (${stats.range!.normal}/${stats.range!.long})` : p))] : stats.ranged && stats.range ? [...stats.properties, `range ${stats.range.normal}/${stats.range.long}`] : [...stats.properties],
       versatile: bothHands ? undefined : higher(stats.versatile),
+      ...(bothHands && { oneHanded: higher(stats.damage) }),
       ...more,
     });
     if (!storedFor(stored, name, origin)) out.push(build(of(name, origin), mods, sheet, riders));
