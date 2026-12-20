@@ -60,7 +60,7 @@ function dieTerm(roll: string): BreakdownTerm[] {
  */
 export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = []): BreakdownTerm[] {
   const die = dieTerm(roll);
-  const base = die.length === 0 && flat[0] ? [{ ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
+  const base = die.length === 0 && flat[0] ? [{ kind: 'item' as const, key: 'weapon', ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
   return [...die, ...base, ...options];
 }
 

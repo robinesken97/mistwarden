@@ -36,7 +36,7 @@ const SOLO: Partial<Record<NonNullable<BreakdownTerm['kind']>, LucideIcon>> = {
   proficiency: PROFICIENCY_ICON, expertise: EXPERTISE_ICON, save: SAVE_ICON, ac: Shield, hp: Heart, speed: Footprints, distance: Ruler,
 };
 
-const lucide = (Icon: LucideIcon) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />;
+const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL, dim && 'opacity-50')} />;
 
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
 export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
@@ -96,10 +96,10 @@ const PictureIcon = ({ src }: { src: string }) => (
 );
 
 /** A term's symbol, or null where it has none (its name stands alone). */
-export function symbolOf(term: BreakdownTerm): ReactNode {
+export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   const spec = symbolSpec(term);
   if (!spec) return null;
-  if ('lucide' in spec) return lucide(spec.lucide);
+  if ('lucide' in spec) return lucide(spec.lucide, dim);
   if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
   if ('picture' in spec) return <PictureIcon src={spec.picture} />;
   if ('die' in spec) return <DieIcon face={spec.die} size={14} className={SYMBOL} />;
@@ -117,7 +117,7 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
   // A die's dice are a figure like an amount: bold, in ink.
-  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term)}{term.label}</span>;
+  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */
