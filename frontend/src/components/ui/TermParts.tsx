@@ -76,15 +76,17 @@ export function TermPart({ term }: { term: BreakdownTerm }) {
 
 /**
  * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
- * caller's (the value the terms add up to). The sentence stays the accessible name.
+ * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
+ * of the terms stays the accessible name.
  */
-export default function TermParts({ terms, before, className }: { terms: readonly BreakdownTerm[]; before?: ReactNode; className?: string }) {
+export default function TermParts({ terms, before, after, className }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string }) {
   return (
     <p className={cn('parts-line text-sm', className)}>
       <span className="sr-only">{termsText(terms)}</span>
       <span className="library-row-parts" aria-hidden="true">
         {before != null && <span>{before}</span>}
         {terms.map((term, i) => <span key={`${term.label}-${i}`}><TermPart term={term} /></span>)}
+        {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
     </p>
   );

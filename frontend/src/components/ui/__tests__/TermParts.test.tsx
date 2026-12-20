@@ -50,6 +50,11 @@ describe('TermParts', () => {
     expect(fire.querySelector('svg')).not.toBeNull();
   });
 
+  it('puts the caller\'s parts before and after the terms', () => {
+    const { container } = render(<TermParts terms={[{ label: 'Proficiency', amount: 3, kind: 'proficiency' }]} before="To hit" after={['Bless +1d4']} />);
+    expect([...container.querySelectorAll('.library-row-parts > span')].map((n) => n.textContent)).toEqual(['To hit', 'Proficiency +3', 'Bless +1d4']);
+  });
+
   it('puts the symbols of AC, HP, speed and distance before their names', () => {
     const terms: BreakdownTerm[] = ['ac', 'hp', 'speed', 'distance'].map((kind) => ({ label: kind, amount: 1, kind: kind as BreakdownTerm['kind'] }));
     const { container } = render(<TermParts terms={terms} />);
