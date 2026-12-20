@@ -224,6 +224,12 @@
       "permanentAfterFull": true,
       "permanent": true,
       "spellLevel": 9,
+      "creature": {
+        "challengeRating": "form CR 9109",
+        "creatureType": "form creatureType 9110",
+        "statBlock": "form statBlock 9111",
+        "imageUrl": "form creature imageUrl 9112"
+      },
       "looks": [
         {
           "tokenId": "form tokenId 9107",
