@@ -544,6 +544,14 @@ describe('Flaming Sphere', () => {
     expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(8, 2).x, anchorY: centre(8, 2).y });
   });
 
+  it('moves exactly its 30 feet from a grid line too: a sphere placed on an intersection keeps its place in the square', async () => {
+    await concentrateOn('Flaming Sphere');
+    // An even span (a 5 ft radius sphere is 10 ft across) is placed on an intersection by the snap rule (areaGeometry.ts).
+    const { id } = await call(player, 'area:add', { mapId, area: { ...sphere(2, 2), anchorX: centre(2, 2).x - 25 } });
+    expect(await moveTo(id!, 12, 2)).toMatchObject({ ok: true, moved: true, result: { movedFt: 30 } });
+    expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(2, 2).x - 25 + 6 * 50, anchorY: centre(2, 2).y });
+  });
+
   it('rams a creature: the creature saves against its damage, and it stops moving this turn', async () => {
     await concentrateOn('Flaming Sphere');
     await setTokens([brann(), tok('cultist', 5, 2)]);
