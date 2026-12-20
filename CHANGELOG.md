@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (advantage mark)
+- The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
+
 ### Added (the table answers and applies a combat event)
 - A save the server asks of a player's creature comes up as a card, on the table page and on the character's play page: who casts what, the DC where the campaign shows it, the own bonus, "Roll save" and "Let it fail". Where the campaign rolls its dice at the table the d20 can be typed in. A save with a choice of ability starts on the best bonus. Several creatures are asked one after the other.
 - The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said once, "not set" beside it in its row.

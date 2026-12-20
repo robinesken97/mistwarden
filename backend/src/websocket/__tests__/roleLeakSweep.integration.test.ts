@@ -1055,6 +1055,51 @@ describe('a roll for a creature some member is not sent', () => {
 });
 
 /**
+ * The mode arrow (`roll.mode`, #470): an attack rolled as 2d20kh1. It is part of the roll, so it goes only where the roll
+ * goes: the GM, and each member who is sent the event (the actor masked for those sent the target only); a secret event
+ * (the GM's and the actor's controller's alone) reaches no member. A copy with a `mode` but no roll total is a leak.
+ */
+describe('an attack with advantage by a creature some members are not sent', () => {
+  type Sent = CombatEventSent & { roll?: { total?: number; mode?: string } };
+  const ADV = '2d20kh1+5';
+  let open = '';
+  let secretId = '';
+  const copies = (who: Who, id: string) => combatEvents(heard[who], id) as Sent[];
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', { ...attack('orc', 'pc', 110), roll: { expression: ADV } });
+    expect(asked).toMatchObject({ ok: true });
+    open = asked.eventId!;
+    const secret = await ask('gm', 'combat.request', { ...attack('orc', 'bob', 110, { secret: true }), roll: { expression: ADV } });
+    expect(secret).toMatchObject({ ok: true });
+    secretId = secret.eventId!;
+    await until(() => !!last('gm', open)?.roll && !!last('gm', secretId)?.roll, 'the GM\'s two attack rolls');
+    await barrier();
+  });
+
+  it('is sent to the GM with its mode, and to a member with a roll beside it, so the checks below are meaningful', () => {
+    expect((last('gm', open) as Sent).roll?.mode).toBe('advantage');
+    expect((last('gm', secretId) as Sent).roll?.mode).toBe('advantage');
+    expect(MEMBERS.some((who) => copies(who, open).some((c) => c.roll?.mode === 'advantage'))).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s is sent a mode only on a copy that holds the roll, and none of the secret attack', (who) => {
+    for (const copy of copies(who, open)) if (copy.roll?.mode !== undefined) expect(typeof copy.roll.total).toBe('number');
+    expect(copies(who, secretId)).toEqual([]);
+  });
+});
+
+/**
  * The count of turns a combat event's actor had begun when it was made (`actorTurnsBegun`, for pushGrants.ts
  * casterTurnBegan): stored with the event and the GM's, never a member's, so no player is told when a creature's turn began.
  */

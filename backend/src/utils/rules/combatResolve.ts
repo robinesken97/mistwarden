@@ -83,11 +83,11 @@ export function zeroConsequence(before: HitPoints | null, amount: number, rule: 
   return rule === 'character' || knockOut ? 'down' : 'killed';
 }
 
-/** Advantage or disadvantage: a roll whose d20 term is 2d20 keeping the highest or the lowest one (the log's mode arrow); null for every other roll. */
+/** Advantage or disadvantage: a roll whose d20 term is 2d20 keeping the highest (or dropping the lowest) or the other way round (the log's mode arrow); null for every other roll. */
 export function d20Mode(breakdown: { rolls?: ReadonlyArray<{ type?: string; sides?: number; count?: number; modifier?: string; modifierCount?: number }> } | null | undefined): 'advantage' | 'disadvantage' | null {
   const d20 = breakdown?.rolls?.find((r) => r.type === 'dice' && r.sides === 20);
   if (d20?.count !== 2 || d20.modifierCount !== 1) return null;
-  return d20.modifier === 'kh' ? 'advantage' : d20.modifier === 'kl' ? 'disadvantage' : null;
+  return d20.modifier === 'kh' || d20.modifier === 'dl' ? 'advantage' : d20.modifier === 'kl' || d20.modifier === 'dh' ? 'disadvantage' : null;
 }
 
 /** The kept d20 of a roll's breakdown (utils/dice-parser.ts RollResult): the first d20 term's kept die, null where the roll had none. */
