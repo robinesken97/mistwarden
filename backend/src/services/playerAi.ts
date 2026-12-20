@@ -95,7 +95,7 @@ export async function visibleLog(campaignId: string, userId: string, isGM: boole
     ...messages.map((m) => ({ at: m.createdAt, text: `${m.type === 'SYSTEM' ? 'System' : m.user?.displayName ?? 'Someone'}: ${gmLineFor(m, isGM).content}` })),
     ...rolls.filter((r) => (!cleared || r.rolledAt > cleared) && !keptFrom.has(r.id)).map((r) => ({
       at: r.rolledAt,
-      text: `${rollAsSentTo(r, userId, isGM).characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${r.purpose ? ` (${r.purpose})` : ''}: ${r.result}`,
+      text: ((sent) => `${sent.characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${sent.purpose ? ` (${sent.purpose})` : ''}: ${r.result}`)(rollAsSentTo(r, userId, isGM)),
     })),
   ]
     .sort((a, b) => a.at.getTime() - b.at.getTime())

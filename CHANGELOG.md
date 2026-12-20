@@ -38,6 +38,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A spell row under a class list leaves out the level where the level filter says it, or the list has one level. An opened row stays open when a search or filter moves its group; a spell that stands under two classes names the class in its buttons. The chosen row of a single pick has its check centred in the button column and 16 px under its head. The first group stands 20 px under the list's hairline, as the filter row's words stand over it.
 - Dev pages: `/dev/modal-x?c=wide` (a wide dialog with two buttons), the level-up sample refuses a spell chosen already.
 
+### Fixed (a roll names its creature per reader)
+- A roll made for a creature names it to each member as the combat event names its actor: a member the map does not send that creature reads "Unknown creature", and the name comes out of the roll's purpose and label as a whole word. Live, in the dice history, after a rejoin and in the players' AI summary alike; a member who joins later reads it unnamed too. The export holds no rolls and stays the GM's.
+- The roller and the GM read the roll as before. An obscured creature a player controls keeps its name on that player's own roll, and in the combat event where their map sends them its token. A GM's own public roll that is no combat roll goes out as the GM made it.
+- A player character every member reads keeps its name, on its rolls and in the combat event, masked where the member is not sent its token; a hidden, obscured, name-hidden or spirit token of it stays "Unknown creature".
+- Turning "Players see AC and DC" on or off during a session sends the map's spell areas again, with or without their DC.
+- A player sees the DC of a spell area their own character concentrates on, also where the GM placed it.
+
 ### Added (the combat log reads the server's combat events)
 - The Dice tab and the sheet's roll log show a combat event the server sends as one entry: who acts with what, then each target with its roll, outcome and damage, the rolls folded in and not listed twice. Nothing in the app sends such an event yet.
 - A GM who hides secret rolls no longer reads a creature's secret save out of an event, in both logs.
