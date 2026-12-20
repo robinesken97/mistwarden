@@ -998,7 +998,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
-            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollAttack : undefined} live={live} />
+            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
         </div>
 
         <div className={SHEET_COLUMN}>
@@ -1075,7 +1075,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         state: (
           <>
             <section>
-              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Conditions</span>{conditionsEdit}</h3>
+              <SheetHead icon={Eye} end={conditionsEdit}>Conditions</SheetHead>
               {conditionLines(true)}
             </section>
             {activeEffects()}

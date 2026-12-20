@@ -19,3 +19,8 @@ export function dieForExpression(expression: string): DieFace | null {
 export function formatFormula(expression: string): string {
   return expression.replace(/\s*([+-])\s*/g, ' $1').trim();
 }
+
+/** `1d6+3` as `1d6 + 3`, the way a sentence reads it (an attack's "Hit: 1d6 + 3 piercing damage", as a creature's stat block writes it). */
+export function formulaInWords(expression: string): string {
+  return expression.replace(/\s*([+-])\s*/g, ' $1 ').trim();
+}

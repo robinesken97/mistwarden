@@ -25,6 +25,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
@@ -320,8 +321,8 @@ const AttackEntry: React.FC<{
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
         <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
-        {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
-        {properties.length > 0 && <> {properties.join(', ')}.</>}
+        {attack.damageRoll && <> Hit: {formulaInWords(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+        {properties.length > 0 && <> {capital(properties.join(', '))}.</>}
         {attack.notes && <> {attack.notes}</>}
         {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
       </p>
@@ -395,6 +396,8 @@ const AttackEntry: React.FC<{
     </div>
   );
 };
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const STANDARD_NAMES = <span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span>;
 
@@ -474,7 +477,6 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
         </section>
       )}
-      </section>
       {(reactions.length > 0 || form?.reactions) && (
         <section>
           <SheetHead icon={<ElementIcon name="reaction" size={20} />}>Reactions</SheetHead>

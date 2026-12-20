@@ -124,7 +124,7 @@ const TAMSIN: FifthEditionCharacterData = {
   inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Leather Armor', equipped: true }, { name: 'Druidic Focus' }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
   spellcasting: {
-    ability: 'wisdom', spellSlots: { 1: { total: 4, used: 1 }, 2: { total: 3, used: 0 }, 3: { total: 2, used: 1 } },
+    ability: 'wisdom', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
     spells: [
       { name: 'Druidcraft', level: 0, school: 'transmutation' }, { name: 'Shillelagh', level: 0, school: 'transmutation' },
       { name: 'Cure Wounds', level: 1, school: 'evocation', prepared: true }, { name: 'Entangle', level: 1, school: 'conjuration', prepared: true }, { name: 'Moonbeam', level: 2, school: 'evocation', prepared: true },

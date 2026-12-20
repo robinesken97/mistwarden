@@ -302,10 +302,10 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       {note && <Hint>{note}</Hint>}
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title's line (index.css .sheet-title + *); empty, it adds nothing. */}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote ? cn(CAP, note && 'mt-3') : 'mt-0!')}>{live?.equipNote}</p>
-      <div className={cn(live?.equipNote || note ? 'mt-6' : 'mt-3', note && OUT_OF_USE)}>
+      <div className={live?.equipNote || note ? 'mt-6' : 'mt-3'}>
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
-            <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>
+            <ul className={cn(live && 'select-rows', note && OUT_OF_USE)}>{rows.map(renderRow)}</ul>
           </RowGroup>
         ))}
       </div>

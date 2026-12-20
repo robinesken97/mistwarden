@@ -7,13 +7,14 @@
 import type { ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Dices, Eye, Footprints, PawPrint, Shield, Zap } from 'lucide-react';
+import { Award, CirclePlus, Dices, Eye, Footprints, PawPrint, Shield, Sword, Target, Zap, type LucideIcon } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
-import { SHEET_COLUMN, SHEET_TITLE, SHEET_TITLE_TEXT } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
@@ -263,16 +264,17 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
       ))}
     </div>
   );
-  const section = (title: string, body: ReactNode, className?: string) => body && (
+  // The sheet's one section head, with the symbol the sheet gives the same part (Target: All skills, Award: Features & traits, the turn card's plus: a bonus action).
+  const section = (title: string, icon: LucideIcon, body: ReactNode, className?: string) => body && (
     <section className={className}>
-      <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>{title}</span></h3>
+      <SheetHead icon={icon}>{title}</SheetHead>
       {body}
     </section>
   );
   const more = (
     <>
-      {section('All Skills', parts.skills, 'sheet-ends-in-skills')}
-      {section('Traits', entries(b.traits))}
+      {section('All skills', Target, parts.skills, 'sheet-ends-in-skills')}
+      {section('Traits', Award, entries(b.traits))}
     </>
   );
   return (
@@ -315,8 +317,8 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
       <div className="mt-(--sheet-gap) grid gap-x-7 gap-y-(--sheet-gap) @min-[56rem]:grid-cols-2 @min-[56rem]:items-start">
         <div className={SHEET_COLUMN}>
           {parts.actions(entries(b.actions), entries(b.reactions))}
-          {section('Bonus Actions', entries(b.bonusActions))}
-          {section('Legendary Actions', entries(b.legendaryActions))}
+          {section('Bonus actions', CirclePlus, entries(b.bonusActions))}
+          {section('Legendary actions', Sword, entries(b.legendaryActions))}
           {parts.onTurnList && more}
         </div>
         <div className={SHEET_COLUMN}>
