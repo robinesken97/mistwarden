@@ -616,13 +616,13 @@ export function RolledBoxes({ roll: { breakdown }, kind }: { roll: Pick<DiceRoll
           const isCrit = crit !== null && kept[i] && face === crit.face;
           // cn does not merge classes, so the plain border colour is left
           // off a marked die: the stylesheet order would decide otherwise.
-          const marked = isCrit || (mode !== null && kept[i]);
+          const marked = isCrit || (mode !== null && group.sides === 20 && kept[i]);
           return (
             <DieBox
               key={`${g}-${i}`}
               className={cn(
                 !marked && 'border border-ink/20',
-                mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
+                mode && group.sides === 20 && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                 !kept[i] && 'text-ink-muted line-through',
                 isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
                 isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'
