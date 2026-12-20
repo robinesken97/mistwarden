@@ -117,7 +117,7 @@ import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInArea, turnEndStand, withinTurnEndReach, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -2783,6 +2783,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             hoverExact: aoeAltHeldRef.current || !aoeSnap,
             feetPerSquare: currentMap.feetPerSquare ?? 5,
             coneRule,
+            turnEnd: areaChoices.effect === 'damage' && areaChoices.damageWhen === 'turnEnd',
             avoid: aoeAvoidRef.current,
           }, viewport);
         }
@@ -2891,7 +2892,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, areaChoices.effect, areaChoices.damageWhen, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3023,7 +3024,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // gives away nothing the map does not show.
   const areaCovers = useMemo(
     () => (selectedArea && areaFrame && currentMap
-      ? tokensInArea(drawnTokens, areaPath(selectedArea, areaFrame).outline, gridFrame(currentMap))
+      // A turnEnd area (Flaming Sphere) lists what its dice meet: the creatures within its reach, counted as the server counts them.
+      ? (turnEndStand(selectedArea, areaFrame)
+        ? drawnTokens.filter((t) => withinTurnEndReach(selectedArea, t, areaFrame))
+        : tokensInArea(drawnTokens, areaPath(selectedArea, areaFrame).outline, gridFrame(currentMap)))
       : []),
     [selectedArea, areaFrame, currentMap, drawnTokens]
   );
@@ -3050,7 +3054,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const areaAt = (point: { x: number; y: number }) => {
     if (!areaFrame) return null;
     const shown = mapAreas.areas.filter((a) => ((isGM && !previewing) || (a.audience === 'ALL' && !a.hiddenFromPlayers)) && areaDrawn(a, areaShow));
-    for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(areaPath(shown[i], areaFrame).outline, point)) return shown[i];
+    for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(placedAreaPath(shown[i], areaFrame).hit, point)) return shown[i];
     return null;
   };
 
@@ -6229,7 +6233,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
-        const box = areaBounds(areaPath(selectedArea, areaFrame).outline);
+        const box = areaBounds(placedAreaPath(selectedArea, areaFrame).hit);
         return (
           <AreaCardFloat
             key={selectedArea.id}

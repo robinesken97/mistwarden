@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (the Flaming Sphere stands in a square, and is drawn as what it hits)
+- A Flaming Sphere (any `turnEnd` area) stands in one square: it is placed, previewed (Alt or Snap off too) and moved to the middle of the square, never on a grid line or part-way in. It used to be drawn as a 10 ft circle round whatever point it was dropped on, while its dice went to everyone within 5 ft of the square that point lay in, so creatures outside the circle were hit and some inside were not.
+- The map draws it as the sphere in its square (5 ft across) with its reach, the 3 x 3 squares the dice meet, as a quiet outline round it; the same for the placing preview and the square Move would stop in. Tapping it picks it anywhere in its reach, and the **Covers** list names the creatures the dice meet (a large one by its nearest square), as the server counts them.
+- Areas stored earlier on a grid line or mid-square keep working: the square the anchor lies in stays the truth, drawn there; Move puts them into the middle of the square they stop in. Moonbeam keeps its place in its square as it moves (as before). Hex maps are as they were.
+- Dev page `/dev/sphere-square` (dev builds only) shows the five states.
+
 ### Changed (the spell area card stays off its area, and Move draws the picked square)
 - The tapped area's card stands below its area, else above it, else beside it, else where it covers least of it, always inside the canvas and beside the tool rail; after a move it takes its place again, so it no longer lies over the area's new square. It keeps its side while Move is armed or a pointer is down, so it never jumps under a finger. The area's name plate counts as part of the area.
 - On a map narrower than 480 px the card docks across the edge farther from the area when idle too (it did only while armed), by the same rule: kept while armed or a pointer is down, chosen again after. A docked card is held to the room between its edge and the area (it scrolls, never under 160 px high), so it does not reach over the area.

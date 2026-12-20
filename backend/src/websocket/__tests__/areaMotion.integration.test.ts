@@ -415,6 +415,13 @@ describe('Moonbeam (P8)', () => {
     expect(await moveTo(id, 19, 2)).toMatchObject({ ok: true, moved: true });
   });
 
+  it('keeps its place in its square as it moves (only a turnEnd area is put in the middle of one)', async () => {
+    const { id } = await beam(2, 2);
+    await prisma.mapArea.update({ where: { id }, data: { anchorX: centre(2, 2).x - 25 } });
+    expect(await moveTo(id, 12, 2)).toMatchObject({ ok: true, moved: true });
+    expect(await prisma.mapArea.findUniqueOrThrow({ where: { id } })).toMatchObject({ anchorX: centre(12, 2).x - 25, anchorY: centre(12, 2).y });
+  });
+
   it('stops before a wall', async () => {
     await setTokens([brann(), tok('cultist', 15, 15)]);
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 1000, type: 'wall' }]) } });
@@ -544,12 +551,43 @@ describe('Flaming Sphere', () => {
     expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(8, 2).x, anchorY: centre(8, 2).y });
   });
 
-  it('moves exactly its 30 feet from a grid line too: a sphere placed on an intersection keeps its place in the square', async () => {
+  it('is placed in the middle of the square its anchor lies in, whether it was dropped on a grid line, mid-square or freely (Alt)', async () => {
     await concentrateOn('Flaming Sphere');
-    // An even span (a 5 ft radius sphere is 10 ft across) is placed on an intersection by the snap rule (areaGeometry.ts).
-    const { id } = await call(player, 'area:add', { mapId, area: { ...sphere(2, 2), anchorX: centre(2, 2).x - 25 } });
-    expect(await moveTo(id!, 12, 2)).toMatchObject({ ok: true, moved: true, result: { movedFt: 30 } });
-    expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(2, 2).x - 25 + 6 * 50, anchorY: centre(2, 2).y });
+    for (const [dx, dy, exact] of [[-25, -25, false], [-25, -25, true], [10, -12, true]] as const) {
+      const { id } = await call(player, 'area:add', { mapId, area: { ...sphere(2, 2), anchorX: centre(2, 2).x + dx, anchorY: centre(2, 2).y + dy, exact } });
+      expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({ anchorX: centre(2, 2).x, anchorY: centre(2, 2).y, exact: false });
+    }
+  });
+
+  it('is moved into the middle of the square it stops in, an old one left on a grid line too: exactly its 30 feet', async () => {
+    await concentrateOn('Flaming Sphere');
+    // Stored on an intersection by an earlier version (the square its anchor lies in stays the truth).
+    const old = await prisma.mapArea.create({ data: { ...sphere(2, 2), anchorX: centre(2, 2).x - 25, anchorY: centre(2, 2).y, concentrationOf: charId, mapId, authorId: playerId } });
+    expect(await moveTo(old.id, 12, 2)).toMatchObject({ ok: true, moved: true, result: { movedFt: 30 } });
+    expect(await prisma.mapArea.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ anchorX: centre(8, 2).x, anchorY: centre(8, 2).y });
+  });
+
+  it('answers a preview with the middle of the square it would stop in', async () => {
+    await concentrateOn('Flaming Sphere');
+    const { id } = await place(2, 2);
+    expect(await moveTo(id!, 12, 2, true)).toMatchObject({ ok: true, moved: false, result: { to: { x: 8, y: 2 }, movedFt: 30 } });
+  });
+
+  it('hits all eight neighbours of a moved sphere that end their turn, and none two squares off', async () => {
+    await concentrateOn('Flaming Sphere');
+    const { id } = await place(2, 2);
+    await moveTo(id!, 8, 2);
+    const around = [[7, 1], [8, 1], [9, 1], [7, 2], [9, 2], [7, 3], [8, 3], [9, 3]];
+    await setTokens([brann(15, 15), ...around.map(([x, y], i) => tok(`n${i}`, x, y)), tok('far', 10, 2), tok('farther', 8, 4)]);
+    const told: string[] = [];
+    const hear = (e: AreaDamageEvent) => { if (e.when === 'turnEnd') told.push(e.tokenId); };
+    gm.on('area.damage', hear);
+    for (let i = 0; i < around.length; i++) await onAreaTurn(server.io, campaignId, { prev: `n${i}`, next: 'far', roundWrapped: false });
+    await onAreaTurn(server.io, campaignId, { prev: 'far', next: 'farther', roundWrapped: false });
+    await onAreaTurn(server.io, campaignId, { prev: 'farther', next: 'n0', roundWrapped: false });
+    await sleep(800);
+    gm.off('area.damage', hear);
+    expect([...told].sort()).toEqual(around.map((_, i) => `n${i}`).sort());
   });
 
   it('rams a creature: the creature saves against its damage, and it stops moving this turn', async () => {

@@ -68,7 +68,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
-import { areaLights, areaPath, areaWalls, darknessOutlines, pointInArea, type AreaFrame, type AreaLight, type AreaOutline } from '../utils/areaGeometry';
+import { areaLights, areaPath, areaWalls, darknessOutlines, pointInArea, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline } from '../utils/areaGeometry';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { auraGrantEffect, auraReaches, effectGivesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
@@ -94,9 +94,7 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { spellSaveEffect } from './combatEvents';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
-import { cellAt } from '../utils/tokenCentre';
 import { straightPath } from '../utils/movementCost';
-import { withinReach } from './reactions';
 import { playersSeeing, sightAudience } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
 
@@ -775,10 +773,9 @@ async function pathDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   }
 }
 
-/** Whether a token stands within a `turnEnd` area's reach: its size in feet from the square its anchor lies in. */
+/** Whether a token stands within a `turnEnd` area's reach: its size in feet from the square its anchor lies in (areaGeometry.ts, the rule the page draws). */
 export function withinAreaReach(area: Pick<MapArea, 'anchorX' | 'anchorY' | 'sizeFt'>, token: Pick<Token, 'position' | 'size'>, frame: AreaFrame): boolean {
-  const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
-  return withinReach({ position: cell, size: { width: 1, height: 1 } }, token, area.sizeFt, frame.feetPerSquare);
+  return withinTurnEndReach(area, token, frame);
 }
 
 /** A creature's turn ended: each `turnEnd` area it stands within reach of deals its dice (Flaming Sphere). */

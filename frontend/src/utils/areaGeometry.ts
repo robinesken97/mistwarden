@@ -262,6 +262,65 @@ export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
   }
 }
 
+/**
+ * A `turnEnd` area (Flaming Sphere) stands in ONE square of a square grid, the square its anchor lies in, whatever `exact` says and
+ * wherever in the square the anchor is: its sphere is that square's inscribed circle (5 ft across), and its dice reach `sizeFt`
+ * from the square (3 x 3 squares for 5 ft). `withinTurnEndReach` is the rule; the outlines are what is drawn, picked and listed.
+ * Null for any other area, and on a hex map (shortcut: there the area keeps `areaPath`'s drawing and the square rule as before).
+ */
+export interface TurnEndStand {
+  cell: Pt;
+  centre: Pt;
+  sphere: AreaOutline;
+  reach: AreaOutline;
+}
+
+export function turnEndStand(
+  area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'> & { damageWhen?: string | null; kind?: string },
+  frame: AreaFrame
+): TurnEndStand | null {
+  if (area.damageWhen !== 'turnEnd' || area.kind === 'trigger' || isHexGrid(frame)) return null;
+  const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
+  const centre = cellCentre(cell, frame);
+  const half = (0.5 + Math.max(0, Math.floor(area.sizeFt / frame.feetPerSquare))) * frame.gridSize;
+  const points = [
+    { x: centre.x - half, y: centre.y - half }, { x: centre.x + half, y: centre.y - half },
+    { x: centre.x + half, y: centre.y + half }, { x: centre.x - half, y: centre.y + half },
+  ];
+  return { cell, centre, sphere: { kind: 'circle', centre, radius: frame.gridSize / 2 }, reach: { kind: 'polygon', points } };
+}
+
+/**
+ * Whether a token stands within a `turnEnd` area's reach: a creature next to the square is 5 feet from it, every diagonal one
+ * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in.
+ */
+export function withinTurnEndReach(
+  area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'>,
+  token: { position: Pt; size?: { width: number; height: number } },
+  frame: AreaFrame
+): boolean {
+  const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
+  const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
+  const squares = Math.max(gap(cell.x, token.position.x, token.size?.width ?? 1), gap(cell.y, token.position.y, token.size?.height ?? 1));
+  return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
+}
+
+/**
+ * Where a placed area is drawn and picked: `areaPath`'s outline, but a `turnEnd` area's sphere in its square, and `reach` (the
+ * quiet outline of what its dice meet) where it has one. `hit` is what a tap on the map picks it by.
+ */
+export function placedAreaPath(
+  area: AreaSpec & { damageWhen?: string | null; kind?: string },
+  frame: AreaFrame
+): AreaPath & { reach: AreaOutline | null; hit: AreaOutline } {
+  const stand = turnEndStand(area, frame);
+  if (!stand) {
+    const path = areaPath(area, frame);
+    return { ...path, reach: null, hit: path.outline };
+  }
+  return { outline: stand.sphere, origin: stand.centre, reach: stand.reach, hit: stand.reach };
+}
+
 /** The path calls of a canvas context traceArea makes; written out, so the server's copy needs no DOM types. */
 export interface PathContext {
   beginPath(): void;

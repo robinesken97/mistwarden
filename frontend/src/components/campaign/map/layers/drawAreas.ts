@@ -19,12 +19,12 @@
 
 import type { MapArea } from '@/types/areas';
 import type { AreaElement } from '@/constants/areaLimits';
-import { areaBounds, areaPath, makesDifficult, pointInArea, traceArea, type AreaFrame } from '../aoeGeometry';
+import { areaBounds, makesDifficult, placedAreaPath, pointInArea, traceArea, type AreaFrame, type AreaOutline } from '../aoeGeometry';
 import { hatchArea } from './drawDifficult';
 import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
-import { areaPlateY, areaSizeLabel } from './drawOverlays';
+import { areaPlateY, areaSizeLabel, drawReach } from './drawOverlays';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
 import { drawStateGlyph } from '../stateBadges';
@@ -90,7 +90,7 @@ export function overlayTickMs(areasMoving: boolean, level: number, mist: boolean
  * runs for it, so a map whose areas are off screen or still costs nothing.
  */
 export function areasAnimate(areas: readonly MapArea[], frame: AreaFrame, showGmOnly: boolean, visible: Box | null): boolean {
-  return areas.some((a) => (showGmOnly || a.audience === 'ALL') && moves(a) && overlaps(areaBounds(areaPath(a, frame).outline), visible));
+  return areas.some((a) => (showGmOnly || a.audience === 'ALL') && moves(a) && overlaps(areaBounds(placedAreaPath(a, frame).hit), visible));
 }
 
 export interface AreasLayerState {
@@ -123,7 +123,7 @@ const TRIGGER_INK = 'rgb(205, 196, 240)';
  * its name in an accent tip under it, ", DM only" while the players are not sent it (then only the DM's own view draws it). No effects, no token dots: it
  * marks a square, it is not a zone.
  */
-function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof areaPath>, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
+function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnType<typeof placedAreaPath>, names: boolean, zoom: number, visible: Box | null, selected: boolean): void {
   const box = areaBounds(path.outline);
   if (!overlaps(box, visible)) return;
   ctx.save();
@@ -165,20 +165,20 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
-  const dotAreas: Array<{ outline: ReturnType<typeof areaPath>['outline']; colour: string }> = [];
+  const dotAreas: Array<{ outline: AreaOutline; colour: string }> = [];
   for (const area of state.areas) {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
     if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
     if (state.show && !areaDrawn(area, state.show)) continue;
-    const path = areaPath(area, state.frame);
+    const path = placedAreaPath(area, state.frame);
     if (area.kind === 'trigger') {
       drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
       continue;
     }
     const style = areaStyle(area.element);
-    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.outline, colour: style.stroke });
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, colour: style.stroke });
     const box = areaBounds(path.outline);
-    if (!overlaps(box, state.visible)) continue;
+    if (!overlaps(path.reach ? areaBounds(path.reach) : box, state.visible)) continue;
     ctx.save();
     const now = moves(area) && level < FX_STILL ? state.now : null;
     const started = performance.now();
@@ -214,6 +214,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     }
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
+    if (path.reach) drawReach(ctx, path.reach, style.stroke, zoom);
 
     // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
     // so it leaves the token an aura follows free; over where a cone or line starts.
@@ -222,14 +223,16 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const fontSize = Math.max(10, 12 / zoom);
       const { x: ox, y: oy } = path.origin;
       const round = area.shape === 'sphere' || area.shape === 'cylinder' || area.shape === 'cube';
-      const cx = (box.minX + box.maxX) / 2;
+      // A turnEnd area's plate stands on its reach's top edge, clear of the creatures round its square.
+      const tipBox = path.reach ? areaBounds(path.reach) : box;
+      const cx = (tipBox.minX + tipBox.maxX) / 2;
       // On the bottom edge where the top one would cover a token and its name or leave the map (Robin 18.12., 02a, as drawAoEOverlay).
-      let tipY = box.minY;
+      let tipY = tipBox.minY;
       if (round && state.dotTokens?.length) {
         ctx.font = plateFont(fontSize);
         const w = ctx.measureText(text).width + fontSize * 2.45;
         const tokens = state.dotTokens.map((t) => ({ x: t.x - t.r, y: t.y - t.r, w: t.r * 2, h: t.r * 2 + NAME_PLATE_HEIGHT / zoom }));
-        tipY = areaPlateY(box.minY, box.maxY, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize);
+        tipY = areaPlateY(tipBox.minY, tipBox.maxY, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize);
       }
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
       drawMapTip(ctx, text, round ? cx : ox, round ? tipY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
@@ -278,7 +281,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
  */
 export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame }, viewport: Viewport): void {
   const style = areaStyle(state.area.element);
-  const { outline } = areaPath({ ...state.area, anchorX: state.to.x, anchorY: state.to.y }, state.frame);
+  const { outline, reach } = placedAreaPath({ ...state.area, anchorX: state.to.x, anchorY: state.to.y }, state.frame);
   const px = 1 / viewport.zoom;
   ctx.save();
   traceArea(ctx, outline);
@@ -289,4 +292,5 @@ export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area:
   ctx.strokeStyle = style.stroke;
   ctx.stroke();
   ctx.restore();
+  if (reach) drawReach(ctx, reach, style.stroke, viewport.zoom);
 }
