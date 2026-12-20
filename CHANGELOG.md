@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (the Flaming Sphere stands in a square, and is drawn as what it hits)
+- A Flaming Sphere (any `turnEnd` area) stands in one square: it is placed, previewed (Alt or Snap off too) and moved to the middle of the square, never on a grid line or part-way in. It used to be drawn as a 10 ft circle (round the point it was dropped on with Alt or Snap off, else round the middle of its square), while its dice went to everyone within 5 ft of the square that point lay in (3 x 3 squares), so creatures outside the circle were hit, lopsided where it lay on a grid line.
+- The map draws it as the sphere in its square (5 ft across) with its reach, the 3 x 3 squares the dice meet, as a quiet outline round it; the same for the placing preview and the square Move would stop in. Tapping it picks it anywhere in its reach, and the **Covers** list names the creatures the dice meet (a large one by its nearest square), as the server counts them.
+- This replaces, for the Flaming Sphere, the entry below that says a moved area keeps its place in its square (Moonbeam still does).
+- Areas stored earlier on a grid line or mid-square keep working: the square the anchor lies in stays the truth, drawn there; Move puts them into the middle of the square they stop in. Moonbeam keeps its place in its square as it moves (as before). Hex maps are as they were.
+- Dev page `/dev/sphere-square` (dev builds only) shows the five states.
+
 ### Added (combat events: the weapon, an opportunity attack by hand, the grip)
 - An attack request may name its weapon (`weapon.name`): the event stores it and its attack and damage rolls carry it ("Longsword Attack"), so the log can say what the attack is made with. The name is trimmed; an empty one is refused. It goes where the actor's name goes: a secret event's weapon to the GMs and the actor's controller only, and none to a reader not sent the actor by name: the event leaves it out, and its rolls read "Unknown creature" in its place by the rule a roll names its creature by, live, in the history and after a reload. A name under three characters, which that rule leaves in a roll's text, is on the event alone; its rolls say "Attack".
 - An opportunity attack taken by hand (`reaction: true`, where the campaign's opportunity attacks are manual and no card is offered) spends the actor's reaction on the server. Refused outside a fight, where the card would spend it, and once the reaction is spent (by a card's `reaction.resolve` too); given back on every exit where nothing was rolled (the attack cannot be rolled, or the event cannot be stored).

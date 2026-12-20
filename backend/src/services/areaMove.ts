@@ -31,7 +31,7 @@
  *   rams) is told it stopped `'early'`, with no token id, and a later move
  *   that turn is refused without naming a creature (forcedMove.ts memberSees).
  *
- * Square grids only. Its anchor moves by the squares it walked, so it keeps its place in its square (on an intersection or a centre).
+ * Square grids only. A Flaming Sphere stops in the middle of the square it walked to; any other area's anchor moves by the squares it walked, so it keeps its place in its square (on an intersection or a centre).
  */
 
 import type { Server } from 'socket.io';
@@ -173,11 +173,12 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   const walk = (all: readonly Token[], from: MapArea) => {
     const start = cellAt({ x: from.anchorX, y: from.anchorY }, frame);
     const walked = walkArea(start, target, spell.feet, frame, walls, creaturesOf(all), spell.rams);
-    // The anchor travels the squares walked and keeps its place in its square: a sphere of even span stands on an intersection (areaGeometry.ts), and
-    // putting it in the middle of the square it stops in would move it up to half a square more than the feet said.
+    // A turnEnd area (Flaming Sphere) stands in a square: it stops in the middle of the one it walked to, wherever its anchor lay in the old one.
+    // Any other (Moonbeam) travels the squares walked and keeps its place in its square: putting it in the middle of the square it stops in
+    // would move it up to half a square more than the feet said.
     const a = cellCentre(start, frame);
     const b = cellCentre(walked.to, frame);
-    return { ...walked, anchor: { x: from.anchorX + b.x - a.x, y: from.anchorY + b.y - a.y } };
+    return { ...walked, anchor: from.damageWhen === 'turnEnd' ? b : { x: from.anchorX + b.x - a.x, y: from.anchorY + b.y - a.y } };
   };
 
   // What the actor is sent of it: a creature they are not sent stops it 'early', unnamed.
