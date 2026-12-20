@@ -87,6 +87,14 @@ describe('grantIn', () => {
     expect(grantIn(event({ round: 3, turn: turnOf('ilse') }), 'goblin', 'm1', none, CLOCK)).toBe(OVER);
   });
 
+  it('holds by the turns its caster has begun where the event kept the count: a caster sorted ahead of the current creature keeps it', () => {
+    // Made on the orc's turn of round 1, Ilse (after the goblin) not yet begun; the GM sorts her ahead of the goblin.
+    const counted = event({ turn: turnOf('orc'), actorTurnsBegun: 0 });
+    const sorted = { ...CLOCK, currentTokenId: 'goblin', combatants: ['orc', 'ilse', 'goblin'].map((tokenId) => ({ tokenId })), turnsBegun: { orc: 1, goblin: 1 } };
+    expect(grantIn(counted, 'goblin', 'm1', none, sorted)).toMatchObject({ feet: 10 });
+    expect(grantIn(counted, 'goblin', 'm1', none, { ...sorted, currentTokenId: 'ilse', turnsBegun: { orc: 1, goblin: 1, ilse: 1 } })).toBe(OVER);
+  });
+
   it('every refusal is a sentence ending with a period', () => {
     for (const refusal of [grantIn(event(), 'orc', 'm1', none, CLOCK), grantIn(event({ stage: 'rolled' }), 'goblin', 'm1', none, CLOCK)]) {
       expect(refusal).toMatch(/\.$/);

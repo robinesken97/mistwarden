@@ -627,6 +627,7 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     against: { kind: 'ac' },
     ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null } }),
     ...turnOf(campaignId, table.tokens, mapId),
+    ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),
     secret,
     // A player has no other way to lower a creature's hit points (token.damage is the GM's, a token's `hp` a GM-only
