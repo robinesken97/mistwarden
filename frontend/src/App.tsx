@@ -53,6 +53,7 @@ const DialogAirDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Di
 const HeadsXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HeadsX')) : null;
 const ModalXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ModalX')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
+const SphereSquare     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SphereSquare')) : null;
 const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ForcedMove')) : null;
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
@@ -240,6 +241,7 @@ function App() {
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
+          {SphereSquare && <Route path="/dev/sphere-square" element={<SphereSquare />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}
           {HandDamage && <Route path="/dev/hand-damage" element={<HandDamage />} />}
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}

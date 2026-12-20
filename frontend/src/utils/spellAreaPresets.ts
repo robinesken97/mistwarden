@@ -137,7 +137,7 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'blade barrier': { area: line(100), difficult: true, wall: { blocksSight: false, blocksMovement: false } },
   'prismatic wall': { area: line(90), effect: 'none', damage: null, wall: { blocksSight: true, blocksMovement: true } },
   // The caster moves it 30 ft as a bonus action (backend services/areaMove.ts); its dice meet a creature that ends its
-  // turn within 5 ft of it, or that it rams. The 5 ft is its reach from its square, drawn as a 5 ft radius.
+  // turn within 5 ft of it, or that it rams. The 5 ft is its reach from its square: the sphere is drawn in the square, its 3 x 3 reach round it.
   'flaming sphere': { area: sphere(5), element: 'fire', damageWhen: 'turnEnd', damage: { dice: '2d6', type: 'fire', save: 'dex' } },
   // Areas around the caster, or of a set size, the seed's reading leaves out.
   'holy aura': { area: sphere(30) },
