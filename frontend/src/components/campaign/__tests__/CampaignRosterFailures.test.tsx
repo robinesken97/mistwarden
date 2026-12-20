@@ -51,7 +51,7 @@ it('says the roster could not be loaded, and loads it again on Try again', async
   getCampaignCharacters.mockRejectedValueOnce(refusal('Too many requests, please slow down'));
   render(<CampaignRoster />);
   expect(await screen.findByText('The roster could not be loaded.')).toBeInTheDocument();
-  expect(screen.queryByText('No members yet')).not.toBeInTheDocument();
+  expect(screen.queryByText('No members yet.')).not.toBeInTheDocument();
   expect(screen.getByText('Too many requests, please slow down')).toBeInTheDocument();
 
   getCampaignCharacters.mockResolvedValueOnce({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)] });
