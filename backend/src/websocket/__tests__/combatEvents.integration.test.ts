@@ -476,6 +476,93 @@ describe('a player\'s attack', () => {
   });
 });
 
+/**
+ * An attack whose targets all miss leaves the GM nothing to decide: it goes straight to `applied`, for a player's event
+ * too and whatever the effects automation. Its copies never say `resolved` (the GM's page would show a result card for
+ * it), and the miss stays in every member's log. A hit, and an outcome the server could not decide, still wait.
+ */
+describe('an attack that misses every target', () => {
+  /** A total of 1 against the orc's Armor Class 87, never a natural 20. */
+  const miss = { ...attack, roll: { expression: '1d1+0' } };
+  const stages = (who: Who, id: string) => eventsOf(who, id).map((e) => e.stage);
+
+  it.each(['suggest', 'auto', 'manual'])('a player\'s is applied at once under effects %s: no copy says resolved, the DM\'s Apply is refused, the miss is in every log', async (effects) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
+    const { eventId } = await ask('alice', 'combat.request', { ...miss, mapId });
+    await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'applied'), 'the applied event, to every member');
+    await quiet();
+    for (const who of WHO) {
+      expect(stages(who, eventId!)).toEqual(['applied']);
+      expect(last(who, eventId!)?.targets[0]).toMatchObject({ outcome: 'miss' });
+    }
+    expect(last('gm', eventId!)?.targets[0]).not.toHaveProperty('damage');
+    expect(await ask('gm', 'combat.apply', { eventId })).toEqual({ ok: false, error: 'That event is applied already' });
+    expect((await tokenOnMap('orc')).hp?.current).toBe(9887);
+    // The attack roll is in the dice history as before; no damage was rolled.
+    expect(await prisma.diceRoll.count({ where: { combatEventId: eventId } })).toBe(1);
+  });
+
+  it.each(['suggest', 'manual'])('the GM\'s own is applied at once under effects %s, where a hit waits for the Apply', async (effects) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
+    const missed = await ask('gm', 'combat.request', { ...miss, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+    const hit = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
+    await until(() => last('gm', missed.eventId!)?.stage === 'applied' && last('gm', hit.eventId!)?.stage === 'resolved', 'both events');
+    expect(stages('gm', missed.eventId!)).toEqual(['applied']);
+    await quiet();
+    expect(last('gm', hit.eventId!)?.stage).toBe('resolved');
+  });
+
+  it('a player\'s hit, and an outcome the server could not decide (no Armor Class), still wait for the DM', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'post', name: 'Post', position: { x: 6, y: 6 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null }]) } });
+    const hit = await ask('alice', 'combat.request', { ...attack, mapId });
+    const unknown = await ask('alice', 'combat.request', { ...miss, mapId, targetTokenId: 'post' });
+    await until(() => last('gm', hit.eventId!)?.stage === 'resolved' && last('gm', unknown.eventId!)?.stage === 'resolved', 'both waiting');
+    expect(last('gm', unknown.eventId!)?.targets[0].outcome).toBeNull();
+    await quiet();
+    expect([last('gm', hit.eventId!)?.stage, last('gm', unknown.eventId!)?.stage]).toEqual(['resolved', 'resolved']);
+  });
+
+  it('a player\'s secret miss is applied at once, sent to the GM and its player alone', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { ...miss, mapId, secret: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied' && last('alice', eventId!)?.stage === 'applied', 'the applied event');
+    await quiet();
+    expect([stages('gm', eventId!), stages('alice', eventId!)]).toEqual([['applied'], ['applied']]);
+    for (const who of ['bob', 'carl', 'spec'] as const) expect(eventsOf(who, eventId!)).toEqual([]);
+  });
+
+  it('a ray of a cast that misses is applied while a later ray of its group that hits waits for the DM', async () => {
+    const ray = { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+0' }, damage: { expression: '1d1+5', parts: [{ expression: '1d1+5', type: 'fire' }] }, spell: { name: 'Scorching Ray', slotLevel: 2 } };
+    const first = await ask('alice', 'combat.request', ray) as { ok: boolean; eventId?: string; groupId?: string };
+    expect(first).toMatchObject({ ok: true });
+    await until(() => last('gm', first.eventId!)?.stage === 'applied', 'the first ray applied');
+    const second = await ask('alice', 'combat.request', { ...ray, roll: { expression: '1d1+109' }, groupId: first.groupId }) as { ok: boolean; eventId?: string; groupId?: string };
+    expect(second).toMatchObject({ ok: true, groupId: first.groupId });
+    await until(() => last('gm', second.eventId!)?.stage === 'resolved', 'the second ray waiting');
+    expect(stages('gm', first.eventId!)).toEqual(['applied']);
+    expect(await ask('gm', 'combat.apply', { eventId: second.eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', second.eventId!)?.stage === 'applied', 'the second ray applied');
+    expect((await tokenOnMap('orc')).hp?.current).toBe(9884);
+  });
+
+  it('is sent again as applied after a reload while its round runs (the log keeps it), never as a result to apply', async () => {
+    setState(campaignId, { active: true, round: 3, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', mapId, name: 'Aldra', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: pcId }] });
+    try {
+      const { eventId } = await ask('alice', 'combat.request', { ...miss, mapId });
+      await until(() => last('gm', eventId!)?.stage === 'applied' && last('carl', eventId!)?.stage === 'applied', 'the applied event');
+      const before = { gm: eventsOf('gm', eventId!).length, carl: eventsOf('carl', eventId!).length };
+      sockets.gm.emit('reactions.request_state');
+      sockets.carl.emit('reactions.request_state');
+      await until(() => eventsOf('gm', eventId!).length > before.gm && eventsOf('carl', eventId!).length > before.carl, 'the event again');
+      for (const who of ['gm', 'carl'] as const) {
+        expect(stages(who, eventId!).every((stage) => stage === 'applied')).toBe(true);
+        expect(last(who, eventId!)).toMatchObject({ round: 3, targets: [{ outcome: 'miss' }] });
+      }
+    } finally {
+      clearState(campaignId);
+    }
+  });
+});
+
 describe('what 0 hit points does to a sheet', () => {
   /** An orc's hit takes `target`'s sheet from 5 hit points to 0: what the GM's event proposes for it. */
   async function dropped(sheetId: string, target: string, npc: boolean | null): Promise<string | undefined> {

@@ -250,6 +250,13 @@ describe('the GM\'s cards', () => {
       return { ...r, kind: 'attack', spell: undefined, against: { kind: 'ac' }, roll: { rollId: null, total: 20, face: 14 }, targets: [{ ...r.targets[0], ac: 15, outcome: 'hit' }], ...over } as unknown as CombatEventSent;
     };
 
+    it('raises no card for a player\'s attack that missed: the server sends it applied, with nothing to decide', () => {
+      store().eventArrived(attack({ stage: 'applied', targets: [{ creature: creature('orc', 'Grak'), ac: 15, outcome: 'miss' }] } as Partial<CombatEventSent>));
+      gm({ effects: 'suggest' });
+      expect(screen.queryByRole('region')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
     it('names the weapon only where the server sent it', () => {
       store().eventArrived(attack({ weapon: { name: 'Longsword' } }));
       gm();

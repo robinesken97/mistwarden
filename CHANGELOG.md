@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (a missed attack waits for nobody)
+- An attack whose targets all miss goes straight to applied, a player's too and whatever the Effects rule: there is nothing for the DM to apply, so no result card waits for "Done". The miss stays in every log; a hit, and a target the server could not decide, still wait for the DM. The Rules tab's Effects note says so.
+
 ### Fixed (block heads start on the content line)
 - A block header's icon (Inventory, Equipment) starts with its ink on the content's left line, as the words under it do, where the icon's own air used to put the ink 0.8 to 3.3 px right (2.5 px for the Backpack and the Shield). The icon's ink box is read from its geometry (`ui/inkInset.ts`); the whole head (icon, the 8 px gap, the words) moves left by that inset. The action sheet's rows are not changed yet: the same fix there grows the gap from the icon to the words (see the PR).
 
