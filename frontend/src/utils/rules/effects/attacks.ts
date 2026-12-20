@@ -573,6 +573,12 @@ export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier
   return out;
 }
 
+/**
+ * SRD 5.1, Rogue, Sneak Attack: the attack must use a finesse or a ranged weapon. Read from the attack's own properties and range, as the
+ * Actions list reads them (a weapon with range beyond 10 feet is ranged); a melee weapon that is only thrown does not count, an unarmed strike never.
+ */
+export const canSneakAttack = (attack: OptionAttack): boolean => attackFits(attack, 'ranged') || (attack.properties ?? []).some((p) => p.trim().toLowerCase() === 'finesse');
+
 /** The rules the sheet's `attackIgnore` modifiers set aside on this attack (no disadvantage at long range, cover ignored), each once, with the source that sets it aside. */
 export function attackIgnores(attack: OptionAttack, mods: readonly SourcedModifier[]): Array<{ ignore: AttackIgnore; from: string }> {
   const out: Array<{ ignore: AttackIgnore; from: string }> = [];
@@ -594,6 +600,8 @@ export interface AttackReach {
   range?: { normal: number; long: number };
   /** The rules set aside on it (attackIgnores). */
   ignore?: AttackIgnore[];
+  /** Whether Sneak Attack can ride on it: a finesse or a ranged weapon (canSneakAttack). Absent: not known. */
+  sneakWeapon?: boolean;
 }
 
 export function attackReach(attack: OptionAttack): AttackReach {
