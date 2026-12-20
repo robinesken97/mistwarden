@@ -37,6 +37,17 @@ describe('movedInto', () => {
     expect(movedInto(square, frame, one, { x: 8, y: 10 }, { x: 12, y: 10 }, true)).toBe(false);
     expect(movedInto(square, frame, one, { x: 2, y: 2 }, { x: 10, y: 10 }, true)).toBe(true);
   });
+  it('follows the path the move took where it names one, not the straight line', () => {
+    // Beside it in a straight line, but the path steps onto it.
+    expect(movedInto(square, frame, one, { x: 8, y: 11 }, { x: 12, y: 11 }, false, [{ x: 9, y: 11 }, { x: 10, y: 10 }, { x: 11, y: 11 }, { x: 12, y: 11 }])).toBe(true);
+    // Across it in a straight line, but the path walks round it.
+    expect(movedInto(square, frame, one, { x: 8, y: 10 }, { x: 12, y: 10 }, false, [{ x: 9, y: 11 }, { x: 10, y: 11 }, { x: 11, y: 11 }, { x: 12, y: 10 }])).toBe(false);
+  });
+
+  it('for a move that starts in it, leaves and comes back in on the way', () => {
+    expect(movedInto(square, frame, one, { x: 10, y: 10 }, { x: 10, y: 10 }, false, [{ x: 11, y: 10 }, { x: 12, y: 10 }, { x: 11, y: 10 }, { x: 10, y: 10 }])).toBe(true);
+    expect(movedInto(square, frame, one, { x: 10, y: 10 }, { x: 12, y: 10 }, false, [{ x: 11, y: 10 }, { x: 12, y: 10 }])).toBe(false);
+  });
 });
 
 describe('who sets it off', () => {

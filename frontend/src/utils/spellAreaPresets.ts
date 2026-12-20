@@ -121,7 +121,7 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   // light of a creature that made its save. The cube itself only marks where it was cast.
   'faerie fire': { effect: 'none', damage: null, tokenLight: { effect: 'dimLight', sizeFt: 10 } },
   // Walls: a line, the DM's, which blocks what the spell's wall blocks. Width 5 ft, the least a line has.
-  // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (here: what enters it).
+  // Opaque, and the side it burns on deals its dice to what ends a turn within 10 ft (backend areaZones.ts fireWalls).
   'wall of fire': { area: line(60), element: 'fire', wall: { blocksSight: true, blocksMovement: false, burningSide: { depthFt: 10, damage: '5d8', damageType: 'fire', saveAbility: 'dex' } } },
   // Ten 10-foot panels in a row.
   'wall of stone': { area: line(100), effect: 'none', damage: null, wall: { blocksSight: true, blocksMovement: true } },
