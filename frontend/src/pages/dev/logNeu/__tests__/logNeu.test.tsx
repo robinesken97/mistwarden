@@ -171,10 +171,14 @@ describe('/dev/log-neu', () => {
       expect(words({ word: 'rows' })).toEqual(['fire', 'fire', 'fire', 'fire', 'fire']);
     });
 
-    it('numbers are bold once the hit points are changed, regular before', () => {
-      const bold = (container: HTMLElement) => [...act(container, 'event:ev-fire').querySelectorAll('[data-number]')].map((n) => n.hasAttribute('data-applied'));
-      expect(bold(list().container)).toEqual([false, false, false, false, false]);
+    it('a row\'s number is bold once the hit points are changed, regular before; the head\'s is the roll, bold but where it stands for a lone target not changed yet', () => {
+      const bold = (container: HTMLElement, key = 'event:ev-fire') => [...act(container, key).querySelectorAll('[data-number]')].map((n) => n.hasAttribute('data-applied'));
+      expect(bold(list().container)).toEqual([true, false, false, false, false]);
       expect(bold(list({}, { applied: true }).container)).toEqual(Array(7).fill(true));
+      const { events, rolls } = fight('gm');
+      const hit = events['ev-hit'];
+      const open = { ...events, 'ev-hit': { ...hit, targets: [{ ...hit.targets[0], damage: { amount: 17, applied: false, defenses: [] } }] } };
+      expect(bold(render(<Fight events={open} rolls={rolls} viewer="gm" form="F" dice="closed" />).container, 'event:ev-hit')).toEqual([false]);
     });
 
     it('a number without a symbol of its own has the dice beside it, a save\'s head a d20, nobody else', () => {

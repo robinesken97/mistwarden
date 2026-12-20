@@ -162,10 +162,10 @@ export const PLACES: Record<string, { tokenId: string; round: number | null; tur
   'r-stealth': { tokenId: 'skarn', round: 2, turnOf: 'skarn' },
 };
 /** NOT sent today (a roll's parts carry an expression and a type, no name): what each part of a damage roll came from, a critical's extra dice apart. */
-export interface DiceSource { name: string; type: DamageType | null; expression: string; faces: number[]; sum: number }
+export interface DiceSource { name: string; /** Its symbol: the weapon's, or the class's of a feature without one of its own. Null: a damage type's lines, whose symbol stands at the sum. */ symbol: 'weapon' | { class: string } | null; type: DamageType | null; expression: string; faces: number[]; sum: number }
 export const SOURCES: Record<string, readonly DiceSource[]> = {
-  'r-hit-damage': [{ name: 'Longsword', type: 'slashing', expression: '1d8+3', faces: [5], sum: 8 }, { name: 'Divine Smite', type: 'radiant', expression: '2d6', faces: [4, 5], sum: 9 }],
-  'r-crit-damage': [{ name: 'Scimitar', type: 'slashing', expression: '1d6+2', faces: [5], sum: 7 }, { name: 'Critical hit', type: 'slashing', expression: '1d6', faces: [3], sum: 3 }],
+  'r-hit-damage': [{ name: 'Longsword', symbol: 'weapon', type: 'slashing', expression: '1d8+3', faces: [5], sum: 8 }, { name: 'Divine Smite', symbol: { class: 'Paladin' }, type: 'radiant', expression: '2d6', faces: [4, 5], sum: 9 }],
+  'r-crit-damage': [{ name: 'Scimitar', symbol: 'weapon', type: 'slashing', expression: '1d6+2', faces: [5], sum: 7 }, { name: 'Scimitar, critical', symbol: 'weapon', type: 'slashing', expression: '1d6', faces: [3], sum: 3 }],
 };
 export const turnCreature = (viewer: Viewer) => (viewer === 'gm' ? SKARN_GM : SKARN);
 

@@ -6,12 +6,13 @@
 //   row   ring | name, under it what came over it | the save | the outcome | at the far right what this creature took, what changed it beside it
 // The damage column is ONE column for heads and rows (Figure): every number on one x, its symbols in the slot left of it, its marks right of it.
 // A head's number and word stand on its two lines. What was rolled stands once: the row of a lone target repeats it only where it took something
-// else. Bold: the hit points are changed. Regular: not yet (as the live log's amounts).
+// else. A row's number is bold once the hit points are changed and regular before (the live log's amounts); the head's is the roll and always
+// bold, but where it stands for a lone target's amount too.
 // The head opens to the dice of its rolls, source by source; a row to that creature's own save.
 // ============================================
 
 import type { CSSProperties, ReactNode } from 'react';
-import { ChevronDown, Dices, Heart } from 'lucide-react';
+import { ChevronDown, Dices, Heart, Sword } from 'lucide-react';
 import { abilityOf, d20Parts } from '@/components/campaign/combat/EventLog';
 import { Formula, ModeMark, RolledBoxes } from '@/components/campaign/DiceResult';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
@@ -20,11 +21,14 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import DieBox, { DieRow } from '@/components/ui/DieBox';
 import { DieIcon } from '@/components/ui/DieButton';
+import ElementIcon from '@/components/ui/ElementIcon';
+import { What } from '@/components/ui/FeedLine';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 import { eventDamageDice, notSetOn, type CombatEventHead, type CombatTargetRow } from '@/utils/combatEventRows';
+import { choiceSymbol } from '@/utils/optionIcons';
 import { displayExpression, rollMode, type RollKind } from '@/utils/rollKinds';
 import type { CombatEventSent, CombatEventStage } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
@@ -67,16 +71,16 @@ export interface FigureProps {
 /** One number of the damage column. */
 export function Figure({ value, big = false, parts = [], heal = false, dice = false, marks = [], applied = true, tip, word, children }: FigureProps) {
   const types = parts.flatMap((p) => (p.type ? [p.type] : []));
-  const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6' : 'text-base leading-5', 'lining-nums', CAP, applied ? cn('font-bold', heal ? 'text-success-ink' : 'text-ink') : cn('font-normal', big ? 'text-ink' : 'text-ink-muted'))}>{value}</span>;
+  const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6' : 'text-base leading-5', 'lining-nums', CAP, applied ? cn(big ? 'font-extrabold' : 'font-bold', heal ? 'text-success-ink' : 'text-ink') : cn('font-normal', big ? 'text-ink' : 'text-ink-muted'))}>{value}</span>;
   // The head's symbols stand side by side: a second one takes its room from the line, so it never touches what is left of it.
   return (
-    <span data-figure="" style={big && types.length > 1 ? { marginLeft: `${(types.length - 1) * 1.125}rem` } : undefined} className="grid shrink-0 grid-cols-[1.25rem_var(--num)_1.125rem] items-center gap-y-u12">
-      <span className={cn('col-start-1 row-start-1 mr-u4', big ? '-my-1 flex justify-end gap-0.5' : SLOT, !big && 'w-4')}>
+    <span data-figure="" style={big && types.length > 1 ? { marginLeft: `${(types.length - 1) * 1.25}rem` } : undefined} className="grid shrink-0 grid-cols-[1.25rem_var(--num)_1.125rem] items-center gap-y-u12">
+      <span className={cn('col-start-1 row-start-1 mr-u4', big ? '-my-1 flex justify-end gap-u4' : SLOT, !big && 'w-4')}>
         {heal && <Heart aria-hidden="true" className="size-4 text-success-ink" strokeWidth={2} />}
         {dice && <Dices aria-hidden="true" className="size-4 text-ink-muted" strokeWidth={1.8} />}
         {value !== null && types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}
       </span>
-      <span className="col-start-2 row-start-1 grid justify-items-center">{children ? <span className="flex w-0 justify-center">{children}</span> : (tip && number ? <Tooltip content={tip} side="bottom" tap>{number}</Tooltip> : number)}</span>
+      <span className="col-start-2 row-start-1 flex w-0 justify-center justify-self-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap>{number}</Tooltip> : number)}</span>
       <span className={cn('col-start-3 row-start-1 ml-0.5 w-4', SLOT, word && marks.length > 1 && 'row-span-2')}>{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>
       {word && <TypeWord className="col-[1/-1] row-start-2 justify-self-end">{word}</TypeWord>}
     </span>
@@ -95,7 +99,7 @@ export interface Rolled { total: number; parts: readonly HitPart[]; heal?: boole
 export function ActionHead({ deed, facts, rolled, open, ring, note }: { /** The parts of the first line. */ deed: ReactNode[]; facts?: ReactNode; rolled?: Rolled | null; open?: boolean; /** A card: who acts, beside the lines. */ ring?: ReactNode; note?: ReactNode }) {
   const word = rolled && typeWord(rolled.parts, rolled.heal === true);
   const parts = deed.filter(Boolean);
-  const chevron = open !== undefined && <>{'\u2060'}<ChevronDown data-opens="" aria-hidden="true" strokeWidth={2} className={cn('ml-1.5 inline-block size-4 text-ink-muted transition-transform', ICON_ON_CAPS_16, open && 'rotate-180')} /></>;
+  const chevron = open !== undefined && <>{'\u00a0'}<ChevronDown data-opens="" aria-hidden="true" strokeWidth={2} className={cn('ml-0.5 inline-block size-4 text-ink-muted transition-transform', ICON_ON_CAPS_16, open && 'rotate-180')} /></>;
   const lines = (
     <div className="flex min-w-0 flex-1 flex-col gap-y-u12">
       <div data-head-line="" className="flex items-center gap-x-u12">
@@ -114,29 +118,40 @@ export function ActionHead({ deed, facts, rolled, open, ring, note }: { /** The 
   return <div data-action-head="" className="flex items-center gap-(--row-lead-gap)">{ring && <span className="flex size-(--row-ring) shrink-0">{ring}</span>}{lines}</div>;
 }
 
-/** "[target] [d20] DC 15 [symbol] DEX"; "[d20] [symbol] DEX save" where the viewer is not sent the DC; every ability where the creature may choose. */
+/** "[target] [d20] DC 15 [symbol] DEX"; "[symbol] DEX save" where the viewer is not sent the DC; every ability where the creature may choose. */
 export function saveFacts({ against }: Pick<CombatEventHead, 'against'>): ReactNode {
   if (against?.kind !== 'dc') return null;
   const [one, ...more] = against.abilities.map(abilityOf);
   if (against.dc !== null && more.length === 0) return <DcPart dc={against.dc} ability={one} d20 />;
-  return <>{against.dc !== null ? <DcPart dc={against.dc} d20 /> : <DieIcon face={20} size={16} className={cn('inline-block', ICON_ON_CAPS_16)} />}{[one, ...more].map((a) => <AbilityWord key={a} ability={a} className="ml-2" />)} save</>;
+  return <>{against.dc !== null && <DcPart dc={against.dc} d20 />}{[one, ...more].map((a) => <AbilityWord key={a} ability={a} className="ml-2 first:ml-0" />)} save</>;
 }
 /** "[dice] 22 vs AC 15 [up]", "[dice] 20 to hit". */
 export const attackFacts = (total: number, ac: number | null, mode: 'advantage' | 'disadvantage' | null | undefined): ReactNode => (
   <span className="whitespace-nowrap"><Dices aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} /><b className="font-semibold text-ink">{total}</b> {ac === null ? 'to hit' : `vs AC ${ac}`}{mode && <>{' '}<ModeMark mode={mode} /></>}</span>
 );
 
-/** Whether a deed's number is through: its lone target's hit points, else the event's stage (a resolved one waits for the DM). */
-export const isApplied = (stage: CombatEventStage, rows: readonly CombatTargetRow[]) => (rows.length === 1 && (rows[0].damage ?? rows[0].heal)?.applied) || stage === 'applied';
+/** Whether the head's number is through: a roll always is; where it stands for its lone target's amount too, once that one's hit points are changed. */
+export const isApplied = (rows: readonly CombatTargetRow[], total: number | undefined) => {
+  const took = rows.length === 1 ? rows[0].damage ?? rows[0].heal : null;
+  return took === null || took.amount !== total || took.applied;
+};
 
 // ---- the dice of a deed ----
 
+const NAME_SYMBOL = cn('mr-1.5 inline-block size-4', ICON_ON_CAPS_16);
+/** The symbol of a source, as the head draws a deed's. */
+function SourceSymbol({ symbol }: { symbol: DiceSource['symbol'] }) {
+  if (symbol === null) return null;
+  if (symbol === 'weapon') return <Sword aria-hidden="true" strokeWidth={1.8} className={cn('text-brand-ink', NAME_SYMBOL)} />;
+  const mask = { maskImage: `url("${choiceSymbol(symbol.class).src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
+  return <span aria-hidden="true" className={cn('bg-brand-ink', NAME_SYMBOL)} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
+}
 /** A roll of one source: its name, its boxes and formula, and on the column what it came to. */
-function SourceRow({ label, boxes, formula, figure }: { label: string; boxes: ReactNode; formula: ReactNode; figure: FigureProps }) {
+function SourceRow({ symbol, label, boxes, formula, figure }: { symbol?: ReactNode; label: string; boxes: ReactNode; formula: ReactNode; figure: FigureProps }) {
   return (
     <div data-source="" className="flex items-center gap-x-u12 border-t border-ink/12 py-3 first:border-t-0 first:pt-0 last:pb-0">
       <div className="flex min-w-0 flex-1 flex-col gap-y-u12">
-        <span className={cn(SMALL, 'font-semibold text-ink-secondary')}>{label}</span>
+        <span className={cn('text-base leading-5 text-ink', CAP)}>{symbol}<What>{label}</What></span>
         <div className="flex flex-wrap items-center gap-x-u12 gap-y-u12">{boxes}<span className={cn(SMALL, 'text-ink-muted lining-nums')}>{formula}</span></div>
       </div>
       <Figure {...figure} />
@@ -151,16 +166,16 @@ export function DeedDice({ roll, rollKind, rolled, event }: DeedDiceProps) {
   const byType = event && eventDamageDice(event.event, event.rolls);
   // The sources by name where they are known, else a source per damage type.
   const named: readonly DiceSource[] | undefined = (damage?.id ? SOURCES[damage.id] : undefined)
-    ?? (byType && byType.lines.length > 1 ? byType.lines.map((l) => ({ name: l.type ? l.type[0].toUpperCase() + l.type.slice(1) : 'Damage', type: l.type, expression: l.expression, faces: l.faces, sum: l.sum ?? 0 })) : undefined);
+    ?? (byType && byType.lines.length > 1 ? byType.lines.map((l) => ({ name: l.type ? l.type[0].toUpperCase() + l.type.slice(1) : 'Damage', symbol: null, type: l.type, expression: l.expression, faces: l.faces, sum: l.sum ?? 0 })) : undefined);
   // The type in words tells two sources apart; one type for all stands in the head.
   const worded = new Set(named?.map((s) => s.type)).size > 1;
   const several = (roll ? 1 : 0) + (damage ? named?.length ?? 1 : 0) > 1;
   if (!several) return <div data-dice="">{roll && <DiceLine roll={roll} kind={rollKind} />}{damage && <DiceLine roll={damage} kind={rolled?.heal ? 'heal' : 'damage'} />}</div>;
   return (
     <div data-dice="" className="border-t border-ink/12 pt-4">
-      {roll && <SourceRow label="To hit" boxes={<RolledBoxes roll={roll} kind={rollKind} />} formula={<Formula text={displayExpression(roll.expression, roll.breakdown)} />} figure={{ value: roll.result, dice: true }} />}
+      {roll && <SourceRow symbol={<DieIcon face={20} size={16} className={cn('mr-1.5 inline-block', ICON_ON_CAPS_16)} />} label="To hit" boxes={<RolledBoxes roll={roll} kind={rollKind} />} formula={<Formula text={displayExpression(roll.expression, roll.breakdown)} />} figure={{ value: roll.result, dice: true }} />}
       {damage && named?.map((s) => (
-        <SourceRow key={s.name} label={s.name} boxes={<DieRow>{s.faces.map((f, i) => <DieBox key={i} className="border border-ink/20">{f}</DieBox>)}</DieRow>} formula={<Formula text={s.expression.replace(/\s*\+\s*/g, ' + ')} />}
+        <SourceRow key={s.name} symbol={<SourceSymbol symbol={s.symbol} />} label={s.name} boxes={<DieRow>{s.faces.map((f, i) => <DieBox key={i} className="border border-ink/20">{f}</DieBox>)}</DieRow>} formula={<Formula text={s.expression.replace(/\s*\+\s*/g, ' + ')} />}
           figure={{ value: s.sum, parts: [{ amount: s.sum, type: s.type }], word: worded ? s.type : null }} />
       ))}
       {damage && !named && rolled && <SourceRow label="Damage" boxes={<RolledBoxes roll={damage} kind="damage" />} formula={<Formula text={displayExpression(damage.expression, damage.breakdown)} />} figure={{ value: rolled.total, parts: rolled.parts }} />}
@@ -210,7 +225,6 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', proposa
   const took = tookOf(row, rolled?.parts ?? [], alone ? rolled?.total ?? null : null, proposal);
   const word = wordIn === 'rows' && took ? typeWord(took.parts ?? [], took.heal === true) : null;
   const outcome = outcomeOf({ kind: row.heal ? 'heal' : 'cast' }, row);
-  const why = took?.marks?.map((m) => CONSEQUENCE_MARKS[m].word) ?? [];
   const line = (
     <div data-target={row.key} className="row row-lead row-flush">
       <span className="row-ring">{ringOf(row)}</span>
@@ -228,9 +242,9 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', proposa
               <span data-total="" className={cn(SMALL, 'text-ink-secondary lining-nums')}>{row.roll.total}</span>
             </span>
           )}
-          {/* As wide as "Success", laid unseen; a longer word ("DM's call", "Critical hit"), which never has a roll beside it, reaches past it evenly. */}
-          <span className="grid justify-items-center after:invisible after:block after:h-0 after:overflow-hidden after:text-sm after:font-bold after:content-['Success']">
-            <span className="flex w-0 justify-center">{own?.word ?? (outcome && <span data-outcome="" className={cn(SMALL, 'font-bold', outcome.ink)}>{outcome.word}</span>)}</span>
+          {/* As wide as "Critical hit", the longest word, laid unseen; it never has a roll or (a lone target's) an amount beside it, so the cell's ends are given back to the columns beside. */}
+          <span className="-mx-1.5 grid justify-items-center after:invisible after:block after:h-0 after:overflow-hidden after:text-sm after:font-bold after:content-['Critical_hit']">
+            {own?.word ?? (outcome && <span data-outcome="" className={cn(SMALL, 'font-bold', outcome.ink)}>{outcome.word}</span>)}
           </span>
         </span>
         <span className="ml-3 flex"><Figure {...(took ?? { value: null })} word={word}>{actionOf?.(row) || undefined}</Figure></span>
@@ -240,7 +254,7 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', proposa
   if (!dice) return <div className="py-3">{line}</div>;
   return (
     <Press label={row.creature.realName ?? row.creature.name} always={always} className="py-3">
-      {(open) => <>{line}{open && <div className="flex flex-wrap items-center gap-x-u12 gap-y-u12 pt-3 pl-[calc(var(--row-ring)+var(--row-lead-gap))]" data-row-dice="">{dice}{why.length > 0 && <span className={cn('text-sm leading-5 text-ink-muted', CAP)}>{why.join(', ')}</span>}</div>}</>}
+      {(open) => <>{line}{open && <div className="flex flex-wrap items-center gap-x-u12 gap-y-u12 pt-3 pl-[calc(var(--row-ring)+var(--row-lead-gap))]" data-row-dice="">{dice}{took?.marks?.map((m) => <span key={m} className={cn(SMALL, 'text-ink-muted')}><ElementIcon name={CONSEQUENCE_MARKS[m].icon} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{CONSEQUENCE_MARKS[m].word}</span>)}</div>}</>}
     </Press>
   );
 }
@@ -265,7 +279,7 @@ function Surface({ act, dice, wordIn }: { act: Act; dice: DiceMode; wordIn: Word
   const event = item.kind === 'event' ? item : undefined;
   const attack = act.kind === 'attack';
   const result = !event && !act.noTarget;
-  const rolled: Rolled | null = act.rolled ? { total: act.rolled.total, parts: act.rolled.parts, heal: act.kind === 'heal', applied: !event || isApplied(event.event.stage, rows) }
+  const rolled: Rolled | null = act.rolled ? { total: act.rolled.total, parts: act.rolled.parts, heal: act.kind === 'heal', applied: isApplied(rows, act.rolled.total) }
     : result && act.total !== null ? { total: act.total, parts: [], dice: true } : null;
   const facts = act.head && act.kind === 'cast' ? saveFacts(act.head)
     : attack && act.total !== null ? partsOf([attackFacts(act.total, rows.length === 1 ? rows[0].ac : null, rollMode(act.roll?.breakdown)), act.noTarget && 'No target']) : null;
