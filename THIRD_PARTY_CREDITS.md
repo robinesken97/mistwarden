@@ -110,7 +110,7 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 
 ### Library symbols
 
-In the Library, a spell is drawn with a symbol for its school and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own (a class has one of the `class-` symbols, named for the picture; `class-swords.svg` is `option-class.svg` again), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+In the Library, a spell is drawn with a symbol of its own where it has one (the `glyph-` files, named for the picture), else one for what it does (healing: a cross), else one for its school, and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own (a class has one of the `class-` symbols, named for the picture; `class-swords.svg` is `option-class.svg` again), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
 
 | File | Icon | Credit |
 |------|------|--------|
@@ -142,6 +142,30 @@ In the Library, a spell is drawn with a symbol for its school and an item with o
 | `frontend/src/assets/library-icons/spell-necromancy.svg` | death-skull | Icons by Sbed from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/spell-transmutation.svg` | cauldron | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/spell.svg` | sparkles | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-bomb.svg` | fire-bomb | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-ray.svg` | fire-ray | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-hand-bandage.svg` | hand-bandage | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-healing.svg` | healing | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-health-increase.svg` | health-increase | Icons by Sbed from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-hospital-cross.svg` | hospital-cross | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-arrow-cluster.svg` | arrow-cluster | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-energy-shield.svg` | energy-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-robe.svg` | robe | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-imprisoned.svg` | imprisoned | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-lightning-branches.svg` | lightning-branches | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-laser-precision.svg` | laser-precision | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-prayer.svg` | prayer | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-cancel.svg` | cancel | Icons by Sbed from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-teleport.svg` | teleport | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-night-sleep.svg` | night-sleep | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-sonic-shout.svg` | sonic-shout | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-rune-sword.svg` | rune-sword | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-moon.svg` | moon | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-ice-bolt.svg` | ice-bolt | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-heart-wings.svg` | heart-wings | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-eclipse.svg` | eclipse | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-invisible-face.svg` | invisible-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-lotus.svg` | lotus | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item-armor.svg` | breastplate | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item-gear.svg` | knapsack | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item-mount.svg` | horse-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
