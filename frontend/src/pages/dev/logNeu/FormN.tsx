@@ -39,9 +39,11 @@ function saveOf(act: Act, row: CombatTargetRow): ReactNode {
 }
 
 /** What a creature's save came to under its row once it is opened: the die, its bonus, the total. The row keeps its place; the dice come under it. */
-function SaveUnder({ act, row }: { act: Act; row: CombatTargetRow }) {
+function SaveUnder({ act, row, indent = false }: { act: Act; row: CombatTargetRow; indent?: boolean }) {
   const save = act.item.kind === 'event' && row.roll ? act.item.rolls.find((r) => r.id === row.roll?.rollId) : undefined;
-  return save && row.roll ? <SaveProof save={save} face={row.roll.face} total={row.roll.total} /> : null;
+  if (!save || !row.roll) return null;
+  const proof = <SaveProof save={save} face={row.roll.face} total={row.roll.total} />;
+  return indent ? <div className="pt-4 pl-10">{proof}</div> : proof;
 }
 
 /** A creature met by one cast of several: its token, its name, then line by line its outcome (one x in every tile), what it came to with its words, its save and marks. */
@@ -81,7 +83,7 @@ function CreatureRow({ act, open }: { act: Act; open: boolean }) {
         line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null }, { down: false }), word && typesNote(figure)])}
         trailing={<FigureOnLine figure={figure} under={<FigureWord figure={figure} row={row} word={word} />} />}
       />
-      {open && <div className="pt-4 pl-6"><div className="pl-4"><SaveUnder act={act} row={row} /></div></div>}
+      {open && <SaveUnder act={act} row={row} indent />}
     </div>
   );
 }
