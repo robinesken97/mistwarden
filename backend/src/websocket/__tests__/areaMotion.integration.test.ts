@@ -570,7 +570,7 @@ describe('Flaming Sphere', () => {
   it('answers a preview with the middle of the square it would stop in', async () => {
     await concentrateOn('Flaming Sphere');
     const { id } = await place(2, 2);
-    expect(await moveTo(id!, 12, 2, true)).toMatchObject({ ok: true, moved: false, result: { to: { x: 8, y: 2 }, movedFt: 30 } });
+    expect(await moveTo(id!, 12, 2, true)).toMatchObject({ ok: true, moved: false, result: { to: { x: 8, y: 2 }, movedFt: 30, anchor: centre(8, 2) } });
   });
 
   it('hits all eight neighbours of a moved sphere that end their turn, and none two squares off', async () => {

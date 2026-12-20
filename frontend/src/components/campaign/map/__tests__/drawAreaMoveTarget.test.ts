@@ -2,6 +2,7 @@
 /** Where Move would put the tapped area: its own outline, drawn at the landing square (map/layers/drawAreas.ts). */
 import { describe, it, expect, vi } from 'vitest';
 import { drawAreaMoveTarget } from '../layers/drawAreas';
+import { drawAoEOverlay } from '../layers/drawOverlays';
 import type { MapArea } from '@/types/areas';
 import type { AreaFrame } from '../aoeGeometry';
 import type { Viewport } from '../layers/types';
@@ -32,5 +33,35 @@ describe('drawAreaMoveTarget', () => {
     expect(ctx.lineTo.mock.calls.map(([x, y]) => [x, y])).toEqual([[500, 550], [500, 700], [350, 700]]);
     // The reach is solid (the move target's dash is the sphere's alone).
     expect(ctx.setLineDash).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('drawAoEOverlay for a turnEnd area (the placing preview)', () => {
+  /** A context that takes any call; the calls to read are in `.mock.calls`. */
+  const anyCtx = () => {
+    const store: Record<string, unknown> = {};
+    return new Proxy(store, {
+      get: (t, k: string) => (k in t ? t[k] : (t[k] = k === 'measureText' ? vi.fn(() => ({ width: 40, actualBoundingBoxAscent: 8 })) : vi.fn())),
+      set: (t, k: string, v) => { t[k] = v; return true; },
+    }) as unknown as CanvasRenderingContext2D & Record<string, { mock: { calls: number[][] } }>;
+  };
+  const viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 20, mapHeight: 20, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as unknown as Viewport;
+  const state = (over: Record<string, unknown>) => ({
+    config: { shape: 'sphere', sizeFt: 5 }, anchor: null, hoverMapPx: { x: 417, y: 612 }, aimMapPx: null, hoverExact: true,
+    feetPerSquare: 5, coneRule: 'width-equals-distance', ...over,
+  }) as unknown as Parameters<typeof drawAoEOverlay>[1];
+
+  it('stands in the middle of the square under a free (Alt) hover, half a square across, with its 3 x 3 reach on the grid lines', () => {
+    const ctx = anyCtx();
+    drawAoEOverlay(ctx, state({ turnEnd: true }), viewport);
+    expect(ctx.arc.mock.calls[0]).toEqual([425, 625, 25, 0, Math.PI * 2]);
+    expect(ctx.moveTo.mock.calls[0]).toEqual([350, 550]);
+    expect(ctx.lineTo.mock.calls.slice(0, 3)).toEqual([[500, 550], [500, 700], [350, 700]]);
+  });
+
+  it('is the old circle about the hover point for any other area', () => {
+    const ctx = anyCtx();
+    drawAoEOverlay(ctx, state({}), viewport);
+    expect(ctx.arc.mock.calls[0]).toEqual([417, 612, 50, 0, Math.PI * 2]);
   });
 });
