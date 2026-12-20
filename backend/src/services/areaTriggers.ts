@@ -456,6 +456,12 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   const card = cardOf(open);
   const area = areaOf(open.area);
   const held = card.tokenId ? (open.token as unknown as Token) : null;
+  // A crossing of a turn gone by (Resolve a few milliseconds after the change, before the sweep): not waiting any more.
+  // The row is gone; the other DM pages are told, and this one closes itself from the refusal.
+  if (choice === 'resolve' && card.crossingTurn !== undefined && card.crossingTurn !== turnKey(getCombatState(actor.campaignId))) {
+    await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice: 'skip' } satisfies TriggerResolvedEvent));
+    return { ok: false, error: TRIGGER_NOT_WAITING };
+  }
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
   // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
   // deals nothing where that turn has met the creature on entering already, nor where its zone or creature is gone.

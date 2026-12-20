@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (crossing cards do not pile up)
 - A creature dragged across a zone with dice (a drag names no path, so only the straight line shows it) gets one card for the DM per zone, creature and turn: a second crossing in the same turn refreshes that card and sends nothing, where each drag used to add one.
 - The turn's open crossing cards drop when the turn passes and when the fight ends, and a card whose zone is gone or whose creature has left the map drops with it, silently: no log line, no message, nothing to a player. Each DM page closes the card as a Skip does. A reload keeps the cards of the present turn. Resolve on a card whose zone or creature is gone deals nothing, and a card of a turn gone by never deals.
+- Resolve on a crossing card of a turn that has just passed is refused as "no longer waiting" (it used to answer ok and deal nothing). Deleting a token or a map whose combatant hands the turn on drops the other creatures' crossing cards of the turn before.
 - The card says it is a crossing: "Crossed Moonbeam", "Goblin passed through it. Resolve if its way led through.", and "crossed" in place of "set off" once resolved. Dev page `/dev/trig-item` shows both states.
 
 ### Changed (the pickers: Cancel and Done, nothing saved before Done)

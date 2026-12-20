@@ -1237,7 +1237,7 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
 /**
  * A crossing card (services/areaTriggers.ts proposeCrossing, dropStaleCrossings), the last stretch: the GM drags the orc
  * across a GM-only zone with dice in a fight, drags it back (the same card, refreshed, nothing sent), and the turn passes (the
- * card drops). The GM is sent the card once and its close; no member is sent a thing of it: no card, no close, no roll, no
+ * card drops); the next turn's crossing is dropped by the fight's end. The GM is sent the card once and its close; no member is sent a thing of it: no card, no close, no roll, no
  * message, and the zone's name and the card's turn are nowhere in what they were sent.
  */
 describe('a crossing card on a GM-only zone', () => {
@@ -1264,14 +1264,20 @@ describe('a crossing card on a GM-only zone', () => {
     await drag(9, 10);
     expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
     await until(() => of('gm', 'trigger.resolved').length > 0, 'the card dropping at the turn change');
+    // The next turn's crossing is a card of its own, and the fight's end drops it.
+    await drag(3, 10);
+    await until(() => of('gm', 'trigger.fired').length > 1, 'the next turn\'s crossing card');
+    sockets.gm.emit('initiative.end');
+    await until(() => of('gm', 'trigger.resolved').length > 1, 'the card dropping at the fight\'s end');
     await barrier();
     for (const who of WHO) crossing[who] = [...heard[who]];
   });
 
-  it('sends the GM the card once, though the orc crossed three times, and its close at the turn change', () => {
+  it('sends the GM one card a turn, though the orc crossed three times in the first, and each close: at the turn change, at the fight\'s end', () => {
     const fired = of('gm', 'trigger.fired').map((p) => p as { id: string; name: string; crossingTurn?: string });
-    expect(fired).toEqual([expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) })]);
-    expect(of('gm', 'trigger.resolved')).toEqual([expect.objectContaining({ id: fired[0].id, choice: 'skip' })]);
+    expect(fired).toEqual([expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) }), expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) })]);
+    expect(fired[1].crossingTurn).not.toBe(fired[0].crossingTurn);
+    expect(of('gm', 'trigger.resolved')).toEqual([expect.objectContaining({ id: fired[0].id, choice: 'skip' }), expect.objectContaining({ id: fired[1].id, choice: 'skip' })]);
   });
 
   it('leaves no open card behind', async () => {
