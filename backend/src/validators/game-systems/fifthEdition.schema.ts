@@ -35,7 +35,7 @@ import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
-import { CHOICE_PICKS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
+import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -457,6 +457,8 @@ const spellSchema = z.object({
   school: shortText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-19): the choice pick that wrote the row (a Pact of the Tome cantrip, rules/effects/choices.ts); taking the pick back removes this row alone.
+  fromChoice: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
 });
 
 /**
@@ -753,6 +755,7 @@ export const fifthEditionCharacterDataSchema = z.object({
         level: z.number().int().min(1).max(20).optional(),
         detail: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
         replaced: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
+        spells: z.array(z.string().trim().min(1).max(CHOICE_TEXT_MAX)).max(CHOICE_SPELLS_MAX).optional(),
       })
     )
     .max(CHOICE_PICKS_MAX)

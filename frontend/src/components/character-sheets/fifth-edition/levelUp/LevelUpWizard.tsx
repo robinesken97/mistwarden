@@ -247,7 +247,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
   const [stepIndex, setStepIndex] = useState(0);
-  const [picking, setPicking] = useState(false);
+  /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
+  const [spellsBefore, setSpellsBefore] = useState<typeof spells | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -484,7 +485,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 preview={preview}
                 spells={spells}
                 onChange={setSpells}
-                onPick={() => setPicking(true)}
+                onPick={() => setSpellsBefore(spells)}
                 maxLevel={spellLevelLimit}
                 offers={picks.map((o) => offerLine(o.feature, o.pick!))}
               />
@@ -519,17 +520,18 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             )}
           </footer>
 
-          {picking && campaignId && (
+          {spellsBefore && campaignId && (
             <SpellPicker
               campaignId={campaignId}
               maxLevel={spellLevelLimit}
               initialLevel={picks.length === 1 ? picks[0].pick!.level : undefined}
               classLists={spellLists}
-              onClose={() => setPicking(false)}
+              onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
+              onDone={() => setSpellsBefore(null)}
               onPick={(s) => {
-                if (spells.some((x) => sameName(x.name, s.name))) return `${s.name} is chosen already`;
+                if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
                 setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id }]);
-                return `Added ${s.name}`;
+                return `Added ${s.name}.`;
               }}
             />
           )}

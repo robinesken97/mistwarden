@@ -19,16 +19,22 @@ import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { SAMPLE_VIEWERS, sampleEvents, sampleRolls } from './eventSample';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { PanelHeader } from '@/components/ui';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import DiceRoller from '@/components/campaign/DiceRoller';
+import { ModeMark } from '@/components/campaign/DiceResult';
+import StateIcon from '@/components/ui/StateIcon';
+import { MockNote } from './targetPick/parts';
 import CustomRollFooter from '@/components/campaign/CustomRollFooter';
 import api from '@/services/api';
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { cn } from '@/utils/cn';
 import { withDamageParts } from '@/utils/rules/effects/damageParts';
 import type { DamageType } from '@/utils/rules/effects/model';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 const ME = { id: 'u-me', displayName: 'Mara' };
 const ILSE = { id: 'u-ilse', displayName: 'Ilse' };
@@ -138,6 +144,8 @@ interface State {
   refuse?: string;
   /** A 5E character of mine holding inspiration, so my newest d20 roll offers Reroll (Inspiration). */
   inspiration?: boolean;
+  /** The combat events this viewer was sent (the store the panel reads). */
+  events?: Record<string, CombatEventSent>;
 }
 
 const MANY: DiceRolledEvent[] = Array.from({ length: 50 }, (_, i) => ({ ...ROLLS[i % ROLLS.length], id: `many-${i}`, timestamp: new Date(Date.now() - (60 - i) * 60_000).toISOString() }));
@@ -159,6 +167,8 @@ const STATES: Record<string, State> = {
   footer: { role: 'PLAYER', rolls: [], macros: [] },
   types: { role: 'PLAYER', rolls: TYPES, macros: [] },
   dice: { role: 'PLAYER', rolls: DICE, macros: [] },
+  // Combat events between ordinary rolls, as the GM is sent them; events-caster, events-target and events-onlooker: as that player is.
+  ...Object.fromEntries(SAMPLE_VIEWERS.map((viewer): [string, State] => [viewer === 'gm' ? 'events' : `events-${viewer}`, { role: viewer === 'gm' ? 'GM' : 'PLAYER', rolls: sampleRolls(viewer), macros: [], events: sampleEvents(viewer) }])),
 };
 
 const noop = () => undefined;
@@ -199,6 +209,28 @@ function fakeSocket(rolls: DiceRolledEvent[], role: State['role'], refuse?: stri
   };
 }
 
+/** The 18 px symbol of a row's second line on the cap band of its 16 px words (rules §5). */
+const ON_CAPS_18 = 'inline-block [vertical-align:calc(.35em-.5625rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
+/**
+ * ?adv=compare (r14a2, B21): the log's advantage and disadvantage arrows beside the thin boon and bane arrows of an effect (stateIconData) at a second line's 18 px,
+ * in the same colours, so Robin can judge two arrows of one direction side by side. Picture only.
+ */
+function AdvCompare() {
+  return (
+    <div className="flex flex-col gap-4 px-4 pb-4" data-adv-compare="">
+      <MockNote>Comparison for B21: the effect arrows (boon, bane, 18 px) beside the log&apos;s advantage and disadvantage arrows.</MockNote>
+      {(['advantage', 'disadvantage'] as const).map((mode) => (
+        <p key={mode} className="parts-line m-0 text-base leading-5 text-ink-muted">
+          <span className="library-row-parts">
+            <span><StateIcon name={mode === 'advantage' ? 'boon' : 'bane'} size={18} className={`mr-1 ${ON_CAPS_18} ${mode === 'advantage' ? 'text-success-ink' : 'text-danger-ink'}`} />{mode === 'advantage' ? 'Bless' : 'Bane'}</span>
+            <span><ModeMark mode={mode} /></span>
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export default function RailDice() {
   const params = new URLSearchParams(window.location.search);
   const name = params.get('s') ?? 'busy';
@@ -212,6 +244,8 @@ export default function RailDice() {
     id: 'c', name: 'Sample', status: state.paused ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE, memberships: MEMBERS, inspirationEffect: 'reroll',
     characters: state.inspiration ? [{ id: 'ch-brann', userId: ME.id, name: 'Brann', gameSystem: 'FIFTH_EDITION' }] : [],
   }) as unknown as Campaign, [state]);
+
+  useState(() => { useCombatEvents.setState({ events: state.events ?? {} }); return null; });
 
   // The api's two reads, answered here; the panel's own tests do the same.
   useMemo(() => {
@@ -268,8 +302,9 @@ export default function RailDice() {
           <div className="-mx-4 flex h-full flex-col justify-end">
             <CustomRollFooter onRoll={() => undefined} />
           </div>
-        ) : <DiceRoller modeLook={params.get('adv') === 'icon' ? 'icon' : 'label'} />}
+        ) : <DiceRoller lineGrid={params.get('grid') === 'shared'} attackInHead={params.get('attack') === 'head'} />}
       </div>
+      {params.get('adv') === 'compare' && <AdvCompare />}
     </div>
   );
 

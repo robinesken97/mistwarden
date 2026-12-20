@@ -31,8 +31,11 @@ import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import OnLine from '@/components/ui/OnLine';
+import Tooltip from '@/components/ui/Tooltip';
 import { AbilityWord, CAP, ConsequenceMark, DcPart, Dist, Parts, RingNumber, TokenRing, WaitingWord, YourSaveWord } from './parts';
-import { DamageOnLine, type DamageLook } from './Log';
+import { DamageOnLine } from '@/components/campaign/combat/EventLog';
+import { targetRow, type RowDamage } from '@/utils/combatEventRows';
+import { AMOUNT_MIDDLE } from './Log';
 import { candidates, FACTS, saveTerms, SPELLS, tokenById, type Candidate, type SpellKey } from './data';
 
 type Ab = 'dex' | 'wis';
@@ -200,7 +203,7 @@ export function SavePrompt({ spell, target, dc, left }: { spell: SpellKey; targe
       title="Saving throw"
       icon={ShieldCheck}
       countdown={{ left, total: 60 }}
-      lead={<LeadWithDc dc={dc} ability={ability}><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What> at you</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={ability}><Who>{s.caster}</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What>{" at\u00a0you"}</LeadWithDc>}
       note={s.damage ? 'A fail takes the full damage, a success half.' : 'A fail leaves you paralyzed.'}
       row={<StaticLibraryRow symbol={<TokenRing token={token} />} name={token.name} parts={[<><AbilityWord ability={ability} /> {formatModifier(bonus)}</>, 'Advantage: none']} slots={[{ width: STATUS_SLOT, node: <span className="flex justify-center"><YourSaveWord /></span> }]} />}
       primary={{ label: 'Roll save', onClick: () => {} }}
@@ -279,32 +282,33 @@ export function SavesCard({ spell, event, waiting, left, opened = false, open: o
 // ---- step 5: resolved, what each target takes ----
 
 /**
- * The consequence column's slots (Z4, Robin 18.12.): the marks (half, a defense) FIRST, then the rolled amount struck, the damage
- * symbol and the amount. One width each and each centred on its own line, so every row stands on the same x (rules 2: value columns).
+ * The consequence's slots in a narrow card's second line (Z4, Robin 18.12.; 19.12., A14 "C": no struck sum): the marks (half, a defense)
+ * first, the damage symbol and the amount, the rolled sum in the amount's tooltip. One width each and each centred on its own line, so every
+ * row stands on the same x (rules 2: value columns).
  */
-const FOLGE = 'grid grid-cols-[2.5rem_1.75rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap';
+const FOLGE = 'grid grid-cols-[2.5rem_1rem_1.75rem] items-center justify-items-center gap-x-u8 whitespace-nowrap';
 /** The whole consequence column: the slots' widths and gaps. A condition or "No effect" is centred in the same width. */
 const FOLGE_W = 'w-[8.5rem]';
 
-/** The consequence cell of a resolved row: the damage with the rolled amount struck where something changed it, or the condition. `words` (the card's conditions): in the column, the condition's word on the column's line in a box as wide as the longest, its symbol in the slot left of the box (Robin 18.12., 05c; OnLine). */
-function Folge({ t, rolled, words, digits, dmg }: { t: CombatTarget; rolled: number | null; words?: string[]; /** In the column: the card's longest amount (one box for every amount). */ digits?: number; dmg?: DamageLook }) {
+/** The consequence cell of a resolved row: the damage, or the condition. `words` (the card's conditions): in the column, the condition's word on the column's line in a box as wide as the longest, its symbol in the slot left of the box (Robin 18.12., 05c; OnLine). */
+function Folge({ t, damage, rolled, words, digits }: { t: CombatTarget; damage: RowDamage | null; rolled: number | null; words?: string[]; /** In the column: the card's longest amount (one box for every amount). */ digits?: number }) {
   const hit = t.damage;
   const condition = t.consequences?.find((c) => c.kind === 'condition');
-  // In the column: the amount on the column's line, its symbol in the slot, the struck sum and the marks under it (the log's DamageOnLine, brief 13b).
-  if (hit && digits) {
-    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine target={t} rolled={rolled ?? undefined} type="fire" bold look={dmg} /></span>;
+  // In the column: the amount on the column's line, its symbol in the slot, the marks under it (the log's DamageOnLine, brief 13b).
+  if (damage && digits) {
+    return <span className={cn('flex', FOLGE_W)} style={{ '--dmg-digits': `${digits}ch` } as CSSProperties} data-folge="damage"><DamageOnLine damage={damage} type="fire" bold middle={AMOUNT_MIDDLE} /></span>;
   }
   if (hit) {
     const changed = rolled !== null && rolled !== hit.amount;
+    const amount = <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>;
     return (
       <span className={FOLGE} data-folge="damage">
         <span className="flex items-center justify-center gap-u4">
           {hit.half && <ConsequenceMark kind="half" />}
           {hit.defenses.map((level) => level !== 'both' && <ConsequenceMark key={level} kind={level} />)}
         </span>
-        <span className={cn('text-base leading-5 tabular-nums text-ink-muted line-through', CAP)}>{changed ? rolled : ''}</span>
         <DamageTypeIcon type="fire" size={16} />
-        <span className={cn('text-base leading-5 font-bold tabular-nums text-ink', CAP)}>{hit.amount}</span>
+        {changed ? <Tooltip content={`${rolled} rolled.`} tap>{amount}</Tooltip> : amount}
       </span>
     );
   }
@@ -330,7 +334,7 @@ function Folge({ t, rolled, words, digits, dmg }: { t: CombatTarget; rolled: num
   return <span className={cn('inline-block text-center text-sm text-ink-muted', FOLGE_W, CAP)}>No effect</span>;
 }
 
-export function ResultCard({ spell, event, auto, dmg }: { spell: SpellKey; event: CombatEvent; auto: boolean; dmg?: DamageLook }) {
+export function ResultCard({ spell, event, auto }: { spell: SpellKey; event: CombatEvent; auto: boolean }) {
   const s = SPELLS[spell];
   const ability = s.ability as Ab;
   const rolled = event.damage?.total ?? null;
@@ -339,29 +343,32 @@ export function ResultCard({ spell, event, auto, dmg }: { spell: SpellKey; event
   const digits = Math.max(1, ...event.targets.map((t) => String(t.damage?.amount ?? '').length));
   const words = [...new Set(event.targets.flatMap((t) => (t.consequences ?? []).flatMap((c) => (c.kind === 'condition' ? [c.condition] : []))))];
   const verb = s.damage ? `Apply ${total} damage` : `Apply Paralyzed to ${conditions}`;
-  const rows = event.targets.map((t) => {
+  const rows = event.targets.map((t, i) => {
     const id = t.creature.tokenId;
     const token = tokenById(id);
+    const { damage } = targetRow(event, t, i);
     return (
       <Row key={id} as="li" lead={<TokenRing token={token}><RingNumber>{t.roll!.total}</RingNumber></TokenRing>} title={token.name}
-        // On a narrow card the consequence is a part of the second line (whole parts wrap, none is hidden); from 30 rem it has its column.
+        // On a narrow card the consequence takes the line under the second line (without the struck sum it fitted beside it at 390 and hung
+        // from the line's top, r14a2); from 30 rem it has its column.
         line={(
           <>
-            <SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} />
-            <span className="ml-3 inline-block align-top @min-[30rem]:hidden"><Folge t={t} rolled={rolled} /></span>
+            {/* Trimmed as a block of its own, so the line under it starts --row-l2 under its baseline (a line before a nested block keeps its descent). */}
+            <span className={cn('block', CAP)}><SaveLine face={t.roll!.face as number} bonus={bonusOf(spell, id)} /></span>
+            <span className="mt-(--row-l2) block @min-[30rem]:hidden"><Folge t={t} damage={damage} rolled={rolled} /></span>
           </>
         )} data-result={id}
         trailing={(
           <>
             <OutcomePill outcome={t.outcome as 'success' | 'fail'} />
-            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} rolled={rolled} words={words} digits={digits} dmg={dmg} /></span>
+            <span className={cn('hidden justify-center @min-[30rem]:flex', FOLGE_W)}><Folge t={t} damage={damage} rolled={rolled} words={words} digits={digits} /></span>
           </>
         )} />
     );
   });
   // The reaction card's frame (PromptCard): head, lead and note, the rows, the buttons, the hints. Wider than a prompt: the rows carry two columns.
   // The DC once, in the head, with the save's ability (Robin 18.12., 05): no row repeats it.
-  const lead = <LeadWithDc dc={s.dc} ability={ability}><Who>Maren</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What></LeadWithDc>;
+  const lead = <LeadWithDc dc={s.dc} ability={ability}><Who>{s.caster}</Who> casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className="mx-0.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" /><What>{s.name}</What></LeadWithDc>;
   const damageNote = rolled !== null && (
     <span className="inline-flex flex-wrap items-center gap-x-u4">
       {rolled} <DamageTypeIcon type="fire" size={14} /> fire damage rolled, {s.onSuccess === 'half' ? 'half on a passed save.' : 'none on a passed save.'}

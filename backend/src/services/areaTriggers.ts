@@ -4,8 +4,10 @@
  * step into it (Glyph of Warding), then asks the DM (p10).
  *
  * - Fires: a token moves into it (token-moved hook, services/tokenMoved.ts):
- *   its centre was outside where it started and is inside somewhere along
- *   the way (a teleport: where it lands). Objects never set one off; one with
+ *   its centre goes from outside to inside somewhere along the path the move
+ *   took (movedInto; a teleport: where it lands). Objects never set one off;
+ *   a wall's burning side never on entering (areaZones.ts: a Wall of Fire
+ *   deals at a turn's end). One with
  *   `triggerFiresOn: 'kind'` only a creature of its `triggerCreatureType`.
  * - Then: the GM is sent `trigger.fired`, a card with Resolve and Skip
  *   (p10 Q3 a). A once-only trigger is gone at once, so nobody sets it off
@@ -18,6 +20,12 @@
  *   damage, `auto` also applies it. Told as `area.damage` with
  *   `when: 'trigger'`. Skip lets it pass. Either way `trigger.resolved` goes
  *   to the GMs, so every DM page closes the card.
+ *
+ * - A zone crossing (proposeCrossing): a creature crossed a zone with dice on
+ *   entering as far as a move without a path shows (areaZones.ts
+ *   enterDamage). The same card, with `crossingTurn`: Resolve deals the
+ *   zone's dice in its `effects` mode and is that turn's entry; Skip leaves
+ *   the entry unused.
  *
  * Glyph of Warding (D3):
  * - What sets one off (`triggerOn`): a creature moving in (`enter`), its
@@ -57,7 +65,8 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { campaignSettings } from './turnEconomy';
-import { frameOf, zoneDamage } from './areaZones';
+import { crossingEntry, frameOf, isBurningSide, zoneDamage } from './areaZones';
+import { campaignEffectsMode } from './effects';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
 
@@ -96,6 +105,11 @@ export interface TriggerFiredEvent {
   burstFt?: number;
   /** The spell it holds, cast in place of dice: the GM casts it with the spell's own flow. */
   storedSpell?: StoredSpell;
+  /**
+   * A crossing of a zone that only a pathless move's straight line shows (areaZones.ts enterDamage), proposed on this
+   * turn of the fight (areaZones.ts turnKey): Resolve counts it as that turn's entry, Skip leaves the entry unused.
+   */
+  crossingTurn?: string;
 }
 
 /** The spell a trigger holds (Glyph of Warding's spell glyph). */
@@ -152,8 +166,11 @@ export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreature
 }
 
 /**
- * Whether a token moved into the outline: outside where it started, inside
- * somewhere on the way or where it stopped. A teleport only lands.
+ * Whether a token moved into the outline: its centre goes from outside to
+ * inside somewhere along the way, or where it stopped. The way is the path
+ * the move names (the squares it crossed), else the straight line; a move
+ * that starts inside counts only where it leaves and comes back in. A
+ * teleport only lands.
  */
 export function movedInto(
   outline: AreaOutline,
@@ -162,16 +179,24 @@ export function movedInto(
   from: { x: number; y: number },
   to: { x: number; y: number },
   teleport: boolean,
+  path?: ReadonlyArray<{ x: number; y: number }>,
 ): boolean {
-  const start = tokenCentre({ ...token, position: from }, frame);
-  const stop = tokenCentre({ ...token, position: to }, frame);
-  if (pointInArea(outline, start)) return false;
-  if (teleport) return pointInArea(outline, stop);
-  // shortcut: the straight line between the two centres stands in for the path walked (token.move.end sends none); read the path once it does.
-  const steps = Math.max(1, Math.ceil((Math.hypot(stop.x - start.x, stop.y - start.y) / frame.gridSize) * 4));
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    if (pointInArea(outline, { x: start.x + (stop.x - start.x) * t, y: start.y + (stop.y - start.y) * t })) return true;
+  const centreAt = (position: { x: number; y: number }) => tokenCentre({ ...token, position }, frame);
+  const start = centreAt(from);
+  let inside = pointInArea(outline, start);
+  if (teleport) return !inside && pointInArea(outline, centreAt(to));
+  // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
+  // token.move.end, sends none; only a push does); read the drag's path once it sends one.
+  const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
+  for (let c = 1; c < corners.length; c++) {
+    const [a, b] = [corners[c - 1], corners[c]];
+    const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const now = pointInArea(outline, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      if (now && !inside) return true;
+      inside = now;
+    }
   }
   return false;
 }
@@ -224,6 +249,20 @@ function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mo
     ...(area.burstFt && { burstFt: area.burstFt }),
     ...(area.storedSpellName && { storedSpell: { id: area.storedSpellId, name: area.storedSpellName, level: area.storedSpellLevel } }),
   };
+}
+
+/**
+ * A creature crossed a zone with dice on entering, as far as a move without a path shows (areaZones.ts enterDamage): a
+ * card to the GMs alone, as a trigger's, so nothing is rolled or told until a GM resolves it. Its mode is the zone's
+ * (`effects`), so Resolve does what entering would have done.
+ */
+export async function proposeCrossing(io: Server, campaignId: string, area: MapArea, token: Token, turn: string): Promise<void> {
+  const card: TriggerFiredEvent = {
+    ...cardFor(area, token, await campaignEffectsMode(campaignId)),
+    name: area.label ?? 'Area', hidden: area.audience === 'GM', onceOnly: false, triggerOn: 'enter', crossingTurn: turn,
+  };
+  await prisma.$transaction((tx) => hold(tx, campaignId, [{ card, area, token }]));
+  await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
 }
 
 /** A trigger that fires, and the creature that set it off (none: a door opened with nobody near, the GM's with nobody named). */
@@ -279,7 +318,7 @@ export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Pro
     const token = tokens.find((t) => t.id === event.tokenId);
     if (!token) return [];
     return triggers
-      .filter((a) => a.triggerOn === 'enter' && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport'))
+      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path))
       .map((area) => ({ area, setter: token }));
   });
 }
@@ -382,12 +421,14 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   const area = areaOf(open.area);
   const held = card.tokenId ? (open.token as unknown as Token) : null;
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
-  // A spell glyph deals no dice of its own: the GM casts the spell it holds.
-  if (choice === 'resolve' && area.damage && !card.storedSpell && held) {
+  // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
+  // deals nothing where that turn has met the creature on entering already.
+  if (choice === 'resolve' && area.damage && !card.storedSpell && held && (!card.crossingTurn || crossingEntry(actor.campaignId, card.crossingTurn, card.areaId, held.id))) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile.
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? held;
-    const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: false, effect: { name: card.name } };
+    // A trigger hidden from the players when it went off keeps its dice and save the GMs' (zoneDamage, effectClock.ts rollRowSave).
+    const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: card.hidden === true, effect: { name: card.name } };
     await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, target, token, undefined, 'trigger', card.mode));
   }
   return { ok: true, id };

@@ -26,6 +26,7 @@ import { WebSocketProvider, useWebSocket } from '@/contexts/WebSocketContext';
 import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
+import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
 import { ArrowLeft, BookOpen, LibraryBig, Loader2 } from 'lucide-react';
@@ -98,6 +99,7 @@ function CampaignPageContent() {
   // ring read one source, and so the subscription survives the panel being
   // collapsed or unmounted.
   useInitiativeSync();
+  useCombatEventsSync(campaign?.id);
   // The effects on characters and tokens this member is sent, the same way.
   useEffectsSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.

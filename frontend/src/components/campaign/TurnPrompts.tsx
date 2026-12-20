@@ -7,7 +7,8 @@
  * - a reaction card (`reaction.offer`) on PromptCard: an opportunity attack
  *   with the reactor's melee weapon as a library row, Attack (spends the
  *   reaction, then rolls the attack) and Skip; a readied action with Use and
- *   Skip. With a time to react the seconds left count down in the head. In
+ *   Skip; a combat event that hits the reactor (Shield, Parry) with the
+ *   reaction it can take as the row, Use and Skip. With a time to react the seconds left count down in the head. In
  *   suggest mode, and for the DM where a player answers, it waits folded as
  *   one button until tapped.
  * - a Grapple or Shove contest (`contest.state`): the sides as library rows
@@ -15,20 +16,25 @@
  *   block (the target picks Athletics or Acrobatics), then the result on the
  *   target as chips, Release for a grapple in force, and Done (Close while
  *   it is open: the server drops an unfinished contest without a word).
+ * - a push card after Thunderwave, Gust of Wind or Repelling Blast (PushPrompts.tsx, P8).
  * - the DM's own drop past the speed of the creature whose turn it is
  *   (`token.move.refused`): the token is back where it stood, Place anyway
  *   sends the drop again, uncounted. A player reads the reason as a message.
- * Asks for the open cards again on mount (`reactions.request_state`).
+ * The reaction cards are read from stores/combatEventsStore (useCombatEventsSync
+ * listens for them), so other screens read them too. Asks for the open cards,
+ * contests, save prompts and combat events again on mount and each rejoin
+ * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
 import { useEffect, useState } from 'react';
-import { Footprints, Hand, Hourglass, Sword } from 'lucide-react';
+import { Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
 import type { Contest, ContestSide, ContestSkill, ReactionOffer } from '@/types/economy';
@@ -36,9 +42,10 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard from '@/components/ui/PromptCard';
-import ActionIcon from '@/components/ui/ActionIcon';
+import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -52,6 +59,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { OFF_HAND } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { levelLabel } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
@@ -115,13 +123,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const [open, setOpen] = useState(answersHere && offer.mode === 'auto');
   const [busy, setBusy] = useState(false);
   const opportunity = offer.kind === 'opportunityAttack';
-  const title = opportunity ? 'Opportunity attack' : 'Readied action';
+  const hit = offer.kind === 'event';
+  const title = opportunity ? 'Opportunity attack' : hit ? 'Reaction' : 'Readied action';
+  // The server words it to the reactor ("... hits you."); the DM reads who is hit.
+  const hitText = isGm ? offer.text.replace(/\byou\.$/, `${offer.reactorName}.`) : offer.text;
   const trigger = offer.triggerName ?? 'A creature';
 
   if (!open) {
     return (
       <Button variant="soft" className="w-full" onClick={() => setOpen(true)} aria-label={`Open the ${title.toLowerCase()} card of ${offer.reactorName}`}>
-        {opportunity ? `${trigger} leaves the reach of ${offer.reactorName}` : `${offer.reactorName}'s readied action`}
+        {opportunity ? `${trigger} leaves the reach of ${offer.reactorName}` : hit ? hitText.replace(/\.$/, '') : `${offer.reactorName}'s readied action`}
       </Button>
     );
   }
@@ -143,13 +154,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   };
   const total = TIMEOUT_SECONDS[timeout ?? ''] ?? 0;
   const reach = isGm ? <><What>{offer.reactorName}</What>&apos;s reach</> : 'your reach';
+  const options = offer.options ?? [];
+  // shortcut: the card sends no pick, so the server takes the one option and its lowest slot and refuses a choice of several; pick here once the choice is drawn.
+  const slot = options.length === 1 ? options[0].slotLevels?.[0] : undefined;
   return (
     <PromptCard
       title={title}
-      // Both are reactions: the Ready action's symbol until Robin picks one for a reaction.
-      icon={<ActionIcon name="ready" size={20} />}
+      // Both are reactions: the reaction's own symbol (Robin 19.12.), not the Ready action's bell.
+      icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left, total } : undefined}
-      lead={opportunity ? <><Who>{trigger}</Who> leaves {reach}.</> : offer.text}
+      lead={opportunity ? <><Who>{trigger}</Who> leaves {reach}.</> : hit ? hitText : offer.text}
       note={opportunity ? 'Not asked when the creature took Disengage.' : undefined}
       row={opportunity ? (
         <StaticLibraryRow
@@ -160,6 +174,17 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           parts={[
             ...(weapon ? [`Reach ${weapon.reach} ft`] : []),
             ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink">{formatModifier(weapon.bonus)} to hit</span>] : []),
+            <span className="text-success-ink">Reaction ready</span>,
+          ]}
+        />
+      ) : hit ? (
+        <StaticLibraryRow
+          slots={[]}
+          symbol={<SymbolDisc ring={GREY_RING} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
+          name={options.map((o) => o.name).join(' or ') || 'Reaction'}
+          parts={[
+            ...(isGm ? [offer.reactorName] : []),
+            ...(slot !== undefined ? [levelLabel(slot)] : []),
             <span className="text-success-ink">Reaction ready</span>,
           ]}
         />
@@ -175,7 +200,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       primary={{ label: opportunity ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
-      <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : 'standardActions'}>Asked by the app.</AutomationHint>
+      <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>
     </PromptCard>
   );
 }
@@ -337,7 +362,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boolean }) {
   // The table page always has the socket (as TableCharacterNotices reads it).
   const { socket, joinedEpoch } = useWebSocket();
-  const [offers, setOffers] = useState<ReactionOffer[]>([]);
+  const offers = Object.values(useCombatEvents((s) => s.offers));
   const [contests, setContests] = useState<Contest[]>([]);
   const [refusedMove, setRefusedMove] = useState<TokenMoveRefusedEvent | null>(null);
   const currentTokenId = useGameStore((s) => s.combat.currentTokenId);
@@ -355,22 +380,17 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     };
   }, [socket]);
   useEffect(() => {
-    const offered = (o: ReactionOffer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]);
-    const resolved = ({ id }: { id: string }) => setOffers((list) => list.filter((x) => x.id !== id));
     const contested = (c: Contest) => setContests((list) => [...list.filter((x) => x.id !== c.id), c]);
-    socket.onReactionOffer(offered);
-    socket.onReactionResolved(resolved);
     socket.onContestState(contested);
     return () => {
-      socket.off('reaction.offer', offered);
-      socket.off('reaction.resolved', resolved);
       socket.off('contest.state', contested);
     };
   }, [socket]);
-  // On the first join and after every rejoin: what was open while away is dropped, the server sends what is open now.
+  // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
+  // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the contest
+  // listener is: this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
-    setOffers([]);
     setContests([]);
     socket.emitReactionsRequestState();
   }, [socket, joinedEpoch]);
@@ -378,6 +398,7 @@ export function TableTurnPrompts({ userId, isGm }: { userId: string; isGm: boole
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
       {offers.map((o) => <TableNotice key={o.id} data-reaction-card><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}
+      <TablePushPrompts userId={userId} isGm={isGm} socket={socket} />
       {contests.map((c) => (
         <TableNotice key={c.id} data-contest-card>
           <ContestCard contest={c} isGm={isGm} userId={userId} onDone={() => setContests((list) => list.filter((x) => x.id !== c.id))} />

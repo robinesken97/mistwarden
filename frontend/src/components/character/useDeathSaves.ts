@@ -4,9 +4,10 @@
  * the table page's notice alike.
  *
  * - `due` is worked out from the state, not from the prompt event: the fight
- *   is on, the acting combatant is this character's token, and the sheet is
- *   at 0 hit points, neither dead nor stable. A reload or a reconnect shows it
- *   again, since the order is asked for on every join (useInitiativeSync).
+ *   is on, the acting combatant is this character's token (or the order says
+ *   a save is owed from a turn the GM's Next Round passed over), and the sheet
+ *   is at 0 hit points, neither dead nor stable. A reload or a reconnect shows
+ *   it again, since the order is asked for on every join (useInitiativeSync).
  * - `roll` has the server roll the d20 (logged as any roll), `rollByHand`
  *   sends one rolled at the table; both through `deathSave.roll`.
  * - `pending` is an open proposal to accept (suggest), else the last outcome
@@ -78,7 +79,8 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
-  const due = !!acting && acting.characterId === characterId && !combat.deathSaveRolled && makesDeathSave(data?.hp, data?.deathSaves, data?.exhaustionLevel);
+  const owed = combat.active && !!combat.deathSavesOwed?.includes(characterId);
+  const due = ((!!acting && acting.characterId === characterId && !combat.deathSaveRolled) || owed) && makesDeathSave(data?.hp, data?.deathSaves, data?.exhaustionLevel);
 
   useEffect(() => {
     if (!socket || !characterId) return;

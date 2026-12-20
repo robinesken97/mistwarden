@@ -7,11 +7,14 @@
  * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, type CSSProperties, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Trash2, WandSparkles } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, LOG_AIR, RIGHT_COLUMN, rollColumns, type ModeLook, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
+import DiceResult, { Formula, LOG_AIR, ON_RESULT_COLUMN, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
+import EventEntry, { EventLine, resultWidth } from '@/components/campaign/combat/EventLog';
+import { combatColumns, eventHead } from '@/utils/combatEventRows';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -22,10 +25,16 @@ import { displayExpression, KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
+import { playLogItems, type PlayLogItem } from './playLogItems';
 import type { PlayLogEntry } from './usePlayRolls';
 
 interface PlayRollLogProps {
   entries: PlayLogEntry[];
+  /** The table's combat events as this viewer was sent them (stores/combatEventsStore); none without a campaign. */
+  events?: Readonly<Record<string, CombatEventSent>>;
+  viewerIsGm?: boolean;
+  /** The dev page's ?attack=head variant of an attack's entry (EventLog); the app keeps the default. */
+  attackInHead?: boolean;
   userId: string;
   /** Users who are GMs of the campaign, to name who rolled; none without one. */
   gmUserIds?: ReadonlySet<string>;
@@ -35,8 +44,6 @@ interface PlayRollLogProps {
   problem?: string | null;
   /** Empties the log; absent for a campaign's, which the server keeps. */
   onClear?: () => void;
-  /** How an entry marks advantage and disadvantage (DiceResult); the dev page's ?adv= sets it. */
-  modeLook?: ModeLook;
 }
 
 /** What a roll is for in a few words: its kind, then its label ("Save Intelligence"); the expression when it names neither. */
@@ -83,18 +90,32 @@ function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: 
   return m ? { expression: `${m[1]}${m[3]}`.trim(), total: m[2] } : null;
 }
 
-/** The log's own total column (the dice panel's, DiceResult.rollColumns): the longest total of the entries, a line's too. */
-const columnsOf = (entries: PlayLogEntry[]) => rollColumns(
-  entries.flatMap((e) => (e.kind === 'roll' ? [e.roll] : [])),
-  entries.flatMap((e) => (e.kind === 'line' ? [lineRoll(parts(e))?.total ?? ''] : [])),
+/** The log's own columns: its total column (the dice panel's) is as wide as the longest total of the entries, a line's and an event's too. */
+const columnsOf = (items: PlayLogItem[]) => combatColumns(
+  items.flatMap((e) => (e.kind === 'event' ? [e.event] : [])),
+  items.flatMap((e) => (e.kind === 'roll' ? [String(e.roll.result)] : e.kind === 'line' ? [lineRoll(parts(e))?.total ?? ''] : [])),
 );
+
+/** An event on the closed bar: what it was, and the damage or the d20 it rolled. */
+function EventBar({ event }: { event: CombatEventSent }) {
+  const head = eventHead(event);
+  const total = (head.damage ?? head.roll)?.total;
+  return (
+    <>
+      <span className={`min-w-0 flex-1 text-sm ${CAP}`}><EventLine head={head} /></span>
+      {total !== undefined && <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{total}</span>}
+    </>
+  );
+}
+
+const NO_EVENTS = {};
 
 /**
  * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
  * the thing in bold ink with its symbol where one exists, then the roll's expression in the dice log's mono line; the total,
  * when the text carries one, at the right in the dice log's total style.
  */
-function LineCard({ entry }: { entry: LineEntry }) {
+function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn: boolean }) {
   const p = parts(entry);
   const verb = p?.[1]?.text.trim();
   const what = p?.[2]?.text;
@@ -141,11 +162,11 @@ function LineCard({ entry }: { entry: LineEntry }) {
               </>
             ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
           </div>
-          {expression && <div className="row-line text-sm lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
+          {expression && <div className="row-line text-base lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
         </div>
         {total !== null && (
           <span className="row-trail">
-            <span className={RIGHT_COLUMN}><TotalOnLine><span className="sr-only">= </span>{total}</TotalOnLine></span>
+            <span className={cn(RIGHT_COLUMN, onResultColumn && ON_RESULT_COLUMN.column)}><TotalOnLine centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}><span className="sr-only">= </span>{total}</TotalOnLine></span>
           </span>
         )}
       </motion.div>
@@ -153,15 +174,20 @@ function LineCard({ entry }: { entry: LineEntry }) {
   );
 }
 
-export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClear, modeLook }: PlayRollLogProps) {
+export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const newest = entries[entries.length - 1];
+  const items = playLogItems(entries, events, viewerIsGm);
+  const columns = columnsOf(items);
+  const hasEvents = items.some((item) => item.kind === 'event');
+  const newest = items[items.length - 1];
+  // An event grows in place as its saves come in.
+  const newestEvent = newest?.kind === 'event' ? newest.event : null;
 
   // The newest entry is in view when the list opens and as each one arrives (a longer list than the room scrolls; a short one does not).
   useEffect(() => {
     if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [open, newest?.key]);
+  }, [open, newest?.key, newestEvent]);
 
   return (
     <section
@@ -178,7 +204,7 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
         {!newest ? (
           <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>No rolls yet</span>
-        ) : newest.kind === 'line' ? (
+        ) : newest.kind === 'event' ? <EventBar event={newest.event} /> : newest.kind === 'line' ? (
           <span className={`min-w-0 flex-1 text-sm ${CAP}`}><LineText text={newest.text} who={newest.who} short /></span>
         ) : (
           <>
@@ -206,14 +232,17 @@ export function PlayRollLog({ entries, userId, gmUserIds, where, problem, onClea
             )}
           </div>
           <div ref={list} role="log" aria-live="polite" aria-label="Rolls and casts" className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-6">
-            {entries.length === 0 ? (
+            {items.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
               // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
-              <ul className={cn('flex flex-col gap-2', LOG_AIR)} style={columnsOf(entries)}>
-                {entries.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} /> : (
+              // With events in it, every total stands on the events' one result line (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
+              <ul className={cn('flex flex-col gap-2 @container', LOG_AIR)} style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
+                {items.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} onResultColumn={hasEvents} /> : entry.kind === 'event' ? (
+                  <li key={entry.key} className={CARD}><EventEntry event={entry.event} rolls={entry.rolls} columns={columns} viewerIsGm={viewerIsGm} form="auto" time attackInHead={attackInHead} /></li>
+                ) : (
                   <li key={entry.key} className={CARD}>
-                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} modeLook={modeLook} />
+                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} onResultColumn={hasEvents} />
                   </li>
                 ))}
               </ul>

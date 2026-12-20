@@ -17,12 +17,15 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { Dices, Plus, Pencil, Trash2, Loader2, Check, X } from 'lucide-react';
 import { Button, Modal, Input, IconButton } from '@/components/ui';
+import { ModalLead } from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { savedRollDetail } from '@/utils/savedRolls';
+import { dieForExpression } from '@/utils/rollFormula';
+import { DieIcon } from '@/components/ui/DieButton';
 import { MAX_MACRO_CHARACTER_NAME_LENGTH, MAX_MACRO_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { cn } from '@/utils/cn';
 import type { DiceMacro } from '@/types';
@@ -180,16 +183,19 @@ export default function DiceMacroManager({
     }
   };
 
+  // One width for the whole list: the longest value, in monospace characters.
+  const valueCh = macros.reduce((n, m) => Math.max(n, m.expression.length), 0);
+
   return (
     <>
       <Modal open={isOpen} onClose={onClose} title="Saved rolls" icon={Dices} size="md">
         <div className="flex flex-col">
-          <p className="mb-3 text-sm leading-5 text-ink-secondary">
+          <ModalLead>
             Rolls you save here become buttons in the dice panel. They are yours alone
             and stay with this campaign. A roll with a character of its own is made as
             that character while the panel's Character box is empty, and a roll goes out
             with its purpose, or its name when it has none.
-          </p>
+          </ModalLead>
 
           {error && (
             <p className="mb-3 text-sm leading-5 text-danger-ink" role="alert">
@@ -258,11 +264,14 @@ export default function DiceMacroManager({
                 <Row
                   key={macro.id}
                   as="li"
+                  // The die the formula is rolled with (the roll entries' die); a flat number has none, so a plain plus stands in the slot and the row is as tall as the others.
+                  lead={(() => { const face = dieForExpression(macro.expression); return face ? <DieIcon face={face} size={40} /> : <Plus className="size-6 text-accent-ink" strokeWidth={1.6} aria-hidden="true" />; })()}
                   title={macro.name}
                   line={savedRollDetail(macro) || undefined}
                   trailing={(
                     <>
-                      <span className="font-mono text-sm text-ink-muted">{macro.expression}</span>
+                      {/* One column of values, each centred on its own line (rules §2); the capitals are the text's box, so it centres on the row like the die. */}
+                      <span className="shrink-0 text-center font-mono text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]" style={{ width: `${valueCh}ch` }}>{macro.expression}</span>
                       <IconButton ghost size="hit" className="-my-px" icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
                       <IconButton
                         ghost
@@ -282,13 +291,14 @@ export default function DiceMacroManager({
           )}
 
           {/* Add a new one: a ruled group (index.css ROWS), 16 px of ink on each side of its hairline. */}
-          <div className="row-group row-group-ruled flex flex-col gap-3">
+          <div className="row-group row-group-ruled">
             <BlockHeader as="div" tone="sub">Add a roll</BlockHeader>
+            <div className="flex flex-col gap-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Name, e.g. Random weather"
+                placeholder="Name, e.g. Sneak attack"
                 aria-label="Macro name"
                 className="min-w-0"
                 onKeyDown={addOnEnter}
@@ -320,7 +330,8 @@ export default function DiceMacroManager({
                 onKeyDown={addOnEnter}
               />
             </div>
-            <div className="flex justify-end">
+            {/* A narrow dialog's button fills the bar (rules §4). */}
+            <div className="flex">
               <Button
                 type="button"
                 variant="soft-accent"
@@ -328,10 +339,11 @@ export default function DiceMacroManager({
                 disabled={!canAdd}
                 loading={saving}
                 icon={Plus}
-                className="shrink-0"
+                className="w-full"
               >
                 Add
               </Button>
+            </div>
             </div>
           </div>
         </div>

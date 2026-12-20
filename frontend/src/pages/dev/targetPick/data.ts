@@ -9,7 +9,9 @@
 // Names: SRD 5.1 or invented.
 // ============================================
 
-import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import { TokenDisposition, TokenLayer, TokenType, type DiceRolledEvent, type Token } from '@/types';
+import { rollDice } from '@/utils/dice-parser';
+import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
@@ -24,7 +26,7 @@ import type { CombatCreature, CombatEvent, CombatEventSent, CombatEventStage, Co
 /** Probe for a long condition word in the value columns (brief 13b, "Incapacitated"): ?cond=<condition> replaces Hold Person's Paralyzed. */
 const condParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('cond') : null;
 const HOLD_CONDITION: EffectCondition = (EFFECT_CONDITIONS as readonly string[]).includes(condParam ?? '') ? condParam as EffectCondition : 'paralyzed';
-export type SpellKey = 'fireball' | 'hold' | 'meteor';
+export type SpellKey = 'fireball' | 'hold' | 'meteor' | 'delayed';
 export type Viewer = 'gm' | 'tamsin' | 'maren';
 
 /** The map: 16 by 11 squares of 5 feet. */
@@ -93,6 +95,13 @@ export const SPELLS: Record<SpellKey, SpellFacts> = {
       more: [{ expression: '20d6', dice: [3, 5, 1, 6, 2, 4, 4, 6, 3, 5, 2, 1, 6, 5, 4, 3, 2, 6, 1, 4], type: 'bludgeoning' }],
     },
   },
+  // delayed: the longest SRD 5.1 name with a save and damage (r14a2, Robin 19.12.: "einen längeren Spell als Fireball"), Fireball's sphere and
+  // targets, detonated at once (12d6). A 7th-level spell, so the Lich casts it (DC 20).
+  delayed: {
+    key: 'delayed', name: 'Delayed Blast Fireball', level: 7, slot: 7, ability: 'dex', abilityWord: 'Dexterity', dc: 20, range: 150,
+    area: { shape: 'sphere', sizeFt: 20 }, origin: { x: 9.5 * CELL, y: 5.5 * CELL }, count: null,
+    damage: { expression: '12d6', dice: [5, 2, 6, 4, 1, 3, 6, 5, 2, 4, 3, 6], type: 'fire' }, onSuccess: 'half', concentration: true, caster: 'Lich',
+  },
 };
 
 /** Every damage line of a spell's roll: the first type, then the others. */
@@ -143,7 +152,7 @@ export function candidates(spell: SpellKey, origin = SPELLS.fireball.origin!): C
   const s = SPELLS[spell];
   const ally = (t: Token) => t.disposition === TokenDisposition.FRIENDLY;
   if (spell === 'meteor') return [];
-  if (spell === 'fireball') {
+  if (spell === 'fireball' || spell === 'delayed') {
     const { covered, edge } = inSphere(origin);
     const inside = new Set(covered.map((t) => t.id));
     return TOKENS.filter((t) => t.id !== 'maren').map((t) => ({
@@ -168,9 +177,10 @@ const FACES: Record<SpellKey, Record<string, number>> = {
   fireball: { fanatic: 9, goblin: 17, imp: 8, tamsin: 8, odo: 16 },
   hold: { fanatic: 6, goblin: 17 },
   meteor: {},
+  delayed: { fanatic: 14, goblin: 11, imp: 18, tamsin: 8, odo: 16 },
 };
 
-const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [], delayed: [] };
 
 /**
  * What a target's save bonus is made of, for the row's breakdown (Robin 18.12., 04). The server sends no parts for a save (its roll
@@ -196,7 +206,7 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
     const id = token.id;
     const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
     const face = FACES[spell][id];
-    if (waiting.includes(id) || face === undefined) return { creature: creature(id), outcome: null };
+    if (waiting.includes(id) || face === undefined) return { creature: creature(id), pending: true };
     const total = face + bonus;
     const outcome = total >= s.dc ? 'success' : 'fail';
     const base: CombatTarget = { creature: creature(id), roll: { rollId: `r-${id}`, total, face }, outcome };
@@ -215,13 +225,32 @@ export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: re
     return base;
   });
   return {
-    id: `ev-${spell}`, kind: 'cast', stage, groupId: null, actor: creature('maren'), targets,
+    id: `ev-${spell}`, kind: 'cast', stage, groupId: null, actor: { ...creature('maren'), name: s.caster }, targets,
     against: { kind: 'dc', dc: s.dc, ability: s.ability },
     ...(rolledDamage && { damage: rolledDamage }),
     spell: { id: spell, name: s.name, slotLevel: s.slot },
     ...(s.damage && { onSuccess: { damage: s.onSuccess, from: 'spell' as const } }),
     round: 2, turn: creature('maren'), secret: false, createdAt: '2026-12-18T10:00:00.000Z',
   };
+}
+
+/** The event's rolls as the dice log holds them (`dice.rolled`): the damage and each save made, by the real parser with the fixture's faces. */
+export function rollsOf(spell: SpellKey, event: CombatEvent): DiceRolledEvent[] {
+  const s = SPELLS[spell];
+  const made = (id: string, name: string, kind: 'damage' | 'save', expression: string, sides: number, faces: number[], parts?: DamageRollPart[]): DiceRolledEvent => {
+    let at = 0;
+    const breakdown = withDamageParts(rollDice(expression, () => (faces[at++] - 0.5) / sides), parts);
+    return { id, combatEventId: event.id, userId: 'u', userName: name, characterName: name, expression, result: breakdown.total, breakdown, purpose: null, kind, timestamp: event.createdAt, secret: false };
+  };
+  const lines = damageLines(s);
+  return [
+    ...(event.damage ? [made('r-dmg', s.caster, 'damage', lines.map((l) => l.expression).join('+'), 6, lines.flatMap((l) => l.dice), lines.map((l) => ({ expression: l.expression, type: l.type })))] : []),
+    ...event.targets.flatMap((t) => {
+      if (!t.roll) return [];
+      const bonus = t.roll.total - t.roll.face!;
+      return [made(t.roll.rollId!, t.creature.name, 'save', `1d20${bonus < 0 ? bonus : `+${bonus}`}`, 20, [t.roll.face!])];
+    }),
+  ];
 }
 
 /** The campaign's two switches of what players are sent (Rules tab; both off by default). */

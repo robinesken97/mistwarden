@@ -1005,8 +1005,12 @@ select:not([multiple], [size]) {
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
-.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
+.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; }
 .row-lead .row-title { font-weight: 700; }
+/* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
+/* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
+.row-pill { display: inline-flex; margin-inline-start: .5rem; margin-block: -.25rem calc(-.25rem + .18em); vertical-align: middle; font-weight: 400; }
+@supports (margin-block: 1cap) { .row-pill { margin-block-end: calc(-.25rem + 1cap - 1ex); } }
 /* A status word (Coming) at the start of the second line: plain words, no pill, so nothing reaches over the capitals; a short
    hairline from the baseline to the capitals after it, then the rest of the line. */
 .row-line-tag { font-weight: 600; color: var(--color-ink-secondary); }
@@ -1020,6 +1024,8 @@ select:not([multiple], [size]) {
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
+/* The mark of a choice row (radio, checkbox): its ink ends on the row's right line, as a switch's does. */
+.row-slot.row-slot-end { width: auto; place-items: center end; }
 /* Pilot (/dev/pilot, owner 15.12., SettingsCard trail): one trailing column per card, its controls centred in it as the head's
    action is; as wide as the widest of them (the page measures it into --trail-slot), else 44 px. Where a head button's 44 px
    hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
@@ -1094,6 +1100,8 @@ select:not([multiple], [size]) {
 .block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
 .row-group > :is(.row-sub, .group-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: var(--row-air); }
 .block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child) { --sub-has: calc(var(--row-in) + var(--row-air)); }
+/* A group's empty state (a Hint with .group-empty right under the sub-header): 12 px of ink under it, as a note. */
+.row-group > .row-sub:has(+ .group-empty) { margin-bottom: var(--row-note); }
 /* A group's own note (RowGroup note): 12 px under the sub-header, then 24 to its first ink, as any note to its first row (--head-gap). */
 .row-group > .row-sub:has(+ .group-note) { margin-bottom: 0; }
 .group-note { --sub-gap: var(--head-gap); margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
@@ -1125,7 +1133,10 @@ select:not([multiple], [size]) {
 .library-filters { display: flex; align-items: center; justify-content: space-between; }
 .library-filters > :first-child { margin-left: -.75rem; }
 .library-filters > :last-child { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
-.library-filters > :only-child { margin-left: auto; }
+/* A lone filter stands flush left on the text line, in every Library tab and picker alike (rules §4): its slot's words at the start, nothing pushed to the right edge. */
+.library-filters > :only-child { margin-right: 0; }
+.library-filters > .library-filter:only-child { justify-items: start; }
+.library-filters > .library-filter:only-child > [role=combobox] { justify-content: start; }
 .library-filters-line { flex: none; width: 1px; height: 1.75rem; background-color: var(--row-rule); margin-left: calc(.25rem - var(--chevron-ink-in)); }
 /* A slot as wide as the filter's longest closed words (FilterSelect widest), each held open unseen in the select's own box
    (12 px, the words, 6 px, the 20 px chevron, 8 px); narrower only where the row has no room for all (Items at 360 px), a middle
@@ -1169,6 +1180,14 @@ select:not([multiple], [size]) {
 /* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). It sits in a layer so a caller's
    margin utility still wins; the text-box above stays unlayered because a last-child Hint in .card-body depends on it. */
 @layer components { @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } } }
+/* A dialog's lead text (a Hint straight under the head, or ModalLead): 24 px of ink from its last baseline to the first ink of what it leads to (--head-gap, as a card's note to its first row;
+   Robin 19.12., Start Combat: "zu eng"). Rows bring 12 px of air of their own, so before them it keeps the other 12. */
+.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child { margin-bottom: var(--head-gap); }
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
+/* A group with a sub-header first has no row air above it: the 24 stay. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
+/* A group under the lead needs no group break (nothing above it to break from): the sub-header stands 24 under the text. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group.row-group-ruled { border-top: 0; padding-top: 0; margin-top: 0; }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
@@ -1308,6 +1327,12 @@ select:not([multiple], [size]) {
   grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
   column-gap: var(--row-lead-gap); padding: var(--row-air) 1rem;
 }
+/* A picker row's opened details (LibraryPicker): placed in the row's own grid, so they start in the text column (the ring and its gap are the grid's); 12 of ink under the row's box and 12 over the next hairline. */
+.picker-row-details {
+  padding-block: var(--row-in);
+  text-box: trim-both cap alphabetic;
+}
+.picker-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 /* An opened row's details (ItemLibrary, OptionsLibrary), under the row's box, whose hover fill stays around the row: in the text column
    (the 16 px inset, the ring and its gap), 12 px of ink under the row's box and 12 above the next row's hairline. Text in flow
    starts at its capitals and ends at its baseline; Block content (Hint, BlockHeader, a filled button) is already measured by its ink. */
@@ -1331,6 +1356,7 @@ select:not([multiple], [size]) {
   font-variant-numeric: lining-nums;
 }
 .library-row > .library-row-parts { grid-row: 3; }
+.library-field > .library-row-parts { grid-row: 3; }
 /* Inside a .row's second line, which brings the 12 px itself; or a line of parts of its own (.parts-line: the party overview's conditions), spaced by what holds it. */
 :is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {

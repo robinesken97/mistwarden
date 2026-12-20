@@ -23,7 +23,7 @@ import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId, useSelectedTokenIds, useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
-import { hpNumbersShown, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
+import { hpNumbersShown, NAME_PLATE_HEIGHT, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
 import { useMapControls, wholeMapFit } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -115,9 +115,9 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { areasAnimate, areaStyle, drawAreas, overlayTickMs } from './map/layers/drawAreas';
+import { areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, pointInArea, tokensInArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -206,6 +206,9 @@ import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
+import { useAreaMove } from './map/useAreaMove';
+import { AreaCardFloat } from './map/AreaCard';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -663,6 +666,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     picksUpAt: (point) => getMovableTokenAtPosition(point.x, point.y) !== null,
     holdsToken: () => draggedToken !== null,
   });
+  // What a click would place (SpellAreaCard zone()): a Flaming Sphere stands in a square, so its preview does too.
+  const zoned = showAoE ? areaChoices.zone(aoeConfig.shape, isGM) : null;
+  const turnEndPlaced = zoned !== null && typeof zoned !== 'string' && zoned.kind !== 'trigger' && zoned.damageWhen === 'turnEnd';
 
   // Walls & Fog of War state — wall segments use undo/redo history hook
   const { walls: wallSegments, push: pushWallHistory, replace: replaceWallHistory, reset: resetWallHistory, carry: carryWallHistory, undo: undoWalls, redo: redoWalls, index: wallHistoryIndex, stepBack: stepWallHistoryBack, canUndo: canUndoWalls, canRedo: canRedoWalls } = useWallHistory([]);
@@ -2164,7 +2170,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // and light tools, so it can sit armed while a wall is half-drawn.
       // Esc has to cancel the more transient thing first, or it would
       // quietly close the template instead.
-      for (const tool of [paint.tool, teleport.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
+      for (const tool of [paint.tool, teleport.tool, areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
       if (selecting) {
@@ -2358,8 +2364,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
+  // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
+  const areaMove = useAreaMove({ mapId: currentMap?.id ?? null, areaId: selectedArea?.id ?? null, anchor: selectedArea ? { x: selectedArea.anchorX, y: selectedArea.anchorY } : null, socket });
+  // The tapped area's picked landing square, drawn with its own outline while Move is armed.
+  const areaTargetOverlay = useMemo(() => (selectedArea && areaFrame && areaMove.armed && areaMove.landing ? { area: selectedArea, to: areaMove.landing, frame: areaFrame } : null), [selectedArea, areaFrame, areaMove.armed, areaMove.landing]);
   // Forced movement (D2): token.push through the socket, for Push or pull...
-  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected' })), [socket]);
+  const pushToken = useCallback((data: ForcedMoveRequest) => (socket ? socket.pushToken(data) : Promise.resolve({ ok: false as const, error: 'Not connected.', local: true as const })), [socket]);
   const teleportToken = teleport.tokenId ? tokens.find((t) => t.id === teleport.tokenId) ?? null : null;
   const teleportInFight = useTurnMovement(teleport.tokenId) !== null;
   // The token gone from this viewer's map (removed, hidden): the card goes, and its tool takes no more presses.
@@ -2760,6 +2770,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }, viewport);
         }
         if (teleportOverlay) drawTeleport(ctx, teleportOverlay, viewport);
+        if (areaTargetOverlay) drawAreaMoveTarget(ctx, areaTargetOverlay, viewport);
         if (showAoE) {
           drawAoEOverlay(ctx, {
             config: aoeConfig,
@@ -2775,6 +2786,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             hoverExact: aoeAltHeldRef.current || !aoeSnap,
             feetPerSquare: currentMap.feetPerSquare ?? 5,
             coneRule,
+            turnEnd: turnEndPlaced,
             avoid: aoeAvoidRef.current,
           }, viewport);
         }
@@ -2883,7 +2895,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -2947,7 +2959,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Overlay content — walls, lights, GM tools, measurement, pings, fog cursor.
   useEffect(() => {
     markDirty('overlay');
-  }, [markDirty, showMarkers, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, movePath, teleportOverlay]);
+  }, [markDirty, showMarkers, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, movePath, teleportOverlay, areaTargetOverlay]);
 
   // ============================================
   // Token Hit Testing
@@ -3015,7 +3027,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // gives away nothing the map does not show.
   const areaCovers = useMemo(
     () => (selectedArea && areaFrame && currentMap
-      ? tokensInArea(drawnTokens, areaPath(selectedArea, areaFrame).outline, gridFrame(currentMap))
+      ? tokensInPlacedArea(drawnTokens, selectedArea, areaFrame)
       : []),
     [selectedArea, areaFrame, currentMap, drawnTokens]
   );
@@ -3042,7 +3054,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const areaAt = (point: { x: number; y: number }) => {
     if (!areaFrame) return null;
     const shown = mapAreas.areas.filter((a) => ((isGM && !previewing) || (a.audience === 'ALL' && !a.hiddenFromPlayers)) && areaDrawn(a, areaShow));
-    for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(areaPath(shown[i], areaFrame).outline, point)) return shown[i];
+    for (let i = shown.length - 1; i >= 0; i--) if (pointInArea(placedAreaPath(shown[i], areaFrame).hit, point)) return shown[i];
     return null;
   };
 
@@ -3652,7 +3664,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -4306,8 +4318,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     mayTeleport: canMoveToken(token),
-    // A player pushes from a creature they control (the server's rule, services/forcedMove.ts).
-    mayPush: token.type !== 'object' && (isGM || (campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
+    // A player pushes from a creature they control, freely only under the house rule (the server's rule, services/forcedMove.ts);
+    // otherwise a spell's push comes as a card (PushPrompts.tsx).
+    mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
   });
 
@@ -5616,15 +5629,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       case 'draw':
         return drawPanel && (
-          <RailCard title="Draw" label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>
+          <RailCard title="Draw" icon={Pencil} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>
             <DrawControls {...drawPanel} />
           </RailCard>
         );
       case 'measure':
-        return <RailCard title="Measure" onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
+        return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" onClose={handleToggleAoE} strip={strip}>
+          <RailCard title="Spell area" icon={Zap} onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -5650,6 +5663,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return (
           <RailCard
             title="DM tools"
+            icon={Layers}
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(
@@ -6218,57 +6232,26 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
 
-      {/* The tapped area: what it covers, as this screen draws it, and Delete for who may. */}
+      {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
-        const { origin } = areaPath(selectedArea, areaFrame);
-        const box = areaBounds(areaPath(selectedArea, areaFrame).outline);
-        const sx = Math.max(origin.x, box.minX) * mapControls.zoom + mapControls.panOffset.x;
-        const sy = box.maxY * mapControls.zoom + mapControls.panOffset.y;
-        const style = areaStyle(selectedArea.element);
-        const left = Math.min(Math.max(8, sx), Math.max(8, canvasSize.width - 232));
-        const top = Math.min(Math.max(8, sy + 8), Math.max(8, canvasSize.height - 220));
+        const box = areaBounds(placedAreaPath(selectedArea, areaFrame).hit);
         return (
-          <div
-            role="dialog"
-            aria-label="Spell area"
-            className="absolute z-20 w-56 p-3 space-y-2 shadow-xl rounded-xl border border-moss-green/30 bg-parchment/95 backdrop-blur-xs"
-            style={{ left, top }}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-brand-ink truncate">{selectedArea.label ?? `${style.name} ${selectedArea.shape === 'sphere' ? 'circle' : selectedArea.shape}`}</p>
-                <p className="text-xs text-stone-gray">
-                  {selectedArea.shape === 'line' ? `${selectedArea.sizeFt} ft × ${selectedArea.widthFt ?? 5} ft` : `${selectedArea.sizeFt} ft`} · {style.name}
-                  {selectedArea.audience === 'GM' ? ' · DM only' : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setSelectedAreaId(null)}
-                className="touch-target inline-flex items-center justify-center text-stone-gray hover:text-brand-ink"
-              >
-                ×
-              </button>
-            </div>
-            <p className="text-xs font-medium text-stone-gray">Covers</p>
-            {areaCovers.length > 0 ? (
-              <ul className="text-xs text-brand-ink space-y-0.5 max-h-32 overflow-y-auto">
-                {areaCovers.map((t) => <li key={t.id}>{tokenDisplayName(t)}</li>)}
-              </ul>
-            ) : (
-              <p className="text-xs text-stone-gray">No tokens you can see.</p>
-            )}
-            {mapAreas.mayErase(selectedArea) && (
-              <button
-                type="button"
-                onClick={() => { mapAreas.erase(selectedArea); setSelectedAreaId(null); }}
-                className="touch-target text-xs text-danger-ink hover:underline"
-              >
-                Delete area
-              </button>
-            )}
-          </div>
+          <AreaCardFloat
+            key={selectedArea.id}
+            area={selectedArea}
+            covers={areaCovers}
+            move={areaMove}
+            box={{
+              minX: box.minX * mapControls.zoom + mapControls.panOffset.x, maxX: box.maxX * mapControls.zoom + mapControls.panOffset.x,
+              // The area's name plate hangs over its top edge: the card keeps clear of it too.
+              minY: box.minY * mapControls.zoom + mapControls.panOffset.y - NAME_PLATE_HEIGHT - 6, maxY: box.maxY * mapControls.zoom + mapControls.panOffset.y,
+            }}
+            // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
+            bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
+            bottomInset={mapCover}
+            onClose={() => setSelectedAreaId(null)}
+            onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
+          />
         );
       })()}
 

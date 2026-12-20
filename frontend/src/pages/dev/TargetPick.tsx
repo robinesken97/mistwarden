@@ -7,8 +7,9 @@
 // result already applied), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
-// ?amounts=lead (step 6 wide: the amount column flush left, [symbol] amount, struck sum, marks: variant B; default A = the group centred),
-// ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default).
+// ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
+// ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default),
+// ?grid=shared (a giant cast's sums on the text's lines, opened beside their groups), ?amount=middle (steps 5 and 6 wide: the amount on the row's middle).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).
@@ -16,7 +17,7 @@
 //   5  Resolved: what each target takes (half, a defense), the condition on a fail, Apply.
 //   6  The log: the Dice tab (version 3) and the sheet's wide protocol, from one stored event.
 // Every step reads one CombatEvent (PR #392's types) of the cast, by its stage.
-// The consequence symbols are placeholders (targetPick/parts.tsx). Names: SRD 5.1 or invented.
+// The consequence symbols are the shared ui/ConsequenceMark (targetPick/parts.tsx). Names: SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react';
@@ -26,14 +27,14 @@ import { buildEvent, candidates, DRAG_ORIGIN, sentTo, SPELLS, type SpellKey, typ
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard, ResultCard, SavePrompt, SavesCard } from './targetPick/Panels';
 import SheetPanel from './targetPick/SheetPanel';
-import { AutoLog, LogList, type DamageLook } from './targetPick/Log';
+import { LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
-const SPELL: SpellKey = query.get('spell') === 'hold' ? 'hold' : query.get('spell') === 'meteor' ? 'meteor' : 'fireball';
+const SPELL: SpellKey = (['hold', 'meteor', 'delayed'] as const).find((k) => k === query.get('spell')) ?? 'fireball';
 const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 const AUTO = query.has('auto');
 const AFTER = query.has('after');
@@ -47,11 +48,9 @@ const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
 const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
-/** How the damage column words what changed an amount (r14a, A14): ?dmg=b or c, a by default (Log.tsx DamageLook). */
-const DMG: DamageLook = query.get('dmg') === 'b' ? 'b' : query.get('dmg') === 'c' ? 'c' : 'a';
 
 /** Who has not rolled at step 4: Odo's player (Fireball), nobody (Hold Person's saves are the app's). */
-const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [] };
+const WAITING: Record<SpellKey, string[]> = { fireball: ['odo'], hold: [], meteor: [], delayed: ['odo'] };
 /** Step 3 (the player's view during the saves): the NPCs are already rolled by the server; Odo's player and Tamsin's player still have to roll. */
 const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
@@ -93,7 +92,7 @@ function noteFor(): ReactNode {
       return 'Proposal, not built yet. The sphere is pinned: a creature whose centre is inside is chosen and locked, as the app counts it today. One the sphere only touches is "on the edge": not chosen, but it can be. Feet are grid feet, so Marsh Ogre reads 20 ft and still lies outside the round sphere.';
     case 3:
       if (AFTER && FLAGS.playersSeeDefenses) return 'Switch "Players see creature defenses" on (Rules tab, off by default): after Apply, the NPC rows show the amount and marks (half, resisted, immune) too; player characters\' rows always do. NPC saves stay outcomes only (no die, bonus or total).';
-      return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount with its marks (half, resisted, immune) on every player character\'s row (Odo\'s too), none on NPCs. The DC stands in the head: the cast asked her for a save.' : 'As Tamsin\'s player sees it during the saves: Maren\'s roll is public, the NPCs\' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands in the head because the save is hers.';
+      return AFTER ? 'Tamsin\'s player after the DM applied the result: Maren\'s roll and sum as sent to everyone, NPC saves as outcomes only, Odo\'s roll (a PC), an amount with its marks (half, resisted, immune) on every player character\'s row (Odo\'s too), none on NPCs. The DC stands in the head: the cast asked her for a save.' : `As Tamsin's player sees it during the saves: ${SPELLS[SPELL].caster}'s roll is public, the NPCs' outcomes are decided (no die, bonus or total), Odo waits, Tamsin is asked (card under the map). No amounts before Apply. The DC stands in the head because the save is hers.`;
     case 4: return 'The DM\'s view while the saves come in. The chevron opens what a total is made of (Tamsin\'s is open). The server sends a save\'s sum only: these parts are the page\'s fixture (Bless\'s 1d4 came up 1).';
     case 6: return VIEW === 'dice' ? `Dice tab, version 3. ${VIEWER === 'gm' ? (BEFORE ? 'The DM\'s view before Apply: the amounts muted, bold once applied.' : 'The DM\'s view after Apply.') : 'Tamsin\'s player: Maren\'s dice and sum are public, NPC saves show the outcome only, an amount with its marks on every player character\'s row, none on NPCs, no hidden conditions, the DC because she was asked for a save.'}` : null;
     default: return null;
@@ -115,7 +114,7 @@ export default function TargetPick() {
   const event = useMemo(() => buildEvent(spell, stage, open), [spell, stage, open]);
   const marks: Record<string, Mark> = useMemo(() => {
     if (STEP < 3) return {};
-    return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.outcome === null ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
+    return Object.fromEntries(event.targets.map((t) => [t.creature.tokenId, t.pending ? 'wait' : t.outcome === 'success' ? 'success' : 'fail'] as const));
   }, [event]);
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : s.count !== null && list.length >= s.count ? list : [...list, id]));
   const pickList = candidates(spell, origin);
@@ -130,7 +129,7 @@ export default function TargetPick() {
   const note = noteFor();
 
   const map = (
-    <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', STEP === 5 && 'max-[819px]:hidden')}>
+    <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', STEP === 5 && 'max-[819px]:hidden', STEP === 3 && 'max-[819px]:h-[18rem] max-[819px]:flex-none')}>
       {!(STEP === 5 || (STEP === 3 && !AFTER)) && <Marker n={2} className="left-1 top-1" />}
       <TargetMap spell={spell} label={`Scene map, ${s.name}`}
         casterSelected={STEP === 1} numbered={spell === 'hold' && STEP === 2}
@@ -150,7 +149,7 @@ export default function TargetPick() {
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><AutoLog event={event} spell={spell} viewer={VIEWER} flags={FLAGS} dmg={DMG} /></div>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} form="auto" viewer={VIEWER} flags={FLAGS} /></div>
           <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>
@@ -159,14 +158,14 @@ export default function TargetPick() {
 
   const rail = (() => {
     if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} plain={PLAIN} scroll={query.has('scroll')} spent={SPENT} levelHead={LEVEL_HEAD} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} dmg={DMG} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     if (STEP === 3) {
       return (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
           <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" flags={FLAGS} dmg={DMG} />
+            <LogList event={event} spell={spell} form="narrow" viewer="tamsin" flags={FLAGS} />
           </div>
         </div>
       );
@@ -175,7 +174,8 @@ export default function TargetPick() {
   })();
 
   return (
-    <main className="relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row">
+    // A phone has no room for map, save prompt and rail in one screen: in step 3 the page scrolls, so the prompt stands whole above the rail (r14a2, B5).
+    <main className={cn('relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row', STEP === 3 && 'max-[819px]:h-auto max-[819px]:min-h-page')}>
       <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}
@@ -199,8 +199,8 @@ export default function TargetPick() {
         <div className="absolute inset-0 z-40 flex items-start justify-center overflow-y-auto bg-canvas/[.99] p-4 min-[820px]:items-center">
           <div className="relative flex w-full max-w-[36rem] flex-col gap-3">
             <Marker n={2} className="-left-3 -top-3" />
-            <ResultCard spell={spell} event={event} auto={AUTO} dmg={DMG} />
-            {s.damage && <MockNote>H, R and I are placeholder symbols for half damage, resisted and immune. A tap or a hover names them. The designed symbols follow.</MockNote>}
+            <ResultCard spell={spell} event={event} auto={AUTO} />
+            {s.damage && <MockNote>The marks beside an amount are Robin's picked symbols for half damage, resisted, immune and vulnerable. A tap or a hover names them.</MockNote>}
           </div>
         </div>
       )}

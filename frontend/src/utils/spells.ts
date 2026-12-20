@@ -195,12 +195,14 @@ export function spellAoE(
   const { shape, sizeFt, widthFt } = area;
   const [hit] = damageParts(spell.damage);
   const type = hit?.type.toLowerCase();
+  // An instantaneous spell's dice are dealt by the cast: its area is a template and deals none to what walks in later or starts a turn there.
+  const instant = durationInBrief(spell.duration) === 'Instant';
   // A preset's dice replace the spell's first roll; a preset's null means the area deals none.
-  const dice = preset?.damage !== undefined
+  const dice = instant ? null : preset?.damage !== undefined
     ? preset.damage && { expression: preset.damage.dice, type: preset.damage.type as string }
     : hit && { expression: hit.expression, type: type ?? '' };
   // The library's "wisdom" is the rules' "wis".
-  const save = preset?.damage !== undefined ? preset.damage?.save ?? null : spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null;
+  const save = instant ? null : preset?.damage !== undefined ? preset.damage?.save ?? null : spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null;
   return {
     config: shape === 'line' ? { shape, sizeFt, widthFt: widthFt ?? 5 } : { shape, sizeFt },
     element: spell.element !== 'none' ? spell.element : preset?.element ?? 'none',

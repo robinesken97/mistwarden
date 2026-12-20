@@ -434,7 +434,9 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  * System Messages
  *
  * @param campaignId - Campaign ID
- * @param content - Message content
+ * @param content - Message content; null for a line the GM alone is sent
+ *   (`gmContent`): no other member gets it, live or in the history
+ *   (logVisibility.ts messagesVisibleTo leaves out the empty line stored)
  * @param metadata - Optional metadata (e.g., { userId, action })
  * @param gmContent - Optional fuller line for the GM: the GM's sockets and
  *   the GM's history read it, every other member `content`. Stored in the
@@ -442,7 +444,7 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  */
 export async function sendSystemMessage(
   campaignId: string,
-  content: string,
+  content: string | null,
   metadata?: Record<string, unknown>,
   gmContent?: string
 ): Promise<void> {
@@ -453,7 +455,7 @@ export async function sendSystemMessage(
         campaignId,
         userId: null, // System messages have no user
         type: 'SYSTEM',
-        content,
+        content: content ?? '',
         // `jsonOrNull` rather than a bare `null`: Prisma types a nullable Json
         // column as needing an explicit null sentinel, and the previous `as any`
         // was only hiding that. Verified against Postgres that a bare `null`
@@ -471,11 +473,11 @@ export async function sendSystemMessage(
     } else {
       for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
         const gm = (s as unknown as AuthenticatedFields).role === 'GM';
-        s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
+        if (gm || content !== null) s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
       }
     }
 
-    logger.info(`📢 System message to campaign ${campaignId}: ${content}`);
+    logger.info(`📢 System message to campaign ${campaignId}: ${content ?? gmContent}`);
   } catch (error) {
     // Log but never re-throw — a failed system message must not crash the server
     // (e.g. when the campaign was deleted just before the disconnect fires).
