@@ -29,7 +29,7 @@ import { itemDisplayName, itemMeta, itemSymbol, type MetaPart } from '@/utils/li
 import { cn } from '@/utils/cn';
 import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { BlockHeader } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
@@ -51,8 +51,8 @@ export interface EquipmentPlacesProps {
   attunementMax?: number;
   /** The owner's and the GM's picks. Absent, the places are read-only. */
   live?: SheetLive;
-  /** The character is in a form (Wild Shape, Polymorph): what is worn and held is merged into it, so it is shown as not in use (SRD 5.1). */
-  inForm?: boolean;
+  /** Said once under the title: why nothing here is in use (the character is in a form). */
+  note?: string;
 }
 
 type Linked = ItemSummary | null;
@@ -154,7 +154,7 @@ function WarningPill({ warnings }: { warnings: string[] }) {
   );
 }
 
-const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attunementMax = ATTUNEMENT_MAX, live, inForm = false }: EquipmentPlacesProps & { rows: InventoryItem[]; linked: Linked[] }) => {
+const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attunementMax = ATTUNEMENT_MAX, live, note }: EquipmentPlacesProps & { rows: InventoryItem[]; linked: Linked[] }) => {
   const root = useRef<HTMLElement>(null);
   // Suggest's question: the pick waiting for an answer, under its row.
   const [asking, setAsking] = useState<{ row: PlaceRow; from: ItemRef | null; pick: HandPick } | null>(null);
@@ -183,7 +183,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
   const bothHands = places.main !== null && handsFilled(inventory[places.main]) === 2;
   // Said on the armor and held rows, never refused. Hands past two are the other hand's and the extra rows' to say: the main hand keeps its item.
   const warningsOf = ({ place, index }: PlaceRow) => {
-    if (inForm || index === null || place === 'attuned' || place === 'worn') return { unproficient: false, slots: undefined };
+    if (index === null || place === 'attuned' || place === 'worn') return { unproficient: false, slots: undefined };
     const proficiency = proficiencies && equipProficiency(inventory[index], linked[index], proficiencies);
     return { unproficient: !!proficiency && !proficiency.proficient, slots: place === 'main' ? undefined : slotWarnings.get(index) };
   };
@@ -214,17 +214,14 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       </span>
     );
     const inBoth = !!item && equipSlotUse(item).hands === 2;
-    // In a form armor and what is held are merged into it: the place says why in place of the item's facts (its AC or dice would read as in force).
-    const dormant = inForm && !!item && !!row.says;
-    const fact = item && !dormant ? placeFact(item, itemLinked, inBoth) : undefined;
+    const fact = item ? placeFact(item, itemLinked, inBoth) : undefined;
     const parts: ReactNode[] = [
       ...(row.says ? [<span key="place" className="text-ink-secondary">{row.says}</span>] : item ? [] : [<span key="free" className="text-ink-secondary">{row.place === 'attuned' && places.attuned.length >= attunementMax ? 'Limit reached' : 'Free place'}</span>]),
-      ...(dormant ? ['Merged into the form'] : item ? [stateOf(row.place, item, itemLinked)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
+      ...(item ? [stateOf(row.place, item, itemLinked)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
       ...metaNodes(fact ? [fact] : []),
     ];
-    const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className={cn('size-10', dormant && 'opacity-60')} />;
-    const label = item ? itemDisplayName(item.name) : 'Nothing';
-    const name = dormant ? <span className="text-ink-secondary">{label}</span> : label;
+    const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className="size-10" />;
+    const name = item ? itemDisplayName(item.name) : 'Nothing';
     if (!live) return <StaticLibraryRow key={row.name} data-place={row.place} className="relative" symbol={<>{symbol}{badge}</>} name={name} parts={parts} slots={[]} />;
 
     const options = placeOptions(inventory, row.place, { own: row.index, linked, attacks })
@@ -304,6 +301,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
         <BlockHeader size={16} bold icon={Shield}>Equipment</BlockHeader>
         <WarningPill warnings={warnings} />
       </div>
+      {note && <Hint className="mt-3">{note}</Hint>}
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title. */}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
       <div className="mt-6">

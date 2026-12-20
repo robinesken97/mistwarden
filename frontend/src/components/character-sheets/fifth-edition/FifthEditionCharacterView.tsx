@@ -13,14 +13,15 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { AlertTriangle, Box, Check, Minus, Pencil, Plus, X } from 'lucide-react';
+import { AlertTriangle, Box, Check, Minus, PawPrint, Pencil, Plus, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
-import { SheetAttacksList } from './components/AttacksList';
-import { FormBand } from './components/FormBand';
-import { FORM_ABILITIES, withForm, type SheetForm } from './sheetForm';
+import { SheetAttacksList, StandardActionsSection } from './components/AttacksList';
+import { formStatBlock, withForm, type SheetForm } from './sheetForm';
+import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { sheetSpellSchool } from '@/utils/sheetAttacks';
 import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -131,10 +132,10 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * Points tile also has its bar (12 px under the figures), and where it shares the row (from 45 rem) the others are as high as it is.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
+/** The form's hit points, the one tile of its page: the large figures of the wide sheet (40 px), its content centred beside the taller facts. */
+const FORM_HP = '[--vline:1.78125rem]! justify-center';
 /** From 45 rem (look B): 24 px of ink under the figures in a plain tile; the Hit Points tile keeps its bar there (8 / 4 / 12 = 24). A tile with a fact line keeps 16. */
 const vitalAir = (t: { hp?: boolean; note?: string }) => (t.note ? '' : t.hp ? '@min-[45rem]:pb-3' : '@min-[45rem]:pb-6');
-/** Under the Hit Points of a form: where damage goes (SRD 5.1, Wild Shape). */
-const FORM_DAMAGE_NOTE = 'Damage goes to the form first. What is left past 0 carries over to your own HP, and the form ends.';
 
 /** A flag on a tile (typed by hand, armor data missing): a 16 px box in the bottom corner, 4 px from both edges, so a three-figure value in a 107 px tile keeps 8 px from its symbol. Its words are in the tile's tooltip and accessible name. */
 function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
@@ -148,7 +149,10 @@ function VitalFlag({ kind }: { kind: 'manual' | 'warning' }) {
 
 interface FifthEditionCharacterViewProps {
   character: Character;
-  /** The form's values while the character's sheet holds one (`hp.form`): its abilities, Armor Class, speeds and attacks, the band with Revert (sheetForm.ts). Without it the sheet is the character's own. */
+  /**
+   * The form's values while the sheet holds one (`hp.form`): the sheet opens on the form's stat block, the character's own sheet one tap
+   * beside it (sheetForm.ts). Without it the sheet is the character's own.
+   */
   form?: SheetForm;
   onEdit?: () => void;
   /** Called when the user clicks a rollable stat. Omit outside campaign context. */
@@ -269,8 +273,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const sheetTabsId = useId();
   const notesId = useId();
   const stored = character.data as FifthEditionCharacterData;
-  // In a form the numbers are the form's (sheetForm.ts); `form` is the stored one, null where the sheet holds none or no view of it was given.
-  const form = formView && stored.hp?.form ? stored.hp.form : null;
+  // The form the sheet holds, and the page shown: the form's stat block or the character's own sheet. A new form opens on its stat block.
+  const held = formView && stored.hp?.form ? stored.hp.form : null;
+  const heldKey = held ? held.effectId ?? held.creatureId : null;
+  const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
+  const form = held && ownShownIn !== heldKey ? held : null;
+  const onOwnPage = !!held && !form;
+  // On the form's page every check, save, skill and attack is the form's.
+  const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === character.id));
   const data = useMemo(() => (form && formView ? withForm(stored, formView) : stored), [stored, form, formView]);
   // The library rows the sheet's names point at, for the feature groups; the groups fall back to the SRD table while it loads or if it fails.
   const origins = originNames(data);
@@ -393,7 +403,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // ── Header ──
   const renderHeader = () => {
-    const portrait = data.portraitUrl || character.tokenImageUrl;
+    const portrait = form ? formView?.picture : data.portraitUrl || character.tokenImageUrl;
     const classSymbol = portrait ? undefined : classPicture({ name: highestClass(data) });
     // Milestone leveling has no XP line; XP leveling always has one; a sheet without a campaign shows the XP it holds.
     const showXp = advancement === 'xp' || (advancement === undefined && data.experiencePoints !== undefined);
@@ -408,7 +418,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Shown as Yes while points are off, even if a count is kept from when they were on.
     const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));
     const undoable = !!onUndoLevelUp && (data.levelUps?.length ?? 0) > 0;
-    const buttons = [
+    const notes = <button key="notes" type="button" onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen} aria-controls={notesId} className={cn(SHEET_CHIP, notesOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}><span className={CAP}>Notes</span></button>;
+    const buttons = (form ? [
+      formView?.onRevert && <button key="revert" type="button" onClick={formView.onRevert} aria-label={`Revert from ${form.name}`} className={SHEET_CHIP}><span className={CAP}>Revert</span></button>,
+      notes,
+    ] : [
       onLevelUp && (
         <button key="level" type="button" onClick={onLevelUp} disabled={levelUpDisabled}
           aria-describedby={levelUpDisabled && levelUpHint ? 'level-up-approval-hint' : undefined} className={SHEET_CHIP}><span className={CAP}>Level up</span></button>
@@ -421,8 +435,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           aria-label="Print / PDF" title="Print the sheet or the spellbook, or save them as a PDF"><span className={CAP}>Print</span></a>
       ),
       onEdit && <button key="edit" type="button" onClick={onEdit} className={SHEET_CHIP} title="Edit character"><span className={CAP}>Edit</span></button>,
-      <button key="notes" type="button" onClick={() => setNotesOpen(!notesOpen)} aria-expanded={notesOpen} aria-controls={notesId} className={cn(SHEET_CHIP, notesOpen && 'border-(--sheet-accent) bg-(--sheet-accent-bg)')}><span className={CAP}>Notes</span></button>,
-    ].filter(Boolean);
+      notes,
+    ]).filter((button): button is React.ReactElement<{ className?: string }> => !!button);
+    // One or two buttons with nothing under them stand at the sheet's right edge, as wide as their words; else the group is a block whose last row fills it.
+    const few = buttons.length < 3 && !onRollModeChange && (!!form || !undoable) && !levelUpHint;
 
     return (
       <section data-sheet-header className="@container">
@@ -430,18 +446,25 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <div className="flex min-w-0 flex-1 items-center gap-4 @min-[40rem]:gap-5">
             {/* The picture's place is kept without one: the symbol of the highest class, else the initials on a plain tile. */}
             {portrait ? (
-              <img src={portrait} alt={data.characterName || 'Character'}
+              <img src={portrait} alt={form?.name || data.characterName || 'Character'}
                 className={cn(PORTRAIT, 'object-cover')} />
             ) : (
               <div aria-hidden="true" data-portrait-placeholder className={cn(PORTRAIT, 'grid place-items-center bg-ink/8 font-heading text-2xl text-ink-secondary')}>
-                {classSymbol ? <img src={classSymbol} alt="" data-class-symbol className="size-14 object-contain" />
+                {form ? <PawPrint className="size-10" /> : classSymbol ? <img src={classSymbol} alt="" data-class-symbol className="size-14 object-contain" />
                   : (data.characterName ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0].toUpperCase()).join('')}
               </div>
             )}
             <div className="min-w-0 flex-1">
               <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
-                {data.characterName || 'Unnamed Character'}
+                {form?.name || data.characterName || 'Unnamed Character'}
               </h2>
+              {form ? (
+                <p className="mt-0.5 text-[1rem] text-ink-secondary">
+                  {[data.characterName, form.source.name, formView?.timeLeft ?? (form.permanent && 'Permanent')].filter(Boolean).map((part, i) => (
+                    <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className={PROSE_HAIRLINE} />}<span className="whitespace-nowrap">{part}</span></React.Fragment>
+                  ))}
+                </p>
+              ) : <>
               {identity && <p className="mt-0.5 text-[1rem] text-ink-secondary">{identity}</p>}
               {meta.length > 0 && (
                 <p className="mt-1.5 text-[13px] text-ink-secondary">
@@ -474,20 +497,21 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                   ? <XpAward live={live} onClose={() => setXpOpen(false)} />
                   : <button type="button" className={SMALL_BUTTON} onClick={() => setXpOpen(true)} aria-label="Award XP"><span className={CAP}>+ XP</span></button>)}
               </div>
+              </>}
             </div>
           </div>
           {(buttons.length > 0 || undoable || onRollModeChange) && (
-            <div className="grid shrink-0 grid-cols-3 gap-2 @min-[40rem]:w-[22rem]">
-              {buttons}
+            <div className={cn('shrink-0 gap-2', few ? 'flex *:flex-1 @min-[40rem]:*:min-w-24' : 'grid grid-cols-6 @min-[40rem]:w-[22rem]')}>
+              {few ? buttons : buttons.map((button, i) => React.cloneElement(button, { className: cn(button.props.className, phoneSpan(i, buttons.length)) }))}
               {/* Rare, so one chip across the grid under the others, the same at every width. */}
-              {undoable && (
-                <button type="button" onClick={onUndoLevelUp} className={cn(SHEET_CHIP, 'col-span-3')}><span className={CAP}>Undo last level-up</span></button>
+              {undoable && !form && (
+                <button type="button" onClick={onUndoLevelUp} className={cn(SHEET_CHIP, 'col-span-6')}><span className={CAP}>Undo last level-up</span></button>
               )}
               {onRollModeChange && (
-                <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-3" />
+                <RollModeControl mode={rollMode} onChange={onRollModeChange} gameSystem={character.gameSystem} sheet className="col-span-6" />
               )}
-              {levelUpDisabled && levelUpHint && (
-                <p id="level-up-approval-hint" className="col-span-3 text-center text-xs text-ink-secondary">{levelUpHint}</p>
+              {levelUpDisabled && levelUpHint && !form && (
+                <p id="level-up-approval-hint" className="col-span-6 text-center text-xs text-ink-secondary">{levelUpHint}</p>
               )}
             </div>
           )}
@@ -531,10 +555,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       if (stat.incomplete) return { node: <VitalFlag kind="warning" />, text: stat.mode === 'computed' ? 'Armor data is missing, so the typed number stands.' : 'Typed by hand. Armor data is missing, so it cannot be worked out.' };
       return { node: <VitalFlag kind="manual" />, text: stat.computed.total === stat.value ? 'Typed by hand.' : `Typed by hand. Worked out: ${stat.computed.total}.` };
     };
-    if (form && formView) {
-      // The form's Armor Class and speeds, plain tiles (nothing of the character's own is worked out here).
-      if (formView.ac !== null) tiles.push(tile('ac', 'Armor Class', formView.ac));
-    } else if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { flag: statFlag(ac) }));
+    if ((data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { flag: statFlag(ac) }));
     if (data.hp) {
       // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
       const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
@@ -542,22 +563,20 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // Exhaustion 4 halves the maximum (2014): said, never written, so ending it needs no undo.
       const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule);
       const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved < data.hp.maximum ? `max ${halved} while exhausted` : undefined;
-      // In a form its hit points are the figures and the bar, the character's own kept under them (SRD 5.1, Wild Shape: they return when it ends).
-      const shown = form ? { current: form.current, max: form.maximum } : { current: data.hp.current, max };
-      const shownShare = shown.max > 0 ? Math.min(100, Math.max(0, (shown.current / shown.max) * 100)) : 0;
+      const shown = form ? { current: form.current, max: form.maximum, share: form.maximum > 0 ? Math.min(100, Math.max(0, (form.current / form.maximum) * 100)) : 0 } : { current: data.hp.current, max, share };
+      const own = `${data.characterName} ${data.hp.current} / ${max}`;
       tiles.push({
         key: 'hp',
         hp: true,
-        // In a form the note says where damage goes (SRD 5.1, Wild Shape: the excess carries over); the exhaustion note stays beside it.
-        note: form ? [FORM_DAMAGE_NOTE, note].filter(Boolean).join(' ') : note,
-        said: [`${form ? `${form.name} ` : ''}Hit Points ${shown.current} of ${shown.max}`, form && `Own hit points kept ${data.hp.current} of ${max}`, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
+        note,
+        said: [`${form ? `${form.name} ` : ''}Hit Points ${shown.current} of ${shown.max}`, form && own, data.hp.temporary > 0 && `${data.hp.temporary} temporary`, note].filter(Boolean).join(', '),
         node: (
           <>
-            <div data-tile-label className={VITAL_LABEL}>{form ? `${form.name} HP` : 'Hit Points'}</div>
+            <div data-tile-label className={VITAL_LABEL}>Hit Points</div>
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
-              <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
+              <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1', form && 'text-[2.5rem]!')} data-hit-points>
                 <span className={CAP}>{shown.current}<span className={VITAL_UNIT}> / {shown.max}</span></span>
-                {data.hp.temporary > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{data.hp.temporary} temp</span>}
+                {data.hp.temporary > 0 && <span className={cn(CAP, 'text-base font-normal text-info-ink')}>+{data.hp.temporary}</span>}
               </div>
             </div>
           </>
@@ -565,28 +584,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         foot: (
           <>
             <div className={VITAL_HP_BAR} role="presentation">
-              <div className={VITAL_HP_FILL} style={{ width: `${form ? shownShare : share}%` }} />
+              <div className={VITAL_HP_FILL} style={{ width: `${shown.share}%` }} />
             </div>
-            {form && (
-              // The second layer: the character's own hit points, kept; a grey bar under its line, the same width as the form's.
-              <div data-own-hit-points className="mt-3 supports-[text-box:trim-both_cap_alphabetic]:mt-[12.5px] flex w-4/5 flex-col items-center gap-3 text-xs leading-4 text-ink-secondary">
-                {/* The cap line is 8.5 px (as VITAL_LABEL's) and the air above it 12.5, so the tile stays a whole number of pixels and the sheet under it lands on whole pixels. */}
-                <span className="[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:h-[0.53125rem] tabular-nums">Own HP, kept {data.hp.current} / {max}</span>
-                <div className="h-1 w-full rounded-full bg-ink/10" role="presentation">
-                  <div className="h-1 rounded-full bg-ink/35" style={{ width: `${share}%` }} />
-                </div>
-              </div>
-            )}
+            {/* The character's own hit points wait under the form's. */}
+            {form && <p data-own-hit-points className={cn('mt-4 text-sm text-ink-secondary tabular-nums', CAP)}>{own}</p>}
           </>
         ),
       });
     }
     // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
     const otherSpeeds = otherSpeedsText(fifthEditionOtherSpeeds(data, exhaustionRule, tableMods, loadFeet));
-    if (form && formView) {
-      const others = (['fly', 'swim', 'climb', 'burrow'] as const).flatMap((kind) => (formView.speeds[kind] ? [{ kind, feet: formView.speeds[kind]! }] : []));
-      if (formView.speeds.walk !== null) tiles.push(tile('speed', 'Speed', formView.speeds.walk, { note: otherSpeedsText(others) || undefined }));
-    } else if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, { flag: statFlag(speed), note: otherSpeeds || undefined }));
+    if ((data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, { flag: statFlag(speed), note: otherSpeeds || undefined }));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than
       // read from the stored total, so this matches the editor and what is
@@ -639,8 +647,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     }
     // Darkvision is with the senses; a tile only for what most characters have.
 
+    // The form's stat block says its other numbers itself (renderFormPage).
+    if (form) tiles.splice(0, tiles.length, ...tiles.filter((t) => t.hp));
     const others = tiles.filter((t) => !t.hp);
-    const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1 ${form ? '@min-[45rem]:self-start' : ''}`);
+    const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
+    const formDamage = `Damage past 0 goes to ${data.characterName || 'you'}, and the form ends.`;
     const columns = tiles.length + (tiles.some((t) => t.hp) ? 1 : 0);
     const singlePool = pools.length === 1 ? pools[0] : null;
     const body = (t: (typeof tiles)[number]) => (
@@ -658,10 +669,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     );
 
     return (
-      <div className="@container @container/sheet">
-        <div className={cn('grid grid-cols-6 gap-2', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
+      <div className={cn('@container @container/sheet', form && 'h-full')}>
+        <div className={cn('grid grid-cols-6 gap-2', form && 'h-full', ['', '@min-[45rem]:grid-cols-1', '@min-[45rem]:grid-cols-2', '@min-[45rem]:grid-cols-3', '@min-[45rem]:grid-cols-4', '@min-[45rem]:grid-cols-5', '@min-[45rem]:grid-cols-6', '@min-[45rem]:grid-cols-7'][columns])}>
           {tiles.map((t) => {
             const cls = cn(VITAL_TILE, vitalAir(t), spanOf(t));
+            // While a form is on, damage and healing go to it: they are changed on its page, and the tooltip says where the rest goes.
+            if (t.key === 'hp' && held && !(form && live)) {
+              return <Tooltip key={t.key} side="top" tap content={onOwnPage ? `Damage goes to ${held.name} first. Change hit points there.` : formDamage} className={cn('min-w-0', spanOf(t))}><span className={cn(VITAL_TILE, vitalAir(t), 'h-full w-full', form && FORM_HP)}>{body(t)}</span></Tooltip>;
+            }
             if (t.key === 'init' && onRoll) {
               const advantage = fifthEditionInitiativeAdvantage(data);
               const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
@@ -683,7 +698,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </button>
               ));
             }
-            if (!form && (t.key === 'ac' || t.key === 'speed') && (t.key === 'ac' ? ac : speed).computed) {
+            if ((t.key === 'ac' || t.key === 'speed') && (t.key === 'ac' ? ac : speed).computed) {
               return press(t, 'Show how it is worked out.', 'Show how it is worked out', (props) => (
                 <button type="button" {...props} aria-expanded={statOpen === t.key} onClick={() => setStatOpen(statOpen === t.key ? null : t.key as 'ac' | 'speed')}>
                   {body(t)}
@@ -691,8 +706,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               ));
             }
             if (t.key === 'hp' && live) {
-              return press(t, 'Change hit points.', 'Change hit points', (props) => (
-                <button type="button" {...props} aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)}>
+              return press(t, form ? `Change hit points. ${formDamage}` : 'Change hit points.', 'Change hit points', (props) => (
+                <button type="button" {...props} className={cn(props.className, form && FORM_HP)} aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)}>
                   {body(t)}
                 </button>
               ));
@@ -738,7 +753,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <StatPanel label={statOpen === 'ac' ? 'Armor Class' : 'Speed'} stat={statOpen === 'ac' ? ac : speed} live={live} statKey={statOpen === 'ac' ? 'armorClass' : 'speed'} onClose={() => setStatOpen(null)} />
             </div>
           )}
-          {hpOpen && live && (
+          {hpOpen && live && !onOwnPage && (
             <div className="order-first col-span-6 @min-[45rem]:order-last @min-[45rem]:col-span-full">
               <HitPointPanel max={form?.maximum ?? data.hp?.maximum ?? 1} current={form?.current ?? data.hp?.current ?? data.hp?.maximum ?? 1} live={live} onClose={() => setHpOpen(false)} />
             </div>
@@ -787,19 +802,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
-            const formWord = !!(form && formView);
-            const from = formView?.abilities[FORM_ABILITIES[ABILITIES.findIndex(([, , k]) => k === key)]]?.from;
             // The stored modifier plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
             const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)];
             const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, tableMods)]);
             const check = `1d20${formatModifier(checkWorked.total)}`;
             const save = data.savingThrows?.[key];
+            // A form's own proficiency has no proficiency term of the character's in its total, yet it is one.
+            const proficient = form ? formView!.saves[abilityKey].proficient : save?.proficient;
             // Worked out from the scores plus the other bonus, as the dice roll
             // it, so a stored total gone stale is not shown.
             const worked = save ? fifthEditionSaveBreakdown(data, key, tableMods) : null;
             const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
-            const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${save?.proficient ? ' (proficient)' : ''}` : '';
+            const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${proficient ? ' (proficient)' : ''}` : '';
             const ability = (
               <>
                 {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
@@ -807,15 +822,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                   <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
                 </b>
                 <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
-                {/* In a form each ability says whose it is: the form's, or the character's own (kept; dashed). */}
-                {formWord && <span data-ability-from={from} className={cn('text-xs leading-4', from === 'own' ? 'text-(--sheet-accent)' : 'text-ink-secondary')}><span className={CAP}>{from === 'own' ? 'Yours' : 'Form'}</span></span>}
               </>
             );
             const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
-              save?.proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
+              proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
-                <span aria-hidden="true" className={cn(PIP, save?.proficient && 'bg-(--sheet-accent)')} />
+                <span aria-hidden="true" className={cn(PIP, proficient && 'bg-(--sheet-accent)')} />
                 <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
                 {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
                 {onRoll && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
@@ -825,12 +838,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             return (
               <div key={key} className="flex min-w-0 flex-col gap-2.5">
                 {onRoll ? (
-                  <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', formWord && 'border border-dashed', formWord && (from === 'own' ? 'border-ink/30' : 'border-transparent'), ROLLABLE)}
+                  <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
                     onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined)}>
                     {ability}
                   </button>
                 ) : (
-                  <div className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', formWord && 'border border-dashed', formWord && (from === 'own' ? 'border-ink/30' : 'border-transparent'))}>{ability}</div>
+                  <div className="flex flex-col items-center gap-0.5 py-1.5">{ability}</div>
                 )}
                 {worked && (onRoll ? (
                   // A button where it rolls, so Enter and Space roll it too.
@@ -850,6 +863,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     </div>
   );
 
+  /** The skills with their totals worked out as the dice roll them, and the breakdown of each. */
+  const skillRows = () => (data.skills
+    ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
+      // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
+      const worked = fifthEditionSkillBreakdown(data, key, tableMods);
+      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability: FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability, skill: key }) }];
+    }))
+    : null);
+
   // ── Overview ──
   const renderOverviewTab = () => {
     const proficiencies = readProficiencyGroups(data);
@@ -860,13 +882,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const darkvision = data.darkvisionFeet ?? 0;
     const exhaustion = exhaustionLevel(data.exhaustionLevel);
     const conditions = data.conditions ?? [];
-    const skills = data.skills
-      ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
-        // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
-        const worked = fifthEditionSkillBreakdown(data, key, tableMods);
-        return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability: FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability, skill: key }) }];
-      }))
-      : null;
+    const skills = skillRows();
     // Derived here too: the bonus follows the character's ability scores and level rather than being stored and going stale.
     const customSkills = readCustomSkills(data).map((custom) => ({
       name: custom.name,
@@ -889,14 +905,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
-          <EquipmentPlaces inForm={!!form} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
+          <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll ? rollAttack : undefined} live={live} />
         </div>
 
         <div className={SHEET_COLUMN}>
-          <SheetAttacksList compact={!!form} data={form ? { ...data, inventory: [] } : data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={form ? [] : data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+          <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
@@ -945,17 +961,40 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── Spells ──
   // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
   const innateCount = innateEntries(data).length;
+  // SRD 5.1, Druid: Beast Spells. The one feature that casts in a form the mind is kept in.
+  const castsInForm = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
   const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock note={onOwnPage && !castsInForm ? `You cannot cast spells as ${held.name}. A spell you concentrate on goes on.` : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )
   );
+
+  // ── The form's page: its stat block, with the sheet's own hit points, abilities, skills and attacks in it ──
+  const renderFormPage = (held: NonNullable<typeof form>, view: SheetForm) => {
+    const block = formStatBlock(view);
+    const isAttack = (name: string) => view.attacks.some((a) => sameAttack(a.name, name));
+    const all = skillRows() ?? {};
+    const skills = Object.fromEntries(Object.entries(all).filter(([key]) => view.skills[key]?.proficient).map(([key, skill]) => [key, { ...skill, proficient: true }]));
+    return (
+      <FifthEditionStatBlock tokenName={held.name} statBlock={{ ...block, actions: block.actions?.filter((a) => !isAttack(a.name)) }} sheet={{
+        hitPoints: renderTiles(),
+        abilities: renderAbilities(),
+        skills: Object.keys(skills).length > 0 && <SkillsList skills={skills} onRoll={onRoll ? rollCheck : undefined} />,
+        actions: (actions, reactions) => (
+          <SheetAttacksList form={{ actions, reactions }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
+        ),
+        standard: <StandardActionsSection characterId={character.id} />,
+        onTurnList: fighting,
+      }} />
+    );
+  };
 
   // ── Notes: the biography and further features, behind the header's Notes ──
   const renderNotes = () => {
@@ -1003,8 +1042,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   return (
     <div data-sheet-root className="grid gap-4 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
       {renderHeader()}
-      {form && formView && <FormBand form={form} view={formView} />}
+      {held && (
+        <ChoiceSegments hideLabel label="Sheet shown" value={form ? 'form' : 'own'} options={[['form', held.name], ['own', data.characterName || character.name]]}
+          onChange={(page) => { setOwnShownIn(page === 'own' ? heldKey : null); setHpOpen(false); }} />
+      )}
       {notesOpen && <div className="@container">{renderNotes()}</div>}
+      {form && formView ? renderFormPage(form, formView) : <>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
@@ -1019,6 +1062,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       <div data-sheet-body className="@container" {...sheetTabPanel(sheetTabsId, shownTab)}>
         {shownTab === 'spells' ? renderSpellsTab() : renderOverviewTab()}
       </div>
+      </>}
 
       {/* What the last tap asks next (Heal n, the CON save): at the bottom of the screen wherever the sheet is scrolled to, not at the top out of sight. */}
       {(live?.pendingHeal || live?.concentrationCheck || live?.deathSave?.due || live?.deathSave?.pending) && (

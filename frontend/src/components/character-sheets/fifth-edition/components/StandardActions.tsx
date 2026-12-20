@@ -60,6 +60,8 @@ export interface StandardActionsProps {
   target?: { tokenId?: string; name: string };
   /** What the section shows out of a fight. */
   fallback: ReactNode;
+  /** Under a section title of its own: no sub-header and no line over it. */
+  titled?: boolean;
 }
 
 export default function StandardActions({ fallback, ...props }: StandardActionsProps) {
@@ -69,7 +71,7 @@ export default function StandardActions({ fallback, ...props }: StandardActionsP
   return combatant && socket ? <TurnCard {...props} combatant={combatant} socket={socket} /> : <>{fallback}</>;
 }
 
-function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
+function TurnCard({ characterId, target, combatant, socket, titled }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -109,7 +111,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Green is ready, yellow is used.`} className="row-group-ruled">
+    <RowGroup data-turn-actions="" as="div" title={titled ? undefined : 'Standard actions'} note={`What ${name} still has this turn. Green is ready, yellow is used.`} className={titled ? undefined : 'row-group-ruled'}>
       {/* Three chips without the feet: the last one takes the whole second row. */}
       <div className="grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2">
         <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />

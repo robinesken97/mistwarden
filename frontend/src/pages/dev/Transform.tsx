@@ -1,39 +1,43 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
-// /dev/transform: the approved transformation look (sections 1, 2 and 4 of the
-// 13.12. mock) from the real components, with the server state of the form
-// (`hp.form`, backend PR "Transformation, server logic") as fixtures: a dev-only
-// route (App.tsx, never in a production build). Nothing is wired: no socket,
-// no server. The sheet is the real FifthEditionCharacterView with its `form`
-// prop (the band, the two layers of hit points, the form's abilities, Armor
-// Class, speeds and attacks), the Combat tab is the real InitiativeTracker, the
-// card is the real TokenDetailsCard. Sample names are SRD 5.1 or invented.
+// /dev/transform: a 5E sheet while its character is in a form, from the real components, with the server state of the form (`hp.form`,
+// rules/transform.ts) as fixtures: a dev-only route (App.tsx, never in a production build). Nothing is wired: no server. The sheet opens on
+// the form's stat block, the character's own sheet one tap beside it. Sample names are SRD 5.1 or invented.
 //
 //   ?state=wild      a Wild Shape (Brown Bear) in the middle of a fight, the mind kept
 //           poly      a Polymorph (Giant Constrictor Snake): all six scores the form's
 //           low       the bear at 3 of 34, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
-//   (the sheet shows all 18 skills, the token card names the form's climb and swim speeds)
+//   &own             opens on the character's own sheet (a click on its segment); &own=spells on its Spells tab
+//   &temp            5 temporary hit points
+//   &sparse          a reader's sheet: no roll, no buttons but Notes (and Print)
+//   &side            the Combat tab and the token card beside the sheet
 //   &marks           numbered markers on the parts, for the pictures (never in ui-check runs)
 // ============================================
 
-import { useLayoutEffect, useState } from 'react';
-import { CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Character, type CombatState, type Token } from '@/types';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Character, type CombatState, type NpcStatBlock, type Token } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { roundsInWords } from '@/utils/spells';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
-import type { FormAbility, SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import { useSheetActions } from '@/components/character/useSheetActions';
+import { formView } from '@/utils/rules/transform';
 import { SKILL_NAMES } from '@/components/character-sheets/fifth-edition/components/SkillsList';
 import InitiativeTracker from '@/components/campaign/InitiativeTracker';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
+import type { RollMode } from '@/utils/rollModes';
 import { Table, Rail, PanelBody, noop } from './panelHarness';
 
 type Fixture = 'wild' | 'poly' | 'low' | 'reverted';
 const params = new URLSearchParams(window.location.search);
 const STATE: Fixture = (['poly', 'low', 'reverted'] as const).find((s) => s === params.get('state')) ?? 'wild';
 const MARKS = params.has('marks');
+const SPARSE = params.has('sparse');
+const SIDE = params.has('side');
+const TEMP = params.has('temp') ? 5 : 0;
 
 // ── Pictures: drawn discs, the creature library's pictures stand in ──
 
@@ -48,38 +52,41 @@ Object.assign(api, { getFeatureOrigins: async () => ({}) });
 // ── The creatures (SRD 5.1 stat blocks, as the library holds them) ──
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
-const OWN: Record<FormAbility, number> = { str: 10, dex: 14, con: 14, int: 12, wis: 17, cha: 9 };
-/** The six scores the sheet shows: the form's printed ones, or (Wild Shape keeps the mind) the character's own for Intelligence, Wisdom and Charisma, as FormView reads them. */
-const form = (printed: Record<FormAbility, number>, mind: 'own' | 'form'): SheetForm['abilities'] =>
-  Object.fromEntries((Object.keys(printed) as FormAbility[]).map((k) => {
-    const own = mind === 'own' && ['int', 'wis', 'cha'].includes(k);
-    return [k, { ...score(own ? OWN[k] : printed[k]), from: own ? 'own' : 'form' }];
-  })) as SheetForm['abilities'];
 
-const attack = (name: string, attackBonus: number, damageRoll: string, damageType: string, range = 5): FifthEditionAttack => ({ name, attackBonus, damageRoll, damageType, range });
+const attack = (name: string, attackBonus: number, damageRoll: string, damageType: string, range = 5, notes?: string): FifthEditionAttack => ({ name, attackBonus, damageRoll, damageType, range, ...(notes && { notes }) });
 
 interface Shape {
   label: string; picture: string; size: { width: number; height: number }; creatureId: string;
   hp: { current: number; maximum: number }; source: FifthEditionForm['source']; mind: 'own' | 'form'; rounds: number;
-  view: Omit<SheetForm, 'timeLeft' | 'onRevert'>;
+  printed: NpcStatBlock; attacks: FifthEditionAttack[];
 }
 const BEAR: Shape = {
   label: 'Brown Bear', picture: BEAR_PICTURE, size: { width: 2, height: 2 }, creatureId: 'brown-bear', hp: { current: 26, maximum: 34 },
   source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', rounds: 1120,
-  view: {
-    abilities: form({ str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 }, 'own'),
-    ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true,
-    attacks: [attack('Bite', 6, '1d8 + 4', 'piercing'), attack('Claws', 6, '2d6 + 4', 'slashing')],
+  printed: {
+    ac: 11, armorDescription: 'natural armor', hpMax: 34, hitDice: '4d10+12', speed: '40 ft., climb 30 ft.', abilities: { str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 },
+    skills: { perception: 3 }, senses: 'passive Perception 13', creatureType: 'Large beast', alignment: 'unaligned', challengeRating: '1',
+    traits: [{ name: 'Keen Smell', description: 'The bear has advantage on Wisdom (Perception) checks that rely on smell.' }],
+    actions: [
+      { name: 'Multiattack', description: 'The bear makes two attacks: one with its bite and one with its claws.' },
+      { name: 'Bite', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) piercing damage.' },
+      { name: 'Claws', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 11 (2d6 + 4) slashing damage.' },
+    ],
   },
+  attacks: [attack('Bite', 6, '1d8 + 4', 'piercing'), attack('Claws', 6, '2d6 + 4', 'slashing')],
 };
 const SNAKE: Shape = {
   label: 'Giant Constrictor Snake', picture: SNAKE_PICTURE, size: { width: 3, height: 3 }, creatureId: 'giant-constrictor-snake', hp: { current: 52, maximum: 60 },
   source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', rounds: 580,
-  view: {
-    abilities: form({ str: 19, dex: 14, con: 12, int: 1, wis: 10, cha: 3 }, 'form'),
-    ac: 12, speeds: { walk: 30, fly: null, swim: 30, climb: null, burrow: null }, keepsProficiencies: false,
-    attacks: [attack('Bite', 6, '2d6 + 4', 'piercing', 10), attack('Constrict', 6, '2d8 + 4', 'bludgeoning')],
+  printed: {
+    ac: 12, hpMax: 60, hitDice: '8d12+8', speed: '30 ft., swim 30 ft.', abilities: { str: 19, dex: 14, con: 12, int: 1, wis: 10, cha: 3 },
+    skills: { perception: 2 }, senses: 'blindsight 10 ft., passive Perception 12', creatureType: 'Huge beast', alignment: 'unaligned', challengeRating: '2',
+    actions: [
+      { name: 'Bite', description: 'Melee Weapon Attack: +6 to hit, reach 10 ft., one creature. Hit: 11 (2d6 + 4) piercing damage.' },
+      { name: 'Constrict', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one creature. Hit: 13 (2d8 + 4) bludgeoning damage, and the target is grappled (escape DC 16).' },
+    ],
   },
+  attacks: [attack('Bite', 6, '2d6 + 4', 'piercing', 10), attack('Constrict', 6, '2d8 + 4', 'bludgeoning', 5, 'The target is grappled (escape DC 16) and restrained while the grapple lasts. The snake can constrict only one target.')],
 };
 const SHAPES: Record<Fixture, Shape | null> = { wild: BEAR, poly: SNAKE, low: { ...BEAR, hp: { current: 3, maximum: 34 }, rounds: 1000 }, reverted: null };
 const shape = SHAPES[STATE];
@@ -89,7 +96,7 @@ const shape = SHAPES[STATE];
 const TAMSIN: FifthEditionCharacterData = {
   characterName: 'Tamsin', class: 'Druid', level: 5, race: 'Human', background: 'Hermit', proficiencyBonus: 3, acMode: 'computed', armorClass: 13, speed: 30, speedMode: 'manual',
   hp: {
-    maximum: 31, current: 31, temporary: 0,
+    maximum: 31, current: 31, temporary: TEMP,
     ...(shape && {
       form: {
         creatureId: shape.creatureId, name: shape.label, current: shape.hp.current, maximum: shape.hp.maximum, source: shape.source, mind: shape.mind, effectId: 'fx-form',
@@ -105,10 +112,23 @@ const TAMSIN: FifthEditionCharacterData = {
   hitDice: [{ class: 'Druid', die: 'd8', maximum: 5, remaining: 4 }],
   inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Leather Armor', equipped: true }, { name: 'Druidic Focus' }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
+  spellcasting: {
+    ability: 'wisdom', spellSlots: { 1: { total: 4, used: 1 }, 2: { total: 3, used: 0 }, 3: { total: 2, used: 1 } },
+    spells: [
+      { name: 'Druidcraft', level: 0, school: 'transmutation' }, { name: 'Shillelagh', level: 0, school: 'transmutation' },
+      { name: 'Cure Wounds', level: 1, school: 'evocation', prepared: true }, { name: 'Entangle', level: 1, school: 'conjuration', prepared: true }, { name: 'Moonbeam', level: 2, school: 'evocation', prepared: true },
+    ],
+  },
 } as unknown as FifthEditionCharacterData;
 const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', data: TAMSIN } as unknown as Character;
 
-const VIEW: SheetForm | undefined = shape ? { ...shape.view, timeLeft: roundsInWords(shape.rounds), onRevert: noop } : undefined;
+/** The form as the sheet reads it: the server's values (rules/transform.ts formView) over the creature's printed block. */
+const VIEW: SheetForm | undefined = shape ? {
+  ...formView(TAMSIN, { name: shape.label, statBlock: shape.printed }, { mind: shape.mind, keepsProficiencies: shape.mind === 'own' }, TAMSIN.proficiencyBonus),
+  printed: shape.printed, attacks: shape.attacks, picture: shape.picture, keepsProficiencies: shape.mind === 'own', timeLeft: roundsInWords(shape.rounds), onRevert: SPARSE ? undefined : noop,
+} : undefined;
+
+const SPEEDS = shape ? formView(TAMSIN, { name: shape.label, statBlock: shape.printed }, { mind: shape.mind, keepsProficiencies: false }, 3).speeds : undefined;
 
 // ── The table: the fight, the tokens as a form puts them ──
 
@@ -116,7 +136,7 @@ const token = (id: string, name: string, type: TokenType, disposition: TokenDisp
   id, name, imageUrl: '', position: { x: 3, y: 4 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
   type, disposition, conditions: [], rotation: 0, controlledBy: null, characterId: null, ...extra,
 }) as unknown as Token;
-const OWN_HP = { current: 31, max: 31, temp: 0 };
+const OWN_HP = { current: 31, max: 31, temp: TEMP };
 const TAMSIN_HP = shape ? { ...OWN_HP, form: { current: shape.hp.current, max: shape.hp.maximum } } : OWN_HP;
 const TOKENS: Token[] = [
   token('ilse', 'Ilse', TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-ilse', hp: { current: 27, max: 27, temp: 0 } } as Partial<Token>),
@@ -137,17 +157,17 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
 
 const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
 /** Markers sit on the part's top left corner; `right`: on its top right, where the part's own title would be under the left one. */
-const RIGHT = new Set([5, 8, 9]);
+const RIGHT = new Set([5, 6, 7, 8]);
+const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.parentElement ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
-  [1, () => document.querySelector('[data-form-band]')],
-  [2, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
-  [3, () => up(document.querySelector('[data-ability-from]'), '.rounded-xl.border')],
-  [4, () => up(Array.from(document.querySelectorAll('[data-tile-label]')).find((e) => /armor class/i.test(e.textContent ?? '')), '.rounded-xl')],
-  [5, () => Array.from(document.querySelectorAll('h3')).find((e) => e.textContent?.trim() === 'Actions')?.parentElement ?? null],
-  [6, () => Array.from(document.querySelectorAll('[data-side] [data-row-item], [data-side] .row, [data-side] li')).find((e) => /Tamsin/.test(e.textContent ?? '') && /HP/.test(e.textContent ?? '') && !/Ilse/.test(e.textContent ?? '')) ?? null],
-  [7, () => document.querySelector('[data-form-token]')],
-  [8, () => document.querySelector('[data-equipment-places]')],
-  [9, () => Array.from(document.querySelectorAll('h3')).find((e) => e.textContent?.trim().startsWith('All Skills'))?.parentElement ?? null],
+  [1, () => document.querySelector('[data-sheet-header]')],
+  [2, () => document.querySelector('[data-sheet-root] > div > [role=radiogroup]')],
+  [3, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
+  [4, () => document.querySelector('[data-sheet-stat-block] dl')],
+  [5, () => heading('Actions')],
+  [6, () => heading('Skills')],
+  [7, () => document.querySelector('[data-equipment-places]')],
+  [8, () => heading('Spells')],
 ];
 function Marks() {
   const [boxes, setBoxes] = useState<Array<{ n: number; x: number; y: number }>>([]);
@@ -168,26 +188,43 @@ function Marks() {
   ))}</>;
 }
 
+function Sheet() {
+  const [character, setCharacter] = useState(CHARACTER);
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
+  const [mode, setMode] = useState<RollMode>('normal');
+  if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
+  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} onRoll={noop} {...sheetProps} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+}
+
+/** Two taps the pictures and the checks start from. */
+function useOpenOn() {
+  useEffect(() => {
+    if (!params.has('own')) return;
+    document.querySelector<HTMLElement>('[data-sheet-root] [role=radio]:last-child')?.click();
+    if (params.get('own') === 'spells') window.setTimeout(() => document.querySelector<HTMLElement>('[role=tab]:last-child')?.click());
+  }, []);
+}
+
 export default function Transform() {
+  useOpenOn();
   return (
     <Table status={CampaignStatus.ACTIVE} tokens={TOKENS}>
       <main className="relative min-h-page bg-canvas p-4 text-ink">
-        <h1 className="mb-4 text-xl font-semibold">Transformation (dev): {STATE}</h1>
-        <div className="grid items-start gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_calc(28rem+2px)]">
-          <section aria-label="Character sheet" className="min-w-0">
-            <FifthEditionCharacterView character={CHARACTER} form={VIEW} onRoll={noop} />
-          </section>
-          <div data-side className="flex min-w-0 flex-col gap-6">
+        <h1 className="sr-only">Transformation (dev): {STATE}</h1>
+        {/* As wide as the sheet's dialog lets it be (1100 px). */}
+        <div className={SIDE ? 'grid items-start gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_calc(28rem+2px)]' : 'mx-auto max-w-[66rem]'}>
+          <section aria-label="Character sheet" className="min-w-0"><Sheet /></section>
+          {SIDE && <div data-side className="flex min-w-0 flex-col gap-6">
             <Rail label="Combat tab" height="h-[44rem]">
               <PanelBody scrolls><InitiativeTracker phoneActions="menu" /></PanelBody>
             </Rail>
             <section className="flex flex-col gap-2">
               <p className="text-sm text-ink-muted">Token card</p>
               <div data-form-token className="relative h-[34rem] rounded-xl bg-[#14161b]">
-                <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={TAMSIN_HP} imageSrc={shape?.picture} formSpeeds={shape?.view.speeds} mayMove gmView onClose={noop} onEndEffect={noop} />
+                <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={TAMSIN_HP} imageSrc={shape?.picture} formSpeeds={SPEEDS} mayMove gmView onClose={noop} onEndEffect={noop} />
               </div>
             </section>
-          </div>
+          </div>}
         </div>
         {MARKS && <Marks />}
       </main>

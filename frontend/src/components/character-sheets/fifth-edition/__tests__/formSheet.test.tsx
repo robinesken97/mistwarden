@@ -1,104 +1,134 @@
 // Added for Mistwarden on 2026-12-18.
-/** A character in a form: the sheet shows the form's numbers, the two layers of hit points and the band; without a form it is the character's own. */
+/** A character in a form: the sheet opens on the form's stat block with the values worked out, the character's own sheet one tap beside it. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
-import { withForm, type SheetForm } from '../sheetForm';
+import { formStatBlock, withForm, type SheetForm } from '../sheetForm';
 import { fifthEditionCharacter } from './fifthEditionFixture';
-import { SKILL_NAMES } from '../components/SkillsList';
+import { formView } from '@/utils/rules/transform';
+import { ABILITY_KEYS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
+import type { NpcStatBlock } from '@/types';
+import type { SheetLive } from '../sheetLive';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
-const view = (revert = vi.fn()): SheetForm => ({
-  abilities: {
-    str: { ...score(19), from: 'form' }, dex: { ...score(10), from: 'form' }, con: { ...score(16), from: 'form' },
-    int: { ...score(12), from: 'own' }, wis: { ...score(17), from: 'own' }, cha: { ...score(9), from: 'own' },
-  },
-  ac: 11, speeds: { walk: 40, fly: null, swim: null, climb: 30, burrow: null }, keepsProficiencies: true, timeLeft: '112 min', onRevert: revert,
+/** SRD 5.1 Brown Bear, with a printed Wisdom save (+3, under the druid's +6) and Constitution save (+5, over the druid's) that the book's has not. */
+const BEAR: NpcStatBlock = {
+  ac: 11, armorDescription: 'natural armor', hpMax: 34, speed: '40 ft., climb 30 ft.', abilities: { str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 },
+  savingThrows: { wis: 3, con: 5 }, skills: { perception: 3, athletics: 6 }, senses: 'passive Perception 13', creatureType: 'Large beast', challengeRating: '1',
+  traits: [{ name: 'Keen Smell', description: 'Advantage on checks that rely on smell.' }],
+  actions: [{ name: 'Multiattack', description: 'The bear makes two attacks.' }, { name: 'Bite', description: 'Melee Weapon Attack: +6 to hit.' }],
+};
+const druid = (): FifthEditionCharacterData => ({
+  ...(fifthEditionCharacter().data as unknown as FifthEditionCharacterData),
+  characterName: 'Tamsin', level: 5, proficiencyBonus: 3, inventory: [{ name: 'Leather Armor', equipped: true }],
+  stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(12), wisdom: score(17), charisma: score(9) },
+  // A stored total of an older sheet (bonus, no other bonus) must not leak into the form's numbers.
+  savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { proficient: k === 'wisdom', bonus: 1 }])),
+  skills: { perception: { proficient: true, bonus: 6 }, nature: { proficient: true, expertise: true, bonus: 7 } },
+  hp: { maximum: 31, current: 31, temporary: 5, form: {
+    creatureId: 'brown-bear', name: 'Brown Bear', current: 26, maximum: 34, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [],
+  } },
+} as unknown as FifthEditionCharacterData);
+const viewOf = (mind: 'own' | 'form' = 'own', onRevert = vi.fn()): SheetForm => ({
+  ...formView(druid(), { name: 'Brown Bear', statBlock: BEAR }, { mind, keepsProficiencies: mind === 'own' }, 3),
+  printed: BEAR, keepsProficiencies: mind === 'own', timeLeft: '112 min', onRevert,
   attacks: [{ name: 'Bite', attackBonus: 6, damageRoll: '1d8 + 4', damageType: 'piercing', range: 5 }],
 });
-const inForm = () => {
-  const c = fifthEditionCharacter({ hp: { maximum: 31, current: 31, temporary: 0, form: {
-    creatureId: 'brown-bear', name: 'Brown Bear', current: 26, maximum: 34, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [],
-  } } });
-  (c.data as Record<string, unknown>).stats = { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(12), wisdom: score(17), charisma: score(9) };
-  return c;
-};
-const tile = (label: string | RegExp) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+const character = (data = druid()) => ({ ...fifthEditionCharacter(), data }) as never;
+const block = () => document.querySelector('[data-sheet-stat-block]') as HTMLElement;
 
-describe('a character in a form', () => {
-  it('shows the band with Revert, the form HP over the kept own HP, and the form AC and speed', async () => {
+describe('the values of the form', () => {
+  it('lists the druid\'s own save and skill where they beat the bear\'s, the bear\'s where they are higher', () => {
+    const b = formStatBlock(viewOf());
+    expect(b.abilities).toEqual({ str: 19, dex: 10, con: 16, int: 12, wis: 17, cha: 9 });
+    // Wisdom 17 (+3) and proficiency (+3) over the printed +3; the printed +5 over Constitution's +3.
+    expect(b.savingThrows).toEqual({ wis: 6, con: 5 });
+    expect(b.skills).toEqual({ perception: 6, athletics: 6, nature: 7 });
+    expect(b.senses).toBe('passive Perception 16');
+    expect(b.hpMax).toBeUndefined();
+  });
+
+  it('Polymorph: the creature\'s mind and only its own proficiencies', () => {
+    const b = formStatBlock(viewOf('form'));
+    expect(b.abilities.wis).toBe(13);
+    expect(b.savingThrows).toEqual({ wis: 3, con: 5 });
+    expect(b.skills).toEqual({ perception: 3, athletics: 6 });
+  });
+
+  it.each(['own', 'form'] as const)('the sheet rolls the same totals as the server\'s view (mind: %s), and keeps the stored data', (mind) => {
+    const own = druid();
+    const view = viewOf(mind);
+    const data = withForm(own, view);
+    for (const a of ABILITY_KEYS) expect([a, fifthEditionSaveBreakdown(data, a === 'str' ? 'strength' : a === 'dex' ? 'dexterity' : a === 'con' ? 'constitution' : a === 'int' ? 'intelligence' : a === 'wis' ? 'wisdom' : 'charisma', []).total]).toEqual([a, view.saves[a].bonus]);
+    for (const { key } of FIFTH_EDITION_SKILLS) expect([key, fifthEditionSkillBreakdown(data, key, []).total]).toEqual([key, view.skills[key].bonus]);
+    expect(own).toEqual(druid());
+  });
+});
+
+describe('the sheet of a character in a form', () => {
+  it('opens on the stat block: the form in the head with Revert, its hit points over the own ones, its facts, no mark per field', async () => {
     const revert = vi.fn();
-    render(<FifthEditionCharacterView character={inForm()} form={view(revert)} />);
-    const band = screen.getByRole('region', { name: 'Form' });
-    expect(band.textContent).toContain('Brown Bear');
-    expect(band.textContent).toContain('Wild Shape');
-    expect(band.textContent).toContain('112 min');
-    await userEvent.click(within(band).getByRole('button', { name: 'Revert from Brown Bear' }));
+    render(<FifthEditionCharacterView character={character()} form={viewOf('own', revert)} onRoll={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Brown Bear' })).toBeTruthy();
+    expect(document.querySelector('[data-sheet-header]')?.textContent).toContain('TamsinWild Shape112 min');
+    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('26 / 34+5');
+    expect(document.querySelector('[data-own-hit-points]')?.textContent).toBe('Tamsin 31 / 31');
+    expect(block().textContent).toContain('11 (natural armor)');
+    expect(block().textContent).toContain('40 ft., climb 30 ft.');
+    expect(block().textContent).toContain('Keen Smell.');
+    expect(block().textContent).not.toMatch(/Yours|\bForm\b/);
+    await userEvent.click(screen.getByRole('button', { name: 'Revert from Brown Bear' }));
     expect(revert).toHaveBeenCalledOnce();
-    // Both layers are named: the form's by its name, the character's own kept.
-    expect(tile('Brown Bear HP').textContent).toContain('26');
-    expect(tile('Brown Bear HP').textContent).toContain('/ 34');
-    expect(tile('Brown Bear HP').querySelector('[data-own-hit-points]')?.textContent).toBe('Own HP, kept 31 / 31');
-    expect(tile('Brown Bear HP').querySelector('[data-tile-note]')?.textContent).toContain('carries over to your own HP');
-    expect(tile('Armor Class').textContent).toContain('11');
-    expect(tile('Speed').textContent).toContain('40');
-    expect(tile('Speed').textContent).toContain('climb 30 ft');
-    // The form's scores, the mind marked as the character's own.
-    expect(document.querySelector('[data-ability-from="form"]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-ability-from="own"]')).toHaveLength(3);
+  });
+
+  it('rolls the higher save, a check, a skill and the attack through the sheet\'s roll', async () => {
+    const roll = vi.fn();
+    render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={roll} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Wisdom Save +6 (proficient)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Constitution Save +5 (proficient)' }));
+    await userEvent.click(screen.getByRole('button', { name: /Nature/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'To hit +6' }));
+    expect(roll.mock.calls.map(([expression]) => expression)).toEqual(['1d20+6', '1d20+5', '1d20+7', '1d20+6']);
+  });
+
+  it('lists the creature\'s actions: the ones that are no attack written out, each attack once, nothing of the character\'s gear', () => {
+    render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} />);
+    expect(block().textContent).toContain('Multiattack. The bear makes two attacks.');
+    expect(block().querySelectorAll('[data-attack-entry]')).toHaveLength(1);
+    expect(block().textContent).not.toContain('Unarmed Strike');
+  });
+
+  it('changes the form\'s hit points on its page only, and says on the own page where they are changed', async () => {
+    const hitPoints = vi.fn();
+    const live = { hitPoints, setMaxHitPoints: vi.fn(), slotsOnCast: 'manual', concentrationMode: 'manual', pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
+    render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} live={live} />);
+    await userEvent.click(screen.getByRole('button', { name: /Brown Bear Hit Points 26 of 34, Tamsin 31 \/ 31, 5 temporary/ }));
+    await userEvent.type(screen.getByLabelText('Amount'), '7');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    expect(hitPoints).toHaveBeenCalledWith('damage', 7, false);
+    await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hit Points/ })).toBeNull();
+  });
+
+  it('shows the character\'s own sheet one tap beside it, unchanged, saying once what is out of use', async () => {
+    render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
+    expect(block()).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Tamsin' })).toBeTruthy();
+    expect(document.querySelector('[data-hit-points]')?.textContent).toBe('31 / 31+5');
+    expect(screen.getAllByText(/out of use until you revert from Brown Bear/)).toHaveLength(1);
+    expect(within(document.querySelector('[data-equipment-places]') as HTMLElement).getByText('Leather Armor')).toBeTruthy();
   });
 
   it('is the character\'s own sheet without a form', () => {
-    const c = inForm();
-    delete (c.data as { hp: { form?: unknown } }).hp.form;
-    render(<FifthEditionCharacterView character={c} form={view()} />);
-    expect(screen.queryByRole('region', { name: 'Form' })).toBeNull();
-    expect(tile('Hit Points').querySelector('[data-own-hit-points]')).toBeNull();
-    expect(tile('Hit Points').querySelector('[data-tile-note]')).toBeNull();
-    expect(document.querySelector('[data-ability-from]')).toBeNull();
-  });
-
-  it('drops the own proficiencies where the rule does, and keeps the stored data untouched', () => {
-    const c = inForm();
-    const own = c.data as unknown as FifthEditionCharacterData;
-    own.savingThrows!.wisdom.proficient = true;
-    expect(withForm(own, view()).savingThrows!.wisdom.proficient).toBe(true);
-    const shown = withForm(own, { ...view(), keepsProficiencies: false });
-    expect(Object.values(shown.savingThrows ?? {}).some((s) => s.proficient)).toBe(false);
-    expect(shown.stats.strength.score).toBe(19);
-    expect(own.stats.strength.score).toBe(10);
-  });
-
-  it('lists the form\'s attacks as a title and a meta line, the roll lines saying the bonus and the damage once', () => {
-    render(<FifthEditionCharacterView character={inForm()} form={view()} />);
-    const entry = document.querySelector('[data-attack-entry]') as HTMLElement;
-    expect(entry.textContent).toContain('Bite');
-    expect(entry.textContent).toContain('Reach 5 ft');
-    expect(entry.textContent).not.toContain('Hit:');
-    expect(within(entry).getAllByRole('button').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('shows worn armor and held weapons as merged into the form, without the facts that would read as in force', () => {
-    const c = inForm();
-    (c.data as unknown as { inventory: unknown[] }).inventory = [{ name: 'Leather Armor', equipped: true }, { name: 'Quarterstaff', equipped: true }];
-    const { unmount } = render(<FifthEditionCharacterView character={c} form={view()} />);
-    const places = document.querySelector('[data-equipment-places]') as HTMLElement;
-    expect(places.textContent).toContain('Merged into the form');
-    expect(places.textContent).not.toMatch(/AC 11|1d6/);
-    unmount();
-    const own = inForm();
-    delete (own.data as { hp: { form?: unknown } }).hp.form;
-    (own.data as unknown as { inventory: unknown[] }).inventory = [{ name: 'Leather Armor', equipped: true }];
-    render(<FifthEditionCharacterView character={own} form={view()} />);
-    expect(document.querySelector('[data-equipment-places]')?.textContent ?? '').not.toContain('Merged into the form');
-  });
-
-  it('lists all 18 skills in a form sheet', () => {
-    const c = inForm();
-    (c.data as unknown as { skills: Record<string, unknown> }).skills = Object.fromEntries(Object.keys(SKILL_NAMES).map((k) => [k, { proficient: false, expertise: false }]));
-    render(<FifthEditionCharacterView character={c} form={view()} />);
-    for (const name of Object.values(SKILL_NAMES)) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    const data = druid();
+    delete (data.hp as { form?: unknown }).form;
+    render(<FifthEditionCharacterView character={character(data)} form={viewOf()} />);
+    expect(block()).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Sheet shown' })).toBeNull();
+    expect(screen.queryByText(/out of use/)).toBeNull();
   });
 });

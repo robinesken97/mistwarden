@@ -74,6 +74,8 @@ interface SpellcastingBlockProps {
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
+  /** Said once under the title: why nothing here can be cast (the character is in a form). */
+  note?: string;
 }
 
 /**
@@ -920,7 +922,7 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, note }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -1000,6 +1002,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   return (
     <section>
       <h2 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Spells</span></h2>
+      {note && <Hint className="mb-6">{note}</Hint>}
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
       <h3 className={cn(HEAD_ROW, '@container mb-3')}>
