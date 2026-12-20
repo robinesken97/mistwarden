@@ -183,7 +183,7 @@ describe('GmCharacterOverviewModal', () => {
     // Passive Perception = 10 + (WIS +2 + PB +3) = 15
     expect(tile(fighterCard, 'Passive Perception 15')).toHaveTextContent('Perception15 passive');
     // The class's die as its symbol beside the count, not written out.
-    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3\/5$/);
+    expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3 \/ 5$/);
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();
     expect(within(fighterCard).getByText('Exhaustion 2')).toBeInTheDocument();
     expect(within(fighterCard).getByText('No spell slots')).toBeInTheDocument();
