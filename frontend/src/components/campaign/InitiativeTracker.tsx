@@ -56,6 +56,7 @@ import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
+import { dispositionWord } from '@/utils/tokenColours';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
@@ -144,7 +145,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                 <RowText
                   title={<span className="text-brand-ink">{token.name}</span>}
                   tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
-                  line={token.disposition ? <span className="capitalize">{token.disposition}</span> : undefined}
+                  line={token.disposition ? <span>{dispositionWord(token.disposition)}</span> : undefined}
                 />
               </button>
               {/*
@@ -513,10 +514,9 @@ function CombatantRow({
         <span className={nameClasses}>{name}</span>
       )}
       pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
-      // Whole parts (Down, the hit points): one that does not fit beside the other wraps to the next line, never into the symbols.
+      // Whole parts (the hit points, then the state word Down): one that does not fit beside the other wraps to the next line, never into the symbols.
       line={(down || entry.hp) && (
         <span className="library-row-parts">
-          {down && <span className="font-semibold text-danger-ink">Down</span>}
           {entry.hp && <span>{isGM && token ? (
             <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
               className="touch-hit min-h-0! whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
@@ -525,6 +525,7 @@ function CombatantRow({
           ) : `HP ${(entry.hp.form ?? entry.hp).current}/${(entry.hp.form ?? entry.hp).max}`}</span>}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
           {entry.hp?.form && <span>{`${entry.hp.current} own`}</span>}
+          {down && <span className="font-semibold text-danger-ink">Down</span>}
         </span>
       )}
       trailing={(
@@ -554,7 +555,7 @@ function CombatantRow({
               <button
                 ref={valueButtonRef}
                 type="button"
-                className={`touch-hit min-h-0! inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+                className={`touch-hit min-h-0! inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-warning-ink' : 'text-stone-gray'}`}
                 onClick={() => setEditing(true)}
                 aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
                 title="Click to edit initiative value."
@@ -562,7 +563,7 @@ function CombatantRow({
                 {entry.initiative !== null ? entry.initiative : '—'}
               </button>
             ) : (
-              <span className={`text-xl font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
+              <span className={`text-xl font-bold cursor-default ${isActive ? 'text-warning-ink' : 'text-stone-gray'}`}>
                 {entry.initiative !== null ? entry.initiative : '—'}
               </span>
             )}
@@ -1003,11 +1004,11 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
 
         {(
           <div className="space-y-3">
-            {/* Active turn banner */}
+            {/* Active turn banner: the palette's plain fill, gold dot and words like the map's ring (lilac means selected, so no lilac frame or tint) */}
             {combatState.active && currentCombatant && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
-                <div className="w-2 h-2 rounded-full bg-warm-amber animate-pulse shrink-0" />
-                <span className="text-xs font-semibold text-accent-ink truncate">
+              <div className="flex items-center gap-2 px-3 py-2 bg-fill rounded-lg">
+                <div className="w-2 h-2 rounded-full bg-warning-ink animate-pulse shrink-0" />
+                <span className="text-xs font-semibold text-warning-ink truncate">
                   {tokenDisplayName(currentCombatant)}'s turn
                 </span>
               </div>

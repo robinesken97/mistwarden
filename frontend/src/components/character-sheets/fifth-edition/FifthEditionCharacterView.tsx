@@ -1043,7 +1043,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     <div data-sheet-root className="grid gap-4 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
       {renderHeader()}
       {held && (
-        <ChoiceSegments hideLabel label="Sheet shown" value={form ? 'form' : 'own'} options={[['form', held.name], ['own', data.characterName || character.name]]}
+        /* Halves stand on the tiles below; a long name (Giant Constrictor Snake) takes its width on a phone. */
+        <ChoiceSegments fit={held.name.length > 16} hideLabel label="Sheet shown" value={form ? 'form' : 'own'} options={[['form', held.name], ['own', data.characterName || character.name]]}
           onChange={(page) => { setOwnShownIn(page === 'own' ? heldKey : null); setHpOpen(false); }} />
       )}
       {notesOpen && <div className="@container">{renderNotes()}</div>}

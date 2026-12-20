@@ -48,3 +48,28 @@ it('goes when its control is pressed, as a tap leaves no hover to end', () => {
   fireEvent.click(button);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
+
+it('flash: a tap on a touch screen keeps the label for the flash time, a mouse click still takes it away', () => {
+  vi.useFakeTimers();
+  const coarse = vi.fn((query: string) => ({ matches: query === '(pointer: coarse)' }));
+  vi.stubGlobal('matchMedia', coarse);
+  render(<Tooltip content="3 of 4 slots left." flash={1500}><button>Gem</button></Tooltip>);
+  const button = screen.getByRole('button', { name: 'Gem' });
+
+  // A tap: the hover a touch screen sends, then the click. A scroll sends neither, so nothing shows.
+  fireEvent.mouseEnter(button);
+  fireEvent.click(button);
+  expect(screen.getByRole('tooltip').textContent).toBe('3 of 4 slots left.');
+  act(() => { vi.advanceTimersByTime(1400); });
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+
+  // A mouse (fine pointer): the click hides it, as before.
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+  fireEvent.mouseEnter(button);
+  act(() => { vi.advanceTimersByTime(400); });
+  fireEvent.click(button);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  vi.unstubAllGlobals();
+});

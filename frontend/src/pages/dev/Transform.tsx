@@ -156,7 +156,7 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
 // ── Markers (?marks): in the corner of the part, outside every title row ──
 
 const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
-/** Markers sit on the part's top left corner; `right`: on its top right, where the part's own title would be under the left one. */
+/** Markers sit on the part's top left corner; `right`: over its top right, clear of the part's own title row. */
 const RIGHT = new Set([5, 6, 7, 8]);
 const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.parentElement ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
@@ -176,7 +176,7 @@ function Marks() {
       const el = find();
       if (!el) return [];
       const r = el.getBoundingClientRect();
-      return [{ n, x: (RIGHT.has(n) ? r.right - 14 : r.left) + window.scrollX, y: r.top + window.scrollY }];
+      return [{ n, x: (RIGHT.has(n) ? r.right - 14 : r.left) + window.scrollX, y: r.top - (RIGHT.has(n) ? 16 : 0) + window.scrollY }];
     }));
     place();
     const timer = window.setInterval(place, 400);

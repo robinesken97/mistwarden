@@ -240,12 +240,12 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances],
     ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, [b.damageImmunities, b.conditionImmunities].filter(Boolean).join(', ')],
     ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
-    ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR ${b.challengeRating}`].filter(Boolean).join(', ')],
+    ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
   ];
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
-        <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:inline">
+        <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
           <span className="font-bold text-ink">{item.name}.</span> <Markdown>{item.description}</Markdown>
         </div>
       ))}

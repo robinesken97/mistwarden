@@ -121,6 +121,6 @@ describe('the other quick controls', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { disposition: TokenDisposition.HOSTILE });
     expect(screen.getByRole('radio', { name: /Hostile/ })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('radio', { name: /Neutral/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Indifferent/ })).toHaveAttribute('aria-checked', 'true');
   });
 });
