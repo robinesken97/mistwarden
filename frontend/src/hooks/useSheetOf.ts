@@ -1,0 +1,17 @@
+// Added for Mistwarden on 2026-12-19 (moved from components/campaign/TurnPrompts.tsx).
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/services/api';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+export const turnSheetKey = (characterId: string) => ['turn-sheet', characterId];
+
+/** A character's sheet, read once for its bonuses and weapons (the turn's cards, the save prompt); a sheet this member may not read stays unknown. */
+export function useSheetOf(characterId: string | null | undefined): FifthEditionCharacterData | undefined {
+  return useQuery({
+    queryKey: turnSheetKey(characterId ?? ''),
+    queryFn: async () => (await api.getCharacter(characterId!)).character.data as FifthEditionCharacterData,
+    enabled: !!characterId,
+    staleTime: 30_000,
+    retry: false,
+  }).data;
+}

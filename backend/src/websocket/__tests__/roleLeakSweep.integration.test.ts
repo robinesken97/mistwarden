@@ -1055,6 +1055,54 @@ describe('a roll for a creature some member is not sent', () => {
 });
 
 /**
+ * The mode arrow (`roll.mode`, #470): an attack rolled as 2d20kh1. It is part of the roll, so it goes only where the roll
+ * goes: the GM, and each member who is sent the event (the actor masked for those sent the target only); a secret event
+ * (the GM's and the actor's controller's alone) reaches no member. A copy with a `mode` but no roll total is a leak.
+ */
+describe('an attack with advantage by a creature some members are not sent', () => {
+  type Sent = CombatEventSent & { roll?: { total?: number; mode?: string } };
+  const ADV = '2d20kh1+5';
+  let open = '';
+  let secretId = '';
+  const copies = (who: Who, id: string) => combatEvents(heard[who], id) as Sent[];
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', { ...attack('orc', 'pc', 110), roll: { expression: ADV } });
+    expect(asked).toMatchObject({ ok: true });
+    open = asked.eventId!;
+    const secret = await ask('gm', 'combat.request', { ...attack('orc', 'bob', 110, { secret: true }), roll: { expression: ADV } });
+    expect(secret).toMatchObject({ ok: true });
+    secretId = secret.eventId!;
+    await until(() => !!last('gm', open)?.roll && !!last('gm', secretId)?.roll, 'the GM\'s two attack rolls');
+    await barrier();
+  });
+
+  it('is sent to the GM with its mode, and to a member with a roll beside it, so the checks below are meaningful', () => {
+    expect((last('gm', open) as Sent).roll?.mode).toBe('advantage');
+    expect((last('gm', secretId) as Sent).roll?.mode).toBe('advantage');
+    expect(MEMBERS.some((who) => copies(who, open).some((c) => c.roll?.mode === 'advantage'))).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s is sent a mode only on a copy that holds the roll, and none of the secret attack', (who) => {
+    for (const copy of copies(who, open)) if (copy.roll?.mode !== undefined) expect(typeof copy.roll.total).toBe('number');
+    expect(copies(who, secretId)).toEqual([]);
+    // The raw text: "advantage" reaches a member only inside the open attack's roll, once per copy (a reaction card's own mode aside).
+    const told = heard[who].filter(([e, p]) => e !== 'reaction.offer' && JSON.stringify(p).includes('advantage'));
+    for (const [e, p] of told) expect({ e, id: (p as Sent).id, hits: JSON.stringify(p).split('advantage').length - 1 }).toEqual({ e: 'combat.event', id: open, hits: 1 });
+  });
+});
+
+/**
  * The count of turns a combat event's actor had begun when it was made (`actorTurnsBegun`, for pushGrants.ts
  * casterTurnBegan): stored with the event and the GM's, never a member's, so no player is told when a creature's turn began.
  */
@@ -1231,5 +1279,63 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
       expect(JSON.stringify(await openCombatEvents(campaignId, 'PLAYER', lateId))).not.toContain(name);
       expect(await visibleLog(campaignId, lateId, false, from, new Date())).not.toContain(name);
     }
+  });
+});
+
+/**
+ * A crossing card (services/areaTriggers.ts proposeCrossing, dropStaleCrossings), the last stretch: the GM drags the orc
+ * across a GM-only zone with dice in a fight, drags it back (the same card, refreshed, nothing sent), and the turn passes (the
+ * card drops); the next turn's crossing is dropped by the fight's end. The GM is sent the card once and its close; no member is sent a thing of it: no card, no close, no roll, no
+ * message, and the zone's name and the card's turn are nowhere in what they were sent.
+ */
+describe('a crossing card on a GM-only zone', () => {
+  const ZONE = 'Hidden Moonbeam';
+  const crossing = {} as Record<Who, Array<[string, unknown]>>;
+  /** The GM's drag; the orc is not sent to every member (a lit map), so only the GM's `token.moved` is waited for. */
+  const drag = async (x: number, y: number) => {
+    const before = of('gm', 'token.moved').length;
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x, y });
+    await until(() => of('gm', 'token.moved').length > before, 'the orc\'s drag');
+  };
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 3, y: 10 } } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre({ position: { x: 6, y: 10 }, size: { width: 1, height: 1 } }, FRAME);
+    expect(await ask('gm', 'area:add', {
+      mapId, area: { shape: 'sphere', sizeFt: 5, anchorX: x, anchorY: y, exact: true, element: 'none', label: ZONE, audience: 'GM', damage: '2d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 28 },
+    })).toMatchObject({ ok: true });
+    await drag(9, 10);
+    await until(() => of('gm', 'trigger.fired').length > 0, 'the crossing card');
+    await drag(3, 10);
+    await drag(9, 10);
+    expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'trigger.resolved').length > 0, 'the card dropping at the turn change');
+    // The next turn's crossing is a card of its own, and the fight's end drops it.
+    await drag(3, 10);
+    await until(() => of('gm', 'trigger.fired').length > 1, 'the next turn\'s crossing card');
+    sockets.gm.emit('initiative.end');
+    await until(() => of('gm', 'trigger.resolved').length > 1, 'the card dropping at the fight\'s end');
+    await barrier();
+    for (const who of WHO) crossing[who] = [...heard[who]];
+  });
+
+  it('sends the GM one card a turn, though the orc crossed three times in the first, and each close: at the turn change, at the fight\'s end', () => {
+    const fired = of('gm', 'trigger.fired').map((p) => p as { id: string; name: string; crossingTurn?: string });
+    expect(fired).toEqual([expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) }), expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) })]);
+    expect(fired[1].crossingTurn).not.toBe(fired[0].crossingTurn);
+    expect(of('gm', 'trigger.resolved')).toEqual([expect.objectContaining({ id: fired[0].id, choice: 'skip' }), expect.objectContaining({ id: fired[1].id, choice: 'skip' })]);
+  });
+
+  it('leaves no open card behind', async () => {
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it: no card, no close, no roll, no message, no name', (who) => {
+    // The barrier's own public roll (barrier()) is the one roll every socket gets.
+    const heardOf = crossing[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
+    expect(heardOf.map(([e]) => e).filter((e) => /trigger|area\.damage|dice\.rolled|chat|message/.test(e))).toEqual([]);
+    expect(JSON.stringify(crossing[who])).not.toMatch(new RegExp(`${ZONE}|crossingTurn`));
   });
 });
