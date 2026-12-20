@@ -160,7 +160,7 @@ export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-
  * from the label to the figures.
  */
 // --vline: the figures' line, 22.5 px (32 px figures); from 60 rem of sheet 28.5 px (40 px figures).
-// The party overview's tiles are `@container/vt`: one whose inside is narrower than 8.5 rem (136 px: "999 / 999 +99" is 135.6 px wide at 32/16, 111.5 at 24/14) takes the
+// The party overview's tiles are `@container/vt`: one whose inside is narrower than 8.5 rem (136 px: "999 +99 / 999" is 135.6 px wide at 32/16, 121 at 24/16) takes the
 // next smaller size of the type set for its whole figure line (VITAL_VALUE, VITAL_LINE, VITAL_UNIT), in every tile of the row alike (equal widths), whether or not temporary points
 // are there. Only its 360 px two-column tiles (125 px inside) are that narrow. The sheet has no such container (its Hit Points tile is 199 px or wider), so its sizes never change.
 export const VITAL_TILE = 'relative flex min-w-0 flex-col items-center rounded-xl bg-ink/5 px-2 py-4 text-center [--vline:1.40625rem] @min-[60rem]:[--vline:1.78125rem]';
