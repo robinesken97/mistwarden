@@ -16,6 +16,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - API: `POST /api/characters/:id/choices` also takes `{ changes: [...] }`, changes of one choice made in order as one; the single actions stay. An option in the list says which spells it would let the character pick (`learn`).
 - Dev page: `/dev/choices?picker=...&hint=a|b|c`, three looks of the hint lines under review (dev builds only).
 
+### Changed (air and pictures in dialog lists)
+- "Start Combat": each creature's row carries its token picture in the row's 40 px slot, drawn by the block the combat list uses (`CombatantPicture`, one source for both; the name is masked as there, and a creature someone else controls shows the same badge). The row's height follows the picture. The lead text is 24 px of ink from the head and 24 px from the first row (it was 12).
+- Every dialog's lead text (a `Hint` straight under the head, or `ModalLead`) is 24 px of ink from what it leads to: rows bring their own 12 px of air so the text keeps 12 there; a group with a sub-header under it has no hairline over it. The lead of Change icon, Import book, Keyboard shortcuts, New Character Template, Saved rolls and Import Template moves onto that rule (it was 16 to 26 px); "This character has changed" had 17.
+- "Saved rolls": each row carries the die its formula is rolled with (a flat number leaves the slot empty). "Bring everyone here" (Map Library's Set Active): each token carries its picture in the row.
+- The Scene copy dialog marks its panel `data-narrow`, so its buttons share the row like every narrow dialog's.
+- Dev page `/dev/dialog-air` (dev builds only) shows the dialogs that had no page: Change icon, Import book, Keyboard shortcuts, New Character Template, Saved rolls, a confirm dialog with a second line.
+
 ### Added (symbols for the 80 class options)
 - Every SRD option of a class feature's choice has a symbol of its own: Fighting Style, Eldritch Invocations, Pact Boon, Metamagic, Favored Enemy and Natural Explorer in the class's ring (a spell's option in its school's ring), Draconic Ancestry and Dragon Ancestor as the dragon's damage symbol on a disc in its colour. It shows in the picker's rows, the picker head of Pact of the Tome's cantrips, and the sheet's feature rows of picked options. Another name, or another feature's list, keeps the class's symbol (`choiceSymbol(className, feature, option)`, `utils/optionIcons.ts`; `SymbolDisc` also draws a line icon, a damage symbol and a tinted disc). 64 game-icons drawings in `assets/library-icons/choice-*.svg`, credited in `THIRD_PARTY_CREDITS.md`.
 - Dev page: `/dev/choices?picker=ancestry&state=dragonborn`.

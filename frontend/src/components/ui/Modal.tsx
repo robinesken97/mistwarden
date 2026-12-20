@@ -15,6 +15,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { Hint } from './Block';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -98,6 +99,11 @@ export const DIALOG_ACTIONS = cn(
   'max-sm:*:px-u8 in-data-[narrow]:*:px-u8',
   'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
+
+/** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
+export function ModalLead({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return <Hint id={id} className={cn('modal-lead', className)}>{children}</Hint>;
+}
 
 /**
  * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
@@ -260,7 +266,7 @@ export default function Modal({
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
                 // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
                 // With a tile and a line below, the X stays on the title's row (the tile's middle, as in the plain head), not on the middle of both lines.
-                <div className={cn('flex mb-u24 shrink-0', Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
+                <div data-modal-head-box="" className={cn('flex mb-u24 shrink-0', Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
                   {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
@@ -283,7 +289,7 @@ export default function Modal({
                 </div>
               ) : (
               // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
-              <div className="mb-u24 shrink-0">
+              <div data-modal-head-box="" className="mb-u24 shrink-0">
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile centred on the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile and the X (-2 px) stays on the first line's middle. */}
