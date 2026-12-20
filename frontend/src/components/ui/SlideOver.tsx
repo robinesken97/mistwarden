@@ -23,6 +23,7 @@ import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
 import { PanelHeader } from './PanelHeader';
+import { CLOSE_BUTTON } from './Modal';
 
 export interface SlideOverProps {
   open: boolean;
@@ -231,30 +232,21 @@ export function SlideOverTitle({ children, ...rest }: HTMLAttributes<HTMLHeading
 }
 
 export interface SlideOverCloseProps {
-  /** The button's look; each panel keeps the one it had. */
+  /** Placing the X in the head (a margin); its look is the dialogs' X (CLOSE_BUTTON). */
   className?: string;
-  /** The X icon's size and colour. Default 'w-5 h-5'. */
-  iconClassName?: string;
   /** Hover text. */
   title?: string;
 }
 
 /**
- * The panel's X button, named "Close". On a touch screen it is at least 44 by
- * 44 px with its icon centred, as <Button iconOnly> is; with a mouse it keeps
- * the size the panel's own look gives it.
+ * The panel's X button, named "Close": the dialogs' X (ui/Modal CLOSE_BUTTON), a 44 px box on the head's right padding edge
+ * whose small hover fill and keyboard ring stay at least 8 px from the panel's edge. The head must have 16 px of right padding.
  */
-export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: SlideOverCloseProps) {
+export function SlideOverClose({ className, title }: SlideOverCloseProps) {
   const { close } = useSlideOver('SlideOverClose');
   return (
-    <button
-      type="button"
-      onClick={close}
-      className={cn('touch-target pointer-coarse:[&>svg]:mx-auto', className)}
-      title={title}
-      aria-label="Close"
-    >
-      <X className={iconClassName} aria-hidden="true" />
+    <button type="button" onClick={close} className={cn(CLOSE_BUTTON, className)} title={title} aria-label="Close">
+      <X className="size-[1.125rem]" aria-hidden="true" />
     </button>
   );
 }

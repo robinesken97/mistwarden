@@ -11,6 +11,8 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
+import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import TitleTile from '@/components/ui/TitleTile';
 import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
@@ -388,7 +390,7 @@ export interface RailCardProps {
   title: string;
   /** The region's name, where it is not the title ("Drawing tools"). */
   label?: string;
-  /** Before the title (Spirit Layer's ghost). */
+  /** The title's tile (every card has one, rules §1 Type). */
   icon?: LucideIcon;
   onClose: () => void;
   /** The close button's name. */
@@ -417,25 +419,19 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
           : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
       )}
     >
-      <div className={cn('flex shrink-0 flex-col', strip ? 'pt-1' : 'pt-1')}>
-        {/* The X's 20-px icon, centred in its 40-px box (44 on a touch screen), ends on the content edge, 16 px in like the title. */}
-        <div className="-mr-2.5 pointer-coarse:-mr-3 flex items-center gap-u8">
-          {Icon && <Icon className="size-5 shrink-0 text-spirit-ink" aria-hidden="true" />}
+      <div className="flex shrink-0 flex-col pt-u16">
+        {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
+        <div className="flex items-center gap-u12">
+          {Icon && <TitleTile icon={Icon} />}
           <h3 className="m-0 min-w-0 flex-1 truncate font-heading text-lg leading-6 font-bold text-brand-ink">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={closeLabel}
-            title={closeLabel}
-            className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <X className="size-5" aria-hidden="true" />
+          <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5')}>
+            <X className="size-[1.125rem]" aria-hidden="true" />
           </button>
         </div>
         {tabs}
       </div>
       {/* Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pt-u8 pb-u16', scrollFade(more))}>
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
         {children}
       </div>
     </section>
