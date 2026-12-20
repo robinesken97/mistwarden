@@ -21,3 +21,10 @@ describe('utils/rules/effects parity with the frontend copy', () => {
     expect(readFileSync(path.join(backend, file), 'utf8')).toBe(readFileSync(path.join(frontend, file), 'utf8'));
   });
 });
+
+describe('utils/termElement.ts parity with the frontend copy', () => {
+  it('is byte-for-byte identical (the effects files import it)', () => {
+    const at = (root: string) => path.resolve(__dirname, root, 'utils/termElement.ts');
+    expect(readFileSync(at('../../..'), 'utf8')).toBe(readFileSync(at('../../../../../frontend/src'), 'utf8'));
+  });
+});

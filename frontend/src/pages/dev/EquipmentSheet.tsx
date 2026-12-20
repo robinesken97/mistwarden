@@ -120,10 +120,10 @@ const TILE_SAMPLES: Sample[] = [
     inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('bow', on), row('plate'), ...PACK],
     data: { class: 'Rogue', level: 5, classes: [{ name: 'Rogue', level: 5 }], featuresAndTraits: [{ name: 'Sneak Attack', description: '', ...srdFeatureBlocks('Sneak Attack') }] },
     effects: [
-      effectOn('attacks', 'Bless', [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }]),
+      ...[effectOn('attacks', 'Bless', [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }]),
       effectOn('attacks', 'Divine Favor', [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }]),
       effectOn('attacks', "Hunter's Mark", [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }]),
-    ] },
+    ].map((e, i) => ({ ...e, id: `fx-attacks-${i}` }))] },
   { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2, speedMode: 'computed', baseSpeed: 30 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },

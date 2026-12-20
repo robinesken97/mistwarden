@@ -342,7 +342,7 @@ const AttackEntry: React.FC<{
     ...extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index)),
   ];
   // Once per weapon, a row of its own after the last damage row, only opened: the dice that can come on top of the damage and are in no number (a rider switched off, a feature the roll menu adds).
-  const addable = derived && open ? addableDice(derived, isOn, sheet as FifthEditionCharacterData | undefined) : [];
+  const addable = derived ? addableDice(derived, isOn, sheet as FifthEditionCharacterData | undefined) : [];
   // The rows are ruled by a hairline with 12 px of ink on both sides (rules §2).
   const RULED = 'flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3';
   const after = [
