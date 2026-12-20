@@ -85,3 +85,16 @@ it('seeds an NPC sheet\'s hit points from tokenSheets without listing it, and a 
   await waitFor(() => expect(useGameStore.getState().characterHp['npc-sheet']).toBeUndefined());
   expect(useGameStore.getState().characterHp['p1-char']).toMatchObject({ current: 7 });
 });
+
+// Added for Mistwarden on 2026-12-20.
+it('shows a character in a form (Wild Shape, Polymorph) with the form\'s hit points, the ones its buttons change', async () => {
+  const druid = member('p1', 'Ash', 30);
+  druid.characters[0].hp = { current: 30, max: 40, temp: 0, form: { current: 7, max: 11 } };
+  getCampaignCharacters.mockResolvedValue({ roster: [member('dm', 'Mara'), druid] });
+  render(<CampaignRoster />);
+  const field = await screen.findByLabelText("Hit points of Ash's hero, out of 11");
+  expect(field).toHaveValue('7');
+  act(() => useGameStore.getState().setCharacterHp('p1-char', { current: 30, max: 40, temp: 0 }));
+  expect(await screen.findByLabelText("Hit points of Ash's hero, out of 40")).toHaveValue('30');
+});
+

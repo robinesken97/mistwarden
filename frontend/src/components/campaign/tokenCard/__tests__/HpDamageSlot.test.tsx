@@ -137,6 +137,44 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
   });
 });
 
+// Added for Mistwarden on 2026-12-20: a character in a form (Wild Shape, Polymorph), whose hit points in play are the form's.
+describe('the hit points block of a character in a form', () => {
+  const druid = token({ id: 'tok-fern', name: 'Fern', characterId: 'char-1', hp: undefined, statBlock: undefined });
+  beforeEach(() => {
+    useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: { 'char-1': { current: 20, max: 30, temp: 0, form: { current: 7, max: 11 } } } } as never);
+    vi.clearAllMocks();
+  });
+  afterEach(() => cleanup());
+
+  it('counts a heal up to the form\'s maximum, from the form\'s hit points', async () => {
+    render(<HpDamageSlot token={druid} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Heal for Fern' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
+    expect(screen.getByText('HP after: 11 / 11')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Heal Fern by 20' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: 20 }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Fern heals 4');
+  });
+
+  it('says what a hit took from the form, and from the own hit points once it carries over', async () => {
+    render(<HpDamageSlot token={druid} gmView interactive docked={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Fern' }));
+    typeAmount('4');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 4 damage to Fern' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(1));
+    act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 20, max: 30, temp: 0, form: { current: 3, max: 11 } } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Fern takes 4');
+    // 3 left in the form: a hit of 9 ends it and the other 6 reach the own hit points.
+    act(() => useGameStore.getState().setCharacterHp('char-1', { current: 20, max: 30, temp: 0, form: { current: 3, max: 11 } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage for Fern' }));
+    typeAmount('9');
+    fireEvent.click(screen.getByRole('button', { name: 'Deal 9 damage to Fern' }));
+    await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(2));
+    act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 14, max: 30, temp: 0 } }));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Fern takes 9');
+  });
+});
+
 // Added for Mistwarden on 2026-12-14: a fall (SRD 5.1, Falling).
 describe('a fall', () => {
   beforeEach(() => {
