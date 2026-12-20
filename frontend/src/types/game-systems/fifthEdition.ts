@@ -7,6 +7,7 @@
  * backend/src/__tests__/keepInStep.test.ts fails when the two disagree.
  */
 
+import type { FormCreatureCopy } from '@/utils/rules/transform';
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
@@ -131,8 +132,11 @@ export interface FifthEditionForm {
   permanentAfterFull?: boolean;
   permanent?: true;
   spellLevel?: number;
-  /** The creature as the library had it when the form began: what the form reads once it is deleted from the library. */
-  creature?: { challengeRating: string | null; creatureType: string | null; statBlock: unknown; imageUrl: string | null };
+  /**
+   * The creature as the library had it when the form began, cut to what the form reads (utils/rules/transform.ts
+   * formCreatureCopy): what the form reads once it is deleted from the library. The server's alone to write.
+   */
+  creature?: FormCreatureCopy;
   /** Each of the character's tokens as it looked before. */
   looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }

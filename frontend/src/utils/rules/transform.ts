@@ -297,9 +297,9 @@ const numbers = (v: unknown): Record<string, number> | undefined => {
 };
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 
-/** The creature's stat block as printed (FormPrinted): only what it has, read loosely, so an imported block missing fields gives fewer. */
-export function formPrinted(creature: FormCreature): FormPrinted {
-  const block = rec(creature.statBlock);
+/** The fields of a stat block the form reads (printed, its values, its defenses), read loosely: only what it has, so an imported block missing fields gives fewer. */
+function pickedBlock(statBlock: unknown): Omit<FormPrinted, 'size'> {
+  const block = rec(statBlock);
   const out: FormPrinted = {};
   if (num(block.ac) !== null) out.ac = block.ac as number;
   if (num(block.hpMax) !== null) out.hpMax = block.hpMax as number;
@@ -310,18 +310,39 @@ export function formPrinted(creature: FormCreature): FormPrinted {
   if (saves) out.savingThrows = saves;
   const skills = numbers(block.skills);
   if (skills) out.skills = skills;
-  const cr = text(block.challengeRating) ?? (num(block.challengeRating) !== null ? String(block.challengeRating) : undefined)
-    ?? (creature.challengeRating != null && String(creature.challengeRating).trim() !== '' ? String(creature.challengeRating) : undefined);
+  const cr = text(block.challengeRating) ?? (num(block.challengeRating) !== null ? String(block.challengeRating) : undefined);
   if (cr !== undefined) out.challengeRating = cr;
   if (num(block.xp) !== null) out.xp = block.xp as number;
-  const type = text(block.creatureType) ?? text(creature.creatureType);
-  if (type !== undefined) {
-    out.creatureType = type;
-    const size = SIZES.find((s) => new RegExp(`^${s}\\b`, 'i').test(type.trim()));
-    if (size) out.size = size;
-  }
+  const type = text(block.creatureType);
+  if (type !== undefined) out.creatureType = type;
   for (const key of PRINTED_LISTS) { const list = entries(block[key]); if (list.length) out[key] = list; }
   return out;
+}
+
+/** The creature's stat block as printed (FormPrinted): the picked fields, its type and challenge rating from the library row where the block lacks them, and the size word its type starts with. */
+export function formPrinted(creature: FormCreature): FormPrinted {
+  const out: FormPrinted = pickedBlock(creature.statBlock);
+  if (out.challengeRating === undefined && creature.challengeRating != null && String(creature.challengeRating).trim() !== '') out.challengeRating = String(creature.challengeRating);
+  if (out.creatureType === undefined) { const type = text(creature.creatureType); if (type !== undefined) out.creatureType = type; }
+  const size = out.creatureType && SIZES.find((s) => new RegExp(`^${s}\\b`, 'i').test(out.creatureType!.trim()));
+  if (size) out.size = size;
+  return out;
+}
+
+/**
+ * The copy of its creature a form keeps on the sheet (services/transform.ts StoredForm.creature), for when the library
+ * no longer has it: its type and challenge rating, and of its stat block only what the form's page, its values and its
+ * defenses read (the fields of FormPrinted). Nothing else of the library row: its notes, its picture, a lair, a key the
+ * rules do not know. Read from anything (a library row, a copy stored by an older version or restored from a backup);
+ * null where it holds no stat block.
+ */
+export interface FormCreatureCopy { challengeRating: string | null; creatureType: string | null; statBlock: Omit<FormPrinted, 'size'> }
+
+export function formCreatureCopy(raw: unknown): FormCreatureCopy | null {
+  const r = rec(raw);
+  if (!isRec(r.statBlock)) return null;
+  const cr = text(r.challengeRating) ?? (num(r.challengeRating) !== null ? String(r.challengeRating) : null);
+  return { challengeRating: cr ?? null, creatureType: text(r.creatureType) ?? null, statBlock: pickedBlock(r.statBlock) };
 }
 
 const DICE = String.raw`\d+d\d+(?:\s*[+-]\s*\d+)?`;
@@ -346,14 +367,15 @@ function attackRow(entry: FormEntry, kind: 'action' | 'bonus' | 'reaction'): For
   if (!bonus) return null;
   const row: FormAttack = { name: entry.name, ...(kind !== 'action' && { kind }), attackBonus: Number(bonus[2]) * (bonus[1] === '-' ? -1 : 1) };
   const reach = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(description);
-  const range = /\brange\s+(\d+)\s*\/\s*(\d+)\s*(?:ft|feet)/i.exec(description);
+  // "range 150/600 ft.", or a single range ("range 120 ft."): that range both near and far, as attackReach reads a row with no long range.
+  const range = /\brange\s+(\d+)(?:\s*\/\s*(\d+))?\s*(?:ft|feet)/i.exec(description);
   const properties: string[] = [];
   if (reach) {
     row.range = Number(reach[1]);
-    if (range) properties.push(`Thrown (range ${range[1]}/${range[2]})`);
+    if (range) properties.push(`Thrown (range ${range[1]}/${range[2] ?? range[1]})`);
   } else if (range) {
     row.range = Number(range[1]);
-    properties.push(`Range ${range[1]}/${range[2]}`);
+    if (range[2]) properties.push(`Range ${range[1]}/${range[2]}`);
   }
   const hit = /\bHit:\s*/i.exec(description);
   if (hit) {

@@ -50,8 +50,8 @@ import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rul
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { readFeatureUses } from '../utils/featureEntries';
 import {
-  SRD_TRANSFORM_SPELLS, featureRule, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
-  type FormCreature, type FormView, type LimitsAtLevel, type TransformRule,
+  SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
+  type FormCreature, type FormCreatureCopy, type FormView, type LimitsAtLevel, type TransformRule,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -85,14 +85,15 @@ export interface StoredForm {
   spellLevel?: number;
   /**
    * The creature as the library had it when the form began: what the form reads where the library no longer has it
-   * (deleted while the form runs, formCreatureOf). Absent on a form begun before it was kept, or too large to keep.
+   * (deleted while the form runs, formCreatureOf), cut to what the form reads (rules/transform.ts formCreatureCopy): it
+   * travels wherever the sheet is read. Never its picture: `looks` and viewForm's checked `picture` cover that. Absent on
+   * a form begun before it was kept, or too large to keep. Written by this service alone: a sheet sent keeps the stored
+   * form (withStoredForm), a created, imported or copied one brings none (droppedForm), a restored backup is cut again
+   * (trimStoredFormCopies).
    */
-  creature?: StoredCreature;
+  creature?: FormCreatureCopy;
   looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
-
-/** The creature a form keeps (StoredForm.creature). */
-export interface StoredCreature { challengeRating: string | null; creatureType: string | null; statBlock: unknown; imageUrl: string | null }
 
 /** The most of a stat block a form keeps on the sheet, as JSON: a stat block from the library is far smaller. */
 const STORED_CREATURE_MAX = 64 * 1024;
@@ -132,6 +133,43 @@ export function withStoredForm<T>(stored: unknown, next: T): T {
   if (!rec(next).hp) return next;
   const { form: _sent, ...hp } = sent;
   return { ...rec(next), hp: kept ? { ...hp, form: kept } : hp } as T;
+}
+
+/** A form as answered (the start, `character.form.view`): without the copy of its creature, which the page has as `view`. */
+export function publicForm(form: StoredForm): Omit<StoredForm, 'creature'> {
+  const { creature: _copy, ...rest } = form;
+  return rest;
+}
+
+/** `sheet` without a form, as a created, imported or copied sheet and a template are stored: only this service writes one. Unchanged where it holds none. */
+export function droppedForm<T>(sheet: T): T {
+  return rec(rec(sheet).hp).form === undefined ? sheet : withoutForm(sheet);
+}
+
+/**
+ * Cut the copy every stored form keeps of its creature to the pick-list (rules/transform.ts formCreatureCopy), each
+ * under its row's lock: what a backup restored brings is no more than this version writes. Returns how many it changed.
+ */
+export async function trimStoredFormCopies(client: typeof prisma = prisma): Promise<number> {
+  const rows = await client.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Character" WHERE jsonb_typeof(data::jsonb #> '{hp,form,creature}') IS NOT NULL`;
+  let changed = 0;
+  for (const { id } of rows) {
+    await client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+      const row = await tx.character.findUnique({ where: { id }, select: { data: true } });
+      const form = row ? rec(rec(row.data).hp).form : undefined;
+      if (!row || !form || typeof form !== 'object') return;
+      const raw = (form as StoredForm).creature;
+      const cut = formCreatureCopy(raw);
+      const next = cut && JSON.stringify(cut).length <= STORED_CREATURE_MAX ? cut : undefined;
+      if (JSON.stringify(next) === JSON.stringify(raw)) return;
+      const { creature: _raw, ...rest } = form as StoredForm;
+      const s = rec(row.data);
+      await tx.character.update({ where: { id }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form: next ? { ...rest, creature: next } : rest } }) } });
+      changed += 1;
+    });
+  }
+  return changed;
 }
 
 // ── A feature's limits ──
@@ -295,11 +333,11 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
         },
       });
     }
-    const kept: StoredCreature = { challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock, imageUrl: creature.imageUrl };
+    const kept = formCreatureCopy({ challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock });
     const form: StoredForm = {
       creatureId: creature.id, name: creature.name, current: maximum, maximum, source: { kind: data.source.kind, name: sourceName }, mind: rule.mind,
       ...(effectId && { effectId }), ...(rule.permanentAfterFull && { permanentAfterFull: true }), ...(spellLevel !== undefined && { spellLevel }),
-      ...(JSON.stringify(kept).length <= STORED_CREATURE_MAX && { creature: kept }), looks,
+      ...(kept && JSON.stringify(kept).length <= STORED_CREATURE_MAX && { creature: kept }), looks,
     };
     const s = rec(sheet);
     const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form } }) } });
@@ -313,7 +351,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   const hp = extractCharacterHp(character.gameSystem, rec(outcome.updated.data));
   if (hp) await emitToSheetHpReaders(io, campaignId, character.id, 'character.hp.updated', () => ({ characterId: character.id, hp }));
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
-  return { ok: true, form: outcome.form, view };
+  return { ok: true, form: publicForm(outcome.form), view };
 }
 
 const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -474,7 +512,7 @@ export const isFormRow = (row: { effect: unknown }): boolean => rec(row.effect).
 
 /** What `character.form.view` answers: the form, its page (FormView), the rounds left on its row, its picture, whether the viewer may revert. */
 export type FormPage = {
-  form: StoredForm | null;
+  form: Omit<StoredForm, 'creature'> | null;
   view: FormView | null;
   /** The rounds left on the row that times it; null for a form with no clock (a lasting True Polymorph). */
   remainingRounds: number | null;
@@ -500,7 +538,7 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert };
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
   const view = await formViewOf(character.data, await effectsOn(member.campaignId, character.id, member.role === 'GM'));
-  return { ok: true, form, view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member.userId, character.data), canRevert };
+  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member.userId, character.data), canRevert };
 }
 
 /** The table's effects on a character a viewer is shown: every one for the GM, none hidden for anyone else (services/effects.ts projectEffects). */
@@ -508,12 +546,12 @@ async function effectsOn(campaignId: string, characterId: string, gm: boolean): 
   return (await heldEffectsOn(prisma, campaignId, { characterId })).filter((h) => gm || !h.hidden).map((h) => h.effect);
 }
 
-/** The picture of the form's creature where the app serves it to `userId` (an asset they may read), else null. */
+/** The picture of the form's creature where the app serves it to `userId` (an asset they may read), else null; none once the library no longer has it. */
 async function pictureFor(userId: string, sheet: unknown): Promise<string | null> {
   const form = formOf(sheet);
   if (!form) return null;
   const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
-  const url = row ? row.imageUrl : form.creature?.imageUrl ?? null;
+  const url = row?.imageUrl ?? null;
   const assetId = extractAssetId(url);
   return url && assetId && (await canReadAssetById(assetId, userId, false)) ? url : null;
 }
@@ -551,6 +589,7 @@ export async function formCreatureOf(sheet: unknown): Promise<(FormCreature & { 
   if (!form) return null;
   const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
   if (creature) return { ...creature, mind: form.mind };
-  const kept = form.creature;
+  // Read through the pick-list again: a copy from an older version or a backup holds no more than a new one.
+  const kept = formCreatureCopy(form.creature);
   return kept ? { name: form.name, challengeRating: kept.challengeRating, creatureType: kept.creatureType, statBlock: kept.statBlock, mind: form.mind } : null;
 }

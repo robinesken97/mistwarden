@@ -182,13 +182,8 @@ const transformFormSchema = z.object({
   permanentAfterFull: z.boolean().optional(),
   permanent: z.literal(true).optional(),
   spellLevel: z.number().int().min(1).max(9).optional(),
-  // The creature as the library had it (services/transform.ts StoredCreature); server-written, a whole-sheet save keeps the stored one.
-  creature: z.object({
-    challengeRating: z.string().max(20).nullable(),
-    creatureType: z.string().max(200).nullable(),
-    statBlock: z.unknown(),
-    imageUrl: z.string().max(500).nullable(),
-  }).optional(),
+  // No `creature`: the copy of its creature a form keeps (services/transform.ts StoredForm.creature) is the server's to
+  // write, never a request's. A whole-sheet save keeps the stored form (withStoredForm), so a sent copy is dropped here.
   looks: z.array(z.object({
     tokenId: z.string().min(1).max(100),
     imageUrl: z.string().max(500),

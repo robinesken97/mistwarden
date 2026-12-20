@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  SRD_TRANSFORM_SPELLS, featureRule, formDamage, formHealing, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
+  SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formDamage, formHealing, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
   type FormCreature,
 } from '../transform';
 import { SRD_FEATURES, type TransformLimits } from '../effects/srdFeatures';
@@ -234,6 +234,30 @@ describe('the form\'s page: the printed stat block and its attacks as sheet rows
       damageParts: [{ expression: '1d6+1', type: 'piercing' }], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8 + 1', damageType: 'piercing' }],
     });
     expect(sting).toMatchObject({ damageRoll: '1d6 + 2', damageType: 'piercing', damageParts: [{ expression: '1d6+2', type: 'piercing' }, { expression: '2d6', type: 'poison' }] });
+  });
+
+  it('a ranged action with a single range ("range 120 ft.") gets its range, with no long range to name', () => {
+    const caster = creature('Gnoll Archer', { ac: 15, hpMax: 22, speed: '30 ft.', abilities: { str: 14, dex: 12, con: 11, int: 6, wis: 10, cha: 7 },
+      actions: [{ name: 'Ray of Frost', description: 'Ranged Spell Attack: +4 to hit, range 120 ft., one target. Hit: 4 (1d8) cold damage.' }] }, { creatureType: 'humanoid' });
+    expect(formView(sheet, caster, poly, 3).attacks).toEqual([{ name: 'Ray of Frost', attackBonus: 4, damageRoll: '1d8', damageType: 'cold', range: 120, damageParts: [{ expression: '1d8', type: 'cold' }] }]);
+  });
+
+  it('the copy a form keeps of its creature: the picked stat block alone, read back as the same page', () => {
+    const block = { ...(wolf.statBlock as Record<string, unknown>), imageUrl: '/api/assets/tokens/x', lairActions: [{ name: 'Mud', description: 'x' }], secret: 1 };
+    const copy = formCreatureCopy({ challengeRating: '1/4', creatureType: 'beast', statBlock: block })!;
+    expect(Object.keys(copy).sort()).toEqual(['challengeRating', 'creatureType', 'statBlock']);
+    expect(copy.statBlock).not.toHaveProperty('notes');
+    expect(copy.statBlock).not.toHaveProperty('imageUrl');
+    expect(copy.statBlock).not.toHaveProperty('lairActions');
+    expect(copy.statBlock).not.toHaveProperty('secret');
+    expect(copy.statBlock).not.toHaveProperty('size');
+    const fromCopy = formView(sheet, { name: 'Wolf', ...copy }, wild, 3);
+    const fromRow = formView(sheet, wolf, wild, 3);
+    expect(fromCopy).toEqual(fromRow);
+    // Read again through the pick-list, it is the same: what a restored backup is cut to.
+    expect(formCreatureCopy(copy)).toEqual(copy);
+    expect(formCreatureCopy(null)).toBeNull();
+    expect(formCreatureCopy({ statBlock: 'x' })).toBeNull();
   });
 
   it('an attack of a bonus action or a reaction says which', () => {
