@@ -102,10 +102,13 @@ export function Parts({ group, lead, notes = [], center }: { group: WorkGroup; l
  * The label is a column of its own (its hairline stands beside it), so a wrapped line starts under the first extra, not under the label.
  */
 export function AddableLine({ extras }: { extras: readonly ExtraDice[] }) {
+  // Under 16.5 rem (a roll menu on a phone) the label and the widest extra do not fit side by side: the extras go under the label, no hairline.
   return extras.length === 0 ? null : (
-    <div className="grid grid-cols-[auto_1fr] gap-x-4 text-sm">
-      <span className="relative whitespace-nowrap text-ink-muted [text-box:trim-both_cap_alphabetic] after:absolute after:left-[calc(100%+.46875rem)] after:top-[calc((1cap-.875rem)/2)] after:h-3.5 after:w-px after:bg-ink/18 after:content-['']">Can be added</span>
-      <PartsLine parts={extras.map((d) => <DicePart key={d.label} extra={d} bare />)} />
+    <div className="@container text-sm">
+      <div className="grid gap-x-4 gap-y-3 @min-[16.5rem]:grid-cols-[auto_1fr]">
+        <span className="relative whitespace-nowrap text-ink-muted [text-box:trim-both_cap_alphabetic] @min-[16.5rem]:after:absolute @min-[16.5rem]:after:left-[calc(100%+.46875rem)] @min-[16.5rem]:after:top-[calc((1cap-.875rem)/2)] @min-[16.5rem]:after:h-3.5 @min-[16.5rem]:after:w-px @min-[16.5rem]:after:bg-ink/18 @min-[16.5rem]:after:content-['']">Can be added</span>
+        <PartsLine parts={extras.map((d) => <DicePart key={d.label} extra={d} bare />)} />
+      </div>
     </div>
   );
 }
