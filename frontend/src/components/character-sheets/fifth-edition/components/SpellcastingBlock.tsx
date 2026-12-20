@@ -1089,14 +1089,16 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         )}
       </div>}
       {recovering && recovery && live && <RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} />}
-      <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 ? '@min-[40rem]:grid-cols-6' : '')}>
+      <div role="group" aria-label="Filter spells" className={cn('grid gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]',
+        // Three words: tracks as wide as their word, the rest shared equally, so each has the same air at 360 too (equal thirds left "Concentration" 4 px from the edge).
+        filters.length > 3 ? 'grid-cols-3 @min-[40rem]:grid-cols-6' : 'grid-cols-[repeat(3,auto)]')}>
         {filters.map(([value, label]) => (
           <button
             key={value}
             type="button"
             aria-pressed={filter === value}
             onClick={() => setFilter(value)}
-            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-md px-1 text-[13px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
+            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-md px-2 text-[13px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
               filter === value ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : 'font-medium text-ink-secondary hover:bg-ink/10')}
           >
             <span className={CAP}>{label}</span>

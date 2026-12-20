@@ -247,7 +247,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   const appMode: RollMode = (counting && ruled?.mode) || 'normal';
   const mode: RollMode = inspired ? 'advantage' : picked ?? appMode;
   const suggested = rules?.automation === 'suggest' && ruled?.ruledMode && ruled.ruledMode !== mode ? ruled.ruledMode : null;
-  const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode) : [];
+  const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode, rules.attack?.sneakWeapon) : [];
 
   // The log names the cover after the attack's name: "Longbow Attack (Half cover +2 AC) (Disadvantage: Long range)".
   const withCover = (said: string) => (cover?.label && said.startsWith(purpose) ? `${purpose} (${cover.label})${said.slice(purpose.length)}` : said);
