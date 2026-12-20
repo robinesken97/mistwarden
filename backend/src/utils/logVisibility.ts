@@ -22,7 +22,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo'] as const;
+const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo', 'alsoNames'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -71,6 +71,12 @@ export function withoutNames<T extends { characterName: string | null; purpose: 
   return { ...roll, characterName: UNKNOWN_CREATURE, purpose: out(roll.purpose), label: out(roll.label) };
 }
 
+/** Words that tell who a roll's creature is (a combat roll's weapon, services/dice.ts `alsoNames`): taken out where its name is. */
+const rollAlsoNames = (breakdown: unknown): string[] => {
+  const words = (breakdown as { alsoNames?: unknown } | null)?.alsoNames;
+  return Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string') : [];
+};
+
 /** The sheet's name a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts). */
 export const rollSheet = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
 
@@ -87,7 +93,7 @@ export function rollAsSentTo(
 ): { secret: boolean; characterName: string | null; anonymous: boolean; unnamed: boolean; purpose: string | null; label: string | null } {
   const words = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
   const unnamed = unnamedTo(roll, viewerId, isGM);
-  const told = unnamed ? withoutNames(words, [roll.characterName, rollSheet(roll.breakdown)?.name]) : words;
+  const told = unnamed ? withoutNames(words, [roll.characterName, rollSheet(roll.breakdown)?.name, ...rollAlsoNames(roll.breakdown)]) : words;
   const as = { secret: roll.secret, ...told, anonymous: false, unnamed };
   const { sentTo, shapeOnly } = rollAudience(roll.breakdown);
   if (isGM || !roll.secret || sentTo.length === 0) return as;
