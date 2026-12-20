@@ -34,13 +34,14 @@ const INVOCATIONS = 'class:warlock:eldritch invocations';
 const TOME = 'pact of the tome';
 const withClient = (node: React.ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>;
 
-/** A picker over the in-memory server: what a press changes comes back as the choice, as the hook hands it on. */
-function Harness({ feature, learn, server = choiceServer(sample('tome')), spy }: { feature: string; learn?: boolean; server?: ReturnType<typeof choiceServer>; spy?: (c: ChoiceChange) => void }) {
+/** A picker over the in-memory server: what Done saves comes back as the choice, as the hook hands it on. */
+const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+function Harness({ feature, learn, server = choiceServer(sample('tome')), spy }: { feature: string; learn?: boolean; server?: ReturnType<typeof choiceServer>; spy?: (c: readonly ChoiceChange[]) => void }) {
   const [choice, setChoice] = useState<ChoiceView>(() => server.list().find((c) => c.feature === feature)!);
-  const change = async (c: ChoiceChange) => { spy?.(c); const r = server.change(c); setChoice(r.choice); return r.choice; };
+  const change = async (c: readonly ChoiceChange[]) => { spy?.(c); const r = server.change(c); setChoice(r.choice); return r.choice; };
   return withClient(learn
     ? <LearnPicker choice={choice} option={TOME} campaignId={null} change={change} onClose={() => {}} />
-    : <ChoicePicker choice={choice} change={change} onClose={() => {}} />);
+    : <ChoicePicker choice={choice} campaignId={null} change={change} onClose={() => {}} />);
 }
 /** A spell on several class lists stands under each of them: its first button (chosen in one is chosen in all, see the test below). */
 const first = (name: string) => screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[0];
@@ -70,25 +71,38 @@ describe("Pact of the Tome's cantrips", () => {
     expect(screen.getByRole('heading', { name: 'Pact of the Tome' })).toBeInTheDocument();
   });
 
-  it('sends a pick by the library id; the cantrip lands in the sheet\'s cantrips and the count follows', async () => {
+  it('a press counts in the draft alone; Done sends the picks by their library ids, as one', async () => {
     const server = choiceServer(sample('tome'));
     const spy = vi.fn();
     render(<Harness feature={PACT} learn server={server} spy={spy} />);
     fireEvent.click((await screen.findAllByRole('button', { name: /^Choose Fire Bolt/ }))[0]);
-    await screen.findByText('2 of 3 chosen');
-    expect(spy).toHaveBeenCalledWith({ action: 'learn', feature: PACT, option: 'Pact of the Tome', spellId: 'spell-fire-bolt' });
-    expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance', 'Fire Bolt']);
+    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
     // On the Sorcerer's and the Wizard's list: chosen under both.
     expect(screen.getAllByRole('button', { name: /^Take back Fire Bolt/ })).toHaveLength(2);
+    fireEvent.click(first('Choose Light'));
+    expect(spy).not.toHaveBeenCalled();
+    expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance']);
+    done();
+    await waitFor(() => expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance', 'Fire Bolt', 'Light']));
+    const of = { feature: PACT, option: 'Pact of the Tome' };
+    expect(spy.mock.calls).toEqual([[[{ action: 'learn', ...of, spellId: 'spell-fire-bolt' }, { action: 'learn', ...of, spellId: 'spell-light' }]]]);
   });
 
   it('shows the server\'s refusal of a cantrip known already, and nothing changes', async () => {
     const server = choiceServer(sample('tome'));
     render(<Harness feature={PACT} learn server={server} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose Eldritch Blast' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Choose Light/ }))[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Eldritch Blast' }));
+    done();
     expect(await screen.findByText('Eldritch Blast is known already.')).toBeInTheDocument();
-    expect(screen.getByText('1 of 3 chosen')).toBeInTheDocument();
+    // All or nothing: Light is not written either, and the draft stays to be changed.
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance']);
+    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Eldritch Blast' }));
+    expect(screen.queryByText('Eldritch Blast is known already.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Sacred Flame' }));
+    done();
+    await waitFor(() => expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance', 'Light', 'Sacred Flame']));
   });
 
   it('turns the others off at three, and a take-back opens one again', async () => {
@@ -103,10 +117,12 @@ describe("Pact of the Tome's cantrips", () => {
     expect(within(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0].closest('li') as HTMLElement).queryByText('No picks left.')).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toHaveAccessibleDescription('3 of 3 chosen. Remove one to choose another.');
     fireEvent.click(screen.getAllByRole('button', { name: /^Take back Guidance/ })[0]);
-    await screen.findByText('2 of 3 chosen');
-    expect(spy).toHaveBeenLastCalledWith({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });
-    expect(cantrips(server)).toEqual(['Eldritch Blast', 'Light', 'Mage Hand']);
+    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toBeEnabled();
+    fireEvent.click(first('Choose Fire Bolt'));
+    done();
+    await waitFor(() => expect(cantrips(server)).toEqual(['Eldritch Blast', 'Light', 'Mage Hand', 'Fire Bolt']));
+    expect(spy.mock.calls[0][0][0]).toEqual({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Guidance' });
   });
 });
 
@@ -127,17 +143,18 @@ describe('the Pact of the Tome row', () => {
     expect(within(row).getByText('1 of 3 chosen')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Pact of the Tome' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Sacred Flame' }));
-    await screen.findByRole('button', { name: 'Take back Sacred Flame' });
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(within(screen.getByRole('button', { name: 'Choose Pact of the Tome' }).closest('li') as HTMLElement).getByText('2 of 3 chosen')).toBeInTheDocument();
+    fireEvent.click(first('Choose Light'));
+    done();
+    const change = await screen.findByRole('button', { name: 'Change Pact of the Tome' });
+    expect(within(change.closest('li') as HTMLElement).getByText('3 of 3 chosen')).toBeInTheDocument();
   });
 
   it('has none for a boon that learns nothing', async () => {
     render(<Section id="warlock" />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Pact Boon' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Choose Pact of the Blade' }));
-    await screen.findByRole('button', { name: 'Take back Pact of the Blade' });
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    done();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Pact of the Blade')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pact of the Blade$/ })).toBeNull();
   });
@@ -152,49 +169,79 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.queryByRole('button', { name: 'Replace one' })).toBeNull();
   });
 
-  it('chooses the one to drop, then its replacement with the prerequisites kept, and sends one swap; then none is offered', async () => {
+  it('chooses the one to drop and its replacement, both in the list; Done is off until both are, then sends one swap', async () => {
+    const server = choiceServer(sample('tome'));
     const spy = vi.fn();
-    render(<Harness feature={INVOCATIONS} spy={spy} />);
+    render(<Harness feature={INVOCATIONS} server={server} spy={spy} />);
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
+    expect(screen.getByRole('button', { name: 'Replace one' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Choose one to replace.')).toBeInTheDocument();
-    // Only the known ones, each to replace.
-    expect(screen.getByRole('button', { name: 'Replace Beast Speech' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Choose Mire the Mind' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+    // One Cancel, the footer's: none beside the hint.
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+    // The known ones first, each to replace; the others wait for that, with the line as their reason.
+    expect(within(screen.getByRole('region', { name: 'Chosen' })).getAllByRole('button').map((x) => x.getAttribute('aria-label'))).toEqual(['Replace Agonizing Blast', 'Replace Armor of Shadows', 'Replace Beast Speech']);
+    expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toHaveAccessibleDescription('Choose one to replace.');
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
-    expect(screen.getByText('Replacing Beast Speech. Choose its replacement.')).toBeInTheDocument();
+    expect(screen.getByText('Choose its replacement.')).toBeInTheDocument();
+    expect(screen.getByText('Beast Speech')).toHaveClass('line-through');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Choose Ascendant Step' })).toBeDisabled();
     expect(within(screen.getByRole('button', { name: 'Choose Ascendant Step' }).closest('li') as HTMLElement).getByText('Needs level 9')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mire the Mind' }));
-    await screen.findByRole('button', { name: 'Take back Mire the Mind' });
-    expect(spy).toHaveBeenCalledOnce();
-    expect(spy).toHaveBeenCalledWith({ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' });
-    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
-    // One swap per level.
-    expect(screen.queryByRole('button', { name: 'Replace one' })).toBeNull();
+    expect(screen.getByText('Replacing Beast Speech with Mire the Mind.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take back Mire the Mind' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Keep Beast Speech' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Choose Eldritch Sight' })).toBeDisabled();
+    expect(spy).not.toHaveBeenCalled();
+    // Another one to go out instead: the replacement stays.
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));
+    expect(screen.getByText('Replacing Armor of Shadows with Mire the Mind.')).toBeInTheDocument();
+    done();
+    await waitFor(() => expect(spy.mock.calls).toEqual([[[{ action: 'swap', feature: INVOCATIONS, out: 'Armor of Shadows', option: 'Mire the Mind' }]]]));
+    expect(server.list().find((c) => c.feature === INVOCATIONS)).toMatchObject({ open: 0, swapOpen: false });
   });
 
-  it('shows the server\'s refusal of a second swap at the level, and stays in the step', async () => {
+  it('shows the server\'s refusal of a second swap at the level, and the draft stays', async () => {
     const server = choiceServer(sample('tome'));
     const stale = server.list().find((c) => c.feature === INVOCATIONS)!;
-    server.change({ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' });
+    server.change([{ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Mire the Mind' }]);
     // A picker drawn from the list before that swap (another device's), still offering one.
-    render(<ChoicePicker choice={stale} change={async (c) => server.change(c).choice} onClose={() => {}} />);
+    render(<ChoicePicker choice={stale} campaignId={null} change={async (c) => server.change(c).choice} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose Eldritch Sight' }));
+    done();
     expect(await screen.findByText('Eldritch Invocations: one replaced already at level 5.')).toBeInTheDocument();
-    expect(screen.getByText('Replacing Armor of Shadows. Choose its replacement.')).toBeInTheDocument();
+    expect(screen.getByText('Replacing Armor of Shadows with Eldritch Sight.')).toBeInTheDocument();
   });
 
-  it('Cancel goes back to the list as it was', () => {
+  it('Replace one pressed again leaves the swap, and only the swap', () => {
     render(<Harness feature={INVOCATIONS} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Beast Speech' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace Agonizing Blast' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     expect(screen.getByRole('button', { name: 'Take back Agonizing Blast' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Replace one' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+  });
+
+  it('a swap beside another change of the draft goes in one list, what goes out first', async () => {
+    const server = choiceServer(sample('tome'));
+    const spy = vi.fn();
+    render(<Harness feature={INVOCATIONS} server={server} spy={spy} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Beast Speech' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Eldritch Sight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Mire the Mind' }));
+    done();
+    await waitFor(() => expect(spy.mock.calls[0]?.[0].map((c: ChoiceChange) => [c.action, c.option])).toEqual([['unpick', 'Beast Speech'], ['swap', 'Mire the Mind'], ['pick', 'Eldritch Sight']]));
+    expect(server.list().find((c) => c.feature === INVOCATIONS)!.picked.map((p) => p.name).sort()).toEqual(['Agonizing Blast', 'Eldritch Sight', 'Mire the Mind']);
   });
 
   it('asks for a text the replacement needs, and sends it with the swap', async () => {
@@ -206,9 +253,10 @@ describe('Replace one (a swap on a class level)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose Testing Oath' }));
+    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Which testing oath?'), { target: { value: 'the moon' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
-    await waitFor(() => expect(spy).toHaveBeenCalledWith({ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Testing Oath', detail: 'the moon' }));
+    done();
+    await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Testing Oath', detail: 'the moon' }]));
   });
 });
 

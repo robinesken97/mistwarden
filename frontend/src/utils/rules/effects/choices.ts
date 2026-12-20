@@ -27,6 +27,8 @@
  *   with the pick (`fromChoice`); `learnChoiceSpell` and `forgetChoiceSpell`
  *   change one, and taking the option back takes them. Only the marked row
  *   goes: a cantrip the character knows from anything else stays.
+ * - `changeChoices` makes a list of changes as one, or none of them (a picker's
+ *   whole draft, sent by its Done).
  *
  * Rules references: SRD 5.1, Fighter, Paladin and Ranger (Fighting Style),
  * Champion (Additional Fighting Style), Ranger (Favored Enemy, Natural
@@ -166,8 +168,8 @@ function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: 
   return listed ? { classLevel: sheetTotalLevel(sheet) } : undefined;
 }
 
-/** An option as a choice lists it: whether it can be picked now, and why not. */
-export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq }
+/** An option as a choice lists it: whether it can be picked now, and why not; `learn`: the spells it would let the character pick, for a picker that asks for them before it saves. */
+export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq; learn?: NonNullable<LearnSpells['pick']> }
 
 /** The spells a picked option lets the character pick (its mapping's `learn.pick`): how many, up to which level (0: cantrips), from which class's list (any where absent), the ones chosen, and how many are still open. */
 export interface ChoiceLearnView { count: number; level: number; list?: string; spells: string[]; open: number }
@@ -265,7 +267,8 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     options: r.choice.options.filter((o) => !mine.some((p) => p.option === optionId(o.name))).map((o) => {
       const unmet = unmetPrereqs(sheet, o, r.classLevel, picks);
       if (taken.has(optionId(o.name))) unmet.push('taken already');
-      return { option: optionId(o.name), name: o.name, available: unmet.length === 0 && !full, unmet, ...(o.detail && { detail: o.detail }), ...(o.prereq && { prereq: o.prereq }) };
+      const learn = optionMapping(r, o.name, rows)?.mapping.learn?.pick;
+      return { option: optionId(o.name), name: o.name, available: unmet.length === 0 && !full, unmet, ...(o.detail && { detail: o.detail }), ...(o.prereq && { prereq: o.prereq }), ...(learn && { learn }) };
     }),
     ...(r.choice.swap && {
       swap: r.choice.swap,
@@ -506,6 +509,31 @@ export function forgetChoiceSpell(data: unknown, rows: readonly MappingRow[], in
   });
   const next = { ...sheet, ...withoutPickSpells(sheet, picks[at], [known]), choices: nextPicks };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
+}
+
+// ── Several changes as one ──
+
+/** One change to a choice: pick an option, take one back, replace one, learn a spell through a picked option (as the library has it) or forget one. */
+export type ChoiceStep =
+  | { action: 'pick'; feature: string; option: string; detail?: string }
+  | { action: 'unpick'; feature: string; option: string }
+  | { action: 'swap'; feature: string; out: string; option: string; detail?: string }
+  | { action: 'learn'; feature: string; option: string; spell: LearnedSpell }
+  | { action: 'forget'; feature: string; option: string; spell: string };
+
+/** The sheet with every step made in order, each held to its own rules on what the ones before it left; the first refusal refuses them all. */
+export function changeChoices(data: unknown, rows: readonly MappingRow[], steps: readonly [ChoiceStep, ...ChoiceStep[]]): ChoiceResult {
+  const make = (sheet: unknown, step: ChoiceStep): ChoiceResult => {
+    switch (step.action) {
+      case 'pick': return pickChoice(sheet, rows, step);
+      case 'unpick': return unpickChoice(sheet, rows, step);
+      case 'swap': return swapChoice(sheet, rows, step);
+      case 'learn': return learnChoiceSpell(sheet, rows, step);
+      case 'forget': return forgetChoiceSpell(sheet, rows, step);
+    }
+  };
+  const [first, ...rest] = steps;
+  return rest.reduce<ChoiceResult>((done, step) => (done.ok ? make(done.sheet, step) : done), make(data, first));
 }
 
 // ── The level-up ──

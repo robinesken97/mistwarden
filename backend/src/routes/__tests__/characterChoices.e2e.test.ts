@@ -232,3 +232,80 @@ describe('a change', () => {
     expect((await change(owner, { action: 'pick', feature: 'class:fighter:fighting style', option: 'Archery' })).status).toBe(400);
   });
 });
+
+describe("a picker's whole draft in one request (`changes`)", () => {
+  const PACT = 'class:warlock:pact boon';
+  const atLevel = async (level: number, extra: object = {}) => prisma.character.update({ where: { id: warlockId }, data: { data: toJson({ ...warlockSheet(), ...extra, classes: [{ name: 'Warlock', level }], level }) } });
+  const all = (who: Who, changes: object[]) => change(who, { changes });
+
+  it('takes one back and picks others, in order, and answers the choice as it then stands', async () => {
+    await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' }]);
+    const res = await all(owner, [{ action: 'unpick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Misty Visions' }]);
+    expect(res.status).toBe(200);
+    expect(res.body.choice).toMatchObject({ feature: INVOCATIONS, open: 0, picked: [{ name: 'Eldritch Sight' }, { name: 'Misty Visions' }] });
+    expect(((await stored()).choices as Array<{ option: string }>).map((p) => p.option)).toEqual(['eldritch sight', 'misty visions']);
+  });
+
+  it('one refusal writes nothing of the list: the good picks before it neither', async () => {
+    const before = await stored();
+    const res = await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Mire the Mind' }]);
+    expect([res.status, res.body.message]).toEqual([400, 'Mire the Mind needs level 5.']);
+    const past = await all(owner, ['Beast Speech', 'Eldritch Sight', 'Misty Visions'].map((option) => ({ action: 'pick', feature: INVOCATIONS, option })));
+    expect([past.status, past.body.message]).toEqual([400, 'Eldritch Invocations has no picks left.']);
+    expect(await stored()).toEqual(before);
+  });
+
+  it('the same list sent twice (a lost answer) doubles nothing', async () => {
+    const list = [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' }];
+    expect((await all(owner, list)).status).toBe(200);
+    const once = await stored();
+    expect((await all(owner, list)).status).toBe(400);
+    expect(await stored()).toEqual(once);
+  });
+
+  it('two swaps in one list are refused as two requests are: one per class level, nothing written', async () => {
+    await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Eldritch Sight' }]);
+    await prisma.character.update({ where: { id: warlockId }, data: { data: toJson({ ...(await stored()), classes: [{ name: 'Warlock', level: 5 }], level: 5 }) } });
+    const before = await stored();
+    const twice = await all(owner, [
+      { action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' },
+      { action: 'swap', feature: INVOCATIONS, out: 'Eldritch Sight', option: 'Armor of Shadows' },
+    ]);
+    expect([twice.status, twice.body.message]).toEqual([400, 'Eldritch Invocations: one replaced already at level 5.']);
+    expect(await stored()).toEqual(before);
+    // One swap with the pick the level opened: both, in one request.
+    const res = await all(owner, [{ action: 'swap', feature: INVOCATIONS, out: 'Beast Speech', option: 'Misty Visions' }, { action: 'pick', feature: INVOCATIONS, option: 'Armor of Shadows' }]);
+    expect(res.status).toBe(200);
+    expect(res.body.choice).toMatchObject({ open: 0, swapOpen: false });
+  });
+
+  it('Pact of the Tome with its cantrips in one request; one cantrip refused and the boon is not written either', async () => {
+    await atLevel(3);
+    const campaignId = (await prisma.character.findUniqueOrThrow({ where: { id: warlockId } })).campaignId!;
+    const [ember, rune, storm] = await Promise.all([['Testing Ember', 0], ['Testing Rune', 0], ['Testing Storm', 1]].map(([name, level]) => prisma.spellTemplate.create({ data: { name: name as string, level: level as number, campaignId, classes: ['Wizard'] } })));
+    spellIds.push(ember.id, rune.id, storm.id);
+    const pact = { feature: PACT, option: 'Pact of the Tome' };
+    // The list says beforehand what the option teaches.
+    const options = (await list(owner)).body.choices.find((c: { feature: string }) => c.feature === PACT).options;
+    expect(options.map((o: { name: string; learn?: object }) => [o.name, o.learn])).toEqual([['Pact of the Chain', undefined], ['Pact of the Blade', undefined], ['Pact of the Tome', { count: 3, level: 0 }]]);
+
+    const before = await stored();
+    const refused = await all(owner, [{ action: 'pick', ...pact }, { action: 'learn', ...pact, spellId: ember.id }, { action: 'learn', ...pact, spellId: storm.id }]);
+    expect([refused.status, refused.body.message]).toEqual([400, 'Testing Storm is not a cantrip.']);
+    expect(await stored()).toEqual(before);
+
+    const res = await all(owner, [{ action: 'pick', ...pact }, { action: 'learn', ...pact, spellId: ember.id }, { action: 'learn', ...pact, spellId: rune.id }]);
+    expect(res.status).toBe(200);
+    expect(res.body.choice.picked[0].learn).toEqual({ count: 3, level: 0, spells: ['Testing Ember', 'Testing Rune'], open: 1 });
+  });
+
+  it('refuses an empty list, a list over two choices, and turns the others away as ever', async () => {
+    await atLevel(3);
+    expect((await all(owner, [])).status).toBe(400);
+    expect((await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: PACT, option: 'Pact of the Blade' }])).status).toBe(400);
+    expect((await all(otherPlayer, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }])).status).toBe(404);
+    expect((await all(spectator, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }])).status).toBe(404);
+    expect(await stored()).not.toHaveProperty('choices');
+    expect((await all(gm, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }])).status).toBe(200);
+  });
+});
