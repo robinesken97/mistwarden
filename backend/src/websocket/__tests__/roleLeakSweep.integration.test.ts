@@ -1051,7 +1051,10 @@ describe('a roll for a creature some member is not sent', () => {
 
   it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
     expect((await (await agentOf(who)).get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
+  });
+});
 
+/**
  * The count of turns a combat event's actor had begun when it was made (`actorTurnsBegun`, for pushGrants.ts
  * casterTurnBegan): stored with the event and the GM's, never a member's, so no player is told when a creature's turn began.
  */
