@@ -119,14 +119,16 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
     </div>
   );
   if (!onAmount) return stepper;
+  // "138 +12 / 144" and the button do not fit beside each other on the smallest phone: there the button stands under the stepper.
+  const long = temp > 0 && `${current}${temp}${max}`.length > 5;
   return (
-    <div className="flex items-center gap-2">
+    <div className="@container"><div className={cn('flex items-center justify-end gap-2', long && '@max-[18rem]:flex-wrap')}>
       {stepper}
       <Button type="button" variant={action ? 'soft-accent' : 'soft'} disabled={!action} className="w-20 shrink-0 px-0" onClick={apply} {...hold}
         aria-label={action ? `${action} ${magnitude} for ${label}` : `Apply to ${label}`}>
         {action ?? 'Apply'}
       </Button>
-    </div>
+    </div></div>
   );
 }
 
