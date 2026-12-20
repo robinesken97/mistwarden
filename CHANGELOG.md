@@ -6,9 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the spell area card stays off its area, and Move draws the picked square)
 - The tapped area's card stands below its area, else above it, else beside it, else where it covers least of it, always inside the canvas and beside the tool rail; after a move it takes its place again, so it no longer lies over the area's new square. It keeps its side while Move is armed or a pointer is down, so it never jumps under a finger. The area's name plate counts as part of the area.
-- On a map narrower than 480 px the card docks across the edge farther from the area when idle too (it did only while armed), by the same rule: kept while armed or a pointer is down, chosen again after.
+- On a map narrower than 480 px the card docks across the edge farther from the area when idle too (it did only while armed), by the same rule: kept while armed or a pointer is down, chosen again after. A docked card is held to the room between its edge and the area (it scrolls, never under 160 px high), so it does not reach over the area.
 - While Move is armed, the picked square is drawn on the map: the area's own outline, dashed in its colour, where the server says it would stop (not at the raw pick, so a wall or a creature shows).
-- Moving a placed area walks at most its reach by the map's diagonal rule, as before (a test pins the geometry: 2 across and 6 down is 30 ft flat, over 30 alternating).
+- Moving a placed area (Flaming Sphere, Moonbeam) goes exactly the feet it says. It used to put the area in the middle of the square it stopped in, so a sphere placed on a grid intersection (an even span, the snap rule) travelled up to half a square farther than its 30 ft and lost its place on the grid lines. Its anchor now moves by the squares it walked and keeps its place in its square.
 
 ### Changed (air and pictures in dialog lists)
 - "Start Combat": each creature's row carries its token picture in the row's 40 px slot, drawn by the block the combat list uses (`CombatantPicture`, one source for both; the name is masked as there, and a creature someone else controls shows the same badge). The row's height follows the picture. The lead text is 24 px of ink from the head and 24 px from the first row (it was 12).

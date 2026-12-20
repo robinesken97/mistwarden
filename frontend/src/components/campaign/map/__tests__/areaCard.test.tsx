@@ -262,6 +262,21 @@ describe('the card on the map', () => {
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('top');
   });
 
+  it('holds a docked card to the room between its edge and the area, so it scrolls and does not lie over it', () => {
+    // A 100 px area in the middle band of a 360 x 510 canvas: a full card (400) would reach over it from either edge.
+    const area = at(100, 240);
+    render(float(area, { width: 360, height: 510 }));
+    const s = put();
+    const edge = screen.getByRole('dialog').getAttribute('data-docked');
+    expect(edge).toBe('top');
+    expect(num(s.top) + num(s.maxHeight)).toBeLessThanOrEqual(area.minY - 8);
+    cleanup();
+    // Low in the canvas: from the top there is room for the head, Move and its line only; the floor holds.
+    const tight = at(100, 100, 60);
+    render(float(tight, { width: 360, height: 300 }, {}, { bottomInset: 0 }));
+    expect(num(put().maxHeight)).toBeGreaterThanOrEqual(160);
+  });
+
   it('chooses the edge by the area\'s middle: a tall area high on the canvas that ends low docks the card at the foot', () => {
     render(float({ minX: 50, maxX: 150, minY: 100, maxY: 450 }, phone, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');

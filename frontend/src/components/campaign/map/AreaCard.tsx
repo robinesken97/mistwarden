@@ -139,6 +139,8 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
 const MARGIN = 8;
 /** A canvas narrower than this is a phone's: the card docks to an edge. */
 export const DOCK_BELOW = 480;
+/** The least a docked card is held to (head, Move and its line), where the area leaves it less room. */
+const DOCK_MIN = 160;
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 type Side = 'below' | 'above' | 'right' | 'left';
@@ -174,7 +176,7 @@ export function placeCard(box: Box, size: { width: number; height: number }, bou
  * with what it covers), and no wider or taller than the canvas less its margin (it scrolls). The side is kept while Move is armed or a pointer
  * is down, so the card never jumps under a finger; it is chosen again when they end (a sent move changes where the area is).
  * On a canvas narrower than DOCK_BELOW it docks across the canvas instead, idle or armed, to the edge (top or bottom) farther from the area's middle,
- * kept the same way. `bottomInset`: what covers the canvas's foot (the table's chrome).
+ * kept the same way, and held to the room between that edge and the area (it scrolls; never under 160 px). `bottomInset`: what covers the canvas's foot (the table's chrome).
  */
 export function AreaCardFloat({ box, bounds, bottomInset = 0, ...card }: AreaCardProps & { box: Box; bounds: { width: number; height: number }; bottomInset?: number }) {
   const ref = useRef<HTMLElement>(null);
@@ -212,7 +214,10 @@ export function AreaCardFloat({ box, bounds, bottomInset = 0, ...card }: AreaCar
   const maxHeight = Math.max(0, bounds.height - bottomInset - 2 * MARGIN);
   if (dock && edge) {
     const at = edge === 'top' ? { top: MARGIN } : { bottom: bottomInset + MARGIN };
-    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight, ...at }} />;
+    // The card scrolls rather than reach over the area: it is held to the room between its edge and the area, down to head, Move and its line.
+    const room = edge === 'top' ? box.minY - 2 * MARGIN : bounds.height - bottomInset - box.maxY - 2 * MARGIN;
+    const height = Math.min(maxHeight, Math.max(DOCK_MIN, room));
+    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: height, ...at }} />;
   }
   const { left, top } = side && side !== best.side ? placeCard(box, size, bounds, bottomInset, side) : best;
   return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" style={{ left, top, maxWidth: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: Math.max(0, bounds.height - 2 * MARGIN) }} />;
