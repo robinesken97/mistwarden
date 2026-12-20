@@ -360,17 +360,19 @@ export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra
 /** What a term is, so a screen can draw its symbol (ui/TermParts.tsx); a term without one is shown by its name alone. */
 export type TermKind =
   | 'ability' | 'proficiency' | 'expertise' | 'skill' | 'save' | 'die' | 'damage'
-  | 'ac' | 'hp' | 'speed' | 'distance' | 'spell' | 'item' | 'effect' | 'condition';
+  | 'ac' | 'hp' | 'speed' | 'distance' | 'spell' | 'item' | 'feature' | 'effect' | 'condition';
 
 /**
  * One part of a computed value: where it comes from and what it adds. `kind` and `key` are for display only (the ability's
- * lower-case name, a skill's key, a damage type, a die's sides ...): the label stays the words the sentence is made of.
+ * lower-case name, a skill's key, a damage type, a die's sides, an item's library symbol, a feature's `class:rogue` ...): the label
+ * stays the words the sentence is made of. `base`: the value the others add to (Scale mail 14, Base 8), written without a plus.
  */
 export interface BreakdownTerm {
   label: string;
   amount: number;
   kind?: TermKind;
   key?: string;
+  base?: true;
 }
 
 /** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */
@@ -1748,8 +1750,8 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const terms: BreakdownTerm[] = [];
   if (body) {
     // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
-    terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item' });
-    if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item' });
+    terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
+    if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
     if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
     else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
   } else {
@@ -1760,11 +1762,13 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: shield.magic ? withoutBonus(shield.name) : itemDisplayName(shield.name), amount: shield.value, kind: 'item' }, ...(shield.magic ? [{ label: 'Magic shield', amount: shield.magic, kind: 'item' as const }] : []));
+  if (shield) terms.push({ label: shield.magic ? withoutBonus(shield.name) : itemDisplayName(shield.name), amount: shield.value, kind: 'item', key: 'shield' }, ...(shield.magic ? [{ label: 'Magic shield', amount: shield.magic, kind: 'item' as const, key: 'shield' }] : []));
+  // What the others add to: the armor, or the base that stands in its place.
+  if (terms[0] && terms[0].label !== 'Base') terms[0] = { ...terms[0], base: true };
   terms.push(...statTerms(['ac'], mods, data));
   // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
   const floor = acFloor(mods, data);
-  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms), kind: floor.kind });
   return breakdown(terms);
 }
 
