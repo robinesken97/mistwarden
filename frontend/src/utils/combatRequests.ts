@@ -109,6 +109,8 @@ export interface WeaponAttackInput {
    */
   hands?: 1 | 2;
   additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
+  /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
+  oneHandedDamageRoll?: string;
   riders?: AttackRider[];
   /** Dice an effect adds to the roll (Bless): the sheet shows them, a request cannot carry them. */
   toHitDice?: Array<{ label: string; dice: string }>;
@@ -160,6 +162,8 @@ const EXPRESSION_MAX = 200;
 export type WeaponBuilt = { ok: true; request: CombatAttackRequest; notCarried: string[]; spent: AttackRider[] } | { ok: false; reason: string };
 
 export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, attack: WeaponAttackInput, o: WeaponAttackOptions = {}): WeaponBuilt {
+  // A versatile weapon thrown from both hands rolls its one-handed dice (SRD 5.1, Versatile: the larger die is a melee attack's).
+  if (o.situation?.thrownRange !== undefined && attack.oneHandedDamageRoll) return weaponAttackRequest(ctx, targetTokenId, { ...attack, damageRoll: attack.oneHandedDamageRoll, oneHandedDamageRoll: undefined }, o);
   const situation = o.situation ?? {};
   const onOptions = o.options ?? [];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);

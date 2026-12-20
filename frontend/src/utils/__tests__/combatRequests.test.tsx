@@ -247,6 +247,50 @@ describe('a thrown weapon, as the sheet calls the builder: the attack list\'s ro
   });
 });
 
+describe('a versatile weapon held in both hands: the two-handed dice in melee, the one-handed dice when thrown (SRD 5.1, Versatile)', () => {
+  const holding = (name: string, hands: 1 | 2) => ({ ...fighter, inventory: [{ name, equipped: true, hands }] }) as unknown as FifthEditionCharacterData;
+  const vest = { name: 'Divine Smite', damage: { expression: '+2d8', dice: 2, sides: 8, bonus: 0, label: 'Divine Smite' }, effectName: 'Divine Smite', on: true, type: 'radiant' as const, effectId: 'fx-1' };
+  const sent = (built: ReturnType<typeof weaponAttackRequest>) => {
+    if (!built.ok) throw new Error(built.reason);
+    return built.request;
+  };
+
+  it.each(['Spear', 'Trident'])('a %s thrown from both hands rolls its one-handed die, with the same bonus', async (name) => {
+    const { attack } = await rolledByList(holding(name, 2), name);
+    const thrown = sent(weaponAttackRequest(ctx, 't', { ...attack, hands: 2 }, { situation: { thrownRange: 20 } }));
+    expect(thrown.damage).toEqual({ expression: '1d6+3', parts: [{ expression: '1d6+3', type: 'piercing' }] });
+    expect(thrown.weaponAttack).toMatchObject({ range: 20 });
+    expect(thrown.weaponAttack).not.toHaveProperty('twoHanded');
+  });
+
+  it('in melee the attack list shows the row as before: one damage line, one press rolls the two-handed die', async () => {
+    const { attack, damage } = await rolledByList(holding('Spear', 2), 'Spear');
+    expect(attack.damageRoll).toBe('1d8+3');
+    expect(attack.additionalDamage).toBeUndefined();
+    expect(damage[0]).toBe('1d8+3');
+    expect(screen.getAllByRole('button', { name: /^Damage / })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /two-handed|one-handed/i })).toBeNull();
+  });
+
+  it('in melee the request keeps the two-handed die: critical dice, Great Weapon Fighting, a rider, an opportunity attack by hand', async () => {
+    const { attack } = await rolledByList(holding('Spear', 2), 'Spear');
+    const input = { ...attack, hands: 2 as const };
+    expect(sent(weaponAttackRequest(ctx, 't', input))).toMatchObject({ damage: { expression: '1d8+3', weapon: true }, weaponAttack: { range: 5, twoHanded: true } });
+    expect(sent(weaponAttackRequest(ctx, 't', { ...input, riders: [vest] })).damage).toEqual({
+      expression: '1d8+3+2d8', parts: [{ expression: '1d8+3', type: 'piercing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+    });
+    expect(sent(weaponAttackRequest(ctx, 't', input, { reaction: true }))).toMatchObject({ reaction: true, damage: { expression: '1d8+3', weapon: true }, weaponAttack: { twoHanded: true } });
+  });
+
+  it('a row held in one hand is as before: its one-handed dice first, the two-handed line after, the same thrown', async () => {
+    const { attack } = await rolledByList(holding('Spear', 1), 'Spear');
+    expect(attack).toMatchObject({ damageRoll: '1d6+3', additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }] });
+    expect(attack).not.toHaveProperty('oneHandedDamageRoll');
+    expect(sent(weaponAttackRequest(ctx, 't', { ...attack, hands: 1 }, { situation: { thrownRange: 20 } })).damage?.expression).toBe('1d6+3');
+    expect(sent(weaponAttackRequest(ctx, 't', { ...attack, hands: 1 })).damage).toMatchObject({ expression: '1d6+3', weapon: true });
+  });
+});
+
 describe('the weapon\'s name', () => {
   it('goes with a weapon attack for the log, as the sheet names the row; a creature\'s action and a spell carry none', async () => {
     const { attack } = await rolledByList(fighter, 'Greatsword');

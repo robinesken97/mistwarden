@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a versatile weapon thrown from both hands)
+- A versatile weapon held in both hands and thrown (Spear, Trident) sends its one-handed die in a combat request, as SRD 5.1 gives the larger die to a melee attack only; the sheet's row, its one press in melee and its two-handed die for critical hits, Great Weapon Fighting, riders and opportunity attacks stay as they were.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 
