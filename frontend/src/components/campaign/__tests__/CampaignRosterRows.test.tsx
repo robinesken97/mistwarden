@@ -73,6 +73,17 @@ describe('the system pill', () => {
   });
 });
 
+describe("the hit points of the 'row' variant", () => {
+  it('shows the figure once, in the stepper', async () => {
+    render(<CampaignRoster />);
+    await screen.findByText('Aria');
+
+    const item = rowOf('Aria').closest<HTMLElement>('[data-row-item]')!;
+    expect(within(item).getByTitle('+1 HP')).toBeInTheDocument();
+    expect(within(item).queryByRole('img', { name: /^Hit points/ })).toBeNull();
+  });
+});
+
 describe("the hit points of the 'opened' variant", () => {
   it('shows the figure with its chevron and the stepper only after the row is opened', async () => {
     render(<CampaignRoster hpControl="opened" />);
@@ -81,9 +92,12 @@ describe("the hit points of the 'opened' variant", () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTitle('+1 HP')).toBeNull();
+    expect(within(rowOf('Aria')).getAllByRole('img', { name: /^Hit points/ })).toHaveLength(1);
 
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(rowOf('Aria')).getByRole('button', { name: /close hit points of Aria/i })).toHaveAttribute('aria-expanded', 'true');
+    // The figure has moved into the stepper: it shows once.
+    expect(within(rowOf('Aria')).queryByRole('img', { name: /^Hit points/ })).toBeNull();
     fireEvent.click(screen.getByTitle('+1 HP'));
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta: 1 });
   });

@@ -30,7 +30,6 @@ import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
 import GmCharacterOverviewModal from './GmCharacterOverviewModal';
 import Button from '@/components/ui/Button';
-import IconButton from '@/components/ui/IconButton';
 import StatusPill from '@/components/ui/StatusPill';
 import TogglePill from '@/components/ui/TogglePill';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
@@ -379,27 +378,18 @@ export default function CampaignRoster({ hpControl = 'row' }: { hpControl?: Rost
 
   return (
     <>
-    <div data-tour="roster" className="glass-panel p-4">
-      {/* The head is the title line, as the other tabs' first card has it: its ghost button stands 44 px high around it and adds nothing to it (hit-44). */}
+    <div data-tour="roster">
+      {/* A flat section, as the other tabs' first section is (no card): the head is the title line, and its ghost button stands 44 px high round it and adds nothing to it (-my-4); its words end on the right line. */}
       <div className="flex items-center justify-between gap-3">
         <BlockHeader as="h3" icon={Users} size={16} bold>Campaign Roster</BlockHeader>
         {userRole === 'GM' && campaign && (
-          <div className="flex h-0 items-center">
-            <IconButton
-              ghost
-              size="hit"
-              icon={LayoutGrid}
-              label="Party overview"
-              title="Party overview"
-              onClick={() => setOverviewOpen(true)}
-            />
-          </div>
+          <Button type="button" variant="soft-ghost" icon={LayoutGrid} className="-my-4 -mr-4" onClick={() => setOverviewOpen(true)}>Overview</Button>
         )}
       </div>
 
       <div className="card-body">
         {loading ? (
-          <Hint>Loading roster...</Hint>
+          <Hint>Loading roster.</Hint>
         ) : roster.length === 0 && loadFailed ? (
           <div className="flex flex-col items-start gap-3">
             <Hint>The roster could not be loaded.</Hint>
@@ -578,6 +568,12 @@ const OWN_EVENTS = {
   onContextMenu: (e: SyntheticEvent) => e.stopPropagation(),
 };
 
+/** The column of figures: one width for the longest figure ("138 +12 / 144"), so every figure of the card stands on one centre line. */
+const FIGURE_COLUMN = 'flex w-[6.75rem] shrink-0 items-center justify-center';
+
+/** B's chevron on its own: its 44 px target hangs round the 16 px icon, the finger-controls minimum is taken off so it keeps the slot's width. */
+const CHEVRON_BUTTON = 'hit-44 flex size-4 min-h-0! min-w-0! shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand';
+
 /** A member's rows: one per character, and for a member with no character one row of their own (the DM's always, with the crown). */
 function MemberRows({ member, env, isOnline }: { member: RosterMember; env: RowsEnv; isOnline: boolean }) {
   const seat = SEAT[member.role];
@@ -643,7 +639,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   const inRow = env.hpControl === 'row';
   const open = !inRow && canAdjust && env.opened.has(character.id);
   const panelId = `roster-hp-${character.id}`;
-  const stepper = shownHp && canAdjust && (
+  // A stepper stands under the bar where the viewer may change the points: in every row (A), or in the opened ones (B).
+  const stepper = shownHp && canAdjust && (inRow || open) && (
     <HpStepper
       current={shownHp.current}
       max={shownHp.max}
@@ -651,33 +648,44 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       label={character.name}
       onSet={(value) => env.onHpSet(character.id, value)}
       onStep={step}
-      fit={inRow}
-      className={inRow ? undefined : 'min-w-0 flex-1'}
+      className="h-11"
     />
   );
-  const critPill = downed && canAdjust && (
+  const critPill = downed && canAdjust && (inRow || open) && (
     <TogglePill hit on={crit} onToggle={() => setCrit((on) => !on)} title="−1 as a critical hit: two death save failures" data-crit-pill>Crit</TogglePill>
   );
 
+  // The figure's column: one x and one width in every row of the card, for all figures and the crit pill alike (a row's bar and stepper never give way to it).
+  const chevron = open ? <ChevronUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
+  const toggle = {
+    ...OWN_EVENTS,
+    onClick: (e: SyntheticEvent) => { e.stopPropagation(); env.onToggleOpened(character.id); },
+    'aria-expanded': open,
+    'aria-controls': panelId,
+    title: 'Change hit points',
+  };
   const trailing = !shownHp ? undefined
-    : !canAdjust ? <HpFigure hp={shownHp} className="text-base" />
-      : inRow ? <div {...OWN_EVENTS}>{stepper}</div>
-        : (
-          <button
-            type="button"
-            {...OWN_EVENTS}
-            onClick={(e) => { e.stopPropagation(); env.onToggleOpened(character.id); }}
-            aria-expanded={open}
-            aria-controls={panelId}
-            title="Change hit points"
-            // -my-2: a finger-controls panel makes every button 44 high, which must not grow the 40 px ring's row.
-            className="hit-44 -my-2 flex items-center gap-1 rounded-sm text-base focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
-          >
-            <HpFigure hp={shownHp} />
-            <span className="sr-only">, change hit points of {character.name}</span>
-            {open ? <ChevronUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
-          </button>
-        );
+    : inRow ? (
+      // A: the stepper holds the figure; the column keeps only the crit pill, or the figure of a row nobody here may change.
+      canAdjust ? (critPill ? <div {...OWN_EVENTS} className={cn(FIGURE_COLUMN, '-my-2')}>{critPill}</div> : undefined)
+        : <div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div>
+    ) : !canAdjust ? (
+      // B, a row nobody here may change: the figure in the column, the chevron's slot empty.
+      <div className="flex items-center gap-2"><div className={FIGURE_COLUMN}><HpFigure hp={shownHp} className="text-base" /></div><span className="w-4 shrink-0" aria-hidden="true" /></div>
+    ) : open ? (
+      // B, opened: the figure has moved into the stepper; the column holds the crit pill, if one is due.
+      <div className="flex items-center gap-2">
+        <div {...OWN_EVENTS} className={cn(FIGURE_COLUMN, '-my-2')}>{critPill}</div>
+        <button type="button" {...toggle} aria-label={`Close hit points of ${character.name}`} className={CHEVRON_BUTTON}>{chevron}</button>
+      </div>
+    ) : (
+      // B, closed: the figure and the chevron are one button; -my-2 keeps a finger-controls panel's 44 px button from growing the 40 px ring's row.
+      <button type="button" {...toggle} className="hit-44 -my-2 flex items-center gap-2 rounded-sm text-base focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
+        <span className={FIGURE_COLUMN}><HpFigure hp={shownHp} /></span>
+        <span className="sr-only">, change hit points of {character.name}</span>
+        {chevron}
+      </button>
+    );
 
   const picture = (
     <CombatantPicture
@@ -687,7 +695,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       slot
     />
   );
-  // On a touch screen the grip takes 24 px of the row while its target stays 44 square, reaching into the padding and the gap beside it.
+  // On a touch screen the grip stands in the padding left of the ring and costs the row no width: the rings and texts of every row keep their two lines.
+  // Its target is 44 high and reaches 14 px into the ring.
   const showGrip = canDrag && env.coarsePointer;
   const grip = showGrip && (
     <span
@@ -695,7 +704,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       draggable
       title={dragTitle}
       aria-hidden="true"
-      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.9375rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 [.finger-controls_&]:-my-2 touch-target inline-flex shrink-0 cursor-grab items-center justify-center rounded-sm text-ink-secondary active:cursor-grabbing"
+      className="touch-target absolute inset-y-0 -left-[1.875rem] z-10 my-auto inline-flex h-11 w-11 cursor-grab items-center justify-center rounded-sm text-ink-secondary active:cursor-grabbing"
     >
       <GripVertical className="size-4" />
     </span>
@@ -730,27 +739,18 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           rowDrags && 'active:cursor-grabbing',
         )}
         fill="hover:before:bg-moss-green/5"
-        grip={showGrip}
-        lead={showGrip ? <div className="flex items-center gap-1">{grip}{picture}</div> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
+        lead={showGrip ? <span className="relative">{grip}{picture}</span> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
         title={character.name}
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
         line={<span className="library-row-parts"><span><PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine></span></span>}
         trailing={trailing}
       />
       {shownHp && (
-        // Under the row's text on its full width, as the opened details of a row stand (the text column's left line), in the colours and tiers
-        // of the map's bars; the stepper of variant 'opened' under the bar. The grip takes 18 px of the lead on a touch screen.
-        <div className={cn('row-details gap-y-3', showGrip && 'row-details-grip')}>
-          <div className="flex items-center gap-3">
-            <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="h-1.5 flex-1" />
-            {inRow && critPill}
-          </div>
-          {open && (
-            <div id={panelId} className="flex items-center gap-2">
-              {stepper}
-              {critPill}
-            </div>
-          )}
+        // Under the row's text on its full width, as the opened details of a row stand (the text column's left line): the bar 12 px of ink under the
+        // player's name (the row's air), in the colours and tiers of the map's bars, and 12 px over the stepper, 44 high, one width in every row.
+        <div className="row-details gap-y-3">
+          <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="h-1.5" />
+          {stepper && <div id={panelId} {...OWN_EVENTS}>{stepper}</div>}
         </div>
       )}
     </div>

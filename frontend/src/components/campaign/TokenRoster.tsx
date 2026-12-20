@@ -292,7 +292,7 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
   if (tokens.length === 0) return null;
 
   return (
-    <div data-tour="token-roster" className="glass-panel p-4">
+    <div data-tour="token-roster">
       {/* The head is the title line; its 44 px button overhangs it (hit-44) and adds no height. The clip on this area and on the first group head's cuts the overlap at the middle between the two titles' ink (the nearest head takes the press). */}
       <button
         type="button"

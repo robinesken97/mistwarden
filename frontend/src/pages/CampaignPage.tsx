@@ -280,17 +280,20 @@ function CampaignPageContent() {
     ),
     session: <SessionPanels />,
     party: (
-      <div className="space-y-4">
+      <div className="flex flex-col gap-y-6">
         {/* The Campaign Info card is in ⋯ › Campaign info; the Party tab
             keeps its Invite Player or Leave Campaign at the top. */}
         {userRole === 'GM'
           ? <InvitePlayerButton />
           : userRole && <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={endTable} />}
-        <CampaignRoster />
-        {/* Token Roster — GM only */}
-        {userRole === 'GM' && (
-          <TokenRoster onEditToken={editToken} />
-        )}
+        {/* Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are. */}
+        <div className="flex flex-col gap-y-(--block-gap)">
+          <CampaignRoster />
+          {/* Token Roster — GM only */}
+          {userRole === 'GM' && (
+            <TokenRoster onEditToken={editToken} />
+          )}
+        </div>
       </div>
     ),
     // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).

@@ -293,17 +293,15 @@ describe("the DM's drag of a character onto the map", () => {
     expect(setData).toHaveBeenCalledWith('text/plain', expect.stringContaining('p1-char'));
   });
 
-  // At the panel's 260-pixel minimum the grip, the picture and the system
-  // pill left the name about 24 pixels. On a touch screen the grip takes
-  // 24 pixels of the row while its target stays 44 square, reaching into the
-  // padding beside it, and the hit point bar keeps the text column's line.
+  // The grip stands in the padding left of the ring: it takes no width of
+  // the row, so every ring and every text of the card keeps its two lines.
   it('leaves the name room on a touch screen: a grip that takes little of the row', async () => {
     onATouchScreen();
     render(<CampaignRoster />);
     await screen.findByText("Ash's hero");
 
-    expect(classesOf(grip())).toEqual(expect.arrayContaining(['touch-target', 'pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.9375rem]']));
-    expect(document.querySelector('.row-details-grip')).toBeInTheDocument();
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['absolute', '-left-[1.875rem]', 'h-11', 'w-11']));
+    expect(document.querySelector('.row-details-grip, .row-grip')).toBeNull();
   });
 
   // A picture is a drag of its own to a browser, which on an iPad lifts it

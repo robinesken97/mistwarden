@@ -14,6 +14,7 @@
 //   ?extra                    a long name, a character with no hit points, one of another system, three-digit hit points
 //   ?tall                     the panel tall enough for every row (the pictures)
 //   ?nodm                     no Dungeon Master row (a roster with only players)
+//   ?theme=<id>               a preset theme (cozy-default is Warm Earth), painted as ThemesTable paints it
 //   ?base                     the old Campaign Roster (the base worktree has no new props; ignored there)
 // ============================================
 
@@ -26,6 +27,7 @@ import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import { getThemeById, applyThemeColors } from '@/themes';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import { PanelHeader } from '@/components/ui/PanelHeader';
@@ -40,6 +42,11 @@ const STATE = (['empty', 'error', 'loading'] as const).find((s) => s === query.g
 const EXTRA = query.has('extra');
 const NO_DM = query.has('nodm');
 const TALL = query.has('tall');
+
+// The theme the app would paint, set before the first render and again once ThemeProvider has fetched the appearance.
+const paintTheme = () => { const theme = getThemeById(query.get('theme') ?? ''); if (theme) applyThemeColors(theme.colors); };
+paintTheme();
+(window as unknown as { __paintTheme: () => void }).__paintTheme = paintTheme;
 
 /** A small drawn portrait: a picture where a character has one, the class symbol where it has none. */
 const picture = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${fill}"/><circle cx="32" cy="26" r="12" fill="#e8dcc0"/><rect x="14" y="42" width="36" height="22" rx="10" fill="#e8dcc0"/></svg>`)}`;
@@ -138,7 +145,7 @@ function useOpenRows() {
 function PartyTab() {
   useOpenRows();
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-y-(--block-gap)">
       <CampaignRoster hpControl={HP} />
       {AS === 'gm' && <TokenRoster onEditToken={noop} />}
     </div>

@@ -19,8 +19,6 @@ interface HpStepperProps {
   /** −1 (damage) or +1 (healing). */
   onStep: (delta: -1 | 1) => void;
   className?: string;
-  /** In a row's trailing slot: as wide as its figure, not the row. */
-  fit?: boolean;
 }
 
 const STEP =
@@ -33,7 +31,7 @@ const STEP =
  * no minus key, so − and + beside it do the steps. While the field has the
  * focus, an update from the table does not overwrite what is typed.
  */
-export default function HpStepper({ current, max, temp, label, onSet, onStep, className, fit = false }: HpStepperProps) {
+export default function HpStepper({ current, max, temp, label, onSet, onStep, className }: HpStepperProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const keep = useRef(false);
   const commit = () => {
@@ -43,23 +41,20 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
     const value = Math.min(max, Math.max(0, Number.parseInt(typed, 10)));
     if (Number.isFinite(value) && value !== current) onSet(value);
   };
-  // In a row's trailing slot the buttons are 36 px wide with a mouse (the name beside them needs the room), 44 under a finger.
-  const stepWidth = fit ? 'w-9 pointer-coarse:w-11' : 'w-11';
   const shown = draft ?? String(current);
   return (
     <div
       className={cn(
-        'flex h-9 pointer-coarse:h-11 items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
-        fit ? 'w-fit' : 'w-full',
+        'flex h-9 pointer-coarse:h-11 w-full items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
         'transition-colors focus-within:border-brand',
         className,
       )}
     >
       <button type="button" onClick={() => onStep(-1)} title="−1 HP" aria-label={`One hit point less for ${label}`}
-        className={cn(STEP, stepWidth, 'border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
+        className={cn(STEP, 'w-11 border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
         <Minus className="size-4" aria-hidden="true" />
       </button>
-      <label className={cn('flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap', fit && 'min-w-26 pointer-coarse:min-w-0')}>
+      <label className={'flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap'}>
         <input
           type="text"
           inputMode="numeric"
@@ -84,7 +79,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
         <span className="text-ink-muted">/ {max}</span>
       </label>
       <button type="button" onClick={() => onStep(1)} title="+1 HP" aria-label={`One hit point more for ${label}`}
-        className={cn(STEP, stepWidth, 'border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
+        className={cn(STEP, 'w-11 border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
     </div>
