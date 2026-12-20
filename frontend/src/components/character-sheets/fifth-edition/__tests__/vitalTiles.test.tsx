@@ -1,21 +1,23 @@
 // Added for Mistwarden on 2026-12-16.
-/** The six vital tiles: one look, no symbol on a label, the Hit Dice die beside its count, and a line or flag only where there is a fact to give. */
+/** The six vital tiles: one look, the element's symbol on each label (B20), the Hit Dice die beside its count, and a line or flag only where there is a fact to give. */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+// AC and HP are the words on the tiles (rules §5); the full names are in the tooltip and the accessible name.
+const SHOWN: Record<string, string> = { 'Armor Class': 'AC', 'Hit Points': 'HP' };
+const tile = (label: string) => screen.getByText(SHOWN[label] ?? label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({ level: 5, proficiencyBonus: 3, hitDice: [pool('Fighter', 'd10', 5, 4)], ...over });
 
 describe('the six tiles in the normal case', () => {
-  it('has a label and a value each, no symbol on a label and no note line', () => {
+  it('has a label with its symbol and a value each and no note line', () => {
     render(<FifthEditionCharacterView character={sheet()} />);
     for (const label of ['Armor Class', 'Hit Points', 'Speed', 'Initiative', 'Proficiency', 'Hit Dice']) {
       const t = tile(label);
-      expect(t.querySelector('[data-tile-label] svg')).toBeNull();
+      expect(t.querySelector('[data-tile-label] svg')).not.toBeNull();
       expect(t.querySelector('[data-tile-value]')).not.toBeNull();
       expect(t.querySelector('[data-tile-note]')?.textContent ?? '').toBe('');
     }
@@ -26,7 +28,7 @@ describe('the six tiles in the normal case', () => {
   it('shows the Hit Dice count and, right of it on the same line, the die, spoken in the tile', () => {
     render(<FifthEditionCharacterView character={sheet()} />);
     const value = tile('Hit Dice').querySelector('[data-tile-value]')!;
-    expect(value.textContent).toBe('4/5');
+    expect(value.textContent).toBe('4 / 5');
     expect(value.querySelector('[data-hit-die] svg')).not.toBeNull();
     // Static tile: the symbol names itself (a tooltip and an accessible name).
     expect(within(tile('Hit Dice')).getByRole('img', { name: 'd10' })).toBeTruthy();
@@ -39,17 +41,17 @@ describe('the six tiles in the normal case', () => {
 
   it('puts one symbol per kind of die for a multiclass, and the sum of the pools', () => {
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1), pool('Rogue', 'd8', 1, 1)] })} onRoll={vi.fn()} />);
-    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('4/6');
+    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('4 / 6');
     expect(tile('Hit Dice').querySelectorAll('[data-hit-die] svg')).toHaveLength(3);
     expect(screen.getByRole('button', { name: /d10 and d6 and d8/ })).toBeTruthy();
   });
 
   it('has no Hit Dice tile without Hit Dice, and shows an empty pool as 0', () => {
     const { unmount } = render(<FifthEditionCharacterView character={sheet({ hitDice: [] })} />);
-    expect(screen.queryByText('Hit Dice', { selector: '[data-tile-label]' })).toBeNull();
+    expect(screen.queryByText('Hit Dice', { selector: '[data-tile-label] span' })).toBeNull();
     unmount();
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 5, 0)] })} />);
-    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('0/5');
+    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('0 / 5');
   });
 
   it('still spends a die and opens the pools by a tap on the tile', () => {
@@ -80,6 +82,12 @@ describe('what a tap does', () => {
     expect(tile('Hit Dice').getAttribute('aria-label')).toMatch(/Spend one hit die/);
     await userEvent.hover(tile('Initiative'));
     expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/Click to roll/);
+  });
+
+  it('says the full name of AC in the tile\'s tooltip, its label being the abbreviation', async () => {
+    render(<FifthEditionCharacterView character={sheet()} />);
+    await userEvent.hover(tile('Armor Class'));
+    expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/^Armor Class/);
   });
 });
 
