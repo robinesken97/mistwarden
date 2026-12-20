@@ -98,7 +98,8 @@ describe('difficult terrain from an area', () => {
     expect(areaDifficultCells([square(3, 0, { difficultTerrain: false })], frame).size).toBe(0);
     expect(areaDifficultCells([square(3, 0, { kind: 'trigger' })], frame).size).toBe(0);
     expect(areaDifficultCells([square(3, 0, { audience: 'GM' })], frame).size).toBe(0);
-    expect(areaDifficultCells([square(3, 0)], { ...frame, gridType: 'hexPointy' }).size).toBe(0);
+    // A hex map counts the hexes too (utils/areaGeometry.ts hitCells): the 5 ft square's centre lies in one.
+    expect(areaDifficultCells([square(3, 0)], { ...frame, gridType: 'hexPointy' }).size).toBe(1);
   });
 
   it('costs double, the same as a painted square', () => {

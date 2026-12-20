@@ -88,7 +88,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   if (movementRule(map.campaign.automation) === 'manual') return free;
   const speeds = (await speedsOfTokens(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const feetPerSquare = map.feetPerSquare || 5;
-  const frame = frameOf(map, map.campaign.gameSystem);
+  const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const terrain = new Set([...difficultCellSet(map.difficultCells), ...areaDifficultCells(map.areas, frame)]);
   const costly = areaMovementCosts(map.areas, frame);
   // shortcut: the drop says only where the move ends, so the straight line is counted; a walk around difficult terrain counts as if through it until the drag's path reaches the server.
