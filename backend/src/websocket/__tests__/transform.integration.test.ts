@@ -37,7 +37,7 @@ let gm: ClientSocket;
 let owner: ClientSocket;
 let other: ClientSocket;
 
-type Answer = { ok: boolean; error?: string; form?: Record<string, unknown>; view?: Record<string, unknown>; remainingRounds?: number | null };
+type Answer = { ok: boolean; error?: string; form?: Record<string, unknown> | null; view?: Record<string, unknown> | null; remainingRounds?: number | null; picture?: string | null; canRevert?: boolean };
 const callOnce = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 // The server lets one user start or revert a form ten times a second, whatever sockets they use (shared.ts SOCKET_CEILINGS),
 // and a fast run passes that across tests. A refused event is not counted, so ask again until it is answered for real.
@@ -63,7 +63,7 @@ const druidSheet = (level: number, uses = 0) => toJson({
 const beast = (name: string, cr: string, hpMax: number, speed: string, imageUrl: string | null, size = { width: 1, height: 1 }) => prisma.creatureTemplate.create({
   data: {
     name, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: cr, creatureType: `${size.width > 1 ? 'Large' : 'Medium'} beast`, imageUrl, size,
-    statBlock: { ac: 13, hpMax, speed, abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, actions: [{ name: 'Bite', description: 'Bite.' }] },
+    statBlock: { ac: 13, hpMax, speed, abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.' }] },
   },
 });
 const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as {
@@ -204,7 +204,6 @@ describe('Wild Shape', () => {
     expect((await sheetOf(druid)).hp).toEqual({ current: 20, maximum: 27, temporary: 0 });
     expect(await druidToken()).toMatchObject({ imageUrl: '/api/assets/tokens/fern', size: { width: 1, height: 1 } });
     expect(await rows()).toHaveLength(0);
-    expect(await call(owner, 'character.form.revert', { characterId: druid })).toMatchObject({ ok: false });
   });
 
   it('ends when its hours run out', async () => {
@@ -368,6 +367,86 @@ describe('the sheet', () => {
     const stored = { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 3, maximum: 11 } } };
     expect(withStoredForm(stored, { hp: { current: 5, maximum: 9, temporary: 0 } })).toEqual(stored);
     expect(withStoredForm({ hp: { current: 5, maximum: 9, temporary: 0 } }, { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 99 } } })).toEqual({ hp: { current: 5, maximum: 9, temporary: 0 } });
+  });
+
+  it('form.view gives the form\'s page: the printed block, its attacks as rows, the proficiency rule, the rounds left, who may revert', async () => {
+    await reset();
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const mine = await call(owner, 'character.form.view', { characterId: druid });
+    expect(mine).toMatchObject({
+      ok: true, remainingRounds: 1200, canRevert: true,
+      view: {
+        keepsProficiencies: true, ac: 13,
+        printed: { ac: 13, speed: '40 ft.', creatureType: 'Medium beast', size: 'Medium', actions: [{ name: 'Bite' }] },
+        attacks: [{ name: 'Bite', attackBonus: 4, damageRoll: '2d4 + 2', damageType: 'piercing', range: 5 }],
+      },
+    });
+    // Another player reads a PC whole but may not act on it: no way to revert.
+    expect(await call(other, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, canRevert: false, view: { attacks: [{ name: 'Bite' }] } });
+    expect(await call(gm, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, canRevert: true });
+  });
+
+  it('form.view: Polymorph keeps no proficiency of the character\'s', async () => {
+    await reset();
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    expect(await call(owner, 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, remainingRounds: 600, view: { keepsProficiencies: false } });
+  });
+
+  it('form.view: the Armor Class counts the effects on the character (Shield of Faith), a hidden one only for the GM', async () => {
+    await reset();
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const bonus = (name: string, amount: number) => ({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'bonus', target: 'ac', amount }] });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: druid, appliedById: gmId, effect: toJson(bonus('Shield of Faith', 2)) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: druid, appliedById: gmId, hidden: true, effect: toJson(bonus('Veiled Ward', 1)) } });
+    const seen = await call(owner, 'character.form.view', { characterId: druid });
+    expect(seen.view).toMatchObject({ ac: 15, acTerms: [{ label: 'Stat block', amount: 13 }, { amount: 2 }] });
+    expect(JSON.stringify(seen)).not.toContain('Veiled Ward');
+    expect((await call(gm, 'character.form.view', { characterId: druid })).view).toMatchObject({ ac: 16 });
+  });
+
+  it('form.view gives the creature\'s picture only to a viewer the app serves it to', async () => {
+    await reset();
+    const picture = await prisma.asset.create({ data: {
+      type: 'TOKEN', scope: 'USER', uploadedById: gmId, filename: 'mole.png', originalName: 'mole.png', mimeType: 'image/png', fileSize: 1, filePath: 'tokens/mole.png', name: 'Mole',
+    } });
+    const mole = await beast(`Mole ${runId}`, '0', 3, '20 ft., burrow 10 ft.', `/api/assets/tokens/${picture.id}`);
+    try {
+      // Wren has no token: the picture is used nowhere a player is shown it, so only its uploader (the GM) is served it.
+      expect((await call(gm, 'character.form.start', { characterId: wizard, creatureId: mole.id, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+      expect(await call(gm, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: `/api/assets/tokens/${picture.id}` });
+      expect(await call(other, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: null, canRevert: true });
+      expect(await call(owner, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: null, canRevert: false });
+    } finally {
+      await call(gm, 'character.form.revert', { characterId: wizard });
+      await prisma.creatureTemplate.delete({ where: { id: mole.id } });
+      await prisma.asset.delete({ where: { id: picture.id } });
+    }
+  });
+
+  it('a creature deleted from the library leaves the running form whole: its page, its Armor Class, its end', async () => {
+    await reset();
+    const fox = await beast(`Fox ${runId}`, '0', 3, '40 ft.', null);
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: fox.id, source: { kind: 'feature' } })).ok).toBe(true);
+    await prisma.creatureTemplate.delete({ where: { id: fox.id } });
+    expect(await call(owner, 'character.form.view', { characterId: druid })).toMatchObject({
+      ok: true, form: { name: `Fox ${runId}`, current: 3 }, view: { ac: 13, printed: { ac: 13 }, attacks: [{ name: 'Bite' }] },
+    });
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    expect(await ended).toMatchObject({ reason: 'revert' });
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+  });
+
+  it('a form that has ended reads as none, and a Revert that comes after it is no error', async () => {
+    await reset();
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const ended = waitForEvent(gm, 'character.form.ended');
+    gm.emit('character.hp.update', { characterId: druid, delta: -30 });
+    await ended;
+    expect(await call(owner, 'character.form.view', { characterId: druid })).toEqual({ ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert: true });
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    // Still the owner's and the GM's alone.
+    expect(await call(other, 'character.form.revert', { characterId: druid })).toMatchObject({ ok: false, error: expect.stringMatching(/your own character/) });
   });
 
   it('form.view answers whoever reads the sheet whole (sheetReadRule): a PC to every member, an NPC to the GM', async () => {

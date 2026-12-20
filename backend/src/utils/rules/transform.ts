@@ -26,6 +26,11 @@
  *   Saves and skills: with `keepsProficiencies`, the character's own
  *   proficiencies on the form's scores, or the form's printed bonus where it
  *   is higher (formView).
+ * - The form's page (formView): the creature's stat block as printed
+ *   (`printed`, the fields a stat block shows, never the DM's notes) and its
+ *   attacks as the sheet's rows (`attacks`, formAttacks: the actions that
+ *   roll to hit; the rest stays text in `printed`). Its Armor Class counts
+ *   the effects on the character as a creature's does (effects/npcStat.ts).
  * - The limits a feature puts on the form (challenge rating, creature type,
  *   speeds, hours) are parameters of its mapping (`transform`,
  *   effects/srdFeatures.ts TransformLimits), read by class level, so an
@@ -35,8 +40,10 @@
  * True Polymorph. The PR that added this lists each rule with its source.
  */
 
-import { abilityModifier, parseChallengeRating, FIFTH_EDITION_SKILLS } from './fifthEdition';
-import { npcSpeedOf, npcWalkSpeed } from './effects/npcStat';
+import { abilityModifier, parseChallengeRating, FIFTH_EDITION_SKILLS, type BreakdownTerm } from './fifthEdition';
+import { npcSpeedOf, npcStatValue, npcWalkSpeed } from './effects/npcStat';
+import type { SourcedModifier } from './effects/evaluate';
+import { readDamageType } from './effects/res';
 import type { TransformLimits, TransformSpeed } from './effects/srdFeatures';
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -212,24 +219,215 @@ export function formHealing(form: FormHitPoints, amount: number): FormHitPoints 
   return { ...form, current: Math.min(form.maximum, Math.max(0, form.current) + amount) };
 }
 
+// ── The form's page: the stat block as printed, its attacks as the sheet's rows ──
+
+/** An entry of a stat block's list: a trait, an action. */
+export interface FormEntry { name: string; description: string }
+
+/**
+ * The creature's stat block as printed, for the form's page: the fields a stat block shows (the hit points aside, which
+ * are the form's own on the sheet). Never its `notes` (the DM's). `size` is the size word its type starts with
+ * ("Large beast"); `creatureType` and `challengeRating` fall back to the library row's.
+ */
+export interface FormPrinted {
+  ac?: number;
+  armorDescription?: string;
+  hpMax?: number;
+  hitDice?: string;
+  speed?: string;
+  abilities?: Partial<Record<Ability, number>>;
+  savingThrows?: Record<string, number>;
+  skills?: Record<string, number>;
+  damageVulnerabilities?: string;
+  damageResistances?: string;
+  damageImmunities?: string;
+  conditionImmunities?: string;
+  senses?: string;
+  languages?: string;
+  challengeRating?: string;
+  xp?: number;
+  size?: string;
+  creatureType?: string;
+  alignment?: string;
+  traits?: FormEntry[];
+  actions?: FormEntry[];
+  bonusActions?: FormEntry[];
+  reactions?: FormEntry[];
+  legendaryActions?: FormEntry[];
+  legendaryDescription?: string;
+}
+
+/** One part of a hit's damage: "2d6" of "poison". The type is null where it is no damage type the rules know. */
+export interface FormDamagePart { expression: string; type: string | null }
+
+/**
+ * An attack of the form as a row of the sheet (the shape of the 5E sheet's attack rows, types/game-systems/fifthEdition.ts
+ * FifthEditionAttack). Read from an action that rolls to hit: its bonus; its reach in feet as `range`, or a ranged
+ * attack's normal range with "Range 150/600" in `properties` (a thrown one: "Thrown (range 20/60)"), as
+ * effects/attacks.ts attackReach reads them; the first damage part as `damageRoll` and `damageType`, every part in
+ * `damageParts`; a versatile "or ... if used with two hands" as the "Two-handed" line of `additionalDamage` beside
+ * "Versatile"; what the hit does besides damage (a grapple, a save) as text in `notes`. `kind`: a bonus action's or a
+ * reaction's (an action's has none).
+ */
+export interface FormAttack {
+  name: string;
+  kind?: 'bonus' | 'reaction';
+  attackBonus: number;
+  damageRoll?: string;
+  damageType?: string;
+  range?: number;
+  properties?: string[];
+  additionalDamage?: Array<{ label: string; damageRoll: string; damageType: string }>;
+  damageParts?: FormDamagePart[];
+  notes?: string;
+}
+
+const PRINTED_TEXT = ['armorDescription', 'hitDice', 'speed', 'damageVulnerabilities', 'damageResistances', 'damageImmunities', 'conditionImmunities', 'senses', 'languages', 'alignment', 'legendaryDescription'] as const;
+const PRINTED_LISTS = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions'] as const;
+const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+
+/** The well-formed entries of a stat block's list: a name, and the description ('' where it has none). */
+const entries = (v: unknown): FormEntry[] => (Array.isArray(v) ? v : []).flatMap((e) => {
+  const entry = rec(e);
+  return typeof entry.name === 'string' ? [{ name: entry.name, description: typeof entry.description === 'string' ? entry.description : '' }] : [];
+});
+const numbers = (v: unknown): Record<string, number> | undefined => {
+  const out = Object.fromEntries(Object.entries(rec(v)).filter(([, n]) => num(n) !== null)) as Record<string, number>;
+  return Object.keys(out).length ? out : undefined;
+};
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
+
+/** The creature's stat block as printed (FormPrinted): only what it has, read loosely, so an imported block missing fields gives fewer. */
+export function formPrinted(creature: FormCreature): FormPrinted {
+  const block = rec(creature.statBlock);
+  const out: FormPrinted = {};
+  if (num(block.ac) !== null) out.ac = block.ac as number;
+  if (num(block.hpMax) !== null) out.hpMax = block.hpMax as number;
+  for (const key of PRINTED_TEXT) { const t = text(block[key]); if (t !== undefined) out[key] = t; }
+  const abilities = numbers(block.abilities);
+  if (abilities) out.abilities = abilities;
+  const saves = numbers(block.savingThrows);
+  if (saves) out.savingThrows = saves;
+  const skills = numbers(block.skills);
+  if (skills) out.skills = skills;
+  const cr = text(block.challengeRating) ?? (num(block.challengeRating) !== null ? String(block.challengeRating) : undefined)
+    ?? (creature.challengeRating != null && String(creature.challengeRating).trim() !== '' ? String(creature.challengeRating) : undefined);
+  if (cr !== undefined) out.challengeRating = cr;
+  if (num(block.xp) !== null) out.xp = block.xp as number;
+  const type = text(block.creatureType) ?? text(creature.creatureType);
+  if (type !== undefined) {
+    out.creatureType = type;
+    const size = SIZES.find((s) => new RegExp(`^${s}\\b`, 'i').test(type.trim()));
+    if (size) out.size = size;
+  }
+  for (const key of PRINTED_LISTS) { const list = entries(block[key]); if (list.length) out[key] = list; }
+  return out;
+}
+
+const DICE = String.raw`\d+d\d+(?:\s*[+-]\s*\d+)?`;
+/** One damage part where it starts: "7 (2d4 + 2) piercing damage" or "1 piercing damage". */
+const PART = String.raw`(?:\d+\s*\(\s*(${DICE})\s*\)|(\d+))\s+([a-z]+)\s+damage`;
+const TWO_HANDS = new RegExp(String.raw`^,?\s+or\s+${PART}\s+if\s+used\s+with\s+two\s+hands(?:\s+to\s+make\s+a\s+melee\s+attack)?`, 'i');
+const PLUS = new RegExp(String.raw`^,?\s+plus\s+${PART}`, 'i');
+const FIRST = new RegExp(String.raw`^${PART}`, 'i');
+
+/** "1d8+4" or "1d8 + 4" as the sheet writes it: "1d8 + 4". */
+const spaced = (dice: string): string => dice.replace(/\s+/g, '').replace(/([+-])/g, ' $1 ');
+const partOf = (m: RegExpExecArray) => {
+  const dice = (m[1] ?? m[2]).replace(/\s+/g, '');
+  return { expression: dice, roll: spaced(dice), type: readDamageType(m[3]), word: m[3].toLowerCase() };
+};
+const firstUpper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** One action as a sheet row (FormAttack), or null where it rolls nothing to hit. */
+function attackRow(entry: FormEntry, kind: 'action' | 'bonus' | 'reaction'): FormAttack | null {
+  const description = entry.description;
+  const bonus = /([+-])\s*(\d+)\s+to\s+hit/i.exec(description);
+  if (!bonus) return null;
+  const row: FormAttack = { name: entry.name, ...(kind !== 'action' && { kind }), attackBonus: Number(bonus[2]) * (bonus[1] === '-' ? -1 : 1) };
+  const reach = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(description);
+  const range = /\brange\s+(\d+)\s*\/\s*(\d+)\s*(?:ft|feet)/i.exec(description);
+  const properties: string[] = [];
+  if (reach) {
+    row.range = Number(reach[1]);
+    if (range) properties.push(`Thrown (range ${range[1]}/${range[2]})`);
+  } else if (range) {
+    row.range = Number(range[1]);
+    properties.push(`Range ${range[1]}/${range[2]}`);
+  }
+  const hit = /\bHit:\s*/i.exec(description);
+  if (hit) {
+    let rest = description.slice(hit.index + hit[0].length);
+    const first = FIRST.exec(rest);
+    if (first) {
+      const parts = [partOf(first)];
+      rest = rest.slice(first[0].length);
+      for (;;) {
+        const two = TWO_HANDS.exec(rest);
+        if (two) {
+          const p = partOf(two);
+          properties.push('Versatile');
+          row.additionalDamage = [{ label: 'Two-handed', damageRoll: p.roll, damageType: p.word }];
+          rest = rest.slice(two[0].length);
+          continue;
+        }
+        const plus = PLUS.exec(rest);
+        if (!plus) break;
+        parts.push(partOf(plus));
+        rest = rest.slice(plus[0].length);
+      }
+      row.damageRoll = parts[0].roll;
+      row.damageType = parts[0].word;
+      row.damageParts = parts.map((p) => ({ expression: p.expression, type: p.type }));
+    }
+    const notes = rest.replace(/^[\s,.;]+/, '').replace(/^and\s+/i, '').trim();
+    if (notes) row.notes = firstUpper(notes);
+  }
+  if (properties.length) row.properties = properties;
+  return row;
+}
+
+/** The form's attacks as sheet rows: its actions, bonus actions and reactions that roll to hit, in that order. */
+export function formAttacks(statBlock: unknown): FormAttack[] {
+  const block = rec(statBlock);
+  const lists = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
+  return lists.flatMap(([key, kind]) => entries(block[key]).flatMap((e) => attackRow(e, kind) ?? []));
+}
+
 // ── The values in a form ──
 
 export interface FormView {
   name: string;
   abilities: Record<Ability, { score: number; modifier: number; from: 'form' | 'own' }>;
+  /** The form's Armor Class with the effects on the character (`acModifiers` of formView); null where its stat block has none. */
   ac: number | null;
+  /** What `ac` is made of: the stat block's, then each effect's term; empty where there is no Armor Class. */
+  acTerms: BreakdownTerm[];
   speeds: { walk: number | null; fly: number | null; swim: number | null; climb: number | null; burrow: number | null };
   /** The form's actions, bonus actions and reactions as printed. */
   actions: Array<{ kind: 'action' | 'bonus' | 'reaction'; name: string; description: string }>;
   saves: Record<Ability, { bonus: number; proficient: boolean }>;
   skills: Record<string, { bonus: number; proficient: boolean }>;
   senses: string | null;
+  /** The creature's stat block as printed (formPrinted). */
+  printed: FormPrinted;
+  /** Its attacks as the sheet's rows (formAttacks). */
+  attacks: FormAttack[];
+  /** The character's own save and skill proficiencies count beside the form's (Wild Shape), or not (the spells). */
+  keepsProficiencies: boolean;
 }
 
 const ownScore = (sheet: unknown, a: Ability): number | null => num(rec(rec(rec(sheet).stats)[SHEET_ABILITY[a]]).score);
 
-/** A form's values over a 5E sheet, by the rule that started it. */
-export function formView(sheet: unknown, creature: FormCreature, rule: Pick<TransformRule, 'mind' | 'keepsProficiencies'>, proficiencyBonus: number): FormView {
+/**
+ * A form's values over a 5E sheet, by the rule that started it. `acModifiers`: what counts on the form's Armor Class
+ * (the caller's: services/transform.ts formSheetModifiers and the table's effects), added as on a creature's stat
+ * block (effects/npcStat.ts npcStatValue); none, the printed Armor Class.
+ */
+export function formView(
+  sheet: unknown, creature: FormCreature, rule: Pick<TransformRule, 'mind' | 'keepsProficiencies'>, proficiencyBonus: number,
+  acModifiers: readonly SourcedModifier[] = [],
+): FormView {
   const block = rec(creature.statBlock);
   const printed = rec(block.abilities);
   const abilities = Object.fromEntries(ABILITIES.map((a) => {
@@ -260,18 +458,20 @@ export function formView(sheet: unknown, creature: FormCreature, rule: Pick<Tran
 
   const speed = block.speed;
   const lists = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
-  const actions = lists.flatMap(([key, kind]) => (Array.isArray(block[key]) ? (block[key] as unknown[]) : []).flatMap((e) => {
-    const entry = rec(e);
-    return typeof entry.name === 'string' ? [{ kind, name: entry.name, description: typeof entry.description === 'string' ? entry.description : '' }] : [];
-  }));
+  const actions = lists.flatMap(([key, kind]) => entries(block[key]).map((e) => ({ kind, ...e })));
+  const ac = num(block.ac) === null ? null : npcStatValue({ ac: block.ac }, 'ac', acModifiers);
   return {
     name: creature.name,
     abilities,
-    ac: num(block.ac),
+    ac: ac?.value ?? null,
+    acTerms: ac?.terms ?? [],
     speeds: { walk: npcWalkSpeed(speed), fly: npcSpeedOf(speed, 'fly'), swim: npcSpeedOf(speed, 'swim'), climb: npcSpeedOf(speed, 'climb'), burrow: npcSpeedOf(speed, 'burrow') },
     actions,
     saves,
     skills,
     senses: typeof block.senses === 'string' ? block.senses : null,
+    printed: formPrinted(creature),
+    attacks: formAttacks(block),
+    keepsProficiencies: rule.keepsProficiencies,
   };
 }

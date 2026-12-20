@@ -778,6 +778,73 @@ describe('the REST reads a page makes on load', () => {
 });
 
 /**
+ * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
+ * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the
+ * owner and the GM may revert it (`canRevert`); a member who sees only the NPC's token learns nothing of its form.
+ */
+describe('a character in a form: its page, and who may revert it', () => {
+  const PC_FORM = `Marsh Boar ${runId}`;
+  const NPC_FORM = `Fenhound ${runId}`;
+  /** The NPC's form's Armor Class and trait: sentinels no member may be sent. */
+  const NPC_FORM_AC = 71;
+  const NPC_FORM_TRAIT = `Bogsense ${runId}`;
+  const creatures: string[] = [];
+  const stretch = {} as Record<Who, Array<[string, unknown]>>;
+  type Page = Reply & { form?: unknown; view?: { ac?: number; attacks?: Array<{ name: string }>; printed?: unknown } | null; canRevert?: boolean };
+  const view = (who: Who, characterId: string) => ask(who, 'character.form.view', { characterId }) as Promise<Page>;
+  const beastOf = (name: string, ac: number, trait: string) => prisma.creatureTemplate.create({ data: {
+    name, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+    statBlock: { ac, hpMax: 20, speed: '40 ft.', abilities: { str: 14, dex: 12, con: 14, int: 3, wis: 10, cha: 5 },
+      traits: [{ name: trait, description: 'It senses its prey.' }],
+      actions: [{ name: 'Gore', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 8 (1d10 + 3) piercing damage.' }] },
+  } });
+
+  beforeAll(async () => {
+    for (const who of WHO) heard[who] = [];
+    const boar = await beastOf(PC_FORM, 14, 'Charge');
+    const hound = await beastOf(NPC_FORM, NPC_FORM_AC, NPC_FORM_TRAIT);
+    creatures.push(boar.id, hound.id);
+    expect(await ask('gm', 'character.form.start', { characterId: wizardId, creatureId: boar.id, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'character.form.start', { characterId: npcId, creatureId: hound.id, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    await until(() => MEMBERS.every((who) => of(who, 'character.form.started').length > 0), 'the PC\'s form on every member\'s socket');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    for (const characterId of [wizardId, npcId]) await ask('gm', 'character.form.revert', { characterId });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: { in: [wizardId, npcId] } } });
+    await prisma.creatureTemplate.deleteMany({ where: { id: { in: creatures } } });
+  });
+
+  it('answers the owner and the GM the PC\'s page with a way to revert, every other member the page without one', async () => {
+    for (const who of WHO) {
+      const page = await view(who, wizardId);
+      expect({ who, page }).toMatchObject({ who, page: { ok: true, canRevert: who === 'alice' || who === 'gm', view: { ac: 14, attacks: [{ name: 'Gore' }] } } });
+    }
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('refuses %s a Revert of a PC that is not theirs', async (who) => {
+    expect(await ask(who, 'character.form.revert', { characterId: wizardId })).toMatchObject({ ok: false });
+  });
+
+  it('answers the GM the NPC\'s page, with the sentinels the checks below look for', async () => {
+    const page = await view('gm', npcId);
+    expect(page).toMatchObject({ ok: true, canRevert: true, view: { ac: NPC_FORM_AC } });
+    expect(JSON.stringify(page)).toContain(NPC_FORM_TRAIT);
+    expect(JSON.stringify(heard.gm)).toContain(NPC_FORM);
+  });
+
+  it.each(MEMBERS)('%s sees only the NPC\'s token: no page, no form, no name, no Armor Class, no trait of it', async (who) => {
+    expect(await view(who, npcId)).toEqual({ ok: false, error: 'Character not found' });
+    expect(await ask(who, 'character.form.revert', { characterId: npcId })).toMatchObject({ ok: false });
+    await barrier();
+    for (const w of WHO) stretch[w] = [...heard[w]];
+    const all = JSON.stringify(stretch[who]);
+    for (const text of [NPC_FORM, NPC_FORM_TRAIT, `"ac":${NPC_FORM_AC}`, npcId, NPC_NAME]) expect(all).not.toContain(text);
+  });
+});
+
+/**
  * Found by this sweep (2026-12-19) and fixed in #447: a GM trigger's or zone's save on a plain creature (a stat block, no
  * sheet) was rolled in the open, its save bonus in the expression ("1d20+23") and the trigger's DC in the label
  * ("Glyph · DC 27"), with `playersSeeTargetNumbers` off. services/effectClock.ts rollRowSave now makes it secret, the GM's

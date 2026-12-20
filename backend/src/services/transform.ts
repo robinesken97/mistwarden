@@ -25,6 +25,10 @@
  *   new row with no clock and no concentration, with the spell's level, which
  *   Dispel Magic, End by hand and Revert end.
  *
+ * - A copy of the creature (`hp.form.creature`): a creature deleted from the
+ *   library while the form runs leaves the form whole, its values read from
+ *   the copy (formCreatureOf).
+ *
  * Sends: `character.form.started { characterId, name, source, permanent? }`
  * and `character.form.ended { characterId, name, reason }` to those who may read
  * the character's hit points (services/sheetHp.ts emitToSheetHpReaders: a
@@ -50,6 +54,9 @@ import {
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { heldEffectsOn } from '../utils/sheetConditions';
+import { extractAssetId } from '../utils/asset-urls';
+import { canReadAssetById } from './permissions';
 import { TokenSizeSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
@@ -74,8 +81,19 @@ export interface StoredForm {
   permanent?: true;
   /** A spell's level, for the row a lasting form keeps (Dispel Magic checks it). */
   spellLevel?: number;
+  /**
+   * The creature as the library had it when the form began: what the form reads where the library no longer has it
+   * (deleted while the form runs, formCreatureOf). Absent on a form begun before it was kept, or too large to keep.
+   */
+  creature?: StoredCreature;
   looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
+
+/** The creature a form keeps (StoredForm.creature). */
+export interface StoredCreature { challengeRating: string | null; creatureType: string | null; statBlock: unknown; imageUrl: string | null }
+
+/** The most of a stat block a form keeps on the sheet, as JSON: a stat block from the library is far smaller. */
+const STORED_CREATURE_MAX = 64 * 1024;
 
 /** A character row as sent again. */
 type SentCharacter = Pick<Character, 'id' | 'userId' | 'gameSystem' | 'data'>;
@@ -274,9 +292,11 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
         },
       });
     }
+    const kept: StoredCreature = { challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock, imageUrl: creature.imageUrl };
     const form: StoredForm = {
       creatureId: creature.id, name: creature.name, current: maximum, maximum, source: { kind: data.source.kind, name: sourceName }, mind: rule.mind,
-      ...(effectId && { effectId }), ...(rule.permanentAfterFull && { permanentAfterFull: true }), ...(spellLevel !== undefined && { spellLevel }), looks,
+      ...(effectId && { effectId }), ...(rule.permanentAfterFull && { permanentAfterFull: true }), ...(spellLevel !== undefined && { spellLevel }),
+      ...(JSON.stringify(kept).length <= STORED_CREATURE_MAX && { creature: kept }), looks,
     };
     const s = rec(sheet);
     const updated = await tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form } }) } });
@@ -284,7 +304,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   });
   if (!outcome.ok) return outcome;
 
-  const view = formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
+  const view = (await formViewOf(outcome.updated.data, await effectsOn(campaignId, character.id, gm))) ?? formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: outcome.form, view };
@@ -302,10 +322,15 @@ const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g, (c) =>
 export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true } });
   if (!character) return refuse('Character not found');
-  if (member.role !== 'GM' && character.userId !== member.userId) return refuse('You can only revert your own character');
-  const ended = await endForm(io, member.campaignId, characterId, 'revert');
-  return ended ? { ok: true } : refuse('The character is in no form');
+  if (!mayRevert(member, character)) return refuse('You can only revert your own character');
+  // A form already ended (0 hit points, its time, another Revert) is the shape asked for: nothing to do, and no error.
+  await endForm(io, member.campaignId, characterId, 'revert');
+  return { ok: true };
 }
+
+/** Who may end a character's form by choice: its owner and the GM, never a spectator (as handlers/transform.ts refuses one). */
+const mayRevert = (member: FormMember, character: { userId: string }): boolean =>
+  member.role !== 'SPECTATOR' && (member.role === 'GM' || character.userId === member.userId);
 
 /**
  * End the character's form: off the sheet, its row ended, its tokens as they
@@ -441,26 +466,64 @@ export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: strin
 /** Whether a row of the table's effects times a form. */
 export const isFormRow = (row: { effect: unknown }): boolean => rec(row.effect).form === true;
 
-/** The form's values over the sheet, for the owner and the GM: null without a form or its creature. */
-export async function viewForm(member: FormMember, characterId: string): Promise<FormOutcome<{ form: StoredForm | null; view: FormView | null; remainingRounds: number | null }>> {
+/** What `character.form.view` answers: the form, its page (FormView), the rounds left on its row, its picture, whether the viewer may revert. */
+export type FormPage = {
+  form: StoredForm | null;
+  view: FormView | null;
+  /** The rounds left on the row that times it; null for a form with no clock (a lasting True Polymorph). */
+  remainingRounds: number | null;
+  /** The creature's picture where the app serves it to this viewer (services/permissions.ts canReadAsset), else null. */
+  picture: string | null;
+  /** The viewer may end the form (revertForm): the owner and the GM. */
+  canRevert: boolean;
+};
+
+/**
+ * The form's page over the sheet, for whoever reads the sheet whole (services/sheetHp.ts sheetReadRule: the GM, the
+ * owner, every member for a PC, a player handed the creature to play); anyone else is told the character is not there.
+ * Without a form, all null: the sheet's own page. Its Armor Class counts the effects on the character the viewer is
+ * shown (a hidden one the GM's alone).
+ */
+export async function viewForm(member: FormMember, characterId: string): Promise<FormOutcome<FormPage>> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, data: true } });
   if (!character) return refuse('Character not found');
   const reader = { userId: member.userId, role: member.role };
   if (!(await sheetReadRule(member.campaignId, [character], [reader])).whole(reader, character)) return refuse('Character not found');
+  const canRevert = mayRevert(member, character);
   const form = formOf(character.data);
-  if (!form) return { ok: true, form: null, view: null, remainingRounds: null };
+  if (!form) return { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert };
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
-  return { ok: true, form, view: await formViewOf(character.data), remainingRounds: row?.remainingRounds ?? null };
+  const view = await formViewOf(character.data, await effectsOn(member.campaignId, character.id, member.role === 'GM'));
+  return { ok: true, form, view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member.userId, character.data), canRevert };
+}
+
+/** The table's effects on a character a viewer is shown: every one for the GM, none hidden for anyone else (services/effects.ts projectEffects). */
+async function effectsOn(campaignId: string, characterId: string, gm: boolean): Promise<Effect[]> {
+  return (await heldEffectsOn(prisma, campaignId, { characterId })).filter((h) => gm || !h.hidden).map((h) => h.effect);
+}
+
+/** The picture of the form's creature where the app serves it to `userId` (an asset they may read), else null. */
+async function pictureFor(userId: string, sheet: unknown): Promise<string | null> {
+  const form = formOf(sheet);
+  if (!form) return null;
+  const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
+  const url = row ? row.imageUrl : form.creature?.imageUrl ?? null;
+  const assetId = extractAssetId(url);
+  return url && assetId && (await canReadAssetById(assetId, userId, false)) ? url : null;
 }
 
 /**
  * The values of the form a sheet is in (its Armor Class and saves for combat events and saves, services/combatEvents.ts,
- * effectClock.ts saveRoller), its creature read from the library; null outside a form or where its creature is gone.
+ * effectClock.ts saveRoller; the form's page, viewForm), its creature read from the library or the form's copy; null
+ * outside a form or where neither has it. Its Armor Class counts what of the sheet still counts (formSheetModifiers)
+ * and the table's effects `applied` on the character, as a creature's stat block does.
  */
-export async function formViewOf(sheet: unknown): Promise<FormView | null> {
+export async function formViewOf(sheet: unknown, applied: readonly Effect[] = []): Promise<FormView | null> {
   const form = formOf(sheet);
   const creature = await formCreatureOf(sheet);
-  return form && creature ? formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet)) : null;
+  if (!form || !creature) return null;
+  const mods = [...formSheetModifiers(sheet, form.mind), ...collectModifiers({ applied })];
+  return formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet), mods);
 }
 
 /**
@@ -473,10 +536,15 @@ export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind']): So
   return collectModifiers({ sheet }).filter((m) => m.source.kind === 'manual' || (mind === 'own' && m.source.kind !== 'item'));
 }
 
-/** The library creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind; null outside a form or where it is gone. */
+/**
+ * The creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind: the library's,
+ * else the copy the form kept of it (a creature deleted while the form runs); null outside a form or where neither has it.
+ */
 export async function formCreatureOf(sheet: unknown): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
   const form = formOf(sheet);
   if (!form) return null;
   const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
-  return creature && { ...creature, mind: form.mind };
+  if (creature) return { ...creature, mind: form.mind };
+  const kept = form.creature;
+  return kept ? { name: form.name, challengeRating: kept.challengeRating, creatureType: kept.creatureType, statBlock: kept.statBlock, mind: form.mind } : null;
 }

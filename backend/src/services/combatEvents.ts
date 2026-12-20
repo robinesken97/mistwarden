@@ -292,11 +292,7 @@ const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campa
 async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
-  const inForm = sheet && formOf(sheet.data);
-  if (inForm) {
-    const form = await formViewOf(sheet.data);
-    return form?.ac == null ? null : npcStatValue({ ac: form.ac }, 'ac', [...formSheetModifiers(sheet.data, inForm.mind), ...collectModifiers({ applied: held })])?.value ?? null;
-  }
+  if (sheet && formOf(sheet.data)) return (await formViewOf(sheet.data, held))?.ac ?? null;
   if (sheet) return fifthEditionArmorClass(sheet.data, collectModifiers({ sheet: sheet.data, applied: held })).value ?? null;
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
 }
