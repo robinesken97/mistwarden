@@ -227,3 +227,44 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(event, player({ controlsActor: true }))).not.toBeNull();
   });
 });
+
+// Added for Mistwarden on 2026-12-20: the name of a creature the viewer is not sent (services/dice.ts names rolls alike).
+describe('projectCombatEvent: a creature the viewer is not sent', () => {
+  const owl = { tokenId: 'owl', mapId: 'm', name: 'Unknown creature', realName: 'Pellow' };
+  const byOwl = (): CombatEvent => ({ ...attack(), actor: owl, turn: null, targets: [{ creature: creature('pc', 'Aldra'), outcome: 'hit' }] });
+
+  it('names an obscured creature to its controller only where their map sends them its token', () => {
+    const sent = (tokenIds: string[]) => projectCombatEvent(byOwl(), player({ seen: seen(tokenIds, ['owl']), controlsActor: true }))!.actor;
+    expect(sent(['pc', 'owl'])).toMatchObject({ name: 'Pellow' });
+    expect(sent(['pc'])).toMatchObject({ name: 'Unknown creature' });
+    expect(JSON.stringify(sent(['pc']))).not.toContain('Pellow');
+  });
+
+  it('keeps the name of a player character every member reads, masked: actor, turn, target and reaction, never its token id', () => {
+    const pc = creature('bob', 'Brannoc');
+    const event: CombatEvent = {
+      ...attack(), actor: pc, turn: pc,
+      targets: [{ creature: pc, outcome: 'hit' }, { creature: creature('pc', 'Aldra'), outcome: 'hit', reactions: [{ name: 'Parry', by: pc }] }],
+    };
+    const viewer = player({ seen: seen(['pc'], ['pc']), controlsActor: false, readByAll: (id) => id === 'bob' });
+    const sent = projectCombatEvent(event, viewer)!;
+    expect(sent.actor).toEqual({ masked: true, name: 'Brannoc' });
+    expect(sent.turn).toEqual({ masked: true, name: 'Brannoc' });
+    // A target they are not sent is left out for anyone but the actor's player, as before.
+    expect(sent.targets.map((t) => t.creature)).toEqual([expect.objectContaining({ tokenId: 'pc', name: 'Aldra' })]);
+    expect(sent.targets[0].reactions?.[0].by).toEqual({ masked: true, name: 'Brannoc' });
+    // A target the actor's player is not sent: masked, under its name where every member reads its sheet.
+    const own = projectCombatEvent(event, player({ seen: seen(['pc'], ['pc']), controlsActor: true, readByAll: (id) => id === 'bob' }))!;
+    expect(own.targets.map((t) => t.creature)).toEqual([{ masked: true, name: 'Brannoc' }, expect.objectContaining({ tokenId: 'pc', name: 'Aldra' })]);
+    expect(JSON.stringify(sent)).not.toContain('"bob"');
+  });
+
+  it('keeps "Unknown creature" for a player character whose token may not be named (hidden, obscured, name hidden, spirit)', () => {
+    const pc = { tokenId: 'bob', mapId: 'm', name: 'Unknown creature', realName: 'Brannoc' };
+    const event: CombatEvent = { ...attack(), actor: pc, turn: pc, targets: [{ creature: creature('pc', 'Aldra'), outcome: 'hit' }] };
+    const sent = projectCombatEvent(event, player({ seen: seen(['pc'], ['pc']), readByAll: (id) => id === 'bob' }))!;
+    expect(sent.actor).toEqual({ masked: true, name: 'Unknown creature' });
+    expect(sent.turn).toEqual({ masked: true, name: 'Unknown creature' });
+    expect(JSON.stringify(sent)).not.toContain('Brannoc');
+  });
+});
