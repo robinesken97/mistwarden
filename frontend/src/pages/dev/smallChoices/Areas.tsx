@@ -57,7 +57,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
 /** Who is hit: today the creature's centre inside the outline; proposed, any one of the squares it stands on counted. */
 type Rule = 'centre' | 'any';
 type Cre = { name: string; col: number; row: number; size: 1 | 2 | 3; friendly?: boolean };
-interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string; cells?: CellRule }
+interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string; cells?: CellRule; strongLine?: boolean }
 /** Round 3 (20.12.): V = the complete square around the shape (whole grid squares), Z = only the squares whose middle lies in the shape. */
 type Variant = 'V' | 'Z' | 'H';
 
@@ -432,6 +432,11 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
           ctx.strokeStyle = light ? rgbaOf(shade(st.stroke, 0.5), 1) : lighten(st.stroke, 0.7, 1); ctx.lineWidth = 2 / zoom; ctx.stroke(path);
         });
       }
+      if (scene.strongLine) {
+        // Round 5: the aura's circle line is drawn stronger than the app's grey one, so the radius reads; page-only.
+        const o = areaPath(scene.area, frame).outline;
+        if (o.kind === 'circle') { ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.lineWidth = 2 / zoom; ctx.beginPath(); ctx.arc(o.centre.x, o.centre.y, o.radius, 0, Math.PI * 2); ctx.stroke(); }
+      }
       areas.forEach((ar, i) => drawLabel(ctx, { ...scene, area: ar }, frame, variant ? shown[i] : keys, zoom, list));
       for (const c of list) {
         const m = middleOf(c.col + (c.size - 1) / 2, c.row + (c.size - 1) / 2, cell);
@@ -614,7 +619,7 @@ const cre = (name: string, c: number[], frame: AreaFrame, size: 1 | 2 | 3 = 1, f
 const parse = (set: Iterable<string>) => [...set].map((k) => k.split(',').map(Number));
 
 /** Four creatures, found by the page: Wolf in a square the middle rule hits, Gnoll in one only the touch rule adds, Imp in the box but not hit, Scout well outside. */
-function withTokens5(s: Scene, cells: CellRule): Scene {
+function withTokens5(s: Scene, cells: CellRule, clear = false): Scene {
   const frame = frameOf(s.cols, s.rows, s.cell);
   const mid = (list: number[][]) => list.reduce((m, [x, y]) => ({ x: m.x + x / list.length, y: m.y + y / list.length }), { x: 0, y: 0 });
   const centre = counted(s.area, frame), touch = cellsBy(s.area, frame, 'touch'), box = boxCells(s.area, frame);
@@ -622,7 +627,17 @@ function withTokens5(s: Scene, cells: CellRule): Scene {
   const d = (c: number[]) => Math.hypot(c[0] - m.x, c[1] - m.y);
   const first = (list: number[][], score: (c: number[]) => number) => [...list].sort((a, b) => score(a) - score(b))[0];
   const wolf = first(parse(centre), d);
-  const gnoll = first(parse(touch).filter(([x, y]) => !centre.has(`${x},${y}`)), (c) => d(c) + (Math.abs(c[0] - wolf[0]) + Math.abs(c[1] - wolf[1]) < 2 ? 50 : 0));
+  const { outline } = areaPath(s.area, frame), gs = frame.gridSize;
+  /** How clearly a square is outside by its middle and cut by the outline: the smaller of (distance of its middle from the outline / 0.3 square) and (share covered / 25 %). */
+  const clarity = ([x, y]: number[]) => {
+    const px = x * gs + gs / 2, py = (frame.height - 1 - y) * gs + gs / 2, pts = polyOf(outline);
+    const out = pts ? Math.min(...pts.map((a, i) => { const b = pts[(i + 1) % pts.length]; const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - a.x - t * dx, py - a.y - t * dy); })) : 0;
+    let n = 0;
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if (pointInArea(outline, { x: x * gs + ((i + 0.5) / 20) * gs, y: (frame.height - 1 - y) * gs + ((j + 0.5) / 20) * gs })) n++;
+    return Math.min(out / gs / 0.3, n / 400 / 0.25);
+  };
+  const rim = parse(touch).filter(([x, y]) => !centre.has(`${x},${y}`));
+  const gnoll = clear ? first(rim, (c) => -clarity(c)) : first(rim, (c) => d(c) + (Math.abs(c[0] - wolf[0]) + Math.abs(c[1] - wolf[1]) < 2 ? 50 : 0));
   const imp = first(parse(box).filter(([x, y]) => !touch.has(`${x},${y}`)), (c) => -d(c));
   const near = new Set<string>();
   for (const [x, y] of parse(box)) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.add(`${x + dx},${y + dy}`);
@@ -651,9 +666,9 @@ function gross5(): Scene {
 function auraScenes(): [Scene, Scene] {
   const s = mk(9, 9, 52), frame = frameOf(s.cols, s.rows, s.cell);
   const at = [4, 4];
-  const aura: Scene = { id: 'aura5', title: 'Aura', note: '', ...s, cells: 'centre',
+  const aura: Scene = { id: 'aura5', title: 'Aura', note: '', ...s, cells: 'centre', strongLine: true,
     area: area({ shape: 'sphere', sizeFt: 10, exact: true, anchorX: (at[0] + 0.5) * s.cell, anchorY: (frame.height - 1 - at[1] + 0.5) * s.cell, element: 'none', effect: 'aura', label: 'Aura of Protection', followTokenId: 't', damage: null, damageType: null, saveAbility: null, saveDc: null }),
-    creatures: [cre('Paladin', at, frame, 1, true), cre('Wolf', [at[0] + 2, at[1]], frame), cre('Imp', [at[0] - 1, at[1] + 1], frame), cre('Gnoll', [at[0] - 2, at[1] - 1], frame), cre('Scout', [at[0] + 1, at[1] - 3], frame)] };
+    creatures: [cre('Paladin', at, frame, 1, true), cre('Wolf', [at[0] + 1, at[1]], frame), cre('Imp', [at[0] - 1, at[1] + 1], frame), cre('Gnoll', [at[0] - 2, at[1] - 1], frame), cre('Scout', [at[0] + 1, at[1] - 3], frame)] };
   const c = mk(9, 9, 52);
   const cone: Scene = { id: 'breath5', title: 'Breath Weapon', note: '', ...c, cells: 'touch', area: A({ shape: 'cone', sizeFt: 15, angle: 0.43, label: 'Breath Weapon' }, c.cell, [1.5, 3.5]) };
   const cf = frameOf(c.cols, c.rows, c.cell), t = cellsBy(cone.area, cf, 'touch'), ctr = counted(cone.area, cf);
@@ -666,8 +681,8 @@ const R5SCENE: Record<string, () => Scene> = {
   fireball: () => withTokens5(fireballX(), 'touch'),
   'fireball-heute': () => withTokens5(fireballX(), 'centre'),
   'fireball-aus': () => withTokens5(fireballX(), 'touch'),
-  kegel: () => withTokens5(coneScene(), 'touch'),
-  'kegel-heute': () => withTokens5(coneScene(), 'centre'),
+  kegel: () => withTokens5(coneScene(), 'touch', true),
+  'kegel-heute': () => withTokens5(coneScene(), 'centre', true),
   linie: () => withTokens5(lineSlant12(), 'touch'),
   'linie-heute': () => withTokens5(lineSlant12(), 'centre'),
   gross: gross5,
