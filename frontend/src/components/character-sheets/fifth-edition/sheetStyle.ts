@@ -180,6 +180,6 @@ export const VITAL_UNIT = 'text-base @max-[8.5rem]/vt:text-sm font-normal text-i
 export const VITAL_NOTE = 'mt-3 w-full text-xs leading-4 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 /** The Hit Points tile's bar under the figures, and its fill (the share of the maximum left). */
-export const VITAL_HP_BAR = 'mt-3 @min-[45rem]:mt-2 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10';
+export const VITAL_HP_BAR = 'mt-3 h-1.25 @min-[45rem]:h-1 w-4/5 rounded-full bg-ink/10';
 export const VITAL_HP_FILL = 'h-1.25 @min-[45rem]:h-1 rounded-full bg-success';
 
