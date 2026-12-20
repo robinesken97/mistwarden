@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { extractCharacterHp, hpInPlay, sameCharacterHp } from '../characterHp';
+import { currentHpInPlay, extractCharacterHp, hpInPlay, readFormHp, sameCharacterHp } from '../characterHp';
 import { RETIRED_GAME_SYSTEM } from '../../__tests__/helpers/retiredGameSystem';
 
 const OLD_HORROR_D100_SHEET: unknown = JSON.parse(
@@ -109,8 +109,11 @@ describe('a form (Wild Shape, Polymorph)', () => {
     expect(extractCharacterHp('FIFTH_EDITION', inForm)).toEqual({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } });
   });
 
-  it('takes a form with no current as full, and ignores one with no positive maximum', () => {
-    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { maximum: 11 } } })?.form).toEqual({ current: 11, max: 11 });
+  it('ignores a form with no current or no positive maximum, as damage does (services/transform.ts formOf)', () => {
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { maximum: 11 } } })).toEqual({ current: 30, max: 40, temp: 0 });
+    expect(readFormHp({ maximum: 11 })).toBeNull();
+    expect(readFormHp({ current: 5 })).toBeNull();
+    expect(readFormHp({ current: 5, maximum: 11 })).toEqual({ current: 5, max: 11 });
     expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { current: 5, maximum: 0 } } })).toEqual({ current: 30, max: 40, temp: 0 });
     expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: 'Wolf' } })).toEqual({ current: 30, max: 40, temp: 0 });
   });
@@ -122,6 +125,14 @@ describe('a form (Wild Shape, Polymorph)', () => {
   it('puts the form\'s hit points in play, temporary hit points as they are; without one the own', () => {
     expect(hpInPlay({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } })).toEqual({ current: 7, max: 11, temp: 3 });
     expect(hpInPlay({ current: 30, max: 40, temp: 3 })).toEqual({ current: 30, max: 40, temp: 3 });
+  });
+
+  it('reads the current hit points in play off a sheet\'s block: the form\'s while it has one, else the own', () => {
+    expect(currentHpInPlay({ current: 0, maximum: 40, form: { current: 7, maximum: 11 } })).toBe(7);
+    expect(currentHpInPlay({ current: 12, maximum: 40 })).toBe(12);
+    expect(currentHpInPlay({ current: 12, maximum: 40, form: { maximum: 11 } })).toBe(12);
+    expect(currentHpInPlay({ maximum: 40 })).toBeNull();
+    expect(currentHpInPlay(null)).toBeNull();
   });
 
   it('counts a form taken, changed or ended as a change of hit points', () => {

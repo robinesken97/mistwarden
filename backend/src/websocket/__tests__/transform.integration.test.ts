@@ -384,6 +384,45 @@ describe('the hit points the bars read', () => {
   });
 });
 
+/**
+ * Death saves in a form taken at 0 (Polymorph may be: SRD 5.1 gives the form's hit points to the target): while the form
+ * has hit points, those are the ones in play, so no death save is made; a death save applied in it (a proposal from
+ * before) sends the hit points with the form's beside them, so the bars keep showing the form.
+ */
+describe('death saves in a form', () => {
+  const atZero = async () => {
+    await reset();
+    const sheet = (await sheetOf(druid)) as unknown as Record<string, unknown>;
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: { current: 0, maximum: 27, temporary: 0 }, deathSaves: { successes: 0, failures: 0 } }) } });
+  };
+  const polymorph = async () => {
+    const started = waitForEvent(gm, 'character.form.started');
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+    await started;
+  };
+  afterEach(() => prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }));
+
+  it('are not made while the form has hit points', async () => {
+    await atZero();
+    await polymorph();
+    const refused = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId: druid });
+    expect((await refused).message).toBe('No death save: the character has hit points');
+  });
+
+  it('applied in the form, send the form\'s hit points beside the own', async () => {
+    await atZero();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'suggest' } } });
+    const proposed = waitForEvent<{ proposals: Array<{ id: string }> }>(gm, 'deathSave.proposals');
+    gm.emit('character.hp.update', { characterId: druid, delta: -1 });
+    const [proposal] = (await proposed).proposals;
+    await polymorph();
+    const applied = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
+    gm.emit('deathSave.accept', { characterId: druid, proposalId: proposal.id });
+    expect((await applied).hp).toEqual({ current: 0, max: 27, temp: 0, form: { current: 11, max: 11 } });
+  });
+});
+
 describe('the initiative order', () => {
   afterEach(() => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [] }));
 

@@ -57,7 +57,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
 import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
-import { extractCharacterHp } from '../utils/characterHp';
+import { extractCharacterHp, readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
@@ -95,7 +95,8 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 /** The form on a sheet, or null. */
 export function formOf(sheet: unknown): StoredForm | null {
   const form = rec(rec(sheet).hp).form;
-  return form && typeof form === 'object' && typeof (form as StoredForm).current === 'number' ? (form as StoredForm) : null;
+  // A form is one by its hit points, as the bars read it (utils/characterHp.ts readFormHp): a current and a positive maximum.
+  return readFormHp(form) ? (form as StoredForm) : null;
 }
 
 /** `sheet` without its form; its own hit points as they are. */

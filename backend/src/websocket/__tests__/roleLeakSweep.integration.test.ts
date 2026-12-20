@@ -780,8 +780,9 @@ describe('the REST reads a page makes on load', () => {
 /**
  * A form's hit points (Mistwarden, 2026-12-20): the bars, their numbers and the party overview show a character's form's
  * hit points (utils/characterHp.ts `form`), so they go out with the hit points, to exactly whom the hit points go. The GM
- * turns the Warden's bar on, so every member is sent its sheet's hit points but not its sheet (services/sheetHp.ts), and
- * polymorphs it and the hidden creature's sheet, which no member reads. A member who reads the Warden's hit points is
+ * turns the Warden's bar on, so every member is sent its sheet's hit points but not its sheet (services/sheetHp.ts),
+ * polymorphs it and the hidden creature's sheet, which no member reads, damages the Warden in its form and gives it
+ * temporary hit points there. A member who reads the Warden's hit points is
  * sent the form's two numbers beside the own ones they were sent already, never what the form is (its creature's name or
  * id, its source); nothing of the hidden one reaches a member; the same after a reload (the roster); and once the forms
  * end, the own hit points alone again.
@@ -790,6 +791,9 @@ describe('a form taken by NPC sheets, one of them shown by its bar', () => {
   const FORM_NAME = `Thornback ${runId}`;
   /** The form's hit points: a member who reads the Warden's hit points reads these too. */
   const FORM_HP = 8871;
+  /** The damage dealt in the form, and the temporary hit points taken in it. */
+  const HIT = 5;
+  const TEMP = 4;
   const formed = {} as Record<Who, Array<[string, unknown]>>;
   const roster = {} as Record<Member, unknown>;
   let creatureId = '';
@@ -834,6 +838,12 @@ describe('a form taken by NPC sheets, one of them shown by its bar', () => {
     }
     const formHpTo = (who: Who) => hpSends(heard[who], npcId).some((p) => (p.hp?.form as { max?: number } | undefined)?.max === FORM_HP);
     await until(() => WHO.every(formHpTo) && of('gm', 'character.form.started').length >= 2, 'the forms\' hit points on every socket');
+    // Damage in the form, then temporary hit points taken in it: each send carries the form's numbers, still nothing more.
+    const lastForm = (who: Who) => hpSends(heard[who], npcId).at(-1)?.hp;
+    sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -HIT });
+    await until(() => WHO.every((who) => (lastForm(who)?.form as { current?: number } | undefined)?.current === FORM_HP - HIT), 'the damage in the form on every socket');
+    sockets.gm.emit('character.hp.temporary', { characterId: npcId, temporary: TEMP });
+    await until(() => WHO.every((who) => lastForm(who)?.temp === TEMP), 'the temporary hit points in the form on every socket');
     // A reload: what the roster answers each member, the form's hit points among them.
     for (const who of MEMBERS) {
       const agent = request.agent(app);
@@ -866,10 +876,13 @@ describe('a form taken by NPC sheets, one of them shown by its bar', () => {
 
   it.each(MEMBERS)('%s reads the Warden\'s form\'s two numbers beside the own ones, and never what the form is', (who) => {
     const sent = hpSends(formed[who], npcId);
-    // The bar's send, the form's start, its end: the form's two numbers on the second alone.
-    expect(sent.map((p) => p.hp?.form ?? null)).toEqual([null, { current: FORM_HP, max: FORM_HP }, null]);
-    // The own hit points beside them are those the bar sent before the form: the sheet's, unchanged.
-    for (const p of sent) expect(p.hp).toMatchObject(own);
+    // The bar's send, the form's start, damage in it, temporary hit points taken in it, its end: the form's two numbers on
+    // the sends while it stands, none before and after.
+    const inForm = { current: FORM_HP - HIT, max: FORM_HP };
+    expect(sent.map((p) => p.hp?.form ?? null)).toEqual([null, { current: FORM_HP, max: FORM_HP }, inForm, inForm, null]);
+    // The own hit points beside them are those the bar sent before the form: the sheet's, unchanged; the temporary ones the character's.
+    for (const p of sent) expect(p.hp).toMatchObject({ current: own.current, max: own.max });
+    expect(sent.map((p) => p.hp?.temp)).toEqual([own.temp, own.temp, own.temp, TEMP, TEMP]);
     expect(formEvents(formed[who], npcId).map(([e, p]) => [e, p])).toEqual([['character.form.started', { characterId: npcId }], ['character.form.ended', { characterId: npcId }]]);
     const all = JSON.stringify(formed[who]);
     for (const text of [FORM_NAME, creatureId, 'Polymorph', NPC_NAME]) expect({ text, found: all.includes(text) }).toEqual({ text, found: false });
@@ -886,7 +899,7 @@ describe('a form taken by NPC sheets, one of them shown by its bar', () => {
     for (const text of [FORM_NAME, creatureId, 'Polymorph', hiddenSheetId]) expect({ text, found: all.includes(text) }).toEqual({ text, found: false });
     const sheets = (roster[who] as { tokenSheets?: Array<{ id: string; hp: Record<string, unknown> | null }> }).tokenSheets ?? [];
     expect(sheets.map((t) => t.id)).toEqual([npcId]);
-    expect(sheets[0].hp).toEqual({ ...own, form: { current: FORM_HP, max: FORM_HP } });
+    expect(sheets[0].hp).toEqual({ current: own.current, max: own.max, temp: TEMP, form: { current: FORM_HP - HIT, max: FORM_HP } });
   });
 });
 

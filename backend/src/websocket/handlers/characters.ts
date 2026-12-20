@@ -14,6 +14,7 @@ import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
 import { toJson } from '../../utils/prisma-json';
+import { currentHpInPlay } from '../../utils/characterHp';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
@@ -337,7 +338,8 @@ function takeTemporaryHp(
 function noDeathSaveNeeded(stored: unknown): string | null {
   const sheet = stored as CharacterHpData;
   if (typeof sheet?.hp?.maximum !== 'number') return 'Character does not have HP tracking';
-  if ((typeof sheet.hp.current === 'number' ? sheet.hp.current : sheet.hp.maximum) > 0) return 'No death save: the character has hit points';
+  // In a form its hit points are the ones in play (utils/characterHp.ts): none is made while it stands.
+  if ((currentHpInPlay(sheet.hp) ?? sheet.hp.maximum) > 0) return 'No death save: the character has hit points';
   const { dead, stable } = deathSaveStatus(sheet.deathSaves, (sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
   if (dead) return 'No death save: the character is dead';
   if (stable) return 'No death save: the character is stable';
@@ -352,7 +354,7 @@ function noDeathSaveNeeded(stored: unknown): string | null {
 async function applyDeathSave(
   characterId: string,
   stepOrTake: DeathSaveStep | ((tx: Prisma.TransactionClient) => Promise<DeathSaveStep | null>),
-): Promise<Refusal | { hp: { current: number; max: number; temp: number }; deathSave: DeathSaveChange; step: DeathSaveStep }> {
+): Promise<Refusal | { hp: { current: number; max: number; temp: number; form?: { current: number; max: number } }; deathSave: DeathSaveChange; step: DeathSaveStep }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     // A proposal is taken in the transaction that applies it: taken and applied together, or neither.
@@ -378,7 +380,8 @@ async function applyDeathSave(
     if (!deathSave) return { error: 'Nothing to apply: the character has moved on since' };
     const current = deathSave.regainsHitPoint ? 1 : before;
     await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed }) } });
-    return { hp: { current, max, temp }, deathSave, step };
+    // A form keeps its hit points: sent beside the own ones (a save applied in it, from a proposal made before).
+    return { hp: { current, max, temp, ...formHp(formOf(sheet)) }, deathSave, step };
   });
 }
 
