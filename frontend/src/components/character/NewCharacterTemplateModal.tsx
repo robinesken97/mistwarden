@@ -12,7 +12,7 @@ import { FileText } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Block } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
@@ -112,11 +112,11 @@ export default function NewCharacterTemplateModal({
         </>
       }
     >
+      <ModalLead>
+        Templates are visible to everyone on this instance. Anyone can copy one into a character
+        of their own; only you can edit or remove it.
+      </ModalLead>
       <div className="space-y-4">
-        <p className="text-sm text-ink-secondary">
-          Templates are visible to everyone on this instance. Anyone can copy one into a character
-          of their own; only you can edit or remove it.
-        </p>
 
         <Block>
           <Field label="Template name" required error={error}>
