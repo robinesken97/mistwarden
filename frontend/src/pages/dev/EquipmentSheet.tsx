@@ -105,6 +105,9 @@ const effectOn = (id: string, name: string, modifiers: unknown[]): EffectView =>
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
 /** The six vital tiles in the states a sheet can reach; reached by ?state= only. */
 const TILE_SAMPLES: Sample[] = [
+  { id: 'caster', caption: 'A wizard: the Spells tab of the sheet (the section heads)', inventory: KNIGHT, data: { class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], spellcasting: {
+    ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
+    spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }, { name: 'Hold Person', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] } } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
     { name: 'Action Surge', description: 'One extra action on your turn.', origin: { kind: 'class', owner: 'Fighter', level: 2 } },

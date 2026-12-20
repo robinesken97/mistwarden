@@ -304,7 +304,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
         <SheetHead icon={Backpack} count={weightNote} end={
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
           display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" /><span className={cn(CAP, '@max-[22rem]:sr-only')}>{SORT_LABELS[sort]}</span></span>}
-          className="-my-[1.03rem] -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
+          className="-my-[calc((2.75rem-round(down,1cap,1px))/2)] -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
         }>Inventory</SheetHead>

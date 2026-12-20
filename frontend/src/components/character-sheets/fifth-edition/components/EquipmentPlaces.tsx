@@ -11,7 +11,7 @@
 // ============================================
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Minus, Shirt, X } from 'lucide-react';
+import { AlertTriangle, Minus, Package, X } from 'lucide-react';
 import type { FifthEditionAttack as Attack, FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import {
@@ -295,7 +295,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
 
   return (
     <section ref={root} data-equipment-places="" data-head-ctx="flat" className="sheet-ends-in-rows flex flex-col">
-      <SheetHead icon={Shirt} end={<WarningPill warnings={warnings} />}>Equipment</SheetHead>
+      <SheetHead icon={Package} end={<WarningPill warnings={warnings} />}>Equipment</SheetHead>
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title's line (index.css .sheet-title + *); empty, it adds nothing. */}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote ? CAP : 'mt-0!')}>{live?.equipNote}</p>
       <div className={live?.equipNote ? 'mt-6' : 'mt-3'}>

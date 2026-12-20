@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { AlertTriangle, Box, Check, Eye, ListChecks, Minus, Pencil, Plus, X } from 'lucide-react';
+import { AlertTriangle, Box, Check, Eye, Minus, NotebookPen, Pencil, Plus, Target, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -865,7 +865,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={SHEET_COLUMN}>
           {skills && (
             <section className="sheet-ends-in-skills">
-              <SheetHead icon={ListChecks}>All skills</SheetHead>
+              <SheetHead icon={Target}>All skills</SheetHead>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
@@ -949,10 +949,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (data.additionalFeaturesAndTraits?.trim()) parts.push(['Additional features & traits', <p className={cn(SHEET_LINE, 'whitespace-pre-wrap')}>{data.additionalFeaturesAndTraits}</p>]);
     return (
       <section id={notesId} aria-label="Notes" className="rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-4">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <h3 className="[text-box:trim-both_cap_alphabetic] font-body text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent) uppercase">Notes</h3>
-          <HeadButton icon={X} label="Close" onClick={() => setNotesOpen(false)} />
-        </div>
+        <SheetHead icon={NotebookPen} end={<HeadButton icon={X} label="Close" onClick={() => setNotesOpen(false)} />}>Notes</SheetHead>
         {parts.length === 0 ? (
           <p className="text-ink-muted">No biography yet{onEdit ? '. Use Edit to write one.' : ''}</p>
         ) : (
