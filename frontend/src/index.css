@@ -1018,6 +1018,9 @@ select:not([multiple], [size]) {
   content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: rgb(var(--rgb-ink) / 0.18);
 }
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
+/* The sheet's spell row name (16/1.2): from its capitals to its baseline. Safari 17 has no text-box: the same trim out of the 1.2 line box, half of (1 cap - 1.2 em) off each side. */
+.spell-row-name { text-box: trim-both cap alphabetic; }
+@layer components { @supports not (text-box: trim-both cap alphabetic) { .spell-row-name { margin-block: calc((1cap - 1.2em) / 2); } } }
 .row > .row-trail { display: flex; align-items: center; justify-content: flex-end; gap: var(--row-in); min-width: 0; }
 /* A status icon (a check, a lock) in the trailing button slot's column: 44 px wide, the icon centred, so it lines up with a button in the next row. */
 .row-slot { display: grid; place-items: center; width: 2.75rem; flex: none; }
