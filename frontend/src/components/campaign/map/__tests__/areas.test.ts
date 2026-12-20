@@ -266,7 +266,7 @@ describe('the area layer', () => {
   });
 
   it('draws only what this device shows: auras, zones, names, and a dot per area on each token in it (p04)', () => {
-    const shown = { auras: true, zones: true, names: true, dots: true };
+    const shown = { auras: true, zones: true, names: true, dots: true, hits: false };
     const zone = area('none', { id: 'z', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Fog Cloud' });
     const aura = area('none', { id: 'a', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Aura', followTokenId: 'tok' });
     const base = { areas: [zone, aura], frame: frame(), showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
