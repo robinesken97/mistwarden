@@ -1,0 +1,34 @@
+// Added for Mistwarden on 2026-12-20.
+// What a game element named in a calculation is, so one lookup gives it its symbol (components/ui/TermParts.tsx): an item's kind
+// (the library's item symbols), a class feature's class (its symbol until the feature has its own, rules §4). The makers of the terms
+// (rules/fifthEdition.ts, rules/effects/) know the source and say it; a name alone is read here, as the SRD tables know it.
+
+import { srdArmorByName } from '@/utils/rules/fifthEdition';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
+import { mappingKeyParts, srdMappingByName } from '@/utils/rules/effects/srdFeatures';
+import type { ItemKindSymbol } from '@/components/ui/ItemKindIcon';
+
+/**
+ * The library symbol of an item by its name: armor and shield and weapons by the SRD tables, a ring, rod, staff, wand, potion and scroll by their
+ * word, any other magic item a wondrous one.
+ * shortcut: a name, not the row's own `kind`; an effect's source (EffectSource) carries no item kind. Pass the kind once a source does.
+ */
+export function itemKindOf(name: string): ItemKindSymbol {
+  const plain = name.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const armor = srdArmorByName(plain);
+  if (armor) return armor.kind === 'shield' ? 'shield' : 'armor';
+  if (srdWeaponByName(plain)) return 'weapon';
+  const word = /\b(ring|rod|staff|wand|potion|scroll)\b/i.exec(plain)?.[1]?.toLowerCase();
+  return (word as ItemKindSymbol | undefined) ?? 'wondrous';
+}
+
+/**
+ * A feature's symbol source: `class:<name>` for a class feature (its class's symbol), the kind alone (`species`, `background`, `feat`,
+ * `subclass`) for the others, undefined for a name the SRD tables do not know (it then stands as words, and is on the exceptions list).
+ */
+export function featureSourceOf(name: string): string | undefined {
+  const found = srdMappingByName(name, ['class', 'subclass', 'species', 'background', 'feat']);
+  if (!found) return undefined;
+  const { kind, owner } = mappingKeyParts(found.key);
+  return kind === 'class' ? `class:${owner}` : kind;
+}

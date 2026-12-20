@@ -13,6 +13,7 @@ import { rollTarget } from '../../useSheetRolls';
 import { PIP, PIP_ON, CAP, OUT_OF_USE } from '../sheetStyle';
 import { BlockHeader } from '@/components/ui/Block';
 import { SKILL_ICONS } from './skillIcons';
+import type { RollWorkings } from '../../RollWorkings';
 
 interface Skill {
   proficient: boolean;
@@ -20,6 +21,8 @@ interface Skill {
   bonus: number;
   /** How the bonus is made up, for the hover title and the roll menu. */
   breakdown?: string;
+  /** The same as parts with their symbols (RollWorkings). */
+  workings?: RollWorkings;
   /** The skill's ability is the form's while the character is in one: the row rests in the muted ink (`dim`) and, where the Equipment slots rule turns it off, rolls nothing (`off`). */
   rest?: 'dim' | 'off';
 }
@@ -107,7 +110,7 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
       data-skill-row
       className={`${row} cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)`}
       onClick={() => onRoll(expression, purpose)}
-      {...rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown)}
+      {...rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown, undefined, skill.workings)}
     >
       {content}
     </button>

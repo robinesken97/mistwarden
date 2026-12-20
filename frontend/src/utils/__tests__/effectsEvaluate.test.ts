@@ -60,7 +60,7 @@ describe('set: a base of its own against the usual one and against armor', () =>
   });
 
   it('names its terms after the source, the added ability second', () => {
-    expect(fifthEditionArmorClassBreakdown(sheet(), mods(effect('Mage Armor', set(13)))).terms).toEqual([{ label: 'Mage Armor', amount: 13 }, { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }]);
+    expect(fifthEditionArmorClassBreakdown(sheet(), mods(effect('Mage Armor', set(13)))).terms).toEqual([{ label: 'Mage Armor', amount: 13, base: true }, { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }]);
   });
 });
 
@@ -106,7 +106,7 @@ describe('Ring of Protection, an SRD item mapping', () => {
   });
   it('is a term named after the ring, after the save\'s Other', () => {
     expect(fifthEditionSaveBreakdown(sheet({ inventory: [ring()], savingThrows: { dexterity: { otherBonus: 1 } } }), 'dexterity').terms).toEqual([
-      { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Other', amount: 1 }, { label: 'Ring of Protection', amount: 1, kind: 'item' },
+      { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Other', amount: 1 }, { label: 'Ring of Protection', amount: 1, kind: 'item', key: 'ring' },
     ]);
   });
 });
@@ -138,7 +138,7 @@ describe('the other breakdowns take their targets', () => {
 describe('active effects', () => {
   it('read acBase and acBonus through, and their modifiers', () => {
     const data = sheet({ activeEffects: [{ id: 'a', name: 'Mage Armor', acBase: 13 }, { id: 'b', name: 'Shield of Faith', acBonus: 2, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }] }] });
-    expect(fifthEditionArmorClassBreakdown(data).terms).toEqual([{ label: 'Mage Armor', amount: 13 }, { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Shield of Faith', amount: 2, kind: 'effect' }]);
+    expect(fifthEditionArmorClassBreakdown(data).terms).toEqual([{ label: 'Mage Armor', amount: 13, base: true }, { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Shield of Faith', amount: 2, kind: 'effect' }]);
     expect(fifthEditionSaveBreakdown(data, 'charisma').total).toBe(-1 + 1);
   });
   it('are what a breakdown counts when its caller passes nothing', () => {

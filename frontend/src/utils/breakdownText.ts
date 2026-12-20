@@ -2,7 +2,7 @@ import { formatModifier, type Breakdown, type BreakdownTerm } from './rules/fift
 
 /** The terms as one sentence part: "Dexterity +2 + Proficiency +3"; a "Base" term and a die are written without a sign. */
 export function termsText(terms: readonly BreakdownTerm[]): string {
-  return terms.map((term) => (term.kind === 'die' ? term.label : term.label === 'Base' ? `${term.amount}` : `${term.label} ${formatModifier(term.amount)}`)).join(' + ');
+  return terms.map((term) => (term.kind === 'die' ? term.label : term.label === 'Base' ? `${term.amount}` : term.base ? `${term.label} ${term.amount}` : `${term.label} ${formatModifier(term.amount)}`)).join(' + ');
 }
 
 /**

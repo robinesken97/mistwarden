@@ -45,6 +45,7 @@ import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalR
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
 import { RollAppliesBlock, RollTargetBlock, targetOptions, useHeldTarget, useRollTable, type RollTable } from './RollTarget';
+import { RollWorkingsView, type RollWorkings } from './RollWorkings';
 
 export interface RollPoint { clientX: number; clientY: number }
 
@@ -79,6 +80,8 @@ export interface SheetRollPopupProps {
   purpose: string;
   /** How the bonus is made up, shown under the formula. */
   breakdown?: string;
+  /** The same numbers as parts with their symbols (RollWorkings): drawn in place of the sentence, which stays the accessible text. */
+  workings?: RollWorkings;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
   /** The rules on the roll (Mistwarden, 2026-12-14): the mode the app sets, Situation, an attack's Target. Absent: the modes only. */
@@ -191,7 +194,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId, parts }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId, parts }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -307,7 +310,12 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
           onRoll={blocked ? undefined : roll}
         >
           {parts ? <div id={breakdownId} className="lining-nums tabular-nums">{parts}</div>
-            : breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
+            : workings ? (
+              <>
+                {breakdown && <span id={breakdownId} className="sr-only">{breakdown}</span>}
+                <RollWorkingsView workings={workings} />
+              </>
+            ) : breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
         </RollEntry>
         {modes && (
           <ChoiceSegments<RollMode>

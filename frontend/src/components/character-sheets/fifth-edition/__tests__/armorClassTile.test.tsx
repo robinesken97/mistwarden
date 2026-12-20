@@ -30,7 +30,13 @@ describe('Armor Class tile', () => {
     // Worked out and complete is the normal case: no flag, no words.
     expect(tile('Armor Class').querySelector('[data-tile-flag]')).toBeNull();
     await userEvent.click(tile('Armor Class'));
-    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Leather armor 11 + Dexterity 2 + Shield 2 = 15');
+    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Armor Class 15');
+    // In the app's own box (with Done): the stat's symbol and figure first, the armor as the base without a plus, its library symbol, then what is added.
+    const panel = screen.getByRole('group', { name: 'How Armor Class is worked out' });
+    expect(within(panel).getByRole('button', { name: 'Done' })).toBeTruthy();
+    const amounts = [...panel.querySelectorAll('[data-term-amount]')].map((el) => el.textContent);
+    expect(amounts).toEqual(['11', '+2', '+2']);
+    expect(panel.querySelector('[data-term="item"] [style*="mask-image"]')).not.toBeNull();
   });
 
   it('shows a typed number that differs as manual with the computed one, and offers Use computed only to an editor', async () => {
@@ -82,6 +88,6 @@ describe('Speed tile', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ inventory: plate, baseSpeed: 30, speedMode: 'computed', speed: 20 })} />);
     expect(within(tile('Speed')).getByText('20')).toBeTruthy();
     await userEvent.click(tile('Speed'));
-    expect(screen.getByRole('group', { name: 'How Speed is worked out' }).textContent).toContain('Base 30 − Plate (Strength 15) 10 = 20');
+    expect(screen.getByRole('group', { name: 'How Speed is worked out' }).textContent).toContain('Speed 20');
   });
 });
