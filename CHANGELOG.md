@@ -7,6 +7,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (a missed attack waits for nobody)
 - An attack whose targets all miss goes straight to applied, a player's too and whatever the Effects rule: there is nothing for the DM to apply, so no result card waits for "Done". The miss stays in every log; a hit, and a target the server could not decide, still wait for the DM. The Rules tab's Effects note says so.
 
+### Fixed (block heads start on the content line)
+- A block header's icon (Inventory, Equipment) starts with its ink on the content's left line, as the words under it do, where the icon's own air used to put the ink 0.8 to 3.3 px right (2.5 px for the Backpack and the Shield). The icon's ink box is read from its geometry (`ui/inkInset.ts`); the whole head (icon, the 8 px gap, the words) moves left by that inset. The action sheet's rows are not changed yet: the same fix there grows the gap from the icon to the words (see the PR).
+
+### Fixed (the attack request builders)
+- A creature's stat block attack sent as a combat request names its action as a weapon attack names its weapon ("attacks Bob with Scimitar"), masked where the creature is; a versatile weapon held in both hands for a melee attack rolls its two-handed damage line, never by a guess from a missing property.
+
+### Fixed (a versatile weapon thrown from both hands)
+- A versatile weapon held in both hands and thrown (Spear, Trident) sends its one-handed die in a combat request, as SRD 5.1 gives the larger die to a melee attack only; the sheet's row, its one press in melee and its two-handed die for critical hits, Great Weapon Fighting, riders and opportunity attacks stay as they were.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 
