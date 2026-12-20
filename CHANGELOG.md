@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (creature lists in groups, a fixed damage rolls)
+- "Bring everyone here" and Start Combat list creatures under Party, Friendly, Indifferent and Hostile (an empty group left out, one group alone with no head), names sorted inside with numbers as numbers. In "Bring everyone here" a group's head checks and clears its whole group and is checked only while all of it is. Both dialogs are the DM's.
+- A fixed damage ("5 Bludgeoning", Unarmed Strike) has the same square button as the dice entries with its damage type's symbol in it; pressing it puts the number into the log as a damage roll does. Sheet attacks, spell damage and charge use.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

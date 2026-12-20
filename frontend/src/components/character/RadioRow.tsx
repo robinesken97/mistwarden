@@ -35,11 +35,12 @@ interface RadioRowProps extends ChoiceProps {
  * beside a filled row (chosen or hovered) go, as a select row's do (index.css .select-rows). A one-line row is 44 px tall (a pressable row with no ring, index.css ROWS). The check overhangs its slot by 4 px.
  * `scrolls`, a max-height class, makes the list scroll in itself where a dialog cannot (a card in a panel, a short window):
  * it then fades where there is more (ScrollCue) and keeps 4 px of room above and below for the first line's tops and the focus ring.
+ * `groups`: its children are RowGroups, each holding a list of its own, which draw their rows' hairlines, so this one only frames and scrolls them.
  */
-function ChoiceList({ several, label, children, scrolls }: { several?: boolean; label?: string; children: ReactNode; scrolls?: string }) {
+function ChoiceList({ several, label, children, scrolls, groups }: { several?: boolean; label?: string; children: ReactNode; scrolls?: string; groups?: boolean }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
-    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!', scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
+    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', !groups && '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!', scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
       {children}
     </div>
   );
@@ -50,7 +51,7 @@ export function RadioList(props: { label?: string; children: ReactNode; scrolls?
 }
 
 /** The list of CheckRows (several can be chosen): a group named by `label`. */
-export function CheckList(props: { label?: string; children: ReactNode; scrolls?: string }) {
+export function CheckList(props: { label?: string; children: ReactNode; scrolls?: string; groups?: boolean }) {
   return <ChoiceList several {...props} />;
 }
 

@@ -57,6 +57,7 @@ import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 import { dispositionWord } from '@/utils/tokenColours';
+import { groupCreatures } from '@/utils/creatureGroups';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
@@ -1232,31 +1233,37 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         )}
       >
         <ModalLead>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</ModalLead>
-        <RowGroup as="div">
-          {combatState.combatants.map((c) => (
-            <Row
-              key={c.tokenId}
-              // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
-              lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
-              title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
-              pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
-              // The dimmed picture says why, as the list's second line does.
-              line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
-              trailing={(
-                <OnOff
-                  label={`${tokenDisplayName(c)} surprised`}
-                  checked={surprisePick?.has(c.tokenId) ?? false}
-                  onChange={(on) => setSurprisePick((pick) => {
-                    const next = new Set(pick);
-                    if (on) next.add(c.tokenId);
-                    else next.delete(c.tokenId);
-                    return next;
-                  })}
+        {/* Party first, then Friendly, Indifferent and Hostile with their counts (one group alone has no head); the GM's dialog, so the dispositions are theirs to see. */}
+        {(() => {
+          const groups = groupCreatures(combatState.combatants, (c) => ({ type: c.type, disposition: c.disposition, name: tokenDisplayName(c) }));
+          return groups.map((group) => (
+            <RowGroup key={group.key} as="div" title={groups.length > 1 ? group.label : undefined} count={groups.length > 1 ? group.items.length : undefined}>
+              {group.items.map((c) => (
+                <Row
+                  key={c.tokenId}
+                  // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
+                  lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
+                  title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
+                  pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
+                  // The dimmed picture says why, as the list's second line does.
+                  line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
+                  trailing={(
+                    <OnOff
+                      label={`${tokenDisplayName(c)} surprised`}
+                      checked={surprisePick?.has(c.tokenId) ?? false}
+                      onChange={(on) => setSurprisePick((pick) => {
+                        const next = new Set(pick);
+                        if (on) next.add(c.tokenId);
+                        else next.delete(c.tokenId);
+                        return next;
+                      })}
+                    />
+                  )}
                 />
-              )}
-            />
-          ))}
-        </RowGroup>
+              ))}
+            </RowGroup>
+          ));
+        })()}
       </Modal>
 
       {/* Next round: the turns left, passed as Next passes them */}
