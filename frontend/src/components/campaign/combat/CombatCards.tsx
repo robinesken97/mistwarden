@@ -266,8 +266,8 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const hit = decided.filter((t) => t.damage).length;
   const verb = total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
   const ac = event.targets[0]?.ac;
-  // Applied: the rows say "not set" and the hint below says why. An attack's numbers stand in its row, so the note only names the AC.
-  const note = applied ? null : (
+  // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
+  const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
     <>
       {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
       {!event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
@@ -288,7 +288,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       aria-label={`${title}, ${applied ? 'not all set' : 'result'}`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
-      {applied ? <Hint>The creature takes no more effects, or the caster no longer concentrates on the spell.</Hint>
+      {applied ? null
         // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
         : verb === 'Done' ? (event.spell && decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit') ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
           : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
