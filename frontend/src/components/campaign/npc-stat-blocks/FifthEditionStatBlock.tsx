@@ -52,6 +52,8 @@ export interface StatBlockSheetParts {
   actions: (actions: ReactNode, reactions: ReactNode) => ReactNode;
   /** The actions every creature has. */
   standard: ReactNode;
+  /** What stays on the character in a form: its conditions and active effects, the sheet's own blocks. Last in the second column. */
+  state: ReactNode;
   /** `standard` is the long list of a fight's turn: it has the second column to itself. Out of a fight it is one line under the traits. */
   onTurnList: boolean;
 }
@@ -233,6 +235,7 @@ function ActionSection({ title, items, kind, onRoll }: {
   );
 }
 
+const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
 const FACT_ICON = cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
 
 /** The block across a sheet: hit points beside the facts (or the tiles over them), the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
@@ -249,10 +252,12 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
     ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
   ];
+  // A dash is the library's "none" (Languages): it says nothing.
+  const shown = facts.filter((f): f is [string, ReactNode, string] => !!f[2] && f[2] !== '\u2014');
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (
-        <div key={item.name} className="prose-notes text-sm leading-5! text-pretty text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
+        <div key={item.name} className="prose-notes text-sm leading-5! text-ink-muted! [text-box:trim-both_cap_alphabetic] [&_p]:my-0! [&_p]:inline">
           <span className="font-bold text-ink">{item.name}.</span> <Markdown>{item.description}</Markdown>
         </div>
       ))}
@@ -274,14 +279,36 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     <div data-sheet-stat-block className="@container">
       <div className={cn('grid gap-4', !parts.tiles && '@min-[45rem]:grid-cols-2')}>
         {parts.hitPoints}
-        <dl className={cn(parts.tiles && '@min-[45rem]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]', 'grid grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-4 gap-y-3 rounded-xl bg-ink/5 p-4 text-sm leading-5')}>
-          {facts.map(([label, icon, value]) => value && (
-            <div key={label} className="contents">
-              <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
-              <dd className="text-ink">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        {parts.tiles ? (
+          // Under the tile row: each fact is a box of its own that starts where a tile does (the row's five columns: Armor Class and Hit Points, then Speed and Initiative), as tall as its line with 16 px around.
+          <dl className="grid grid-cols-1 gap-2 @min-[45rem]:grid-cols-5">
+            {shown.filter(([label]) => label === 'Senses' || label === 'Type').map(([label, icon, value]) => (
+              <div key={label} className={cn(FACT_BOX, 'flex items-baseline gap-4', label === 'Senses' ? '@min-[45rem]:col-span-3' : '@min-[45rem]:col-span-2')}>
+                <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
+                <dd className="min-w-0 text-ink">{value}</dd>
+              </div>
+            ))}
+            {shown.some(([label]) => label !== 'Senses' && label !== 'Type') && (
+              <div className={cn(FACT_BOX, 'grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 @min-[45rem]:col-span-5')}>
+                {shown.filter(([label]) => label !== 'Senses' && label !== 'Type').map(([label, icon, value]) => (
+                  <div key={label} className="contents">
+                    <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
+                    <dd className="text-ink">{value}</dd>
+                  </div>
+                ))}
+              </div>
+            )}
+          </dl>
+        ) : (
+          <dl className={cn(FACT_BOX, 'grid grid-cols-[auto_minmax(0,1fr)] content-center items-baseline gap-x-4 gap-y-3')}>
+            {shown.map(([label, icon, value]) => (
+              <div key={label} className="contents">
+                <dt className="whitespace-nowrap text-ink-muted">{icon}{label}</dt>
+                <dd className="text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
       {parts.concentration && <div className="mt-4">{parts.concentration}</div>}
       <div className="mt-4">{parts.abilities}</div>
@@ -295,6 +322,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
         <div className={SHEET_COLUMN}>
           {!parts.onTurnList && more}
           {parts.standard}
+          {parts.state}
         </div>
       </div>
     </div>

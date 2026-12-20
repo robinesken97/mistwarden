@@ -75,6 +75,7 @@ import { breakdownText } from '@/utils/breakdownText';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
 import { getModeLabels } from '@/utils/rollModes';
 import { statTerms } from '@/utils/rules/effects/evaluate';
+import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
@@ -164,6 +165,11 @@ interface FifthEditionCharacterViewProps {
   form?: SheetForm;
   /** Dev variant (set only by the harness, ?top=tiles) of the form's page: `facts`, its hit points beside a card of its facts; `tiles`, the sheet's own tile row with the form's numbers, senses and type under it. */
   formTop?: 'facts' | 'tiles';
+  /**
+   * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
+   * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
+   */
+  castInForm?: boolean;
   onEdit?: () => void;
   /** Called when the user clicks a rollable stat. Omit outside campaign context. */
   onRoll?: SheetRollHandler;
@@ -274,7 +280,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, formTop = 'facts', onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, formTop = 'facts', castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -296,6 +302,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const locked = onOwnPage && equipSlotsMode(rollRules?.automation) === 'auto';
   /** The one sentence of a block that is out of use: with the rule that turned it off, where one did. */
   const outOfUse = (words: string) => (locked ? <AutomationHint ruleKey="equipSlots">{words}</AutomationHint> : <Hint>{words}</Hint>);
+  /** What an ability of the form's does to the own page's rows on it: they rest in the muted ink, and roll nothing where the Equipment slots rule is Auto. */
+  const restsOwn = (ability: string | undefined) => onOwnPage && (held?.mind === 'form' || ['str', 'dex', 'con'].includes(ability ?? ''));
+  const restOf = (ability: string | undefined): 'dim' | 'off' | undefined => (restsOwn(ability) ? (locked ? 'off' : 'dim') : undefined);
   // On the form's page every check, save, skill and attack is the form's.
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === character.id));
   const data = useMemo(() => (form && formView ? withForm(stored, formView) : stored), [stored, form, formView]);
@@ -323,6 +332,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ],
     [data, tableEffects, form],
   );
+  // The form's Armor Class with the effects on the character (Shield of Faith), the way the server counts it (npcStatValue): the creature's printed AC plus the bonuses of the effects that stay on a form.
+  const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
   // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
@@ -574,7 +585,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const printed = (value: number | null | undefined): EffectiveStat => ({ value: value ?? undefined, mode: 'manual', computed: null, incomplete: false });
-    const ac = form ? printed(formView?.ac) : fifthEditionArmorClass(data, tableMods);
+    const ac = form ? printed(formAc) : fifthEditionArmorClass(data, tableMods);
     const worked = fifthEditionSpeed(data, exhaustionRule, tableMods, loadFeet);
     // A typed speed is the character's own number, the load comes off it here as the server takes it off.
     const speed = form ? printed(formView?.speeds.walk) : worked.mode === 'manual' && loadFeet > 0 && worked.value !== undefined ? { ...worked, value: Math.max(0, worked.value - loadFeet) } : worked;
@@ -849,7 +860,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const save = data.savingThrows?.[key];
             // A form's own proficiency has no proficiency term of the character's in its total, yet it is one.
             // A form replaces the body's scores, and the mind's too where the spell says so.
-            const replaced = onOwnPage && (held.mind === 'form' || ['str', 'dex', 'con'].includes(abilityKey));
+            const replaced = restsOwn(abilityKey);
             const rolls = !!onRoll && !(replaced && locked);
             const proficient = form ? formView!.saves[abilityKey].proficient : save?.proficient;
             // Worked out from the scores plus the other bonus, as the dice roll
@@ -901,7 +912,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onOwnPage && (
-        <Hint className="mt-3 text-center">Until you revert, AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : ', STR, DEX and CON'} are those of {held.name}.</Hint>
+        <Hint className="mt-3 text-center">AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : ', STR, DEX and CON'} rest until you revert from {held.name}.</Hint>
+      )}
+      {/* The beast's page says the reverse: the scores of the mind the form leaves to the character (Wild Shape; Polymorph leaves none). */}
+      {form && form.mind === 'own' && (
+        <Hint className="mt-3 text-center">INT, WIS and CHA are {data.characterName || 'the character'}&apos;s own.</Hint>
       )}
       {onRoll && (
         <Hint className="mt-3 text-center">Click to roll. Right-click or long-press: advantage, disadvantage, breakdown.</Hint>
@@ -914,7 +929,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
       // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
       const worked = fifthEditionSkillBreakdown(data, key, tableMods);
-      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability: FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability, skill: key }) }];
+      const ability = FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability;
+      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), rest: restOf(ability) }];
     }))
     : null);
 
@@ -924,7 +940,36 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     proficient: custom.proficient === true,
     expertise: custom.expertise === true,
     bonus: fifthEditionCustomSkillBonus(data, custom, tableMods),
+    rest: restOf(ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]),
   }));
+
+  /** The Conditions and Exhaustion line with its editor and the exhaustion levels in force: the Overview's Proficiencies & Senses, and the form's page. */
+  const conditionLines = (titled = false) => {
+    const conditions = data.conditions ?? [];
+    const exhaustion = exhaustionLevel(data.exhaustionLevel);
+    return (
+      <>
+        <p className={SHEET_LINE}>
+          {/* Under a title that says it already (the form's page), the line starts with the conditions themselves. */}
+          {!titled && <><span className={LINE_LABEL}>Conditions</span>{' '}</>}
+          {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : titled ? 'None' : 'none'}
+          <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
+        </p>
+        {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
+        {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
+        {exhaustion > 0 && (
+          <ol className="mt-1 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
+            {exhaustionEffects(data.exhaustionLevel).map((effect) => <li key={effect}>{effect}</li>)}
+          </ol>
+        )}
+      </>
+    );
+  };
+  /** The section's one action, at the right of its header. */
+  const conditionsEdit = live && <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />;
+  const activeEffects = () => (
+    <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
+  );
 
   // ── Overview ──
   const renderOverviewTab = () => {
@@ -934,8 +979,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const passive = (skill: string, bonus = 0) => fifthEditionPassiveBreakdown(data, skill, bonus, tableMods);
     const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
-    const exhaustion = exhaustionLevel(data.exhaustionLevel);
-    const conditions = data.conditions ?? [];
     const skills = skillRows();
     const customSkills = ownSkillRows();
     const proficientSkills = [
@@ -968,9 +1011,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <h3 className={SHEET_TITLE}>
               <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
               {/* The section's one action sits in its header, at the right. */}
-              {live && (
-                <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
-              )}
+              {conditionsEdit}
             </h3>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
             <p className={SHEET_LINE}>
@@ -988,20 +1029,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </p>
             )}
             {proficiencies.tools.trim() && line('Tools', proficiencies.tools)}
-            <p className={SHEET_LINE}>
-              <span className={LINE_LABEL}>Conditions</span>{' '}
-              {conditions.length > 0 ? <span className="capitalize">{conditions.join(', ')}</span> : 'none'}
-              <span aria-hidden="true" className={PROSE_HAIRLINE} /><span className={LINE_LABEL}>Exhaustion</span> {exhaustion}
-            </p>
-            {live && conditionsOpen && <ConditionsEditor conditions={conditions} exhaustion={exhaustion} live={live} />}
-            {/* Six cumulative levels (SRD 5.1, "Exhaustion"): every level up to this one applies. */}
-            {exhaustion > 0 && (
-              <ol className="mt-1 list-decimal space-y-0.5 pl-6 text-sm text-danger-ink marker:text-ink-secondary">
-                {exhaustionEffects(data.exhaustionLevel).map((effect) => <li key={effect}>{effect}</li>)}
-              </ol>
-            )}
+            {conditionLines()}
           </section>
-          <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
+          {activeEffects()}
         </div>
       </div>
     );
@@ -1011,14 +1041,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
   const innateCount = innateEntries(data).length;
   // SRD 5.1, Druid: Beast Spells. The one feature that casts in a form the mind is kept in.
-  const castsInForm = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
+  const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
+  // Casting has its own lock, not the Equipment slots rule's: a form refuses a new cast (SRD 5.1) unless the campaign's rule or Beast Spells lets it through.
+  const castRefused = onOwnPage && !castInForm && !beastSpells;
   const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock outOfUse={onOwnPage ? { note: castsInForm ? <Hint>{`As ${held.name} you can cast druid spells that need no material component.`}</Hint> : outOfUse(`You cannot cast spells as ${held.name}. Concentration on a spell goes on.`), off: locked && !castsInForm } : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock outOfUse={onOwnPage && !castInForm ? { note: <Hint>{castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.`}</Hint>, off: castRefused } : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )
@@ -1026,7 +1058,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // ── The form's page: its stat block, with the sheet's own hit points, abilities, skills and attacks in it ──
   const renderFormPage = (held: NonNullable<typeof form>, view: SheetForm) => {
-    const block = formStatBlock(view);
+    const block = formStatBlock({ ...view, ac: formAc ?? null });
     const isAttack = (name: string) => view.attacks.some((a) => sameAttack(a.name, name));
     // All eighteen, as on the own sheet. A proficiency of the creature's own has no term of the character's in its total, yet it is one.
     const skills = Object.fromEntries(Object.entries(skillRows() ?? {}).map(([key, skill]) => [key, { ...skill, proficient: view.skills[key]?.proficient ?? skill.proficient }]));
@@ -1043,6 +1075,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
+        // They stay on the character in a form: the Overview's own blocks, in its order (Conditions, then Active Effects).
+        state: (
+          <>
+            <section>
+              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Conditions</span>{conditionsEdit}</h3>
+              {conditionLines(true)}
+            </section>
+            {activeEffects()}
+          </>
+        ),
         onTurnList: fighting,
       }} />
     );

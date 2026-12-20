@@ -4,14 +4,16 @@
 // rules/transform.ts) as fixtures: a dev-only route (App.tsx, never in a production build). Nothing is wired: no server. The sheet opens on
 // the form's stat block, the character's own sheet one tap beside it. Sample names are SRD 5.1 or invented.
 //
-//   ?state=wild      a Wild Shape (Brown Bear) in the middle of a fight, the mind kept
+//   ?state=wild      a Wild Shape (Black Bear, CR 1/2: the most a 5th-level druid may take) in the middle of a fight, the mind kept
 //           poly      a Polymorph (Giant Constrictor Snake): all six scores the form's
-//           low       the bear at 3 of 34, the character's own 31 untouched
+//           low       the bear at 3 of 19, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
 //   &own             opens on the character's own sheet (a click on its segment); &own=spells on its Spells tab
 //   &top=tiles       the form's page with the sheet's own tile row on top (B); without it the hit points beside the facts (A)
 //   &rule=auto       the campaign's Equipment slots rule at Auto: the own page's attacks and casting are off (manual too; suggest without it)
 //   &beast           the druid has Beast Spells (18th level): casting goes on
+//   &cast            the campaign's rule castInForm is on (Rules tab, later from the server): casting goes on
+//   &nofx            no condition and no table effect (Shield of Faith) on the druid
 //   &conc            concentrating on Moonbeam
 //   &temp            5 temporary hit points
 //   &sparse          a reader's sheet: no roll, no buttons but Notes (and Print)
@@ -42,11 +44,12 @@ const MARKS = params.has('marks');
 const SPARSE = params.has('sparse');
 const SIDE = params.has('side');
 const TEMP = params.has('temp') ? 5 : 0;
+const FX = !params.has('nofx');
 
 // ── Pictures: drawn discs, the creature library's pictures stand in ──
 
 const disc = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`)}`;
-const BEAR_PICTURE = disc('<rect width="64" height="64" fill="#5a4030"/><circle cx="18" cy="18" r="8" fill="#3d2a1e"/><circle cx="46" cy="18" r="8" fill="#3d2a1e"/><circle cx="32" cy="34" r="19" fill="#7a5a40"/><ellipse cx="32" cy="41" rx="9" ry="7" fill="#c9a77f"/><circle cx="25" cy="30" r="2.4" fill="#1b1410"/><circle cx="39" cy="30" r="2.4" fill="#1b1410"/><ellipse cx="32" cy="38" rx="3" ry="2" fill="#1b1410"/>');
+const BEAR_PICTURE = disc('<rect width="64" height="64" fill="#33302c"/><circle cx="18" cy="18" r="8" fill="#1f1d1a"/><circle cx="46" cy="18" r="8" fill="#1f1d1a"/><circle cx="32" cy="34" r="19" fill="#4a453f"/><ellipse cx="32" cy="41" rx="9" ry="7" fill="#9a7b58"/><circle cx="25" cy="30" r="2.4" fill="#d9d4cc"/><circle cx="39" cy="30" r="2.4" fill="#d9d4cc"/><ellipse cx="32" cy="38" rx="3" ry="2" fill="#0d0c0b"/>');
 const SNAKE_PICTURE = disc('<rect width="64" height="64" fill="#2f4a2a"/><path d="M14 46c10 8 22-2 14-12s-6-18 8-18c10 0 14 8 14 14" fill="none" stroke="#9bc46a" stroke-width="7" stroke-linecap="round"/><circle cx="51" cy="26" r="2.2" fill="#10190c"/>');
 const OWN_PICTURE = '';
 
@@ -64,20 +67,21 @@ interface Shape {
   hp: { current: number; maximum: number }; source: FifthEditionForm['source']; mind: 'own' | 'form'; rounds: number;
   printed: NpcStatBlock; attacks: FifthEditionAttack[];
 }
+// SRD 5.1, Black Bear (the instance's library block, read 20.12.): Medium, CR 1/2, 19 hit points.
 const BEAR: Shape = {
-  label: 'Brown Bear', picture: BEAR_PICTURE, size: { width: 2, height: 2 }, creatureId: 'brown-bear', hp: { current: 26, maximum: 34 },
+  label: 'Black Bear', picture: BEAR_PICTURE, size: { width: 1, height: 1 }, creatureId: 'black-bear', hp: { current: 14, maximum: 19 },
   source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', rounds: 1120,
   printed: {
-    ac: 11, armorDescription: 'natural armor', hpMax: 34, hitDice: '4d10+12', speed: '40 ft., climb 30 ft.', abilities: { str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 },
-    skills: { perception: 3 }, senses: 'passive Perception 13', creatureType: 'Large beast', alignment: 'unaligned', challengeRating: '1',
+    ac: 11, armorDescription: 'natural armor', hpMax: 19, hitDice: '3d8+6', speed: '40 ft., climb 30 ft.', abilities: { str: 15, dex: 10, con: 14, int: 2, wis: 12, cha: 7 },
+    skills: { perception: 3 }, senses: 'passive Perception 13', creatureType: 'Medium beast', alignment: 'unaligned', challengeRating: '1/2',
     traits: [{ name: 'Keen Smell', description: 'The bear has advantage on Wisdom (Perception) checks that rely on smell.' }],
     actions: [
       { name: 'Multiattack', description: 'The bear makes two attacks: one with its bite and one with its claws.' },
-      { name: 'Bite', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) piercing damage.' },
-      { name: 'Claws', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 11 (2d6 + 4) slashing damage.' },
+      { name: 'Bite', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
+      { name: 'Claws', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) slashing damage.' },
     ],
   },
-  attacks: [attack('Bite', 6, '1d8 + 4', 'piercing'), attack('Claws', 6, '2d6 + 4', 'slashing')],
+  attacks: [attack('Bite', 3, '1d6 + 2', 'piercing'), attack('Claws', 3, '2d4 + 2', 'slashing')],
 };
 const SNAKE: Shape = {
   label: 'Giant Constrictor Snake', picture: SNAKE_PICTURE, size: { width: 3, height: 3 }, creatureId: 'giant-constrictor-snake', hp: { current: 52, maximum: 60 },
@@ -92,7 +96,7 @@ const SNAKE: Shape = {
   },
   attacks: [attack('Bite', 6, '2d6 + 4', 'piercing', 10), attack('Constrict', 6, '2d8 + 4', 'bludgeoning', 5, 'The target is grappled (escape DC 16) and restrained while the grapple lasts. The snake can constrict only one target.')],
 };
-const SHAPES: Record<Fixture, Shape | null> = { wild: BEAR, poly: SNAKE, low: { ...BEAR, hp: { current: 3, maximum: 34 }, rounds: 1000 }, reverted: null };
+const SHAPES: Record<Fixture, Shape | null> = { wild: BEAR, poly: SNAKE, low: { ...BEAR, hp: { current: 3, maximum: 19 }, rounds: 1000 }, reverted: null };
 const shape = SHAPES[STATE];
 
 // ── Tamsin, a 5th-level druid: her own sheet, with `hp.form` as the server writes it ──
@@ -114,6 +118,7 @@ const TAMSIN: FifthEditionCharacterData = {
     .map((key) => [key, { proficient: ['nature', 'perception', 'survival', 'animalHandling'].includes(key), expertise: false }])),
   savingThrows: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((key) => [key, { proficient: key === 'intelligence' || key === 'wisdom' }])),
   hitDice: [{ class: 'Druid', die: 'd8', maximum: 5, remaining: 4 }],
+  ...(FX && { conditions: ['Charmed'] }),
   ...(params.has('conc') && { concentration: { spell: 'Moonbeam', duration: 'Concentration, up to 1 minute' } }),
   ...(params.has('beast') && { features: [{ name: 'Beast Spells', description: '' }] }),
   inventory: [{ name: 'Quarterstaff', equipped: true }, { name: 'Leather Armor', equipped: true }, { name: 'Druidic Focus' }],
@@ -157,7 +162,13 @@ const COMBAT: CombatState = {
     type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
   })),
 };
-useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: COMBAT, effects: [] } as never);
+useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: COMBAT,
+  // Shield of Faith on Tamsin (+2 AC, put on her by the party's cleric): it stays on her in a form, so the beast's Armor Class counts it.
+  effects: FX ? [{
+    id: 'fx-shield', targetCharacterId: 'char-tamsin', remainingRounds: 60, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 100 } },
+  }] : [],
+} as never);
 
 // ── Markers (?marks): in the corner of the part, outside every title row ──
 
@@ -205,7 +216,7 @@ function Sheet() {
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
   const [mode, setMode] = useState<RollMode>('normal');
   if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
-  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} formTop={params.get('top') === 'tiles' ? 'tiles' : 'facts'} onRoll={noop} {...sheetProps} rollRules={RULES} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} formTop={params.get('top') === 'tiles' ? 'tiles' : 'facts'} onRoll={noop} {...sheetProps} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
 }
 
 /** Two taps the pictures and the checks start from. */

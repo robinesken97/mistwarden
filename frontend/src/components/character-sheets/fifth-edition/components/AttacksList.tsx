@@ -314,7 +314,7 @@ const AttackEntry: React.FC<{
   const longRolls = shown.some(isOn) || [attack.damageRoll, ...extras.map((e) => e.damageRoll)].some((roll) => (roll?.length ?? 0) > 9);
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
-      <p className={cn('text-sm leading-5 text-pretty text-ink-muted', derived && 'lining-nums')}>
+      <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
         <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
         {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
@@ -468,7 +468,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Reactions</span></h3>
           {form?.reactions}
           {reactions.length > 0 && (
-            <p className={cn(SHEET_LINE, 'text-pretty', !!form?.reactions && 'mt-3')}>
+            <p className={cn(SHEET_LINE, !!form?.reactions && 'mt-3')}>
               <span className={NAME}>Opportunity Attack.</span> {reactions.join(', ')}, when a creature you can see leaves your reach.
             </p>
           )}
