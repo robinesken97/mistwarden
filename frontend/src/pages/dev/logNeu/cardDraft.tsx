@@ -5,9 +5,10 @@
 // what level, never the spell again.
 // ============================================
 
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { CardDraft } from '@/components/campaign/combat/CombatCards';
 import { What, Who } from '@/components/ui/FeedLine';
+import { cn } from '@/utils/cn';
 import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Token } from './FormN';
@@ -17,8 +18,9 @@ import { againstDc, DeedHead, DeedLines, lineVars, rolledAmount, Targets } from 
 /** The creature's token as the log draws it; the crowd state's ids carry a number. */
 const Ring = ({ creature }: { creature: RowCreature | null }) => <Token creature={creature ? { ...creature, tokenId: creature.tokenId?.replace(/-\d+$/, '') ?? null } : { name: '', realName: null, tokenId: null, masked: true }} />;
 
-/** The ring 32 px on the card's left line, the words on the title's (its tile is 40 px and 12 px of gap). */
-const cardVars = (event: CombatEventSent) => ({ ...lineVars(combatEventRows(event, { viewerIsGm: true }).rows, combatColumns([event]).amountDigits), '--row-lead-gap': '1.25rem' } as CSSProperties);
+const cardVars = (event: CombatEventSent) => lineVars(combatEventRows(event, { viewerIsGm: true }).rows, combatColumns([event]).amountDigits);
+/** The ring 32 px on the card's left line, the words on the title's (its tile is 40 px and 12 px of gap); on a phone 12 px after the ring, so a name keeps one line. */
+const WORDS_LINE = '[--row-lead-gap:.75rem]! sm:[--row-lead-gap:1.25rem]!';
 
 /** "Maren casts at 3rd level", "Maren attacks with Longsword", "Maren asks for a saving throw". */
 function Doing({ head }: { head: CombatEventHead }) {
@@ -35,10 +37,9 @@ export const cardDraft = (ruled: boolean): CardDraft => ({
     const ac = event.targets.length === 1 && typeof event.targets[0].ac === 'number' ? event.targets[0].ac : null;
     const facts = head.against?.kind === 'ac' && head.roll ? <RollVs total={head.roll.total} against={{ label: 'AC', value: ac }} word="to hit" mode={head.roll.mode} /> : againstDc(head);
     return (
-      <div style={cardVars(event)}>
+      <div style={cardVars(event)} className={WORDS_LINE}>
         <DeedHead ring={<Ring creature={head.actor} />} title={<Doing head={head} />}>
-          {/* While a save is out every row keeps a slot for its button: the head's sum stands on the same lines. */}
-          <DeedLines facts={facts} rolled={head.damage && rolledAmount(head.damage, rows)} action={event.stage === 'rolled' ? null : undefined} />
+          <DeedLines facts={facts} rolled={head.damage && rolledAmount(head.damage, rows)} waiting={event.stage === 'rolled'} />
           {note && <div className="row-line text-sm">{note}</div>}
         </DeedHead>
       </div>
@@ -47,7 +48,7 @@ export const cardDraft = (ruled: boolean): CardDraft => ({
   rows: (event, actionOf) => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
     return (
-      <div style={cardVars(event)} className={ruled ? 'pt-1' : 'pt-2'}>
+      <div style={cardVars(event)} className={cn(WORDS_LINE, ruled ? 'pt-1' : 'pt-2')}>
         <Targets rows={rows} ruled={ruled} stage={head.stage} parts={head.damage?.parts ?? []} ringOf={(row) => <Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'} actionOf={actionOf} />
       </div>
     );

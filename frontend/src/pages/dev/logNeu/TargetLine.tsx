@@ -89,7 +89,8 @@ export function Columns({ amount, total, outcome, action }: { amount?: Amount | 
         {total !== undefined ? <span data-total="" className={cn(SMALL, 'text-center text-ink-secondary lining-nums sm:w-4.5', !right && 'sm:ml-3')}>{total}</span> : !right && figure && <span className="w-4.5 ml-3 max-sm:hidden" />}
         <span className="flex sm:ml-1"><OutcomeCell>{outcome}</OutcomeCell></span>
       </span>
-      {right && <span className="ml-4">{figure ?? <span className="block w-[calc(1.25rem+var(--mark-slot))] text-base font-bold"><span className="block w-(--dmg-digits)" /></span>}</span>}
+      {/* As wide as one amount whether it holds one or not, so the outcomes stand on one line; a second type's symbol hangs out to the left. */}
+      {right && <span className="ml-4 flex w-[calc(1.25rem+var(--dmg-digits)+var(--mark-slot))] justify-end text-base font-bold [&>*]:shrink-0">{figure}</span>}
       {action !== undefined && <span className="ml-3 flex size-8 items-center justify-center">{action}</span>}
     </span>
   );
@@ -163,15 +164,22 @@ export function againstDc({ against }: CombatEventHead): ReactNode {
   return <>{against.dc !== null && <DcPart dc={against.dc} />}{against.abilities.map((a) => <AbilityWord key={a} ability={abilityOf(a)} className="ml-2 first:ml-0" />)} save</>;
 }
 
-/** What was done, over what it is against; the sum rolled stands on that second line, on the rows' amount line. */
-export function DeedLines({ deed, facts, rolled, action }: { deed?: ReactNode; facts?: ReactNode; rolled?: Amount | null; action?: ReactNode }) {
+/** What was done, over what it is against; the sum rolled stands on that second line, on the rows' amount line. `waiting`: a card whose rows have no amounts yet, so the sum stands beside the facts, over no column. */
+export function DeedLines({ deed, facts, rolled, waiting = false }: { deed?: ReactNode; facts?: ReactNode; rolled?: Amount | null; waiting?: boolean }) {
+  const line = <span className={cn(!waiting && 'flex-auto', CAP)}>{facts || 'Damage rolled'}</span>;
   return (
     <>
       {deed && <div className={cn('row-line text-sm', NAME_FIRST)}>{deed}</div>}
       {(facts || rolled) && (
-        <div data-facts="" className="row-line flex items-center gap-x-u12 text-sm">
-          <span className={cn('min-w-0 flex-1', CAP)}>{facts || 'Damage rolled'}</span>
-          {rolled && <span className="-my-2 flex"><Columns amount={rolled} action={action} /></span>}
+        <div data-facts="" className={cn('row-line flex flex-wrap items-center gap-y-u12 text-sm', waiting ? 'gap-x-u8' : 'gap-x-u12')}>
+          {line}
+          {rolled && (waiting ? (
+            <span className="-my-1 flex h-[calc(1cap+.5rem)] items-center gap-u4">
+              <span aria-hidden="true" className="mr-u4 h-3.5 w-px bg-ink/18" />
+              {rolled.parts?.map((p, i) => p.type && <DamageTypeIcon key={i} type={p.type} size={16} named />)}
+              <span className={cn('text-base leading-5 font-bold text-ink lining-nums', CAP)}>{rolled.amount}</span>
+            </span>
+          ) : <span className="-my-1 ml-auto flex h-[calc(1cap+.5rem)] items-center"><Columns amount={rolled} /></span>)}
         </div>
       )}
     </>
