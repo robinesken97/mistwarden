@@ -150,3 +150,22 @@ describe('the turn id', () => {
     expect(projectCombatState({ ...fight(), active: false }, sent, true)).not.toHaveProperty('turnId');
   });
 });
+
+describe('the count of turns begun (server only)', () => {
+  const fight = (): CombatState => ({ active: true, round: 1, currentTokenId: 'hero', combatants: [entry('hero'), entry('goblin')], turnId: 'turn-1' });
+
+  it('counts one per turn the acting combatant begins, an older stored fight reading as none', () => {
+    const state = fight();
+    startTurn(state);
+    startTurn(state);
+    state.currentTokenId = 'goblin';
+    startTurn(state);
+    expect(state.turnsBegun).toEqual({ hero: 2, goblin: 1 });
+  });
+
+  it('is sent to nobody, hidden combatants included', () => {
+    const state = { ...fight(), turnsBegun: { hero: 1, goblin: 3 } };
+    const sent = new Map([['hero', token('hero')]]);
+    for (const isGM of [false, true]) expect(projectCombatState(state, sent, isGM)).not.toHaveProperty('turnsBegun');
+  });
+});

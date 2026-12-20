@@ -46,7 +46,7 @@ import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEdit
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
-import { rollForMember, type CombatRoll, type DiceRoller } from './dice';
+import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
@@ -63,6 +63,7 @@ import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocke
 import { healToken } from '../websocket/handlers/damage';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
@@ -305,7 +306,7 @@ export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect
 }
 
 /** The player member who controls a token, as the roller of its save; null for none, the GM, or a spectator. */
-async function playerController(campaignId: string, userId: string | null): Promise<DiceRoller | null> {
+export async function playerController(campaignId: string, userId: string | null): Promise<DiceRoller | null> {
   if (!userId) return null;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } });
   return member?.role === 'PLAYER' ? { campaignId, userId, role: 'PLAYER' } : null;
@@ -314,25 +315,28 @@ async function playerController(campaignId: string, userId: string | null): Prom
 /**
  * Roll a save for the row's target as a turn hook's save is rolled: from its
  * sheet or stat block, its conditions and effects counted, posted as the
- * campaign owner's roll (secret for a hidden row, an NPC sheet, and a plain creature: see below). `passed` is null where no
+ * current GM's roll (secret for a hidden row, an NPC sheet, and a plain creature: see below). `passed` is null where no
  * DC is known; the whole is null where it is the GM's to roll by hand.
  */
 export async function rollRowSave(
   io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number },
   /**
-   * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the campaign's owner (the
+   * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the current GM (the
    * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `combat` stores it
    * with its event and sends it as that says, and `disadvantage` names what gives this save disadvantage (Heightened
-   * Spell), weighed with the creature's own advantage and disadvantage.
+   * Spell), weighed with the creature's own advantage and disadvantage. `keptTo`: a zone's save of a creature some player
+   * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
+   * players sent that creature, who read a save that would be public without `keptTo` (a character's own sheet, as its
+   * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string },
-): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null } | null> {
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience },
+): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
   const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named };
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true, playersSeeTargetNumbers: true } });
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
   if (!campaign) return null;
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
@@ -340,13 +344,17 @@ export async function rollRowSave(
   // controlling player's where a player controls it: the GMs get it (dice.rolled.secret), that player too, live and in
   // the dice history (logVisibility.ts rollsVisibleTo), and no one else. A hidden row (a hidden trigger's, a hidden
   // effect's) stays the GMs' alone: never made as a player's. A combat event sends its rolls itself.
-  const keptToController = !!roller.statBlock && !asked?.combat;
-  const controller = keptToController && !asked?.roller && !row.hidden && !roller.secret ? await playerController(campaignId, roller.statBlock!.controlledBy) : null;
+  const keptToController = (!!roller.statBlock || asked?.keptTo !== undefined) && !asked?.combat;
+  const controller = keptToController && !asked?.roller && !row.hidden && !roller.secret
+    ? asked?.keptTo !== undefined ? asked.keptTo : await playerController(campaignId, roller.statBlock!.controlledBy)
+    : null;
   const secret = row.hidden || roller.secret === true || keptToController;
-  const by = asked?.roller ?? controller ?? { campaignId, userId: campaign.ownerId, role: 'GM' };
+  const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
+  if (!by) return null;
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
-  const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM') || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
+  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -357,9 +365,9 @@ export async function rollRowSave(
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
-  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat);
+  }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
   if (!rolled.ok) return null;
-  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown) };
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret };
 }
 
 /**

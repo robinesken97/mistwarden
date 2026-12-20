@@ -9,6 +9,7 @@ import type {
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { FormView } from '@/utils/rules/transform';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
@@ -82,6 +83,10 @@ import type {
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
   TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
+
+export { TURN_CARDS_OPEN };
+/** What Next and Next round answer. */
+export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; error: string };
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null } | { ok: false; error: string };
@@ -617,11 +622,12 @@ class SocketClient {
    * answer, or with a refusal saying `noAnswer` when none comes in time, or
    * at once with no connection.
    */
-  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string }> {
+  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true }> {
     const socket = this.socket;
-    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server' });
+    // `local`: this refusal is not the server's (no connection, no answer), so a caller may offer a retry.
+    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true });
     return new Promise((resolve) => {
-      const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer } : answer);
+      const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer, local: true } : answer);
       if (data === undefined) socket.timeout(timeoutMs).emit(event, answered);
       else socket.timeout(timeoutMs).emit(event, data, answered);
     });
@@ -1003,14 +1009,26 @@ class SocketClient {
     this.socket?.emit('initiative.start', data);
   }
 
-  /** Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. */
-  emitInitiativeNext(turnId?: string) {
-    this.socket?.emit('initiative.next', turnId ? { turnId } : {});
+  /**
+   * Pass the turn; with `turnId`, only while that turn is the one now, so a double click passes one. Refused with
+   * TURN_CARDS_OPEN while a reaction card of the turn is open (said to no `error` listener: the GM is asked instead);
+   * `skipCards` closes those cards as Skip and passes.
+   */
+  emitInitiativeNext(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.next', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
   }
 
-  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. */
-  emitInitiativeNextRound(turnId?: string) {
-    this.socket?.emit('initiative.nextRound', turnId ? { turnId } : {});
+  /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. Refused as Next is. */
+  emitInitiativeNextRound(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.nextRound', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
+  }
+
+  private askTurnPass(event: string, data: Record<string, unknown>): Promise<TurnPassAnswer> {
+    // Next round passes every turn left before it answers: a minute, not a roll's ten seconds.
+    return this.askFor<{ ok: true; advanced?: boolean }>(event, data, 60_000, 'No answer from the server.').then((answer) => {
+      if (!answer.ok && 'error' in answer && answer.error !== TURN_CARDS_OPEN) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error });
+      return answer;
+    });
   }
 
   /**

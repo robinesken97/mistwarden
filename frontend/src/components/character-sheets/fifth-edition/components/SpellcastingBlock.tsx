@@ -11,10 +11,11 @@
  */
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Minus, Pencil, Plus, Target, Users, WandSparkles } from 'lucide-react';
+import { Check, ChevronDown, Minus, Pencil, Plus, Users, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import AbilityWord from '@/components/ui/AbilityWord';
+import ElementIcon from '@/components/ui/ElementIcon';
 import { KIND_INK } from '@/components/campaign/DiceResult';
 import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -410,7 +411,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       </span>
       {save.dc !== undefined && (
         <span className="flex h-5 items-center justify-end whitespace-nowrap text-ink-secondary">
-          <Target aria-hidden="true" strokeWidth={1.8} className="mr-1 size-3.5 shrink-0" /><span className={CAP}>DC {save.dc}</span>
+          <ElementIcon name="dc" size={14} className="mr-1" /><span className={CAP}>DC {save.dc}</span>
         </span>
       )}
     </div>
@@ -478,14 +479,9 @@ function HigherTextRead({ campaignId, spellId, onRead }: { campaignId: string | 
   return null;
 }
 
-/** The slot gem with a plus in it: a higher slot. shortcut: a placeholder drawn for this line, until Robin has picked the symbol. */
+/** A higher slot: the picked diamond with a plus (Robin 19.12.), in the sheet's accent, 14 px on the capitals of its line. */
 function UpcastGem() {
-  return (
-    <svg viewBox="0 0 14 16" aria-hidden="true" data-placeholder-symbol="upcast" className="inline-block h-4 w-3.5 [vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]">
-      <path d={GEM_PATH} strokeLinejoin="round" className={`fill-(--sheet-accent) ${GEM_EDGE}`} strokeWidth={1} />
-      <path d="M7 3.6V9.4M4.1 6.5H9.9" className="fill-none stroke-[#1c1c20]" strokeWidth={1.8} strokeLinecap="round" />
-    </svg>
-  );
+  return <ElementIcon name="upcast" size={14} className="inline-block text-(--sheet-accent) [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />;
 }
 
 /** The damage word of "+1d6 fire per level above 3rd" (upcastWords' own shape), to be drawn as its coloured symbol. */

@@ -89,11 +89,14 @@ import type {
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
 
-/** The body of POST /api/characters/:id/choices (backend validators/characterChoices.ts). */
+/** One change of POST /api/characters/:id/choices (backend validators/characterChoices.ts); the app sends a picker's whole draft as a list of them. */
 export type ChoiceChange =
   | { action: 'pick'; feature: string; option: string; detail?: string }
   | { action: 'unpick'; feature: string; option: string }
-  | { action: 'swap'; feature: string; out: string; option: string; detail?: string };
+  | { action: 'swap'; feature: string; out: string; option: string; detail?: string }
+  /** A spell a picked option lets the character learn (Pact of the Tome's cantrips), by its library id; `forget` takes one back by name. */
+  | { action: 'learn'; feature: string; option: string; spellId: string }
+  | { action: 'forget'; feature: string; option: string; spell: string };
 
 // ============================================
 // API Client Configuration
@@ -1177,9 +1180,9 @@ class ApiClient {
     return response.data;
   }
 
-  /** Mistwarden: one pick, one pick taken back or one swap; the server checks the count, the group and the prerequisites and writes the sheet. Answers the character and the choice as it now stands (`learn`: spells a pick lets the character learn). */
-  async changeCharacterChoice(id: string, change: ChoiceChange): Promise<{ character: Character; choice: ChoiceView; learn?: LearnSpells }> {
-    const response = await this.client.post<{ character: Character; choice: ChoiceView; learn?: LearnSpells }>(`/api/characters/${id}/choices`, change);
+  /** Mistwarden: a picker's changes to one choice (picks, picks taken back, a swap, spells a pick lets the character learn), made in order as one: the server checks the count, the group and the prerequisites and writes them all, or refuses and writes none. Answers the character and the choice as it now stands (`learn`: spells a pick lets the character learn). */
+  async changeCharacterChoice(id: string, changes: readonly ChoiceChange[]): Promise<{ character: Character; choice: ChoiceView; learn?: LearnSpells }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView; learn?: LearnSpells }>(`/api/characters/${id}/choices`, { changes });
     return response.data;
   }
 

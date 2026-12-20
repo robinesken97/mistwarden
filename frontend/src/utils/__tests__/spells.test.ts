@@ -58,6 +58,14 @@ describe('spellAoE', () => {
   it('gives nothing for a spell without one', () => {
     expect(spellAoE({ id: 's', name: 'Magic Missile', area: null, element: 'none' })).toBeNull();
   });
+  // Decided (backend areaZones.ts, 2026-12-19): a library row with no duration is not read as instantaneous. The area
+  // keeps the spell's dice and save and gets no clock: it lasts until the DM ends it, or sets its rounds by hand.
+  it('keeps the dice of a spell whose library row names no duration, with no clock', () => {
+    for (const duration of [undefined, null, '']) {
+      expect(spellAoE({ id: 'ip', name: 'Insect Plague', area: { shape: 'sphere', sizeFt: 20 }, element: 'none', duration, damage: '4d10 piercing', saveAbility: 'constitution' })?.zone)
+        .toEqual({ rounds: null, damage: '4d10', damageType: 'piercing', saveAbility: 'con' });
+    }
+  });
 });
 
 describe('areaInWords', () => {

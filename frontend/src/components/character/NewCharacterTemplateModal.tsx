@@ -12,9 +12,9 @@ import { FileText } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { Block } from '@/components/ui/Block';
+import { BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
@@ -112,13 +112,13 @@ export default function NewCharacterTemplateModal({
         </>
       }
     >
-      <div className="space-y-4">
-        <p className="text-sm text-ink-secondary">
-          Templates are visible to everyone on this instance. Anyone can copy one into a character
-          of their own; only you can edit or remove it.
-        </p>
-
-        <Block>
+      <ModalLead>
+        Templates are visible to everyone on this instance. Anyone can copy one into a character
+        of their own. Only you can edit or remove it.
+      </ModalLead>
+      {/* Fields 24 px apart, a field's last ink to the next label (rules §1, Robin 16.12.). */}
+      {/* pb-2: the last note stands 24 px of ink from the footer's buttons (its 16 and 8). */}
+      <BlockStack className="pb-2">
           <Field label="Template name" required error={error}>
             {(props) => (
               <Input
@@ -133,7 +133,7 @@ export default function NewCharacterTemplateModal({
 
           <Field
             label="Description"
-            hint="What this template is for, and who it suits — shown on the card."
+            hint="What this template is for, and who it suits. It is shown on the card."
           >
             {(props) => (
               <Textarea
@@ -171,8 +171,7 @@ export default function NewCharacterTemplateModal({
               </Select>
             )}
           </Field>
-        </Block>
-      </div>
+      </BlockStack>
     </Modal>
   );
 }

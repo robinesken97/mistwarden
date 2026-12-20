@@ -41,7 +41,7 @@ import type { Token } from '../websocket/shared';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { rollForMember } from './dice';
+import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
 
 /** A token a stat block drives: one with a stat block and no character. */
@@ -123,11 +123,11 @@ const traitRow = (tokenId: string, trait: string): HookRow => ({
 });
 const traitEffect = (trait: string): Effect => ({ name: trait, source: { kind: 'feature', name: trait }, modifiers: [] });
 
-/** Roll 1d6 for a spent entry's recharge, as a secret roll of the campaign owner's; null where it could not be rolled. */
+/** Roll 1d6 for a spent entry's recharge, as a secret roll of the current GM's; null where it could not be rolled. */
 async function rollRecharge(io: Server, campaignId: string, mapId: string, token: Token, entry: { name: string; recharge: { min: number } }): Promise<number | null> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ownerId: true } });
-  if (!campaign) return null;
-  const rolled = await rollForMember(io, { campaignId, userId: campaign.ownerId, role: 'GM' }, {
+  const gm = await gmRoller(campaignId);
+  if (!gm) return null;
+  const rolled = await rollForMember(io, gm, {
     expression: '1d6',
     characterName: token.name || 'Creature',
     purpose: `Recharge: ${entry.name}`,

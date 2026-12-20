@@ -94,7 +94,7 @@ function Transfer() {
     // The host in PreparingBanner: a Modal around the card.
     return (
       <Modal icon={MapPin} open onClose={noop} title="Bring everyone here" size="md">
-        <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} />
+        <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} plain />
       </Modal>
     );
   }

@@ -131,6 +131,27 @@ describe('the contest and reaction cards', () => {
     expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use');
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
   });
+
+  it('asks about a hit in its own words, takes the one reaction offered on one tap and rolls nothing', async () => {
+    const offer: ReactionOffer = {
+      id: 'r2', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
+      text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+    };
+    ok.mockClear();
+    const { unmount } = wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByRole('heading', { name: 'Reaction' })).toBeTruthy();
+    expect(screen.getByText('Cult Fanatic\'s attack hits you.')).toBeTruthy();
+    expect(screen.getByText('Shield')).toBeTruthy();
+    expect(screen.getByText('1st level')).toBeTruthy();
+    expect(screen.queryByText(/readied/i)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect(socket.resolveReaction).toHaveBeenCalledWith('r2', 'use');
+    expect(ok).not.toHaveBeenCalled();
+    unmount();
+    // The DM, where a player answers: folded, naming who was hit.
+    wrap(<ReactionCard offer={offer} isGm />);
+    expect(screen.getByRole('button', { name: 'Open the reaction card of Brann' })).toHaveTextContent('Cult Fanatic\'s attack hits Brann');
+  });
 });
 
 describe('the DM\'s drop past the speed', () => {

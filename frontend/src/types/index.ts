@@ -641,6 +641,8 @@ export interface Campaign {
   aiDraftsPerDay?: number;
   /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
   playersSeeDefenses?: boolean;
+  /** Players are told a creature's Armor Class and a spell's save DC in combat results; off, only the GM is (their own cast and saves always). */
+  playersSeeTargetNumbers?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1499,6 +1501,7 @@ export interface UpdateCampaignRequest {
   /** Drafts a player gets per UTC day. */
   aiDraftsPerDay?: number;
   playersSeeDefenses?: boolean;
+  playersSeeTargetNumbers?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;
@@ -1933,6 +1936,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 // Atmosphere Events
@@ -2231,6 +2235,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** The acting combatant's character has made its death save this turn. */
   deathSaveRolled?: boolean;
+  /** The characters whose death save is still owed from a turn the GM's Next Round passed over: the GM is sent all, a player their own. */
+  deathSavesOwed?: string[];
   /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
   turnId?: string;
 }

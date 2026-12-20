@@ -2,7 +2,7 @@
 /** Change icon: a class's symbol, one of the fourteen or Auto (its name's own, else the generic one). */
 
 import { useState } from 'react';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { CLASS_ICON_KEYS, classSymbol } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
@@ -51,7 +51,7 @@ export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassL
         </>
       }
     >
-      <p className="-mt-2 mb-4 text-sm text-ink-muted">Auto uses the icon for the class name, or the generic one.</p>
+      <ModalLead>Auto uses the icon for the class name, or the generic one.</ModalLead>
       <div role="radiogroup" aria-label="Icon" className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
         {cells.map((key) => {
           const on = key === icon;

@@ -57,7 +57,7 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
-import { forceMove } from './forcedMove';
+import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 import { applyEffect, sendEffectsState, type EffectMember } from './effects';
 import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
@@ -436,6 +436,10 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   if (!token) return refuse('Token not found');
   if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only roll for your own token');
 
+  // A roll names its creature to whoever it goes to: where some player is not sent the creature it is secret, and goes to the
+  // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
+  const sight = token.visible === false ? null : await playersSeeing(actor.campaignId, token.id);
+  const kept = !!sight && !sight.every;
   const rolled = await rollForMember(io, actor, {
     expression: data.expression,
     characterName: token.name,
@@ -443,7 +447,8 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
     kind: 'check',
     tokenId: token.id,
     mapId: contest.mapId,
-  });
+    ...(kept && { secret: true }),
+  }, undefined, undefined, undefined, kept ? sightAudience(sight) : undefined);
   if (!rolled.ok) return refuse(rolled.error);
   // Read again: the other side may have rolled while this one did.
   if (!contests.has(contest.id) || side.total !== null) return refuse('That side has rolled already');

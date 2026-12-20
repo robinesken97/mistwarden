@@ -17,14 +17,16 @@
  */
 
 import { useState } from 'react';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { BookImportBody, BookImportReport, LibraryEdition } from '@/types/librarySources';
 import { KIND_LABELS, countOf, type LibraryKind } from './adminLibrary';
-import { OnOff } from '@/components/ui/SettingsBlocks';
+import { OnOff, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
 import { BookUp } from 'lucide-react';
 
 type FileKind = Extract<LibraryKind, 'creatures' | 'spells' | 'items' | 'species' | 'backgrounds' | 'feats'>;
@@ -162,14 +164,16 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <p className="-mt-2 text-sm text-ink-muted">Markdown files from the book. Creatures, spells, items and options are found in them.</p>
-        <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
-          Files
-          <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-ink focus-within:ring-2 focus-within:ring-brand">
+      <ModalLead>Markdown files from the book. Creatures, spells, items and options are found in them.</ModalLead>
+      {/* Fields 24 px apart, a field's last ink to the next label, labels 14/600 in full ink (rules §1, Robin 16.12.). */}
+      <BlockStack className="pb-2">
+        <Block>
+          <FieldLabel htmlFor="import-book-files">Files</FieldLabel>
+          <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-sm text-ink focus-within:ring-2 focus-within:ring-brand">
             <span className="truncate">{files.length === 0 ? 'No files chosen' : files.length === 1 ? files[0].name : `${files.length} files chosen`}</span>
             <span className="shrink-0 text-brand-ink">Choose</span>
             <input
+              id="import-book-files"
               type="file"
               accept=".md,.markdown,text/markdown,text/plain"
               multiple
@@ -177,15 +181,16 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </span>
-        </label>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
-            Book name
-            <input value={name} onChange={(e) => changed(setName)(e.target.value)} maxLength={100} className="input-field min-h-11" />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
-            Tag
+        </Block>
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <Block>
+            <FieldLabel htmlFor="import-book-name">Book name</FieldLabel>
+            <input id="import-book-name" value={name} onChange={(e) => changed(setName)(e.target.value)} maxLength={100} className="input-field min-h-11" />
+          </Block>
+          <Block>
+            <FieldLabel htmlFor="import-book-tag">Tag</FieldLabel>
             <input
+              id="import-book-tag"
               value={tag}
               onChange={(e) => changed(setTag)(e.target.value)}
               maxLength={32}
@@ -193,14 +198,11 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
               aria-describedby="import-book-tag-help"
               className="input-field min-h-11"
             />
-          </label>
+            {tag !== '' && !TAG.test(sourceTag) && <Hint id="import-book-tag-help" className="text-danger-ink!">Letters, digits and dashes, up to 32.</Hint>}
+          </Block>
         </div>
-        {tag !== '' && !TAG.test(sourceTag) && (
-          <p id="import-book-tag-help" className="-mt-2 text-sm text-danger-ink">Letters, digits and dashes, up to 32.</p>
-        )}
-        <div className="flex flex-col gap-1.5 text-sm text-ink-muted">
-          <span aria-hidden="true">Edition</span>
-          <p id="import-book-edition-help" className="text-[13px]">Decides which campaigns allow it by default. Required.</p>
+        <Block>
+          <FieldLabel as="div"><span aria-hidden="true">Edition</span></FieldLabel>
           <ChoiceSegments
             label="Edition"
             hideLabel
@@ -209,13 +211,16 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             options={[['2014', '2014'], ['2024', '2024']]}
             describedBy="import-book-edition-help"
           />
-        </div>
-        <div className="flex min-h-11 items-center justify-between gap-3 text-sm text-ink-muted">
-          <span>
-            Replace entries this tag already holds
-            <span id="import-book-replace-help" className="block text-[13px]">Off: they stay as stored, with any corrections made by hand.</span>
-          </span>
-          <OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />
+          <Hint id="import-book-edition-help">Decides which campaigns allow it by default. Required.</Hint>
+        </Block>
+        {/* -my-3 takes back the row's own 12 px of air each side: the BlockStack's 24 between fields counts from the row's ink. */}
+        <div className="-my-3">
+          <Row
+            title="Replace entries this tag already holds"
+            line="Off: they stay as stored, with any corrections made by hand."
+            lineId="import-book-replace-help"
+            trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
+          />
         </div>
         {check && (
           <div role="status" className="text-sm text-ink">
@@ -258,7 +263,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
           </div>
         )}
         {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-      </div>
+      </BlockStack>
     </Modal>
   );
 }

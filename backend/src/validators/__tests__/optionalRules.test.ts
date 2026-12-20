@@ -32,7 +32,10 @@ describe('the optional rules a campaign saves', () => {
     const base = { name: 'Keep' };
     expect(CampaignSettingsSchema.parse({ ...base, optionalRules: { cover: false } }).optionalRules).toEqual({ cover: false });
     expect(CampaignSettingsSchema.parse(base).optionalRules).toBeUndefined();
-    expect(CampaignSettingsSchema.parse({ ...base, optionalRules: { cover: 'x' } }).optionalRules).toBeUndefined();
+    // Read key by key, as the table rules are: a rule this version does not know, or a bad value, drops only itself.
+    expect(CampaignSettingsSchema.parse({ ...base, optionalRules: { cover: 'x' } }).optionalRules).toEqual({});
+    expect(CampaignSettingsSchema.parse({ ...base, optionalRules: { cover: true, flanking: true, facing: true, feats: 'x' } }).optionalRules).toEqual({ cover: true, flanking: true });
+    for (const optionalRules of [[true], 'cover', 3, null]) expect(CampaignSettingsSchema.parse({ ...base, optionalRules }).optionalRules).toBeUndefined();
   });
 });
 

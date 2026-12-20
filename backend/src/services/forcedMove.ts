@@ -24,15 +24,23 @@
  *   pushed through acts as for any move (Spike Growth, services/areaZones.ts).
  * - **Who:** the DM any token. A player while the session is live, for a
  *   token they can see, from a creature they control (`fromTokenId`): the
- *   caster or the shover.
+ *   caster or the shover; with a grant (`eventId`) only, unless the campaign's
+ *   table rule `playersPushFreely` is on (P8).
  * - **Log:** a system message in the chat says who was moved how far, and
- *   what stopped it; none for a token hidden from the players.
+ *   what stopped it: to the players only where every one of them is sent the
+ *   token before and after it, else to the GM alone. A pusher some player is not sent is "a point"
+ *   to them, and a secret event's spell and caster are left out of their line.
  * - **Unseen creature:** a creature that stops it still stops it (it is
  *   there), but one a player is not sent is neither named nor called a
  *   creature to them: that player's preview and answer say only that it
  *   stopped early (`'early'`), and so does the chat line unless every player
  *   of the campaign is sent it. The GM's chat line says what stopped it
  *   (sendSystemMessage's `gmContent`).
+ * - **Granted** (`eventId`, services/pushGrants.ts): a resolved Thunderwave,
+ *   Gust of Wind or Repelling Blast event. The push must go away from the
+ *   event's caster, at most the feet the spell grants, once per target, until
+ *   the caster's next turn begins (services/pushGrants.ts); a player sends it for the
+ *   caster they control, as above. One that moves no square keeps its grant.
  * - A rider or a mount that is pushed lets go of the other, as a teleport
  *   does (utils/mounts.ts uncouple); the rider's save to stay on is the DM's.
  *
@@ -52,12 +60,15 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { afterTokenMoved } from './tokenMoved';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { seenBy } from './effects';
+import { seenBy, type Seen } from './effects';
+import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
 import type { EconomyActor } from './turnEconomy';
+import { markPushMade, pushMade, readGrant, unmarkPush, type PushGrant } from './pushGrants';
 
 type Pt = { x: number; y: number };
 export interface Segment { x1: number; y1: number; x2: number; y2: number }
@@ -84,7 +95,10 @@ export type PushWalked = PushResult & { blocker: string | null };
 
 export type ForcedMoveOutcome = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
 
-const refuse = (error: string): ForcedMoveOutcome => ({ ok: false, error });
+/** A refusal as a sentence: ending with a period. */
+export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+
+const refuse = (error: string): ForcedMoveOutcome => ({ ok: false, error: asSentence(error) });
 
 /** Wall types a body cannot pass: a wall, a closed or locked door, a window. An open door lets it through. */
 const BLOCKS_BODY = new Set(['wall', 'door-closed', 'door-locked', 'window']);
@@ -186,11 +200,27 @@ export async function memberSent(campaignId: string, member: { userId: string; r
   return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.sent.has(tokenId) ?? false;
 }
 
-/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
-export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
+/**
+ * Which players of the campaign, connected or not, are sent the token on the table's map (seenBy): `full` those who are
+ * sent it whole, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
+ * pass; `seen` is what it read, for a caller that needs more of it.
+ */
+export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; shape: string[]; seen: Map<string, Seen> }> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const seen = await seenBy(campaignId, players);
-  return players.every((p) => seen.get(p.userId)?.tokenIds.has(tokenId) ?? false);
+  const full = players.filter((p) => seen.get(p.userId)?.tokenIds.has(tokenId)).map((p) => p.userId);
+  const shape = players.filter((p) => !full.includes(p.userId) && seen.get(p.userId)?.sent.has(tokenId)).map((p) => p.userId);
+  return { every: full.length === players.length, full, shape, seen };
+}
+
+/** The roll's audience for these players (utils/logVisibility.ts RollAudience), none where no player is sent the creature. */
+export function sightAudience(sight: { full: string[]; shape: string[] }): RollAudience | undefined {
+  return sight.full.length + sight.shape.length > 0 ? { sentTo: [...sight.full, ...sight.shape], shapeOnly: sight.shape } : undefined;
+}
+
+/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
+export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
+  return (await playersSeeing(campaignId, tokenId)).every;
 }
 
 /** A walk as a reader is sent it: no blocker, and a creature the reader is not sent stops it `'early'`. */
@@ -204,7 +234,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const gm = actor.role === 'GM';
   const map = await prisma.map.findUnique({
     where: { id: data.mapId },
-    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
+    include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true, rules: true } } },
   });
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
@@ -216,8 +246,21 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');
   if (!gm && !(source && canControlToken(actor.role, source.controlledBy, actor.userId))) return refuse('Push or pull from a creature you control');
+  // The table rule playersPushFreely (utils/rules/tableRules.ts): off, a player pushes only where a spell grants it (SRD: forced movement comes from an effect).
+  if (!gm && !data.eventId && !tableRulesOf(map.campaign.rules).playersPushFreely) return refuse('Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.');
   if (source?.id === token.id) return refuse('A creature cannot push itself');
   if (!data.preview && !canMoveTokensNow(actor.role, map.campaign.status)) return refuse(PAUSED_MOVE_REFUSAL);
+  let grant: PushGrant | null = null;
+  if (data.eventId) {
+    const read = await readGrant(actor.campaignId, data.eventId, token.id, map.id);
+    if (typeof read === 'string') return refuse(read);
+    if (data.fromTokenId !== read.fromTokenId) return refuse(`${read.source} pushes away from its caster.`);
+    if (data.direction !== read.direction) return refuse(`${read.source} pushes ${read.direction === 'away' ? 'away, it does not pull' : 'toward, it does not push away'}.`);
+    if (data.feet > read.feet) return refuse(`${read.source} pushes at most ${read.feet} ft.`);
+    if (pushMade(read)) return refuse('That push is already made.');
+    grant = read;
+  }
+  const named = { ...data, source: data.source ?? grant?.source };
 
   const frame = { ...frameOf(map, map.campaign.gameSystem), wallSegments: map.wallSegments };
   const walls = await bodyWalls(map.id, frame, map.campaign.gameSystem);
@@ -236,6 +279,9 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     return { ok: true, result: pushSent(walked, sees), moved: false };
   }
 
+  const sentBefore = await everyPlayerSees(actor.campaignId, token.id);
+  // Marked before the move, so two pushes of one grant cannot both go; given back if it is refused.
+  if (grant && !markPushMade(grant)) return refuse('That push is already made.');
   const written = await withMapsLocked([map.id], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true } });
     const all = readTokens(fresh.tokens);
@@ -245,22 +291,35 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     if (!origin) return { refused: 'The creature it is pushed from is not on this map' };
     const walked = walkPush(self, origin, data.feet, data.direction, frame, walls, othersOf(all, self));
     if ('error' in walked) return { refused: walked.error };
-    if (walked.path.length === 0) return { walked, from: self.position, row: null };
+    if (walked.path.length === 0) return { walked, from: self.position, row: null };  // a granted push stays open (below)
     const next = uncouple(all, self.id).map((t) => (t.id === self.id ? { ...t, position: walked.to } : t));
     const row = await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next) } });
     return { walked, from: self.position, row };
+  }).catch((error: unknown) => {
+    if (grant) unmarkPush(grant);
+    throw error;
   });
-  if ('refused' in written) return refuse(written.refused ?? 'That did not work');
+  if ('refused' in written) {
+    if (grant) unmarkPush(grant);
+    return refuse(written.refused ?? 'That did not work');
+  }
 
   const { walked, row } = written;
+  // A push that moved no square does not use its grant up: it may be tried again once the way is clear.
+  if (grant && !row) unmarkPush(grant);
   if (row) {
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
   }
-  const full = pushMessage(token, source, data, walked);
-  if (token.visible !== false) {
-    const shown = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
-    const plain = shown ? full : pushMessage(token, source, data, pushSent(walked, false));
+  const full = pushMessage(token, source, named, walked);
+  // Sent to them where it stood and where it stands: one pushed into their sight was no creature of theirs when the spell met it.
+  const toPlayers = sentBefore && await everyPlayerSees(actor.campaignId, token.id);
+  if (!toPlayers) {
+    await sendSystemMessage(actor.campaignId, null, { action: 'token.push', tokenId: token.id }, full);
+  } else {
+    const seesBlocker = !walked.blocker || await everyPlayerSees(actor.campaignId, walked.blocker);
+    const from = source && !grant?.secret && await everyPlayerSees(actor.campaignId, source.id) ? source : undefined;
+    const plain = pushMessage(token, from, grant?.secret ? { ...named, source: undefined } : named, pushSent(walked, seesBlocker));
     await sendSystemMessage(actor.campaignId, plain, { action: 'token.push', tokenId: token.id }, plain === full ? undefined : full);
   }
   const sees = !walked.blocker || await memberSees(actor.campaignId, actor, walked.blocker);

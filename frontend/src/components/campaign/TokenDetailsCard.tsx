@@ -29,6 +29,8 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
 import Button from '@/components/ui/Button';
+import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
@@ -239,15 +241,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
             </div>
           </div>
           {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close details"
-              title="Close details"
-              // Its edge as far from the card's as the symbol's.
-              className="pointer-events-auto inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-ink/5 text-ink-muted hover:text-brand-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <X className="size-4" aria-hidden="true" />
+            // The modal's ghost X (rules §3): its glyph 16 px from the card's edge, as far as the symbol's on the other side, centred on the symbol's row.
+            <button type="button" onClick={onClose} aria-label="Close details" title="Close details" className={cn(CLOSE_BUTTON, 'pointer-events-auto')}>
+              <X className="size-[1.125rem]" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -313,14 +309,9 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           </div>
 
           {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close details"
-              title="Close details"
-              className="pointer-events-auto -mr-2 -mt-1 p-2 shrink-0 touch-target inline-flex items-center justify-center rounded-ui text-stone-gray hover:text-brand-ink hover:bg-moss-green/10 transition-colors"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
+            // As the floating card's, pulled up so the glyph stands on the first line of the name.
+            <button type="button" onClick={onClose} aria-label="Close details" title="Close details" className={cn(CLOSE_BUTTON, 'pointer-events-auto -mt-3')}>
+              <X className="size-[1.125rem]" aria-hidden="true" />
             </button>
           )}
 

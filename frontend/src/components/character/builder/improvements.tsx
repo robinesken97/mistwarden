@@ -63,7 +63,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
       )}
       {picking && (
         <PickerDialog title="Choose a feat" icon={Star} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
-          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 px-4 pb-3 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
+          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
           onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}

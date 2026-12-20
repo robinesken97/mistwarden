@@ -392,7 +392,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   const [cantripsTurnedAway, setCantripsTurnedAway] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // The library picker open over the editor; the lists are the campaign's, so none without one.
-  const [picker, setPicker] = useState<'items' | 'spells' | null>(null);
+  // `before`: the form as the picker opened over it, for its Cancel to give the list back.
+  const [picker, setPicker] = useState<{ what: 'items' | 'spells'; before: typeof formData } | null>(null);
   const campaignId = character.campaignId ?? null;
   // Rows made by an add button and not edited since. Any edit replaces a row
   // with a copy, so a row still here has not been typed in, and one with no
@@ -2852,7 +2853,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           <h3 className={SHEET_BOX_TITLE}>Spells</h3>
           <div className="flex flex-wrap gap-2">
             {campaignId && (
-              <Button variant="secondary" size="sm" onClick={() => setPicker('spells')} disabled={listIsFull(formData.spellcasting?.spells)}>
+              <Button variant="secondary" size="sm" onClick={() => setPicker({ what: 'spells', before: formData })} disabled={listIsFull(formData.spellcasting?.spells)}>
                 Add from library
               </Button>
             )}
@@ -3004,7 +3005,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           <div className="flex flex-wrap gap-2">
             {/* Not off while the list is full: an item already on it still takes one more. */}
             {campaignId && (
-              <Button variant="secondary" size="sm" onClick={() => setPicker('items')}>
+              <Button variant="secondary" size="sm" onClick={() => setPicker({ what: 'items', before: formData })}>
                 Add from library
               </Button>
             )}
@@ -3693,30 +3694,32 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         <div className="px-3 sm:px-6 pb-4 text-sm text-danger-ink">{errors.submit}</div>
       )}
       {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
-      {campaignId && picker === 'items' && (
+      {campaignId && picker?.what === 'items' && (
         <ItemPicker
           campaignId={campaignId}
-          onClose={() => setPicker(null)}
+          onClose={() => { setFormData((prev) => ({ ...prev, inventory: picker.before.inventory })); setPicker(null); }}
+          onDone={() => setPicker(null)}
           onPick={(item) => {
             const inventory = formData.inventory ?? [];
             const next = withLibraryItem(inventory, item);
-            if (!listChangeAllowed(next.length, inventory.length)) return listFullMessage(SHEET_LIST_MAX);
+            if (!listChangeAllowed(next.length, inventory.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('inventory', next);
-            return next.length > inventory.length ? `Added ${item.name}` : `One more ${item.name}`;
+            return next.length > inventory.length ? `Added ${item.name}.` : `One more ${item.name}.`;
           }}
         />
       )}
-      {campaignId && picker === 'spells' && (
+      {campaignId && picker?.what === 'spells' && (
         <SpellPicker
           campaignId={campaignId}
-          onClose={() => setPicker(null)}
+          onClose={() => { setFormData((prev) => ({ ...prev, spellcasting: picker.before.spellcasting })); setPicker(null); }}
+          onDone={() => setPicker(null)}
           onPick={(spell) => {
             const spells = formData.spellcasting?.spells ?? [];
             const next = withLibrarySpell(spells, spell);
-            if (next.length === spells.length) return `${spell.name} is on the sheet already`;
-            if (!listChangeAllowed(next.length, spells.length)) return listFullMessage(SHEET_LIST_MAX);
+            if (next.length === spells.length) return { refused: `${spell.name} is on the sheet already.` };
+            if (!listChangeAllowed(next.length, spells.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('spellcasting.spells', next);
-            return `Added ${spell.name}`;
+            return `Added ${spell.name}.`;
           }}
         />
       )}

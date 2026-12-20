@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
-import ActionIcon from '@/components/ui/ActionIcon';
+import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
@@ -19,8 +19,7 @@ import QuantitySelect from '@/components/ui/QuantitySelect';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Tooltip from '@/components/ui/Tooltip';
 import { CAP, OnOff, SettingsCard } from '@/components/ui/SettingsBlocks';
-import { Select } from '@/components/ui/Input';
-import { ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { FilterSelect, ItemRow, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { itemType } from '@/utils/libraryRowContent';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
@@ -113,12 +112,12 @@ function PickerSample() {
   const shown = PICKER_ROWS.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
   return (
     <PickerDialog title="Choose a spell" icon={Sparkles} what="spells" search={search} onSearch={setSearch} action="Use" chosenId="sg"
-      filters={<>
-        <Select aria-label="Level" defaultValue=""><option value="">All levels</option><option value="3">Level 3</option><option value="4">Level 4</option></Select>
-        <Select aria-label="Shape" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></Select>
-      </>}
+      filters={[
+        <FilterSelect key="level" aria-label="Level" widest={['Level', 'Lv 4']} short="Level" defaultValue=""><option value="">All levels</option><option value="3">Level 3</option><option value="4">Level 4</option></FilterSelect>,
+        <FilterSelect key="shape" aria-label="Shape" widest={['Any shape', 'Area only']} short="Area only" defaultValue="area"><option value="">Any shape</option><option value="area">Area only</option></FilterSelect>,
+      ]}
       query={{ isLoading: false, isError: false, error: null }} total={PICKER_ROWS.length} rows={shown}
-      onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}`} onClose={() => {}} />
+      onPick={(id) => `Using ${PICKER_ROWS.find((r) => r.id === id)?.name}.`} onClose={() => {}} />
   );
 }
 
@@ -286,7 +285,7 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Prompt cards" note="One question, one row, two equal buttons; the countdown is the caller's">
           <BlockStack>
-            <PromptCard title="Reaction" icon={<ActionIcon name="ready" size={20} />} countdown={{ left: 8, total: 10 }}
+            <PromptCard title="Reaction" icon={<ElementIcon name="reaction" size={20} />} countdown={{ left: 8, total: 10 }}
               lead={<><Who>Bandit Captain</Who> hits you with <What>Scimitar</What>.</>} note="17 to hit against your AC 15"
               row={<StaticLibraryRow symbol={disc('faith', 'abjuration')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
               primary={{ label: 'Use', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }} />

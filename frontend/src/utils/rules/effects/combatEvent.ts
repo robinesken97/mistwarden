@@ -65,6 +65,8 @@ export interface CombatRoll {
   rollId: string | null;
   total: number;
   face: number | null;
+  /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
+  secret?: true;
 }
 
 /** The damage rolled, by type (rules/effects/damageParts.ts damageByType; one part of type null where the roll had no types). Public: the dice are on the table. */
@@ -215,6 +217,8 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
+  /** The weapon an attack is made with, by the name the sheet gives it (the log: "attacks with Longsword"). Sent as the spell's name is: a secret event's to its actor's controller and the GMs only. */
+  weapon?: { name: string };
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -223,6 +227,11 @@ export interface CombatEvent {
   /** The fight's round and whose turn it was; null outside a fight (websocket/initiativeState.ts; 0 before the first turn). */
   round: number | null;
   turn: CombatCreature | null;
+  /**
+   * Server only, never sent to a player (combatEventView.ts): how many turns of its own the actor had begun in the fight when the
+   * event was made (initiativeState.ts turnsBegun), for casterTurnBegan. Absent outside a fight and on older events.
+   */
+  actorTurnsBegun?: number;
   /** Display only, never read to decide anything: the to-hit and damage parts as the sheet built them (#328 AttackPart[]); typed once that lands. */
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
@@ -255,7 +264,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer' | 'actorTurnsBegun'> & {
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
@@ -271,7 +280,10 @@ export interface CombatAttackRequest {
   targetTokenId: string;
   /** The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the actor's token). */
   roll: { expression: string };
-  /** The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. */
+  /**
+   * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
+   * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).
+   */
   damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
@@ -287,9 +299,19 @@ export interface CombatAttackRequest {
   /**
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
-   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice.
+   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice. A
+   * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
+   * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
-  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey };
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
+  /** The weapon's name, for the log; stored on the event as `weapon`. */
+  weapon?: { name: string };
+  /**
+   * The attack is the actor's reaction (an opportunity attack), taken by hand: only where the campaign's
+   * `automation.opportunityAttacks` is `manual` (otherwise the card's `reaction.resolve` spends it), in a fight, with the
+   * reaction not spent this round. The server marks it spent, and gives it back where the attack cannot be rolled.
+   */
+  reaction?: true;
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
@@ -387,3 +409,38 @@ export interface CombatSavePrompt {
  * srdSpells.ts) in phase 2; a new outcome needs no new field.
  */
 export type OutcomeEffects = Partial<Record<CombatOutcome, Effect[]>>;
+
+/** The server's refusal of the GM's Next, Next Round or End turn while a reaction card of the turn is open (services/combatEvents.ts turnPassRefusal): the tracker asks to skip it, and passes with `skipCards`. */
+export const TURN_CARDS_OPEN = 'A reaction card of this turn is still open';
+
+/** The order of a fight as the rule below reads it, the server's or a viewer's copy (a creature the viewer is not sent is missing from it). */
+export interface FightOrder {
+  round: number;
+  currentTokenId: string | null;
+  combatants: ReadonlyArray<{ tokenId: string }>;
+}
+
+/**
+ * Whether what an event granted its caster (a push: Thunderwave, Repelling Blast) is over: it holds until the caster's
+ * own next turn begins, however late the event's rolls came in. Where the event kept the count of turns its caster had
+ * begun (`casterTurnsBegun`) and the fight counts them (`turnsBegun`, the server's copy: initiativeState.ts), it is over
+ * once that count has grown, whatever the GM does to the order meanwhile. Else, read off the order as it is now: that
+ * turn is later in the event's round where the event was made before the caster's turn in it, else in the next round.
+ * Where the order no longer holds the caster, or (uncounted) the creature whose turn it was, it holds for the event's
+ * own round.
+ */
+export function casterTurnBegan(
+  event: { round: number; turnTokenId: string | null; casterTurnsBegun?: number },
+  casterTokenId: string,
+  fight: FightOrder & { turnsBegun?: Readonly<Record<string, number>> },
+): boolean {
+  const place = (tokenId: string | null) => fight.combatants.findIndex((c) => c.tokenId === tokenId);
+  const caster = place(casterTokenId);
+  if (event.casterTurnsBegun !== undefined && fight.turnsBegun && caster !== -1) {
+    return fight.round < event.round ? true : (fight.turnsBegun[casterTokenId] ?? 0) > event.casterTurnsBegun;
+  }
+  const turn = place(event.turnTokenId);
+  if (fight.round < event.round || caster === -1 || turn === -1) return fight.round !== event.round;
+  const round = turn < caster ? event.round : event.round + 1;
+  return fight.round > round || (fight.round === round && place(fight.currentTokenId) >= caster);
+}

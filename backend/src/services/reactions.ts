@@ -13,13 +13,20 @@
  *   is offered one.
  * - A surprised combatant (services/turnEconomy.ts surpriseRefusal) is offered
  *   no card and cannot use one until its first turn ends.
+ * - A creature under an effect that takes its reactions (a `noReactions`
+ *   modifier: Confusion, Slow) is offered no card and cannot use one while it
+ *   lasts (reactionsBarred).
  * - A readied action (`economy.use` Ready) is offered when the DM fires it
  *   (`ready.fire`).
  * - A combat event's reaction window (services/combatEvents.ts) offers one
  *   card per reacting creature (`kind: 'event'`, its `eventId`), listing the
  *   reactions it can take (`options`); `use` names one (`option`) where it
  *   lists several, and a spell's slot level (`slotLevel`, else the lowest left).
- *   Closing such a card is the event's own work, handed in with the card.
+ *   Closing such a card is the event's own work, handed in with the card. A card still open when the reactor's own
+ *   turn has begun is late (`cardLate`, counted by CombatState.turnsBegun): SRD 5.1, the reaction comes back at the start
+ *   of your own turn, so a late `use` spends the slot and counts for that attack only (no reaction marked, no effect
+ *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
+ *   used by hand (`economy.set`) closes the cards that are not late.
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
@@ -83,7 +90,11 @@ export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 
 /** What `reaction.resolved` sends. `by`: the holder's side, the DM, or the time running out. */
 export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'player' | 'dm' | 'timeout' }
 
-interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose }
+/** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
+interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number }
+
+/** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
+export interface CardMoment { turnId?: string; turnsBegun: number }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -113,11 +124,11 @@ function drop(held: HeldOffer): void {
 }
 
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
-export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose): Promise<ReactionOffer | null> {
+export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment): Promise<ReactionOffer | null> {
   const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId);
   if (same) return null;
   const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
-  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }) };
+  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }), ...at };
   if (timeoutMs !== null) {
     held.timer = setTimeout(() => {
       void finish(io, held, 'skip', 'timeout').catch((err) => logger.warn('reaction timeout failed', { err }));
@@ -136,10 +147,13 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
   if (held.close) return held.close(io, held.offer, choice, by, answer, actor);
   if (choice === 'use') {
     const { rules } = await campaignSettings(held.campaignId);
-    // A skip (or the timeout) may have closed it during the read: from here to the drop nothing waits.
+    const reactor = (await mapTokens(held.campaignId, held.offer.mapId))?.tokens.find((t) => t.id === held.offer.reactorTokenId);
+    const barred = reactor ? (await reactionsBarred(held.campaignId, [reactor])).get(reactor.id) : undefined;
+    // A skip (or the timeout) may have closed it during the reads: from here to the drop nothing waits.
     if (over()) return { ok: false, error: 'That reaction is over' };
     const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
+    if (barred) return { ok: false, error: barred };
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
@@ -148,7 +162,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     });
     if (!changed.ok) return changed;
     drop(held);
-    skipEventCardsOf(held.campaignId, held.offer.reactorTokenId);
+    void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId, { late: false });
     await resendInitiativeState(io, held.campaignId);
   }
   drop(held);
@@ -168,19 +182,33 @@ export async function resolveReaction(io: Server, actor: EconomyActor, id: strin
 /** Whether a card is still open. */
 export const offerOpen = (id: string): boolean => offers.has(id);
 
+/**
+ * Whether the reactor's own turn has begun since the hit this event card answers. SRD 5.1: a spent reaction comes back at
+ * the start of your own turn, so a reaction taken now pays with the one of BEFORE that turn (nothing is marked, and a
+ * spell's effect that lasts until then, Shield, is over): it counts for the triggering attack only.
+ */
+export const cardLate = (held: HeldOffer | undefined): boolean =>
+  held?.turnsBegun !== undefined && (getState(held.campaignId).turnsBegun?.[held.offer.reactorTokenId] ?? 0) !== held.turnsBegun;
+export const offerLate = (id: string): boolean => cardLate(offers.get(id));
+
 /** The open cards of one combat event, whether or not its fight still runs. */
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
 
+/** The open combat event cards whose window opened in the turn `turnId`. Synchronous: read in the same step as a turn pass checks its turn. */
+export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[] =>
+  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && h.turnId === turnId).map((h) => h.offer);
+
 /**
  * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no
  * longer take. Not awaited: each closes in its own event's turn (services/combatEvents.ts), never inside another's.
+ * With `spent`, only the cards of the same lateness (`cardLate`) and not `exceptId`: a late card has its own, earlier reaction.
  */
-export function skipEventCardsOf(campaignId: string, tokenId: string, exceptId?: string): void {
-  for (const held of [...offers.values()]) {
-    if (!held.close || held.campaignId !== campaignId || held.offer.reactorTokenId !== tokenId || held.offer.id === exceptId) continue;
-    void finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }));
-  }
+export async function skipEventCardsOf(campaignId: string, tokenId: string, spent?: { late: boolean; exceptId?: string }): Promise<void> {
+  const closing = [...offers.values()]
+    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== spent?.exceptId && (!spent || cardLate(held) === spent.late))
+    .map((held) => finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err })));
+  await Promise.all(closing);
 }
 
 /** Close an open card and tell everyone it was offered to (`reaction.resolved`); false where it was closed already. */
@@ -205,6 +233,8 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
   const { automation, rules } = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(entry, rules, 'react');
   if (surprised) return { ok: false, error: surprised };
+  const barred = (await reactionsBarred(actor.campaignId, [token])).get(token.id);
+  if (barred) return { ok: false, error: barred };
   const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
     kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
     triggerTokenId: null, triggerName: null, text: economy.readied.trigger, mode: 'auto',
@@ -262,6 +292,29 @@ export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'f
 
 const OUT_OF_ACTION = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 
+/**
+ * The creatures among `tokens` that an effect in force keeps from reacting (a `noReactions` modifier: Confusion, Slow),
+ * by token id: the refusal to give. An effect on a sheet counts for its token. A GM-only effect is not named.
+ */
+export async function reactionsBarred(campaignId: string, tokens: ReadonlyArray<Pick<Token, 'id' | 'characterId'>>): Promise<Map<string, string>> {
+  const barred = new Map<string, string>();
+  if (tokens.length === 0) return barred;
+  const characterIds = tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), OR: [{ targetTokenId: { in: tokens.map((t) => t.id) } }, ...(characterIds.length ? [{ targetCharacterId: { in: characterIds } }] : [])] },
+    select: { targetTokenId: true, targetCharacterId: true, effect: true, hidden: true },
+  });
+  for (const row of rows) {
+    const effect = readEffects([row.effect])?.[0];
+    if (!effect?.modifiers.some((m) => m.kind === 'noReactions')) continue;
+    for (const t of tokens) {
+      if (t.id !== row.targetTokenId && !(t.characterId && t.characterId === row.targetCharacterId)) continue;
+      if (!barred.has(t.id) || !row.hidden) barred.set(t.id, row.hidden ? 'It cannot take reactions now' : `${effect.name}: it cannot take reactions`);
+    }
+  }
+  return barred;
+}
+
 /** Whether a token can take a reaction now: not incapacitated, not at 0 hit points. */
 export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
   const conditions = (Array.isArray(token.conditions) ? token.conditions : []).map((c) => String(c).toLowerCase());
@@ -308,8 +361,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const foes = reachesLeft(mover, event.from, map.tokens.filter((t) => ids.has(t.id)), map.feetPerSquare);
+  const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;
-  for (const foe of foes) {
+  for (const foe of foes.filter((f) => !barred.has(f.id))) {
     const offer = await offerReaction(io, event.campaignId, foe.controlledBy ?? null, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
       triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} leaves your reach.`, mode,
