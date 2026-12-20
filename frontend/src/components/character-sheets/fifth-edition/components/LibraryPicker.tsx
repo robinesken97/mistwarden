@@ -103,6 +103,8 @@ export interface PickerToggles {
   /** Looks under review (dev pages only): a part left of the filters, and a line over the footer's buttons, which then shows the refusal too. */
   lead?: React.ReactNode;
   foot?: React.ReactNode;
+  /** Looks under review: a button on the search field's row, at its right (the hit count gives way to it on a phone). */
+  beside?: React.ReactNode;
 }
 
 interface PickerProps<T> {
@@ -387,18 +389,18 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       <div ref={bodyRef} className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
       <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
-        {!toggles?.noSearch && <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
+        {!toggles?.noSearch && <div className={cn(!!toggles?.beside && 'flex items-center gap-3')}><label className={cn('grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand', !!toggles?.beside && 'min-w-0 flex-1')}>
           <Search className="size-4" aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
             className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
           {/* One group says its own count: the hit count is left out then, so no number stands twice. */}
-          {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className="text-sm whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]">{hits(found, what)}</span>}
-        </label>}
+          {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className={cn('text-sm whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]', !!toggles?.beside && 'max-sm:hidden')}>{hits(found, what)}</span>}
+        </label>{toggles?.beside && <div className="shrink-0">{toggles.beside}</div>}</div>}
         {toggles?.summary}
         {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
         {toggles?.lead}
-        {/* Under a hint line the filter's words stand 12 px of ink from it (the box's 44 px put them 21 under it with -mt-2). */}
-        {filterList.length > 0 && <div className={cn('-mb-2', toggles?.summary ? '-mt-4' : '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
+        {/* Under a hint line the filter's fill (open, 44 px) stands 12 px from it, so it never runs into the words (rules §3, the pending ghost select under a label: 12 to the fill). Otherwise the Library's row: the words 4 px of box from the field. */}
+        {filterList.length > 0 && <div className={cn('-mb-2', !toggles?.summary && '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
       <div ref={listRef} className="flow-root">

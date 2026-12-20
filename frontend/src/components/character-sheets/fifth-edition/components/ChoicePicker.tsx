@@ -60,7 +60,7 @@ export interface PickerHint {
   button?: ReactNode;
 }
 /** Where the hint's parts stand (looks under review, dev pages only: pages/dev/pickerHints.tsx). */
-export type HintLook = (hint: PickerHint) => Pick<PickerToggles, 'summary' | 'lead' | 'foot'>;
+export type HintLook = (hint: PickerHint) => Pick<PickerToggles, 'summary' | 'lead' | 'foot' | 'beside'>;
 
 const FULL = 'Remove one to choose another.';
 export const chosenLine = (h: Pick<PickerHint, 'picked' | 'count'>) => `${h.picked} of ${h.count} chosen`;

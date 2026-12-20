@@ -29,8 +29,8 @@ const marks: HintLook = (h) => ({
 });
 
 const footer: HintLook = (h) => ({
-  // The button fills its row (a lone button at the left left half the row empty).
-  summary: h.button && <div className="flex [&>*]:flex-1">{h.button}</div>,
+  // Beside the search field, where a lone button at the left of its own row left half of it empty.
+  beside: h.button,
   foot: (
     <div className="mt-3 flex shrink-0 items-end gap-3">
       <Words h={h} text={h.problem ?? h.note ?? ''} className="min-w-0 flex-1" />
