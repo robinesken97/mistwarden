@@ -55,6 +55,10 @@ const BASE_ROLLS = {
   bowDamage: roll('r-bow-damage', 30, 'Brann', '1d8+4', [[4, 8]], { userId: 'u-brann', userName: 'Wilhelma', kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }, [{ expression: '1d8+4', type: 'piercing' }]),
   holdScout: roll('r-hold-scout', 6, 'Scout', '1d20+0', d20(8), of('ev-hold', 'save', 'Wisdom', npc)),
   holdFanatic: roll('r-hold-fanatic', 6, 'Cult Fanatic', '1d20+1', d20(16), of('ev-hold', 'save', 'Wisdom', npc)),
+  // Round 11b: Acid Splash on two creatures, one fails its save and takes damage, one saves and takes none.
+  acid: roll('r-acid', 5.5, 'Ilse', '1d6', d6(5), of('ev-acid', 'damage', 'Acid Splash', { userId: 'u-ilse', userName: 'Pia' }), [{ expression: '1d6', type: 'acid' }]),
+  acidBandit: roll('r-acid-bandit', 5.5, 'Bandit', '1d20+1', d20(7), of('ev-acid', 'save', 'Dexterity', npc)),
+  acidFanatic: roll('r-acid-fanatic', 5.5, 'Cult Fanatic', '1d20+2', d20(17), of('ev-acid', 'save', 'Dexterity', npc)),
   hit: roll('r-hit', 5, 'Brann', '2d20kh1+5', d20(17, 9), of('ev-hit', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
   hitDamage: roll('r-hit-damage', 5, 'Brann', '1d8+3+2d6', [[5, 8], ...d6(4, 5)], of('ev-hit', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }), [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'radiant' }]),
   miss: roll('r-miss', 5, 'Brann', '1d20+5', d20(6), of('ev-miss', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
@@ -106,6 +110,15 @@ const HIT: FightEvent = {
   targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 17, applied: true, defenses: [] } }],
 };
 const MISS: FightEvent = { ...at('miss'), id: 'ev-miss', kind: 'attack', weapon: { name: 'Longsword' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('miss'), targets: [{ creature: SKARN_GM, ac: 15, outcome: 'miss' }] };
+/** Round 11b: Ilse's Acid Splash (a cantrip) on two creatures: the Bandit fails and takes 5, the Cult Fanatic saves and takes none. */
+const ACID: CombatEventSent = {
+  ...at('acid'), id: 'ev-acid', kind: 'cast', stage: 'applied', actor: ILSE, against: { kind: 'dc', dc: 14, ability: 'dex' }, round: 2, turn: ILSE, spell: { id: 'acid-splash', name: 'Acid Splash', slotLevel: null }, onSuccess: { damage: 'none', from: 'spell' },
+  damage: { rollId: 'r-acid', parts: [{ amount: 5, type: 'acid' }], total: 5 },
+  targets: [
+    { creature: BANDIT, roll: d('acidBandit'), outcome: 'fail', damage: { amount: 5, applied: true, defenses: [] } },
+    { creature: FANATIC, roll: d('acidFanatic'), outcome: 'success' },
+  ],
+};
 /** The goblin boss's natural 20 drops Odo to 0 hit points. */
 const CRIT: FightEvent = {
   ...at('crit'), id: 'ev-crit', kind: 'attack', weapon: { name: 'Scimitar' }, stage: 'applied', actor: SKARN_GM, against: { kind: 'ac' }, round: 2, turn: SKARN_GM, roll: d('crit'),
@@ -180,9 +193,10 @@ const firePlayer = (event: CombatEventSent): CombatEventSent => {
 };
 const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
   const fire = applied ? FIRE_APPLIED : FIRE;
-  if (viewer === 'gm') return [HOLD, HIT, MISS, CRIT, CURE, fire, FLAME, METEOR];
+  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, CRIT, CURE, fire, FLAME, METEOR];
   return [
     noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
+    noDc(ACID, [{ creature: BANDIT, outcome: 'fail', damage: { applied: true } }, { creature: FANATIC, outcome: 'success' }]),
     { ...HIT, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
     { ...MISS, targets: [{ creature: SKARN, outcome: 'miss' }] },
     { ...CRIT, actor: SKARN, turn: SKARN, targets: CRIT.targets.map(({ ac: _ac, ...t }) => t) },

@@ -19,6 +19,9 @@ import { CAP, outcomeOf } from './parts';
 export type OutcomeLook = 'W' | 'K' | 'S';
 const search = () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 export const outcomeLook = (): OutcomeLook => { const v = search().get('outcome'); return v === 'K' || v === 'S' ? v : 'W'; };
+/** ?cell=E|O (round 11b): what stands right of the damage column's hairline where a target has no number. E: the effect (a dash, the condition). O: the outcome itself (default). */
+export type CellLook = 'E' | 'O';
+export const cellLook = (): CellLook => (search().get('cell') === 'E' ? 'E' : 'O');
 const savesPlain = () => search().get('saves') === 'plain';
 
 interface Out { word: string; short: string; ink: string; icon: LucideIcon; crit: boolean }

@@ -26,7 +26,7 @@ describe('/dev/log-neu', () => {
     const hit = acts.find((a) => a.key === 'event:ev-hit');
     expect([hit?.who.name, hit?.what, hit?.total, hit?.rows[0].creature.realName, hit?.rows[0].outcome, hit?.rows[0].damage?.amount]).toEqual(['Brann', 'Longsword', 22, 'Skarn', 'hit', 17]);
     expect(acts.filter((a) => a.noTarget).map((a) => [a.what, a.total, a.rolled?.total])).toEqual([['Longbow', 20, 8]]);
-    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Longsword', 'Longsword', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
+    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Acid Splash', 'Longsword', 'Longsword', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
   });
 
   it('form N: every attack is a line of its own with its own roll, against the AC the viewer is sent; the target\'s row carries none of it', () => {
@@ -179,26 +179,44 @@ describe('/dev/log-neu', () => {
         expect(container.querySelector('[data-outcome-cell]')?.textContent).toBe('');
       });
 
-      it('the damage column has one hairline in every row of a deed that has an entry in it (a waiting row too), none in a deed without: a miss has none, but keeps its slot, and a heal says no outcome', () => {
+      it('the damage column has a hairline in every row of every entry, and the cell right of it is never empty: a number, a dash, the outcome (O) or the effect (E), a clock or a hand', () => {
         const { container } = list();
-        expect(act(container, 'event:ev-fire').querySelectorAll('[data-column-line]')).toHaveLength(6);
-        expect(act(container, 'event:ev-hold').querySelectorAll('[data-column-line]')).toHaveLength(0);
-        for (const key of ['ev-hit', 'ev-crit', 'ev-cure']) expect(act(container, `event:${key}`).querySelectorAll('[data-column-line]')).toHaveLength(1);
-        // A miss: no hairline in front of nothing, the slot (the empty figure) stays so its outcome stands on the column of the hit.
-        const miss = act(container, 'event:ev-miss');
-        expect(miss.querySelectorAll('[data-column-line]')).toHaveLength(0);
-        expect(miss.querySelectorAll('[data-target] [data-figure]')).toHaveLength(1);
-        expect(miss.querySelector('[data-figure] [data-number]')).toBeNull();
-        // Healing is said by the heart, the number and its word: the outcome cell stays empty (no second heart).
+        for (const key of ['ev-hold', 'ev-acid', 'ev-hit', 'ev-miss', 'ev-crit', 'ev-cure', 'ev-fire']) {
+          const a = act(container, `event:${key}`);
+          expect(a.querySelectorAll('[data-column-line]')).toHaveLength(a.querySelectorAll('[data-target]').length);
+          for (const f of a.querySelectorAll('[data-target] [data-figure]')) expect(f.querySelector('[data-number], [data-outcome], [data-dash], svg')).not.toBeNull();
+        }
+        // O: where nobody takes damage there is no outcome column left of the line (roll || outcome), a miss says its cross right of it.
+        expect(act(container, 'event:ev-hold').querySelectorAll('[data-target] [data-outcome-cell]')).toHaveLength(0);
+        expect(act(container, 'event:ev-miss').querySelector('[data-figure] [data-outcome]')).not.toBeNull();
+        // Mixed entry (Acid Splash): the Bandit failed and took damage, its outcome stands left of the line; the Cult Fanatic saved, its outcome right of it.
+        const [bandit, fanatic] = act(container, 'event:ev-acid').querySelectorAll('[data-target]');
+        expect(bandit.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(bandit.querySelector('[data-figure] [data-number]')?.textContent).toBe('5');
+        expect(fanatic.querySelector('[data-outcome-cell] [data-outcome]')).toBeNull();
+        expect(fanatic.querySelector('[data-figure] [data-outcome]')).not.toBeNull();
+        // Healing is said by the heart, the number and its word: no outcome at all.
         expect(act(container, 'event:ev-cure').querySelector('[data-outcome]')).toBeNull();
-        // Without a column the outcome moves to the right edge: no empty cell is drawn.
-        expect(act(container, 'event:ev-hold').querySelectorAll('[data-figure]')).toHaveLength(0);
+        // Waiting says so right of the line (a clock, a hand), never left.
+        const fire = [...act(container, 'event:ev-fire').querySelectorAll('[data-target]')];
+        expect(fire.slice(-2).map((t) => t.querySelectorAll('[data-figure] [data-outcome]').length)).toEqual([1, 1]);
       });
 
-      it('?target=head keeps an attack\'s damage in the head and draws no column in its row', () => {
+      it('?cell=E: a row without a number says its effect, a dash for nothing and the condition with its word; the outcome stays left of the line', () => {
+        look('?cell=E');
+        const { container } = list();
+        const [scout, fanatic] = act(container, 'event:ev-hold').querySelectorAll('[data-target]');
+        expect(scout.querySelector('[data-figure]')?.textContent).toBe('Paralyzed');
+        expect(scout.querySelector('[data-outcome-cell] [data-outcome]')).not.toBeNull();
+        expect(fanatic.querySelector('[data-figure] [data-dash]')).not.toBeNull();
+        expect(act(container, 'event:ev-miss').querySelector('[data-figure] [data-dash]')).not.toBeNull();
+      });
+
+      it('?target=head keeps an attack\'s damage in the head; its row has the line and says its outcome right of it', () => {
         look('?target=head');
         const { container } = list();
-        expect(act(container, 'event:ev-hit').querySelectorAll('[data-column-line]')).toHaveLength(0);
+        expect(act(container, 'event:ev-hit').querySelectorAll('[data-column-line]')).toHaveLength(1);
+        expect(act(container, 'event:ev-hit').querySelector('[data-target] [data-figure] [data-number]')).toBeNull();
         expect(head(container, 'event:ev-hit')?.querySelector('[data-number]')?.textContent).toBe('17');
       });
     });
