@@ -5,6 +5,9 @@
  * kind or disposition.
  */
 
+import GlyphIcon from '@/components/ui/GlyphIcon';
+import { DAMAGE_GLYPHS } from '@/components/ui/DamageTypeIcon';
+import type { DiscSymbol } from '@/utils/optionIcons';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
@@ -20,18 +23,25 @@ export default function TokenSymbol({ icon, type, disposition, className = 'w-8 
   return <SymbolDisc src={tokenIconUrl(icon)} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className} />;
 }
 
-/** The dark disc with a white symbol (`src`, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's, or a Library spell's or item's (utils/libraryRowContent.ts). */
-export function SymbolDisc({ src, ring, className = 'w-8 h-8', children }: { src?: string; ring: string; className?: string; children?: React.ReactNode }) {
+/**
+ * The dark disc with a white symbol (`src`, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's, or a Library spell's or item's (utils/libraryRowContent.ts).
+ * A choice's option may instead carry a line `icon` or a `damage` symbol in the disc's ink, and a `tint` (a dragon's colour) for the disc's fill and ink (utils/optionIcons.ts).
+ */
+export function SymbolDisc({ src, ring, className = 'w-8 h-8', children, icon: Icon, damage, tint }: Partial<DiscSymbol> & Pick<DiscSymbol, 'ring'> & { className?: string; children?: React.ReactNode }) {
   return (
     <div
       aria-hidden="true"
       className={`${className} rounded-full shrink-0 flex items-center justify-center text-white`}
       style={{
-        background: `radial-gradient(circle at 50% 40%, ${SYMBOL_DISC_CENTRE}, ${SYMBOL_DISC_EDGE})`,
+        background: `radial-gradient(circle at 50% 40%, ${tint?.centre ?? SYMBOL_DISC_CENTRE}, ${tint?.edge ?? SYMBOL_DISC_EDGE})`,
         boxShadow: `inset 0 0 0 2px ${ring}, 0 0 0 1px rgb(0 0 0 / 0.5)`,
+        ...(tint && { color: tint.ink }),
       }}
     >
-      {children ?? <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />}
+      {children
+        ?? (damage ? <GlyphIcon glyph={DAMAGE_GLYPHS[damage]} style={{ width: '66.667%', height: '66.667%' }} />
+          : Icon ? <Icon className="size-2/3" strokeWidth={1.8} />
+            : <img src={src} alt="" className="w-2/3 h-2/3" draggable={false} />)}
     </div>
   );
 }

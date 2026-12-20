@@ -5,7 +5,7 @@
 // ============================================
 
 import { Keyboard } from 'lucide-react';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import { shortcutsFor, type MapShortcut } from './map/keyboard';
 import { BlockHeader } from '@/components/ui/Block';
 
@@ -52,10 +52,10 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
 
   return (
     <Modal open={open} onClose={onClose} title="Keyboard shortcuts" icon={Keyboard} size="md">
+      <ModalLead>
+        Click the map first, so the keys go to it; Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
+      </ModalLead>
       <div className="space-y-5">
-        <p className="text-sm text-ink-muted">
-          Click the map first, so the keys go to it; Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
-        </p>
         <ShortcutTable caption="On the map" shortcuts={map} />
         {walls.length > 0 && <ShortcutTable caption="Walls and undo, yours alone" shortcuts={walls} />}
       </div>

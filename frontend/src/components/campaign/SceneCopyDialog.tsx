@@ -96,6 +96,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           ref={trapRef}
           role="dialog"
           aria-modal="true"
+          // A narrow dialog: its buttons share the row at every screen size (DIALOG_ACTIONS reads this, as Modal's sm and md panels set it).
+          data-narrow=""
           aria-labelledby={titleId}
           className={cn(
             'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',

@@ -122,6 +122,17 @@ is at the end of this file and in frontend/src/assets/fonts/OFL.txt:
     License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
     https://creativecommons.org/licenses/by/3.0/
 
+  Library symbols (pictures, bundled)
+    The symbols of the Library's rows and of a class feature's options, in
+    frontend/src/assets/library-icons/: icons by Lorc, Delapouite, Sbed, DarkZaitzev
+    and Caro Asercion from game-icons.net. Each file names its icon in
+    THIRD_PARTY_CREDITS.md; the changes are a width and height added to its
+    <svg> tag, the black background square removed, and for the files marked
+    re-centred a shifted viewBox. Some class symbols are Mistwarden's own, as the
+    same file says.
+    License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+    https://creativecommons.org/licenses/by/3.0/
+
   Element symbols (path data in the frontend code)
     The symbols for reaction, half damage, cloak and dice set in
     frontend/src/components/campaign/map/elementIconData.ts are icons by Andy
