@@ -81,7 +81,7 @@ const formF = (rolls: readonly DiceRolledEvent[]): CardDraft => {
     );
     return (
       <div style={varsF(event)} className={WORDS_LINE} data-rows={rows.length}>
-        {damage?.roll ? <Press label={`${head.actor?.name ?? ''}, the damage`} always={false}>{(open) => <>{line(open)}{open && <div className="pt-4 pl-[calc(var(--row-ring)+var(--row-lead-gap))]"><DeedDice roll={null} rollKind="damage" rolled={damage} event={{ event, rolls }} /></div>}</>}</Press> : line()}
+        {damage?.roll ? <Press label={`${head.actor?.name ?? ''}, the damage`} always={false} /* Room for the hover fill, as a log's entry has it; the head stays where it is. */ className="-my-3 py-3">{(open) => <>{line(open)}{open && <div className="pt-4 pl-[calc(var(--row-ring)+var(--row-lead-gap))]"><DeedDice roll={null} rollKind="damage" rolled={damage} event={{ event, rolls }} /></div>}</>}</Press> : line()}
       </div>
     );
   };

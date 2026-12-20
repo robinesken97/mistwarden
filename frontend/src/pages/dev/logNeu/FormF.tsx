@@ -80,7 +80,7 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
         {dice && <Dices aria-hidden="true" className="size-4 text-ink-muted" strokeWidth={1.8} />}
         {value !== null && types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}
       </span>
-      <span className="col-start-2 row-start-1 flex w-0 justify-center justify-self-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap>{number}</Tooltip> : number)}</span>
+      <span className="col-start-2 row-start-1 -mx-1 flex justify-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap>{number}</Tooltip> : number)}</span>
       <span className={cn('col-start-3 row-start-1 ml-0.5 w-4', SLOT, word && marks.length > 1 && 'row-span-2')}>{marks.map((m) => <ConsequenceMark key={m} kind={m} />)}</span>
       {word && <TypeWord className="col-[1/-1] row-start-2 justify-self-end">{word}</TypeWord>}
     </span>
@@ -293,8 +293,8 @@ function Surface({ act, dice, wordIn }: { act: Act; dice: DiceMode; wordIn: Word
   return (
     <div data-act={act.key} className="rounded-xl bg-surface px-4 py-1 max-lg:bg-canvas">
       {opens ? (
-        <Press label={`${act.who.realName ?? act.who.name}, ${act.what}`} always={always} className="py-3">
-          {(open) => <>{head(open)}{open && <div className={cn('pt-4', rows.length > 0 && 'border-b border-ink/12 pb-4')}><DeedDice roll={act.roll} rollKind={attack ? 'attack' : 'check'} rolled={act.rolled && { ...act.rolled, heal: act.kind === 'heal' }} event={event} /></div>}</>}
+        <Press label={`${act.who.realName ?? act.who.name}, ${act.what}`} always={always} /* The hairline under the dice lies outside the hover fill. */ className="py-3 has-[[data-dice-line]]:mb-3">
+          {(open) => <>{head(open)}{open && <div {...(rows.length > 0 && { 'data-dice-line': '' })} className={cn('pt-4', rows.length > 0 && 'pb-1 after:absolute after:inset-x-0 after:-bottom-3 after:border-b after:border-ink/12')}><DeedDice roll={act.roll} rollKind={attack ? 'attack' : 'check'} rolled={act.rolled && { ...act.rolled, heal: act.kind === 'heal' }} event={event} /></div>}</>}
         </Press>
       ) : <div className="py-3">{head()}</div>}
       {event && rows.length > 0 && <div className="-mt-2"><TargetRows rows={rows} stage={event.event.stage} rolled={act.rolled} rolls={event.rolls} attack={attack} wordIn={wordIn} always={always} ringOf={(row) => <Token creature={row.creature} />} /></div>}
