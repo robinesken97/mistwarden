@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (who is in a spell area)
-- A spell area counts every square it covers part of, and a creature when any square it stands on counts, whatever its size; a square that only shares an edge or a corner is left out, and a line keeps counting each square's centre. Saves, zones, Spike Growth's feet, difficult terrain, glyph bursts and the map's area dots all read it the same way, on hex maps too. The Rules tab's **Who is in an area** set to **Centre** keeps the rule before (the centre of a creature's space); auras always do.
+- A spell area counts every square it covers part of, and a creature when any square it stands on counts, whatever its size; a square that only shares an edge or a corner is left out. A line counts a square by the Rules tab's **Who is in a line**: its middle (the default), a third or a quarter of it covered, or any part touched. Saves, zones, Spike Growth's feet, difficult terrain, glyph bursts and the map's area dots all read it the same way, on hex maps too. The Rules tab's **Who is in an area** set to **Centre** keeps the rule before (the centre of a creature's space); auras always do.
 
 ### Changed (picker footer, count in Done, scrollbar)
 - A dialog's footer buttons have as much air over them as the card has under them (16 px, 24 from sm up); a refusal line over them keeps 12 px of ink to the buttons.

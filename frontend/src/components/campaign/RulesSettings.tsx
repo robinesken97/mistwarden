@@ -25,7 +25,7 @@ import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePr
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
-import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
+import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/types';
@@ -58,8 +58,15 @@ type CarryChoice = 'off' | Encumbrance;
 const CARRY_OPTIONS = [['off', 'Off'], ['simple', 'Simple'], ['variant', 'Variant']] as const;
 const AREA_HIT_OPTIONS = [['touch', 'Touched squares'], ['centre', 'Centre']] as const;
 const AREA_HIT_HINTS: Record<AreaHitRule, string> = {
-  touch: 'A creature is in an area when the area covers any part of a square it stands on. Lines count each square\'s centre.',
+  touch: 'A creature is in an area when the area covers any part of a square it stands on. Lines follow the row below.',
   centre: 'A creature is in an area when the centre of its space is inside.',
+};
+const LINE_HIT_OPTIONS = [['centre', 'Middle'], ['third', 'Third'], ['quarter', 'Quarter'], ['touch', 'Touched']] as const;
+const LINE_HIT_HINTS: Record<LineHitRule, string> = {
+  centre: 'A line counts a square when it covers the square\'s middle.',
+  third: 'A line counts a square when it covers at least a third of it.',
+  quarter: 'A line counts a square when it covers at least a quarter of it.',
+  touch: 'A line counts every square it covers any part of.',
 };
 const CARRY_HINTS: Record<CarryChoice, string> = {
   off: 'Weights and the carry line stay hidden.',
@@ -292,6 +299,10 @@ export default function RulesSettings() {
           <SettingsSegRow label="Who is in an area" hint={AREA_HIT_HINTS[table.areaHit]}>
             <ChoiceSegments label="Who is in an area" hideLabel fit value={table.areaHit} onChange={(v: AreaHitRule) => saveTable({ areaHit: v },
               v === 'touch' ? 'Areas count every square they touch now.' : 'Areas count a creature\'s centre now.')} options={AREA_HIT_OPTIONS} className={SEG} />
+          </SettingsSegRow>
+          <SettingsSegRow label="Who is in a line" hint={table.areaHit === 'touch' ? LINE_HIT_HINTS[table.lineHit] : 'Needs Touched squares above: lines count a creature\'s centre.'}>
+            <ChoiceSegments label="Who is in a line" hideLabel fit disabled={table.areaHit !== 'touch'} value={table.lineHit} onChange={(v: LineHitRule) => saveTable({ lineHit: v },
+              `Lines count squares by ${v === 'centre' ? 'their middle' : v === 'touch' ? 'any part touched' : `a ${v} covered`} now.`)} options={LINE_HIT_OPTIONS} className={SEG} />
           </SettingsSegRow>
           {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">

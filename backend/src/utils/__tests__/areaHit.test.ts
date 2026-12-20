@@ -6,7 +6,7 @@
  */
 import type { MapArea } from '@prisma/client';
 import {
-  AREA_HIT_BY_SHAPE, areaCellSetting, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, cellTouched, hitCells,
+  AREA_HIT_BY_SHAPE, areaCellSetting, areaPlace, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, cellTouched, hitCells,
   tokensInPlacedArea, type AreaFrame, type AreaOutline, type AreaSpec,
 } from '../areaGeometry';
 import { cellAt, cellCentre } from '../tokenCentre';
@@ -117,6 +117,37 @@ describe('a line by the share of each square it covers', () => {
       expect(cells(o, { share: 0.25 })).toBe(byQuarter);
     },
   );
+
+  it('follows the campaign\'s lineHit, square by square for a creature', () => {
+    const at45 = spec({ shape: 'line', sizeFt: 40, widthFt: 5, anchorX: 525, anchorY: 525, exact: false, angle: Math.PI / 4 });
+    const o = areaPath(at45, touch).outline;
+    expect(hitCells(o, touch, 'line', 'touch')).toHaveLength(6);
+    expect(hitCells(o, { ...touch, lineHit: 'third' }, 'line', 'touch')).toHaveLength(6);
+    expect(hitCells(o, { ...touch, lineHit: 'quarter' }, 'line', 'touch')).toHaveLength(16);
+    expect(hitCells(o, { ...touch, lineHit: 'quarter' }, 'line', 'centre')).toHaveLength(6);
+    expect(areaHitFor(at45, { ...touch, lineHit: 'third' })).toEqual({ share: 1 / 3 });
+    expect(areaHitFor(at45, { ...centre, lineHit: 'quarter' })).toBe('footprint');
+    // A square the line covers by exactly a quarter, beside its run: a creature there is in by a quarter, on the edge by a third.
+    const side = hitCells(o, { ...touch, lineHit: 'quarter' }, 'line', 'touch').find((c) => !cellTouched(o, touch, c, { share: 1 / 3 }))!;
+    const large = { position: { x: side.x - 1, y: side.y - 1 }, size: { width: 2, height: 2 } };
+    expect(cellTouched(o, touch, { x: side.x - 1, y: side.y - 1 }, 'touch')).toBe(false);
+    expect(tokensInPlacedArea([large], at45, { ...touch, lineHit: 'quarter' })).toEqual([large]);
+    expect(tokensInPlacedArea([large], at45, { ...touch, lineHit: 'third' })).toEqual([]);
+  });
+
+  it('places a creature in, on the edge or out of an area by the rule in force', () => {
+    const o = line(45);
+    const side = hitCells(o, { ...touch, lineHit: 'quarter' }, 'line', 'touch').find((c) => !cellTouched(o, touch, c, { share: 1 / 3 }))!;
+    const beside = { position: side };
+    expect(areaPlace(o, touch, beside, { share: 0.25 })).toBe('in');
+    expect(areaPlace(o, touch, beside, { share: 1 / 3 })).toBe('edge');
+    expect(areaPlace(o, touch, beside, 'centre')).toBe('edge');
+    expect(areaPlace(o, touch, { position: { x: 0, y: 0 } }, 'centre')).toBe('out');
+    const circle = outlineOf({ sizeFt: 10 });
+    const large = tok('large', 550, 500, 2);
+    expect(areaPlace(circle, touch, large, 'touch')).toBe('in');
+    expect(areaPlace(circle, touch, large, 'footprint')).toBe('edge');
+  });
 
   it('takes a share of a hex the same way', () => {
     const c = cellCentre({ x: 4, y: 4 }, hexTouch);

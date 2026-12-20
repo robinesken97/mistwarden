@@ -17,10 +17,11 @@ describe('the table rules in Campaign.rules', () => {
     for (const levelUpHp of ['choose', 'average', 'roll', 'rerollOnes']) expect(RulesSchema.safeParse({ levelUpHp }).success).toBe(true);
     for (const encumbrance of ['simple', 'variant']) expect(RulesSchema.safeParse({ encumbrance }).success).toBe(true);
     for (const areaHit of ['touch', 'centre']) expect(RulesSchema.safeParse({ areaHit }).success).toBe(true);
+    for (const lineHit of ['centre', 'third', 'quarter', 'touch']) expect(RulesSchema.safeParse({ lineHit }).success).toBe(true);
   });
 
   it('refuse a value that is no choice', () => {
-    for (const bad of [{ restVariant: 'long' }, { longRestHealing: 'half' }, { levelUpHp: 'max' }, { freeFeatAtLevel1: 'yes' }, { multiclassMinimums: 1 }, { unseenKillFeatures: 'off' }, { encumbrance: 'off' }, { encumbrance: true }, { areaHit: 'corner' }, { areaHit: true }]) {
+    for (const bad of [{ restVariant: 'long' }, { longRestHealing: 'half' }, { levelUpHp: 'max' }, { freeFeatAtLevel1: 'yes' }, { multiclassMinimums: 1 }, { unseenKillFeatures: 'off' }, { encumbrance: 'off' }, { encumbrance: true }, { areaHit: 'corner' }, { areaHit: true }, { lineHit: 'half' }]) {
       expect(RulesSchema.safeParse(bad).success).toBe(false);
     }
   });

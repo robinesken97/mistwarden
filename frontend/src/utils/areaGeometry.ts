@@ -174,6 +174,8 @@ export interface AreaFrame extends GridFrame {
   coneRule: ConeRule;
   /** The campaign setting (utils/rules/tableRules.ts areaHit); left out, `centre`, the rule before squares counted (areaHitFor). */
   areaHit?: AreaHitSetting;
+  /** The campaign's rule for lines under `areaHit: 'touch'` (tableRules.ts lineHit); left out, AREA_HIT_BY_SHAPE's. */
+  lineHit?: LineHitSetting;
 }
 
 export type AreaOutline =
@@ -413,6 +415,17 @@ export type AreaHit = 'touch' | 'centre' | { share: number };
 /** The campaign setting (utils/rules/tableRules.ts areaHit): each shape's rule, or the centre as before. */
 export type AreaHitSetting = 'touch' | 'centre';
 
+/** The campaign setting for lines (utils/rules/tableRules.ts lineHit), read under `areaHit: 'touch'` only. */
+export type LineHitSetting = 'centre' | 'third' | 'quarter' | 'touch';
+
+/** What each line setting counts a square by: its centre, a third or a quarter of it covered, any part. */
+export const LINE_HIT_RULES: Readonly<Record<LineHitSetting, AreaHit>> = {
+  centre: 'centre',
+  third: { share: 1 / 3 },
+  quarter: { share: 0.25 },
+  touch: 'touch',
+};
+
 /**
  * How a creature is hit: by any square it stands on (`touch` or `centre`, as a
  * square is), or `footprint`, the centre of its whole footprint, the rule
@@ -422,9 +435,9 @@ export type AreaHitSetting = 'touch' | 'centre';
 export type CreatureHit = AreaHit | 'footprint';
 
 /**
- * Each shape's rule under the campaign setting `touch`. A line keeps the
- * centre, square by square; `{ share: 1 / 3 }` would count a square a line
- * covers a third of. One value per shape: change it here.
+ * Each shape's rule under the campaign setting `touch`. A line's is the
+ * campaign's `lineHit` (LINE_HIT_RULES); this value stands where none is
+ * given. One value per shape: change it here.
  */
 export const AREA_HIT_BY_SHAPE: Readonly<Record<string, AreaHit>> = {
   sphere: 'touch',
@@ -434,14 +447,20 @@ export const AREA_HIT_BY_SHAPE: Readonly<Record<string, AreaHit>> = {
   line: 'centre',
 };
 
+/** A shape's rule for a square under the campaign setting `touch`: a line's by `lineHit`, any other's from AREA_HIT_BY_SHAPE. */
+export function shapeHit(shape: string, frame: Pick<AreaFrame, 'lineHit'>): AreaHit {
+  if (shape === 'line' && frame.lineHit) return LINE_HIT_RULES[frame.lineHit];
+  return AREA_HIT_BY_SHAPE[shape] ?? 'touch';
+}
+
 /**
  * The rule one area is read by: `footprint` under the campaign setting
  * `centre` (or none, `frame.areaHit` left out) and for an aura, an area that
- * follows a creature; otherwise its shape's (AREA_HIT_BY_SHAPE).
+ * follows a creature; otherwise its shape's (shapeHit).
  */
-export function areaHitFor(area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): CreatureHit {
+export function areaHitFor(area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit' | 'lineHit'>): CreatureHit {
   if (frame.areaHit !== 'touch' || area.followTokenId) return 'footprint';
-  return AREA_HIT_BY_SHAPE[area.shape] ?? 'touch';
+  return shapeHit(area.shape, frame);
 }
 
 /** Steps along a sector's arc when it is taken as a polygon (areaOverlap.ts takes it so). */
@@ -598,13 +617,24 @@ export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: Cen
 }
 
 /**
+ * Where a creature stands against an area: `in` when the rule in force (`hit`)
+ * counts it; `edge` when the area touches a square it stands on but the rule
+ * does not count it; `out` otherwise. For the target picker that offers the
+ * creatures on the edge.
+ */
+export function areaPlace(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): 'in' | 'edge' | 'out' {
+  if (areaHitsToken(outline, frame, token, hit)) return 'in';
+  return areaHitsToken(outline, frame, token, 'touch') ? 'edge' : 'out';
+}
+
+/**
  * The cells an outline hits, as stored positions, on the map only: what a map
  * marks for an area, an aura or a shape being aimed. `hit` is the campaign
- * setting: under `touch` the shape's own rule (AREA_HIT_BY_SHAPE), under
- * `centre` each cell's centre. An aura passes `centre`.
+ * setting: under `touch` the shape's own rule (shapeHit, a line's by
+ * `frame.lineHit`), under `centre` each cell's centre. An aura passes `centre`.
  */
-export function hitCells(outline: AreaOutline, frame: GridFrame, shape: string, hit: AreaHitSetting): Pt[] {
-  const rule: AreaHit = hit === 'touch' ? AREA_HIT_BY_SHAPE[shape] ?? 'touch' : 'centre';
+export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting): Pt[] {
+  const rule: AreaHit = hit === 'touch' ? shapeHit(shape, frame) : 'centre';
   const box = areaBounds(outline);
   const out: Pt[] = [];
   if (!isHexGrid(frame)) {

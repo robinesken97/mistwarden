@@ -216,14 +216,16 @@ type FramedMap = Prisma.MapGetPayload<{ select: typeof MAP_FRAME }>;
 
 /**
  * The frame an area is worked out in, as the page draws it (MapCanvas areaFrame): with the campaign's `rules`, who is in an
- * area by its table rule `areaHit` (utils/rules/tableRules.ts; left out, its default).
+ * area by its table rules `areaHit` and `lineHit` (utils/rules/tableRules.ts; left out, their defaults).
  */
 export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'feetPerSquare'>, gameSystem?: string | null, rules?: unknown): AreaFrame {
+  const { areaHit, lineHit } = tableRulesOf(rules);
   return {
     width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType, gridOffsetX: map.gridOffsetX, gridOffsetY: map.gridOffsetY,
     feetPerSquare: map.feetPerSquare ?? 5,
     coneRule: gameSystem === 'FANTASY_D20' ? 'quarter-circle' : 'width-equals-distance',
-    areaHit: tableRulesOf(rules).areaHit,
+    areaHit,
+    lineHit,
   };
 }
 

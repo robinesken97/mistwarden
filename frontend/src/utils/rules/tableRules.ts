@@ -31,6 +31,9 @@
  *   when any square it stands on is (a line counts each square's centre,
  *   AREA_HIT_BY_SHAPE). `centre`: the centre of the creature's whole footprint,
  *   the rule before.
+ * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
+ *   centre it covers (`centre`, the default), a third or a quarter of which it
+ *   covers, or any part (`touch`). A creature as any square it stands on.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -54,6 +57,8 @@ export const ENCUMBRANCES = ['simple', 'variant'] as const;
 export type Encumbrance = (typeof ENCUMBRANCES)[number];
 export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
+export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
+export type LineHitRule = (typeof LINE_HITS)[number];
 
 export interface TableRules {
   restVariant: RestVariant;
@@ -69,11 +74,13 @@ export interface TableRules {
   playersPushFreely: boolean;
   /** Who is in a spell's area: any square touched (`touch`), or the centre of the whole footprint (`centre`). */
   areaHit: AreaHitRule;
+  /** Under `areaHit: touch`, which squares a line counts: by their centre, a third or a quarter covered, or any part. */
+  lineHit: LineHitRule;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true, playersPushFreely: false, areaHit: 'touch',
+  unseenKillFeatures: true, playersPushFreely: false, areaHit: 'touch', lineHit: 'centre',
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -91,6 +98,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
+  if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   return out;
 }
 
