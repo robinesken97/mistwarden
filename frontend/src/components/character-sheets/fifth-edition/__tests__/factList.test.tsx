@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-20.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ConditionParts, Fact, FactList, SenseParts, parseSenses } from '../components/FactList';
+import { ConditionParts, DamageWords, Fact, FactList, SenseParts, parseSenses } from '../components/FactList';
 
 describe('parseSenses', () => {
   it('splits a creature\'s printed senses into distances and passive scores', () => {
@@ -30,5 +30,10 @@ describe('the fact list', () => {
     rerender(<ConditionParts conditions={['Charmed']} exhaustion={2} />);
     expect(screen.getByText('Charmed')).toBeTruthy();
     expect(screen.getByText('Exhaustion 2')).toBeTruthy();
+  });
+  it('puts a symbol before each damage type of a printed resistance and keeps the other words', () => {
+    const { container } = render(<DamageWords text="bludgeoning, piercing, and slashing from nonmagical attacks" />);
+    expect(container.querySelectorAll('svg, img, span[role=img]').length).toBeGreaterThanOrEqual(3);
+    expect(container.textContent).toBe('bludgeoning, piercing, and slashing from nonmagical attacks');
   });
 });

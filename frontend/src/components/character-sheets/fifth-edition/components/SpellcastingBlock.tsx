@@ -15,6 +15,9 @@ import { Check, ChevronDown, Minus, Pencil, Plus, Sparkles, Users, WandSparkles 
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import AbilityWord from '@/components/ui/AbilityWord';
+import type { Ability } from '@/utils/levelUp';
+
+const ABILITY_NAMES: readonly string[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 import ElementIcon from '@/components/ui/ElementIcon';
 import { KIND_INK } from '@/components/campaign/DiceResult';
 import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
@@ -1054,7 +1057,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       <h3 className={cn(HEAD_ROW, HEAD_GROUP, '@container')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
-          {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
+          {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{ABILITY_NAMES.includes(spellcasting.ability.toLowerCase()) ? <AbilityWord ability={spellcasting.ability.toLowerCase() as Ability} inherit /> : spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
           {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[22rem]:hidden" />}
           {limit.prepares && (live
             ? (

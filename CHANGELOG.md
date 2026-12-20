@@ -14,6 +14,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The form's page names the scores that stay the character's (Wild Shape), shows the character's conditions and active effects in the sheet's own blocks, and counts the effects on the character in its Armor Class (Shield of Faith). Senses and Type under the tile row start where a tile does.
 - On the character's own page the sentence under the abilities says what rests until Revert, and the skills of the form's abilities rest with them (grey, not rollable where the Equipment slots rule is Auto). Casting has a rule of its own, `castInForm` (default refused, SRD 5.1; Beast Spells casts anyway), apart from the Equipment slots rule: the sheet takes it as a prop until the server sends it.
 
+- Form sheet, round 9: every section of the form's page has the sheet's one head (All skills, Traits, Conditions and the rest), and Standard actions is a section on both pages. On the character's own page the worn and held items rest in the Inventory too; the group heads under Equipment keep their colour. An attack's properties start with a capital ("Finesse, light.") and its dice read "1d6 + 3". Proficiencies & senses is a calm list on the sheet and in the form's facts: Senses with a symbol before each passive score and distance, Languages, Armor, Weapons and Tools with their symbols, Conditions with their state symbols and a tooltip; Skills is left out where All skills stands on the page. A creature's resistances, vulnerabilities and immunities carry the damage-type symbols, and the spellcasting ability in the Spells head is the ability symbol with its short name.
+
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.
 

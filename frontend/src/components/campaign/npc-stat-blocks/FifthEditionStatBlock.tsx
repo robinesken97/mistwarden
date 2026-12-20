@@ -15,7 +15,7 @@ import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
-import { Fact, FactList, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { Fact, FactList, DamageWords, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { cn } from '@/utils/cn';
 
@@ -246,9 +246,9 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
     ['Speed', <Footprints className={FACT_ICON} />, !parts.tiles && b.speed],
     ['Initiative', <Zap className={FACT_ICON} />, !parts.tiles && parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
-    ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities],
-    ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances],
-    ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, [b.damageImmunities, b.conditionImmunities].filter(Boolean).join(', ')],
+    ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
+    ['Resistances', <ElementIcon name="resisted" size={14} className={FACT_ICON} />, b.damageResistances && <DamageWords text={b.damageResistances} />],
+    ['Immunities', <ElementIcon name="immune" size={14} className={FACT_ICON} />, (b.damageImmunities || b.conditionImmunities) && <>{b.damageImmunities && <DamageWords text={b.damageImmunities} />}{b.damageImmunities && b.conditionImmunities && ', '}{b.conditionImmunities}</>],
     ['Languages', <ElementIcon name="languages" size={14} className={FACT_ICON} />, b.languages],
     ['Type', <PawPrint className={FACT_ICON} />, [b.creatureType, b.alignment, b.challengeRating && `CR\u00a0${b.challengeRating}`].filter(Boolean).join(', ')],
   ];
