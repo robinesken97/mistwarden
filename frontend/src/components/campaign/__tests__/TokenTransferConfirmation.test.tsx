@@ -14,6 +14,15 @@ function show(isSwitching = false, list: Token[] = tokens) {
 }
 
 describe('TokenTransferConfirmation', () => {
+  it("gives each token its ring and its name in the title's line, the spirit tag after the name's last word", () => {
+    show();
+    const rows = Array.from(document.querySelectorAll('.row'));
+    const wisp = rows.find((r) => r.textContent?.includes('Wisp'))!;
+    expect(wisp.querySelector('.row-ring')).not.toBeNull();
+    expect(wisp.querySelector('.row-title .row-pill')).toHaveTextContent('spirit');
+    expect(rows.find((r) => r.textContent?.includes('Ogre'))!.querySelector('.row-pill')).toBeNull();
+  });
+
   it('chooses several tokens, takes one back, and sends the ones left chosen', () => {
     const { onConfirm } = show(false, three);
     const group = screen.getByRole('group', { name: 'Tokens to bring' });

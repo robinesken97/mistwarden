@@ -203,7 +203,6 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         </div>
         <Block>
           <FieldLabel as="div"><span aria-hidden="true">Edition</span></FieldLabel>
-          <Hint id="import-book-edition-help">Decides which campaigns allow it by default. Required.</Hint>
           <ChoiceSegments
             label="Edition"
             hideLabel
@@ -212,9 +211,12 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             options={[['2014', '2014'], ['2024', '2024']]}
             describedBy="import-book-edition-help"
           />
+          <Hint id="import-book-edition-help">Decides which campaigns allow it by default. Required.</Hint>
         </Block>
+        {/* min-h-0!: no 44 px box round the row (6 px of air over 32 of ink), so the 24 between fields counts from the ink; the switch is its own hit area. */}
         <Row
           flush
+          className="min-h-0!"
           title="Replace entries this tag already holds"
           line="Off: they stay as stored, with any corrections made by hand."
           lineId="import-book-replace-help"
