@@ -14,6 +14,7 @@ import { useState, useEffect, useLayoutEffect, useEffectEvent, useRef, type Reac
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { characterTokenDrag, characterTokenRequest } from '@/utils/characterTokenDrag';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -86,6 +87,9 @@ export default function CampaignRoster() {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   // The characters whose hit point stepper is open: a row shows the figure, minus and plus stand in the opened row.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  // The tab closed: its rows close too, and a number typed but never applied goes with them.
+  const shown = useTableChrome((s) => s.partyShown);
+  if (!shown && opened.size > 0) setOpened(new Set());
 
   // Each fetch is numbered and only the newest answer is shown: two
   // refetches can answer out of order.

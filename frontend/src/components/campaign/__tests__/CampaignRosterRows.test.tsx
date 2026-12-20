@@ -5,9 +5,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 
 const getCampaignCharacters = vi.fn();
 const socket = { on: vi.fn(), off: vi.fn(), emitCharacterHpUpdate: vi.fn() };
@@ -168,6 +169,22 @@ describe('damage and healing in the field of a row', () => {
     fireEvent.click(screen.getByTitle('−1 HP'));
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -1 });
     expect(input.value).toBe('8');
+  });
+
+  it('drops a number never applied when the row closes, and when the Party tab does', async () => {
+    const input = await field();
+    const open = () => fireEvent.click(screen.getByRole('button', { name: /change hit points of Aria/i }));
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: /close hit points of Aria/i }));
+    open();
+    expect(screen.getByLabelText(/^Hit points of Aria/)).toHaveValue('27');
+
+    fireEvent.change(screen.getByLabelText(/^Hit points of Aria/), { target: { value: '8' } });
+    act(() => useTableChrome.setState({ partyShown: false }));
+    act(() => useTableChrome.setState({ partyShown: true }));
+    open();
+    expect(screen.getByLabelText(/^Hit points of Aria/)).toHaveValue('27');
+    expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
   });
 
   it('drops the typed number on Escape', async () => {
