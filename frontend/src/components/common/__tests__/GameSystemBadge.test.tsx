@@ -18,6 +18,13 @@ describe('GameSystemBadge', () => {
     }
   });
 
+  it('is a calm word, not a pill: muted ink, no frame, no fill (B18)', () => {
+    render(<GameSystemBadge gameSystem={GameSystem.FIFTH_EDITION} />);
+    const word = screen.getByText('5E');
+    expect(word.className).toContain('text-ink-muted');
+    expect(word.className).not.toMatch(/\b(border|bg-|rounded)/);
+  });
+
   it('shows Flexible for no system', () => {
     render(<GameSystemBadge gameSystem={null} />);
     expect(screen.getByText('Flexible')).toBeTruthy();

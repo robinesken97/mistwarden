@@ -18,7 +18,9 @@ const withDex = (over: Record<string, unknown>) => {
   data.stats = { ...(data.stats as object), ...dex2 };
   return c;
 };
-const tile = (label: string) => screen.getByText(label, { selector: '[data-tile-label]' }).parentElement as HTMLElement;
+// AC and HP are the words on the tiles (rules §5); the full names are in the tooltip and the accessible name.
+const SHOWN: Record<string, string> = { 'Armor Class': 'AC', 'Hit Points': 'HP' };
+const tile = (label: string) => screen.getByText(SHOWN[label] ?? label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const live = (): SheetLive => ({ followSheet: vi.fn() } as unknown as SheetLive);
 
 describe('Armor Class tile', () => {
