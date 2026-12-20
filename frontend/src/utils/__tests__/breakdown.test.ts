@@ -25,13 +25,13 @@ const sheet = (extra: Record<string, unknown> = {}) => ({
 describe('breakdowns', () => {
   it('names each term of a skill and sums to the total', () => {
     const b = fifthEditionSkillBreakdown(sheet(), 'stealth');
-    expect(b).toEqual({ total: 8, terms: [{ label: 'Dexterity', amount: 2 }, { label: 'Expertise', amount: 6 }] });
+    expect(b).toEqual({ total: 8, terms: [{ label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Expertise', amount: 6, kind: 'expertise' }] });
     expect(breakdownText(b)).toBe('Dexterity +2 + Expertise +6 = +8');
   });
 
   it('shows an other bonus, and hides an other bonus of 0', () => {
     expect(fifthEditionSkillBreakdown(sheet(), 'perception').terms).toEqual([
-      { label: 'Wisdom', amount: 1 }, { label: 'Proficiency', amount: 3 }, { label: 'Other', amount: 1 },
+      { label: 'Wisdom', amount: 1, kind: 'ability', key: 'wisdom' }, { label: 'Proficiency', amount: 3, kind: 'proficiency' }, { label: 'Other', amount: 1 },
     ]);
     expect(fifthEditionSaveBreakdown(sheet(), 'dexterity').terms.map((t) => t.label)).toEqual(['Dexterity', 'Proficiency']);
   });
@@ -62,5 +62,24 @@ describe('breakdowns', () => {
   it('treats non-finite amounts as 0 and merges other terms', () => {
     expect(breakdown([{ label: 'A', amount: NaN }, { label: 'Other', amount: 1 }, { label: 'Other', amount: 2 }]))
       .toEqual({ total: 3, terms: [{ label: 'A', amount: 0 }, { label: 'Other', amount: 3 }] });
+  });
+});
+
+describe('term kinds', () => {
+  it('survive breakdown(), where an "Other" term is merged and a zero one dropped', () => {
+    const b = breakdown([
+      { label: 'Strength', amount: 3, kind: 'ability', key: 'strength' },
+      { label: 'Other', amount: 1 }, { label: 'Other', amount: -1 },
+      { label: 'Bless', amount: 1, kind: 'effect' },
+    ]);
+    expect(b.terms).toEqual([{ label: 'Strength', amount: 3, kind: 'ability', key: 'strength' }, { label: 'Bless', amount: 1, kind: 'effect' }]);
+  });
+
+  it('are filled where the terms are made, with the sentence unchanged', () => {
+    const b = fifthEditionSkillBreakdown(sheet(), 'stealth');
+    expect(b.terms).toEqual([{ label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Expertise', amount: 6, kind: 'expertise' }]);
+    expect(breakdownText(b)).toBe('Dexterity +2 + Expertise +6 = +8');
+    expect(fifthEditionSaveBreakdown(sheet(), 'dexterity').terms.map((t) => t.kind)).toEqual(['ability', 'proficiency']);
+    expect(fifthEditionSpellAttackBreakdown(sheet()).terms.map((t) => t.kind)).toEqual(['proficiency', 'ability']);
   });
 });

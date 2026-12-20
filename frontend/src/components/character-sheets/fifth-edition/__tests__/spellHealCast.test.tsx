@@ -49,7 +49,7 @@ describe('casting a healing spell', () => {
   it('rolls the dice of the slot, the Wisdom modifier and Disciple of Life', () => {
     const cast = castAt(['Disciple of Life'], '2nd');
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({
-      heal: expect.objectContaining({ expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [{ label: 'Disciple of Life', amount: 4 }] }),
+      heal: expect.objectContaining({ expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [{ label: 'Disciple of Life', amount: 4, kind: 'effect' }] }),
     }));
   });
   it('puts the dice at their highest with Supreme Healing', () => {

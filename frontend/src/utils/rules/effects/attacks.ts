@@ -18,7 +18,7 @@
  */
 
 import {
-  ABILITY_LABELS,
+  abilityTermOf,
   breakdown,
   equipPlaces,
   itemRowData,
@@ -400,7 +400,7 @@ function featureDie(attack: FeatureAttack, data: unknown): { count: number; side
   return count >= 1 && (DICE_SIDES as readonly number[]).includes(sides) ? { count, sides } : undefined;
 }
 
-const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => ({ label: ABILITY_LABELS[key], amount: abilityKeyModifier(data, key) });
+const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => abilityTermOf(key, abilityKeyModifier(data, key));
 
 /** The highest of the given abilities; the first on a tie. */
 const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
@@ -660,10 +660,11 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
-  const magicTerm = b.magic ? [{ label: itemDisplayName(b.name), amount: b.magic }] : [];
+  // Named for what it is, not for the weapon ("Longsword +1 +1" read like a slip): the attack's own name stands beside it.
+  const magicTerm: BreakdownTerm[] = b.magic ? [{ label: 'Magic weapon', amount: b.magic, kind: 'item' }] : [];
   const toHit = breakdown([
     abilityTerm(data, b.ability),
-    ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data) }] : []),
+    ...(b.proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' as const }] : []),
     ...magicTerm,
     ...statTerms([`attack.${kind}`, 'attack.all'], mods, data),
   ]);

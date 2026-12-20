@@ -21,7 +21,7 @@
 import type { BreakdownTerm } from '../fifthEdition';
 import { formulaValue } from './formula';
 import type { DamageType, SpellMod } from './model';
-import type { SourcedModifier } from './evaluate';
+import { sourceTerm, type SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
@@ -72,7 +72,7 @@ export function withSpellDamageMods<P extends { expression: string; type: string
     const amount = formulaValue(mod.amount, data);
     if (at < 0 || !amount) continue;
     out[at].expression = addFlat(out[at].expression, amount);
-    out[at].terms.push({ label: source.name, amount });
+    out[at].terms.push(sourceTerm(source, amount));
   }
   return out;
 }
@@ -90,7 +90,7 @@ export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCast
   return spellModsOf(mods).flatMap(({ source, mod }) => {
     if (mod.do !== 'heal' || mod.to !== to) return [];
     const amount = mod.flat + (mod.plusSpellLevel ? cast.level : 0);
-    return amount ? [{ label: source.name, amount }] : [];
+    return amount ? [sourceTerm(source, amount)] : [];
   });
 }
 

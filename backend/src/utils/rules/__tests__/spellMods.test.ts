@@ -26,7 +26,7 @@ describe('Empowered Evocation', () => {
   it('adds the Intelligence modifier to the first damage roll of a wizard evocation spell, and says so', () => {
     const out = withSpellDamageMods(parts, data, mods, fireball);
     expect(out.map((p) => p.expression)).toEqual(['8d6+5', '1d4']);
-    expect(out[0].terms).toEqual([{ label: 'Empowered Evocation', amount: 5 }]);
+    expect(out[0].terms).toEqual([expect.objectContaining({ label: 'Empowered Evocation', amount: 5 })]);
     expect(spellTermText(out[0].terms[0])).toBe('Empowered Evocation +5');
   });
   it.each([
@@ -58,7 +58,7 @@ describe('Elemental Affinity', () => {
     expect(draconicAncestryType(data)).toBe('cold');
     const out = withSpellDamageMods(parts, data, sheetModifiers(data), cast);
     expect(out.map((p) => p.expression)).toEqual(['8d6', '1d8+4']);
-    expect(out[1].terms).toEqual([{ label: 'Elemental Affinity', amount: 4 }]);
+    expect(out[1].terms).toEqual([expect.objectContaining({ label: 'Elemental Affinity', amount: 4 })]);
   });
   it('reads a damage type as well as a colour, and counts nothing for a spell of another type', () => {
     const data = draconic('Elemental Affinity (Fire)');
@@ -81,8 +81,8 @@ describe('healing spells', () => {
   const data = sheet(['Disciple of Life', 'Blessed Healer', 'Supreme Healing'], { classes: [{ name: 'Cleric', level: 17 }] });
   const mods = sheetModifiers(data);
   it('Disciple of Life: 2 + the spell level to the creature healed; Blessed Healer: the same to the caster', () => {
-    expect(spellHealTerms(mods, { level: 3 }, 'target')).toEqual([{ label: 'Disciple of Life', amount: 5 }]);
-    expect(spellHealTerms(mods, { level: 1 }, 'caster')).toEqual([{ label: 'Blessed Healer', amount: 3 }]);
+    expect(spellHealTerms(mods, { level: 3 }, 'target')).toEqual([expect.objectContaining({ label: 'Disciple of Life', amount: 5 })]);
+    expect(spellHealTerms(mods, { level: 1 }, 'caster')).toEqual([expect.objectContaining({ label: 'Blessed Healer', amount: 3 })]);
   });
   it('a spell below 1st level adds nothing', () => {
     expect(spellHealTerms(mods, { level: 0 }, 'target')).toEqual([]);

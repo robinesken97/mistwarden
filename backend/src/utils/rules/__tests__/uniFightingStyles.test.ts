@@ -36,7 +36,7 @@ describe('Fighting Style: Archery', () => {
   it('+2 to hit with a ranged weapon, labelled; nothing in melee', () => {
     const data = sheet(['Fighting Style: Archery'], [on('Longbow'), on('Longsword')]);
     const [bow, sword] = rows(data);
-    expect(bow.toHit.terms).toContainEqual({ label: 'Archery', amount: 2 });
+    expect(bow.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Archery', amount: 2 }));
     expect(bow.attackBonus).toBe(2 + 3 + 2);
     expect(sword.toHit.terms.map((t) => t.label)).not.toContain('Archery');
   });
@@ -45,7 +45,7 @@ describe('Fighting Style: Archery', () => {
 describe('Fighting Style: Defense', () => {
   it('+1 AC while wearing armor, labelled', () => {
     const b = fifthEditionArmorClassBreakdown(sheet(['Fighting Style: Defense'], [chain]));
-    expect(b.terms).toContainEqual({ label: 'Defense', amount: 1 });
+    expect(b.terms).toContainEqual(expect.objectContaining({ label: 'Defense', amount: 1 }));
     expect(b.total).toBe(17);
   });
 
@@ -58,7 +58,7 @@ describe('Fighting Style: Defense', () => {
 describe('Fighting Style: Dueling', () => {
   it('+2 damage with one melee weapon and a shield, labelled', () => {
     const [row] = rows(sheet(['Fighting Style: Dueling'], [on('Longsword'), shield]));
-    expect(row.damage.terms).toContainEqual({ label: 'Dueling', amount: 2 });
+    expect(row.damage.terms).toContainEqual(expect.objectContaining({ label: 'Dueling', amount: 2 }));
     expect(row.damageRoll).toBe('1d8+5');
   });
 
