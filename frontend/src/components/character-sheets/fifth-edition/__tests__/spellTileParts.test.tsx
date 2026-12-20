@@ -11,7 +11,8 @@ type Block = Parameters<typeof SpellcastingBlock>[0]['spellcasting'];
 describe('the spell tiles', () => {
   it('draw the save DC as Base, Proficiency and the ability with their symbols, and the attack without the base', () => {
     const character = fifthEditionCharacter({ level: 5, proficiencyBonus: 3, spellcasting: { ability: 'Intelligence', slots: {}, spells: [] } });
-    const { container } = render(<SpellcastingBlock spellcasting={character.data.spellcasting as unknown as Block} character={character.data} />);
+    const data = character.data as unknown as { spellcasting: Block };
+    const { container } = render(<SpellcastingBlock spellcasting={data.spellcasting} character={data as never} />);
     const amounts = (tile: string) => [...container.querySelectorAll(`[data-spell-tile="${tile}"] [data-term-amount]`)].map((el) => el.textContent);
     expect(amounts('dc')).toEqual(['8', '+3', '+0']);
     expect(amounts('attack')).toEqual(['+3', '+0']);
