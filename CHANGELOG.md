@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (one head for every sheet section)
+- Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
+
 ### Added (a form's sheet from the server)
 - `character.form.view` gives what the sheet shows of a character in a form (Wild Shape, Polymorph): the creature's printed stat block, its attacks as sheet rows, its picture where the viewer may load it, whether the own proficiencies count, the rounds left and whether the viewer may revert; the form's Armor Class counts the effects on the character. A new cast in a form follows the Rules tab's `castInForm` (off by default), and Beast Spells lets a druid cast a verbal and somatic spell in Wild Shape. A form keeps a copy of its creature, cut to what the form reads, so deleting the creature from the library leaves the form whole; only the server writes it: a created, imported or copied character and a template bring no form along.
 

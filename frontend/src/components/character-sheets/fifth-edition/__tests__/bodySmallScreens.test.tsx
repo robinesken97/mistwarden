@@ -231,7 +231,7 @@ describe('the 5E sheet on a phone', () => {
   // follow the width of the sheet or their box, not the screen's.
   it('puts the overview in one column, two once the sheet is 56 rem wide', async () => {
     await viewOn();
-    const grid = above(screen.getByRole('heading', { name: 'All Skills' }), ['grid']);
+    const grid = above(screen.getByRole('heading', { name: 'All skills' }), ['grid']);
     followsItsContainer(grid, '@min-[56rem]:grid-cols-2');
     expect(classes(grid)).not.toContain('grid-cols-2');
   });
