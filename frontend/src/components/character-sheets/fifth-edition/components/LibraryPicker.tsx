@@ -439,8 +439,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                 // A filled first row (the chosen one) starts at its frame, which is its ink: the whole 16 px, not the 4 that its own air completes.
                 note ? 'mb-3' : !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
             )}
-            {/* A note on the whole group: 12 px of ink under the sub-header's words (describing text under its title), then the sub-header's 16 to the first row. */}
-            {note && <Hint id={toggles!.groupNote!.id} className="mb-[calc(var(--sub-gap)-var(--row-air))] lining-nums">{note}</Hint>}
+            {/* A note on the whole group: 12 px of ink under the sub-header's words (describing text under its title), then 24 to the first row (a lead text's, rules §1). */}
+            {note && <Hint id={toggles!.groupNote!.id} className="mb-[calc(1.5rem-var(--row-air))] lining-nums">{note}</Hint>}
             {/* No hairline over the first row, under a sub-header or not (ROWS). */}
             <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
