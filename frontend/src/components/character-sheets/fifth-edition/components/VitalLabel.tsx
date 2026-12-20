@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-19 (round 14g, B20).
-import { CircleCheckBig, Dices, Footprints, Heart, Shield, Zap, type LucideIcon } from 'lucide-react';
+import { Dices, Footprints, Heart, Shield, Zap, type LucideIcon } from 'lucide-react';
 import { CAP, VITAL_LABEL } from '../sheetStyle';
+import { PROFICIENCY_ICON } from './skillIcons';
 import { cn } from '@/utils/cn';
 
 /**
@@ -13,7 +14,7 @@ export const VITAL_SYMBOLS: Record<'hp' | 'ac' | 'speed' | 'init' | 'prof' | 'hd
   ac: { icon: Shield },
   speed: { icon: Footprints },
   init: { icon: Zap },
-  prof: { icon: CircleCheckBig },
+  prof: { icon: PROFICIENCY_ICON },
   hd: { icon: Dices },
 };
 

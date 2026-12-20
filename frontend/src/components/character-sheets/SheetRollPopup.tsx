@@ -178,10 +178,6 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
   breakdownId?: string;
   /** DRAFT, pictures only (dev page /dev/auto-button): what the number is made of as parts with symbols (TermParts), in place of the `breakdown` sentence. Off in the app. */
   parts?: ReactNode;
-  /** DRAFT: `parts` is a list of rows (the die stands beside the formula, not in the middle of the text). */
-  partsList?: boolean;
-  /** DRAFT: under the roll, in its text column: the notes. */
-  below?: ReactNode;
 }
 
 /** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
@@ -195,7 +191,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId, parts, partsList, below }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId, parts }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -309,12 +305,10 @@ export function RollPanel({ expression, purpose, breakdown, gameSystem, onRoll, 
           mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined}
           label={`Roll ${formatFormula(expression)}${two ? ` with ${mode}` : ''}`}
           onRoll={blocked ? undefined : roll}
-          top={partsList && !!parts}
         >
           {parts ? <div id={breakdownId} className="lining-nums tabular-nums">{parts}</div>
             : breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
         </RollEntry>
-        {below && <div className="mb-4 grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-3"><div className="col-start-2 min-w-0">{below}</div></div>}
         {modes && (
           <ChoiceSegments<RollMode>
             label="Roll mode"

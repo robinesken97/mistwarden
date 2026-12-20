@@ -167,9 +167,9 @@ describe('Armor Class with Mage Armor, kept generic', () => {
     expect(fifthEditionArmorClassBreakdown(sheet({ activeEffects: [{ id: 'a', name: 'Weak', acBase: 8 }] })).total).toBe(12);
   });
 
-  it('names magic armor as the sheet shows it, the bonus after the name', () => {
+  it('names magic armor by its name, then the bonus as a term of its own', () => {
     const terms = fifthEditionArmorClassBreakdown(sheet({ inventory: [{ name: '+1 Chain Mail', equipped: true, armor: { kind: 'heavy', base: 16 } }] })).terms;
-    expect(terms.map((t) => t.label)).toEqual(['Chain Mail +1', 'Chain Mail +1 (magic)']);
+    expect(terms.map((t) => t.label)).toEqual(['Chain Mail', 'Magic armor']);
   });
   it('a Barbarian with a higher Unarmored Defense keeps it over the effect base', () => {
     const barbarian = sheet({ ...classes(['Barbarian', 3]), stats: { ...sheet().stats, constitution: stat(20) }, activeEffects: [{ id: 'a', name: 'Mage Armor', acBase: 13 }] });

@@ -31,7 +31,7 @@ describe('a magic weapon attack', () => {
   it("takes the library item's bonus over the name's", () => {
     const [row] = derive([worn('+1 Longsword', { libraryItemId: 'lib' })], [item]);
     expect(row).toMatchObject({ attackBonus: 3 + 3 + 2, damageRoll: '1d8+5' });
-    expect(row.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Longsword +1', amount: 2 }));
+    expect(row.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Magic weapon', amount: 2 }));
   });
 
   it("reads the name's where the library holds none", () => {
@@ -43,13 +43,13 @@ describe('a magic weapon attack', () => {
 describe('Armor Class of magic armor and shields', () => {
   it('+1 armor: a term of its own after the armor', () => {
     const b = ac([worn('+1 Chain Mail', { armor: chain })]);
-    expect(b.terms).toEqual([expect.objectContaining({ label: 'Chain Mail +1', amount: 16 }), expect.objectContaining({ label: 'Chain Mail +1 (magic)', amount: 1 })]);
+    expect(b.terms).toEqual([expect.objectContaining({ label: 'Chain Mail', amount: 16 }), expect.objectContaining({ label: 'Magic armor', amount: 1 })]);
     expect(b.total).toBe(17);
   });
 
   it('+1 shield', () => {
     const b = ac([worn('Shield, +1', { armor: shield })]);
-    expect(b.terms).toEqual([expect.objectContaining({ label: 'Base', amount: 10 }), expect.objectContaining({ label: 'Dexterity', amount: 2 }), expect.objectContaining({ label: 'Shield, +1', amount: 2 }), expect.objectContaining({ label: 'Shield, +1 (magic)', amount: 1 })]);
+    expect(b.terms).toEqual([expect.objectContaining({ label: 'Base', amount: 10 }), expect.objectContaining({ label: 'Dexterity', amount: 2 }), expect.objectContaining({ label: 'Shield', amount: 2 }), expect.objectContaining({ label: 'Magic shield', amount: 1 })]);
     expect(b.total).toBe(15);
   });
 
@@ -69,7 +69,7 @@ describe('Armor Class of magic armor and shields', () => {
   });
 
   it('a row without armor data is the SRD armor its name gives, its "+N" still a term', () => {
-    expect(ac([worn('+1 Chain Mail')]).terms).toEqual([expect.objectContaining({ label: 'Chain Mail +1', amount: 16 }), expect.objectContaining({ label: 'Chain Mail +1 (magic)', amount: 1 })]);
+    expect(ac([worn('+1 Chain Mail')]).terms).toEqual([expect.objectContaining({ label: 'Chain Mail', amount: 16 }), expect.objectContaining({ label: 'Magic armor', amount: 1 })]);
     expect(ac([worn('+1 Shield')]).total).toBe(10 + 2 + 2 + 1);
     expect(ac([worn('Chain mail')]).total).toBe(16);
     expect(ac([worn('+1 Cloak of Shadows')]).total).toBe(12);

@@ -1709,6 +1709,9 @@ function levelIn(data: unknown, className: string): number {
   return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
 }
 
+/** A magic item's name without the bonus ("Chain Mail +1", "Shield, +1" → "Chain Mail", "Shield"): the bonus is a term of its own. */
+const withoutBonus = (name: string): string => itemDisplayName(name).replace(/,?\s+\+[1-3]$/, '');
+
 /**
  * The Armor Class the sheet works out from what it holds, with its terms.
  *
@@ -1745,8 +1748,8 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const terms: BreakdownTerm[] = [];
   if (body) {
     // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
-    terms.push({ label: itemDisplayName(body.name), amount: body.value, kind: 'item' });
-    if (body.magic) terms.push({ label: `${itemDisplayName(body.name)} (magic)`, amount: body.magic, kind: 'item' });
+    terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item' });
+    if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item' });
     if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
     else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
   } else {
@@ -1757,7 +1760,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: itemDisplayName(shield.name), amount: shield.value, kind: 'item' }, ...(shield.magic ? [{ label: `${itemDisplayName(shield.name)} (magic)`, amount: shield.magic, kind: 'item' as const }] : []));
+  if (shield) terms.push({ label: shield.magic ? withoutBonus(shield.name) : itemDisplayName(shield.name), amount: shield.value, kind: 'item' }, ...(shield.magic ? [{ label: 'Magic shield', amount: shield.magic, kind: 'item' as const }] : []));
   terms.push(...statTerms(['ac'], mods, data));
   // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
   const floor = acFloor(mods, data);

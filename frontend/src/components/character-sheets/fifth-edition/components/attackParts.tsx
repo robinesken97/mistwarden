@@ -1,21 +1,16 @@
 // DRAFT (pictures only, 20.12.): what a worked-out attack's numbers are made of, as parts with symbols instead of the sentence
-// "To hit +6 = Strength +3 + Proficiency +3" (utils/sheetAttacks.ts derivedAttackLines). Two looks of one group of parts:
-//   line: one line, a short hairline between the parts   (To hit | STR +3 | Proficiency +3)
-//   list: one row per term, its amount in the leading slot, its symbol and name beside it
-// Not used by the app: AttacksList reads `autoLook` / `autoForm`, which are off there.
+// "To hit +6 = Strength +3 + Proficiency +3" (utils/sheetAttacks.ts derivedAttackLines): one line of parts, a short hairline between
+// them (To hit | STR +3 | Proficiency +3). The list form of round 2 is dropped.
+// Not used by the app: AttacksList reads `autoLook`, which is off there.
 
 import type { ReactNode } from 'react';
-import { Row, RowGroup } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
-import { DieIcon } from '@/components/ui/DieButton';
+import { DIE_GLYPHS, DieIcon } from '@/components/ui/DieButton';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
-import TermParts, { TermAmount, TermName } from '@/components/ui/TermParts';
+import TermParts, { TermName } from '@/components/ui/TermParts';
 import { cn } from '@/utils/cn';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
-import { DIE_GLYPHS } from '@/components/ui/DieButton';
-
-export type TermForm = 'line' | 'list';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
 export interface ExtraDice { label: string; dice: string }
@@ -46,14 +41,11 @@ export function damageGroup(a: DerivedAttack, roll = a.damageRoll, head = 'Damag
 /** The muted sentences under the to-hit parts: what no part says. */
 export const hitNotes = (a: DerivedAttack): string[] => (a.proficient ? [] : ['Not proficient, so no proficiency bonus.']);
 
-/** The muted sentences under the damage parts. */
+/** The muted sentences under the damage parts. The weapon's die from the SRD table is a part of its own, so only another source is named. */
 export function damageNotes(a: DerivedAttack): string[] {
   const from = a.dieFrom ?? (a.source === 'library' ? 'the Item Library' : a.source === 'feature' ? a.derivedFrom.feature : undefined);
   return [...(from ? [`Dice from ${from}.`] : []), ...a.riders.filter((r) => !r.on || !('expression' in r.damage)).map((r) => `${r.name} is not included.`)];
 }
-
-/** Every sentence of the attack, for the one line at the end of the whole breakdown. */
-export const workNotes = (a: DerivedAttack): string[] => [...hitNotes(a), ...damageNotes(a)];
 
 /** Dice an effect adds, as one part: its name with its symbol, then the dice with theirs. */
 function DicePart({ extra }: { extra: ExtraDice }) {
@@ -70,44 +62,20 @@ function DicePart({ extra }: { extra: ExtraDice }) {
   );
 }
 
-/** The group as one line of parts; `lead` stands first (the value, bold, for a line that has no roll above it). */
-export function PartsLine({ group, lead, className }: { group: WorkGroup; lead?: ReactNode; className?: string }) {
-  return <TermParts className={className} terms={group.terms} before={lead} after={group.dice.map((d) => <DicePart key={d.label} extra={d} />)} />;
+/**
+ * The group as one line of parts, `lead` standing first (what it is: "To hit", the damage type), the muted sentences under it. It stands
+ * in a roll entry's second line, which brings the 12 px above; the sentences keep 12 px of ink under the last line of parts.
+ */
+export function Parts({ group, lead, notes = [], center }: { group: WorkGroup; lead?: ReactNode; notes?: string[]; center?: boolean }) {
+  const line = <TermParts terms={group.terms} before={lead} after={group.dice.map((d) => <DicePart key={d.label} extra={d} />)} center={center} />;
+  return notes.length === 0 ? line : <div className="flex flex-col gap-3">{line}<Hint>{notes.join(' ')}</Hint></div>;
 }
 
-/** An amount in the trailing slot: one width for the list, centred on its own line (rules 2, value columns). */
-const Amount = ({ children }: { children: ReactNode }) => <span className="inline-grid w-16 place-items-center font-semibold text-ink lining-nums tabular-nums">{children}</span>;
-
-/** The group as rows, one per term, ruled as every list; a die's row names its weapon. */
-export function PartsList({ group, weapon, className }: { group: WorkGroup; weapon: string; className?: string }) {
+/** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */
+export function FactsLine({ parts, className }: { parts: ReactNode[]; className?: string }) {
   return (
-    <ul className={className} aria-label={`${group.head} ${group.total}`}>
-      {group.terms.map((term, i) => (
-        <Row as="li" key={`${term.label}-${i}`}
-          title={<TermName term={term.kind === 'die' ? { ...term, label: weapon } : term} />}
-          trailing={term.kind === 'die' ? <Amount>{term.label}</Amount> : <Amount><TermAmount term={term} /></Amount>} />
-      ))}
-      {group.dice.map((d) => (
-        <Row as="li" key={d.label} title={<TermName term={{ label: d.label, amount: 0, kind: 'effect' }} />}
-          trailing={<Amount>{d.dice.startsWith('-') ? d.dice.replace('-', '\u2212') : d.dice}</Amount>} />
-      ))}
-    </ul>
+    <p className={cn('parts-line text-sm', className)}>
+      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+    </p>
   );
-}
-
-/** A group in the chosen form, with no value of its own (a roll row above it says it); in the line `lead` is what the roll row's second line said before. */
-export function Parts({ form, group, weapon, lead, className }: { form: TermForm; group: WorkGroup; weapon: string; lead?: ReactNode; className?: string }) {
-  return form === 'line' ? <PartsLine group={group} lead={lead} className={className} /> : <PartsList group={group} weapon={weapon} className={className} />;
-}
-
-/** A group with its value as its head (the info window, where no roll row says it). */
-export function PartsHeaded({ form, group, weapon }: { form: TermForm; group: WorkGroup; weapon: string }) {
-  if (form === 'line') {
-    return <PartsLine group={group} lead={<span className="font-semibold text-ink">{group.head} {group.total}</span>} />;
-  }
-  return <RowGroup as="div" headAs="h4" title={group.head} count={group.total}><PartsList group={group} weapon={weapon} /></RowGroup>;
-}
-
-export function WorkNotes({ notes, className }: { notes: string[]; className?: string }) {
-  return notes.length > 0 ? <Hint className={className}>{notes.join(' ')}</Hint> : null;
 }

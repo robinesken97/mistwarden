@@ -36,4 +36,10 @@ describe('RollEntry', () => {
       expect(screen.queryByRole('button')).toBeNull();
     });
   });
+  it('the line under the formula stands 12 px of ink below it and is trimmed to its capitals', () => {
+    render(<RollEntry expression="1d8+2" headline="1d8 +2" label="Damage" >Slashing</RollEntry>);
+    const line = screen.getByText('Slashing');
+    expect(line).toHaveClass('mt-3');
+    expect(line.className).toContain('text-box:trim-both_cap_alphabetic');
+  });
 });

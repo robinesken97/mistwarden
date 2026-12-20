@@ -8,9 +8,10 @@
 
 import { useEffect, useState } from 'react';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
-import { Minus, Plus } from 'lucide-react';
+import { Footprints, Minus, Plus, Shield } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import { PartsHeaded, type TermForm } from './attackParts';
+import RollEntry from '@/components/ui/RollEntry';
+import TermParts from '@/components/ui/TermParts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -92,16 +93,20 @@ export const statLine = (b: Breakdown): string =>
  * 2026-12-12). A number typed by hand shows beside what the sheet works out,
  * with Use computed for whoever may edit.
  */
-export function StatPanel({ label, stat, statKey, live, onClose, termForm }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void; /** DRAFT, pictures only (dev page /dev/auto-button): the terms as parts with symbols, without the frame. Off in the app. */ termForm?: TermForm }) {
+export function StatPanel({ label, stat, statKey, live, onClose, termsLook }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void; /** DRAFT, pictures only (dev page /dev/auto-button): the figure first, the terms as parts with symbols under it, the stat's symbol in front, without the frame. Off in the app. */ termsLook?: boolean }) {
   const computed = stat.computed;
   if (!computed) return null;
-  if (termForm) {
+  if (termsLook) {
+    const Symbol = statKey === 'armorClass' ? Shield : Footprints;
     return (
       <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel className="flex flex-col items-start gap-4 text-left"
         onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
         {stat.mode === 'manual' && <p className="text-sm text-ink-secondary"><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}</p>}
+        {/* The shape of a roll: the stat's symbol in the die's frame, the figure, under it what it is made of. */}
         <div className="w-full">
-          <PartsHeaded form={termForm} group={{ head: stat.mode === 'manual' ? 'Worked out' : label, total: String(computed.total), terms: computed.terms, dice: [] }} weapon={label} />
+          <RollEntry expression="" headline={String(computed.total)} label={label} symbol={<Symbol className="size-6" strokeWidth={1.6} aria-hidden="true" />}>
+            <TermParts terms={computed.terms} before={stat.mode === 'manual' ? 'Worked out' : label} />
+          </RollEntry>
         </div>
         {stat.incomplete && <p className="text-sm text-ink-muted">Armor in use has no armor data, so the sum leaves it out. Set the armor on the item in the editor.</p>}
         <div className="flex flex-wrap gap-2">
