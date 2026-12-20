@@ -8,6 +8,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The 5E sheet of a character in a Wild Shape or Polymorph opens on the form: its picture and name, its hit points with the character's own in a quiet line, its stat block at the sheet's width. Saves, skills and attacks are the sheet's own parts and roll like them, with the values the rules work out (the better of the druid's and the beast's). The character's own sheet is one tap beside it and says once, at the Equipment and the Spells, what is out of use. Shown on the dev page `/dev/transform`; no sheet in the app passes a form yet.
 - The sheet's head has one button group with Notes in it: the last row fills the width, and one or two buttons alone stand at the right edge. Temporary hit points read "+5".
 
+### Changed (temporary hit points)
+- The Hit Points tile shows the temporary points on the figures' line, "38 +5 / 44", in the party overview and on the sheet alike: the current points big (40 px in the sheet from 60 rem, else 32), then "+5" in the info blue and "/ 44" in the secondary ink at 24 px (20 px in the party overview's tile, 16 px where the tile's inside is under 9.8 rem, which is every party card from 360 up to 1920 but a landscape iPad's), the line centred as a whole. In the party overview's narrowest tiles (360 px) the figures of every tile take 24 px, with or without temporary points. The sheet's bar is 12 px under the figures and 8 px from the tile's edge, so the tiles stay 24 px from figures to edge and no higher than before.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 
