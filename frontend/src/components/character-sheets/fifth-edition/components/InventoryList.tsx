@@ -28,7 +28,7 @@ import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventory
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import { StaticLibraryRow, metaNodes, type RowSlot } from '@/components/campaign/LibraryRow';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -41,6 +41,7 @@ import { makesArea } from '@/utils/itemAreas';
 import { SpellAreaCampaign } from '@/utils/spells';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
 import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
+import { SheetHead } from './SheetHead';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
 
@@ -299,23 +300,24 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
   return (
     <section data-head-ctx="flat" className="sheet-ends-in-rows">
       {/* The Sort field, a ghost select, at the head's right: its symbol and value, its 44 px hit area over the line (a head never grows with a control). Where a long weight and the value do not fit side by side, the symbol stands alone; the groups and the menu's check say the value. */}
-      <div className="@container"><div className="flex items-center justify-between gap-x-3">
-        <BlockHeader size={16} bold icon={Backpack} count={weightNote}>Inventory</BlockHeader>
+      <div className="@container">
+        <SheetHead icon={Backpack} count={weightNote} end={
         <Select value={sort} onChange={(e) => setSort(e.target.value as InventorySort)} aria-label="Sort inventory" data-inventory-sort
           display={<span className="flex items-center gap-2"><ArrowDownWideNarrow className="size-4 text-ink-muted" aria-hidden="true" /><span className={cn(CAP, '@max-[22rem]:sr-only')}>{SORT_LABELS[sort]}</span></span>}
-          className="-my-4 -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
+          className="-my-[calc((2.75rem-round(down,1cap,1px))/2)] -mr-3 min-h-11! w-auto shrink-0 gap-1.5 py-0! pr-2! pl-3! text-base">
           {INVENTORY_SORTS.filter((option) => option !== 'weight' || showWeight).map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}
         </Select>
-      </div></div>
-      {currency && <div className="mt-6 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
+        }>Inventory</SheetHead>
+      </div>
+      {currency && <div className="mt-3 flex flex-col gap-3"><Coins currency={currency} live={live} /></div>}
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 24 px under the head, no line.
+        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 12 px under the head's line, no line of its own.
         <div className="@container">
           {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
           {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-6'))}>
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-3'))}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;
