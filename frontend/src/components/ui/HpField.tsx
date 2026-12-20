@@ -1,5 +1,6 @@
 // The hit points of the Party roster and the token editor: one framed control,
-// [ − | 12 / 12 +5 | + ], the middle a field to type the hit points over.
+// [ − | 12 +5 / 12 | + ], the middle a field to type the hit points over. The figure's order is the approved one,
+// "38 +5 / 44" (the owner 20.12.): the temporary points in the info blue straight after the current ones.
 
 import { useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
@@ -18,10 +19,12 @@ interface HpStepperProps {
   /** −1 (damage) or +1 (healing). */
   onStep: (delta: -1 | 1) => void;
   className?: string;
+  /** In a row's trailing slot: as wide as its figure, not the row. */
+  fit?: boolean;
 }
 
 const STEP =
-  'touch-target flex w-11 shrink-0 items-center justify-center text-ink transition-colors ' +
+  'touch-target flex shrink-0 items-center justify-center text-ink transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
 /**
@@ -30,7 +33,7 @@ const STEP =
  * no minus key, so − and + beside it do the steps. While the field has the
  * focus, an update from the table does not overwrite what is typed.
  */
-export default function HpStepper({ current, max, temp, label, onSet, onStep, className }: HpStepperProps) {
+export default function HpStepper({ current, max, temp, label, onSet, onStep, className, fit = false }: HpStepperProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const keep = useRef(false);
   const commit = () => {
@@ -40,17 +43,20 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
     const value = Math.min(max, Math.max(0, Number.parseInt(typed, 10)));
     if (Number.isFinite(value) && value !== current) onSet(value);
   };
+  // In a row's trailing slot the buttons are 36 px wide with a mouse (the name beside them needs the room), 44 under a finger.
+  const stepWidth = fit ? 'w-9 pointer-coarse:w-11' : 'w-11';
   const shown = draft ?? String(current);
   return (
     <div
       className={cn(
-        'flex h-9 pointer-coarse:h-11 w-full items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
+        'flex h-9 pointer-coarse:h-11 items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
+        fit ? 'w-fit' : 'w-full',
         'transition-colors focus-within:border-brand',
         className,
       )}
     >
       <button type="button" onClick={() => onStep(-1)} title="−1 HP" aria-label={`One hit point less for ${label}`}
-        className={cn(STEP, 'border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
+        className={cn(STEP, stepWidth, 'border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
         <Minus className="size-4" aria-hidden="true" />
       </button>
       <label className="flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap">
@@ -74,14 +80,29 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
           // 16 px on a finger's screen, so focusing it does not zoom the page.
           className="min-w-0 bg-transparent p-0 text-right font-semibold text-ink outline-none placeholder:text-ink-muted pointer-coarse:text-base"
         />
+        {temp > 0 && <span className="text-info-ink">+{temp}</span>}
         <span className="text-ink-muted">/ {max}</span>
-        {temp > 0 && <span className="text-xs text-info-ink">+{temp}</span>}
       </label>
       <button type="button" onClick={() => onStep(1)} title="+1 HP" aria-label={`One hit point more for ${label}`}
-        className={cn(STEP, 'border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
+        className={cn(STEP, stepWidth, 'border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
     </div>
+  );
+}
+
+/** The hit points as a figure, "38 +5 / 44": the current ones strong, the temporary ones in the info blue, the maximum muted; one line, never wrapped. Read by a screen reader as one sentence. */
+export function HpFigure({ hp, className }: { hp: { current: number; max: number; temp: number }; className?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={`Hit points ${hp.current}${hp.temp > 0 ? `, ${hp.temp} temporary` : ''}, of ${hp.max}`}
+      className={cn('whitespace-nowrap tabular-nums', className)}
+    >
+      <span className="font-semibold text-ink">{hp.current}</span>
+      {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
+      <span className="text-ink-muted"> / {hp.max}</span>
+    </span>
   );
 }
 

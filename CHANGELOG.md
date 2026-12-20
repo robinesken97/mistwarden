@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the Party tab's roster on the shared blocks)
+- The Campaign Roster has the head of the other tabs' first card (icon, bold title, the Overview button as a ghost in the head) and groups Dungeon Master, Players (with their count) and Spectators. One row per character: the picture or token symbol in the ring, the name, the player's name with the online dot, the hit points at the row's end as "38 +5 / 44" (+5 in the info blue), the bar thin under the text. A player without a character is one row ("No character yet"); the "5E" pill shows only where a character's system differs from the campaign's. The hit points' order in the shared stepper changed to "38 +5 / 44" (token editor too). The stepper stands in every row (`hpControl="row"`); the opened-row variant (`"opened"`) is kept until the owner picks one. Token roster head: same bold block header. Dev page `/dev/party`.
+
 ### Changed (one head for every sheet section)
 - Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
 

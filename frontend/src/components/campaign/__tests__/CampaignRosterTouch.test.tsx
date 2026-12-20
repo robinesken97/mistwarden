@@ -102,12 +102,12 @@ it('sets the hit points typed into the field, clamped to the maximum, and keeps 
   expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', current: 10 });
 });
 
-it("drops the characters' indent, so the hit points fit beside a pair", async () => {
+it('has no indent for the characters: one row per character, the same left line as the group head', async () => {
   render(<CampaignRoster />);
-  await screen.findByText("Ash's hero");
+  const row = (await screen.findByText("Ash's hero")).closest('.row');
 
-  const list = screen.getByText("Ash's hero").closest('.ml-9');
-  expect(classesOf(list)).toContain('pointer-coarse:ml-0');
+  expect(row).toBeTruthy();
+  expect(document.querySelector('.ml-9')).toBeNull();
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */
@@ -294,21 +294,16 @@ describe("the DM's drag of a character onto the map", () => {
   });
 
   // At the panel's 260-pixel minimum the grip, the picture and the system
-  // badge left the name about 24 pixels: "Ar…". On a touch screen the grip
-  // takes 24 pixels of the row while its target stays 44 square, reaching
-  // into the padding beside it, and the badge goes under the name.
-  it('leaves the name room on a touch screen: a grip that takes little of the row, and the badge under the name', async () => {
-    const badged = [{ ...member('p1', 'Ash', 7), characters: [{ ...member('p1', 'Ash', 7).characters[0]!, gameSystem: 'FIFTH_EDITION' as const }] }];
-    getCampaignCharacters.mockResolvedValue({ roster: badged });
+  // pill left the name about 24 pixels. On a touch screen the grip takes
+  // 24 pixels of the row while its target stays 44 square, reaching into the
+  // padding beside it, and the hit point bar keeps the text column's line.
+  it('leaves the name room on a touch screen: a grip that takes little of the row', async () => {
     onATouchScreen();
     render(<CampaignRoster />);
-    const name = await screen.findByText("Ash's hero");
+    await screen.findByText("Ash's hero");
 
-    expect(classesOf(grip())).toEqual(expect.arrayContaining(['touch-target', '-mx-2.5']));
-    const nameAndBadge = name.parentElement!;
-    expect(nameAndBadge).toBe(screen.getByText('5E').parentElement);
-    expect(classesOf(nameAndBadge)).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'pointer-coarse:flex-col', 'pointer-coarse:items-start']));
-    expect(classesOf(name)).toEqual(expect.arrayContaining(['truncate', 'max-w-full']));
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['touch-target', 'pointer-coarse:-ml-[0.9375rem]', 'pointer-coarse:-mr-[0.9375rem]']));
+    expect(document.querySelector('.row-details-grip')).toBeInTheDocument();
   });
 
   // A picture is a drag of its own to a browser, which on an iPad lifts it

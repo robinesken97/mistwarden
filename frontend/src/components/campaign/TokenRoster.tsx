@@ -38,6 +38,7 @@ import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { StaticLibraryRow } from './LibraryRow';
+import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
 // Props
@@ -299,7 +300,7 @@ export default function TokenRoster({ onEditToken }: TokenRosterProps) {
         aria-expanded={!isCollapsed}
         className="hit-44 flex w-full items-center justify-between gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand after:[clip-path:inset(0_0_.25rem_0)]"
       >
-        <BlockHeader as="div" count={tokens.length}>Token roster</BlockHeader>
+        <BlockHeader as="div" icon={LIBRARY_ICONS.tokens} size={16} bold count={tokens.length}>Token roster</BlockHeader>
         {isCollapsed ? <ChevronRight className="-my-1 size-5 shrink-0 text-ink-muted" /> : <ChevronDown className="-my-1 size-5 shrink-0 text-ink-muted" />}
       </button>
 
