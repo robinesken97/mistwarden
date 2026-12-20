@@ -73,7 +73,7 @@ describe('the turn card', () => {
     expect(screen.getByRole('group', { name: 'This turn' })).toHaveTextContent(/ActionReady.*Bonus.*Used.*ReactionReady.*Mov/);
     await userEvent.click(screen.getByRole('button', { name: 'Use Dash' }));
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash' });
-    await userEvent.click(screen.getByRole('button', { name: 'Bonus action used. Mark it ready' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bonus action', pressed: true }));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
   });
 
@@ -86,7 +86,7 @@ describe('the turn card', () => {
     wrap(sheetList());
     table.automation = {};
     expect(screen.queryByText(/^Moved \d+ ft$|^\d+ \/ \d+ ft$/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Reaction ready. Mark it used' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reaction', pressed: false })).toBeTruthy();
   });
 
   it('asks Ready for its trigger and Shove for prone or push, against the selected creature', async () => {

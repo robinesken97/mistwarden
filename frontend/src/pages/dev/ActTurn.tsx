@@ -96,7 +96,7 @@ export default function ActTurn() {
         active: true, round: 2, currentTokenId: 'brann',
         combatants: [{
           tokenId: 'brann', mapId: 'm1', name: 'Brann', imageUrl: '', initiative: 15, hp: null, type: 'player', disposition: 'friendly', characterId: 'char-brann',
-          economy: { action: false, bonus: true, reaction: false, movementFt: 0, budgetFt: 30 },
+          economy: { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
         }],
       },
     });

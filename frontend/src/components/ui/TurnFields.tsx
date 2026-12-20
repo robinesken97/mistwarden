@@ -6,6 +6,7 @@
 // Placeholder symbols, known to the owner: the sword (Action) and the circle with a plus (Bonus action).
 // ============================================
 
+import { useId } from 'react';
 import { CirclePlus, Footprints, Sword, type LucideIcon } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { cn } from '@/utils/cn';
@@ -61,6 +62,7 @@ export interface TurnFieldsProps {
 }
 
 export default function TurnFields({ action, bonus, reaction, movementFt, budgetFt = null, counted = true, onToggle }: TurnFieldsProps) {
+  const uid = useId();
   const spentOf: Record<TurnSlot, boolean> = { action, bonus, reaction };
   const share = budgetFt ? Math.min(1, movementFt / budgetFt) : null;
   const moveTone = tone(budgetFt !== null && movementFt >= budgetFt);
@@ -71,13 +73,12 @@ export default function TurnFields({ action, bonus, reaction, movementFt, budget
       <>
         <span className={t.symbol}><Symbol slot={slot} /></span>
         <span className={cn('whitespace-nowrap text-sm leading-5', t.word)}>{slot === 'bonus' ? <Words long="Bonus action" short="Bonus" /> : WORD[slot]}</span>
-        <span className={cn('text-sm leading-5', t.state)}>{spent ? 'Used' : 'Ready'}</span>
+        <span id={`${uid}-${slot}`} className={cn('text-sm leading-5', t.state)}>{spent ? 'Used' : 'Ready'}</span>
       </>
     );
     if (!onToggle) return <div key={slot} className={FIELD}>{inner}</div>;
-    const words = `${WORD[slot]} ${spent ? 'used' : 'ready'}`;
     return (
-      <button key={slot} type="button" aria-pressed={spent} aria-label={`${words}. Mark it ${spent ? 'ready' : 'used'}`} onClick={() => onToggle(slot)} className={cn(FIELD, TAP)}>
+      <button key={slot} type="button" aria-pressed={spent} aria-label={WORD[slot]} aria-describedby={`${uid}-${slot}`} onClick={() => onToggle(slot)} className={cn(FIELD, TAP)}>
         {inner}
       </button>
     );
@@ -85,7 +86,7 @@ export default function TurnFields({ action, bonus, reaction, movementFt, budget
   return (
     // A narrow card lets the row reach 8 px past the card's text lines (a clickable row's hover fill may), so "Reaction" keeps 6 px or more to the pressed fill.
     <div className="@container">
-      <div role="group" aria-label="This turn" className={cn('grid gap-1 @max-[24rem]:-mx-2', counted ? 'grid-cols-4' : 'grid-cols-3')}>
+      <div role="group" aria-label="This turn" className={cn('grid items-start gap-1 @max-[24rem]:-mx-2', counted ? 'grid-cols-4' : 'grid-cols-3')}>
         {(['action', 'bonus', 'reaction'] as const).map(slotField)}
         {counted && (
           <div className={FIELD}>
