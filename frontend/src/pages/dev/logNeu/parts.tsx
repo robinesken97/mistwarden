@@ -86,7 +86,7 @@ export function DeedName({ act, mode: shown = true }: { act: Act; /** Off where 
       <What>{act.what}</What>
       {act.word && <span className="text-ink-muted"> {act.word}</span>}
       {mode && <>{' '}<ModeMark mode={mode} /></>}
-      {act.secret && <span className="relative -top-px ml-2 inline-flex h-[1cap] items-center align-baseline"><StatusPill tone="brand">Secret</StatusPill></span>}
+      {act.secret && <span className="ml-2 inline-flex h-[1cap] items-center [vertical-align:calc(.5cap-.27rem)]"><StatusPill tone="brand">Secret</StatusPill></span>}
     </>
   );
 }
@@ -125,6 +125,13 @@ export function Rolled({ act, children }: { act: Act; children?: ReactNode }) {
       {act.kind === 'cast' && act.rolled && <Symbols figure={{ amount: 0, heal: false, open: false, tip: null, types: act.rolled.parts.flatMap((p) => (p.type ? [p.type] : [])) }} />}
       <span className={cn('text-base leading-5 text-ink-muted lining-nums', CAP)}><b className="font-semibold text-ink">{number}</b> {word}</span>
     </span>
+  );
+}
+
+/** What a d20 came to against what it had to reach: "22 vs AC 15", "10 vs DC 15"; "22 to hit" / "17 save" where the viewer is not sent the number to reach. The advantage arrow stands behind it. */
+export function RollVs({ total, against, word, mode }: { total: number; against: { label: 'AC' | 'DC'; value: number | null }; word: string; mode?: 'advantage' | 'disadvantage' | null }) {
+  return (
+    <span className="whitespace-nowrap lining-nums"><b className="font-semibold text-ink">{total}</b> {against.value === null ? word : `vs ${against.label} ${against.value}`}{mode && <>{' '}<ModeMark mode={mode} /></>}</span>
   );
 }
 

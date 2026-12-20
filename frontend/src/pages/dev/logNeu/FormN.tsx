@@ -2,9 +2,10 @@
 // ============================================
 // Form N, the turn: not a list of rolls but one calm block a turn. Whose turn it is stands at its head with their token as the map and the
 // combat list draw it; under it what they did, and then the creatures it met, each with its own token: first what it came to, then why.
-// Several swings of one weapon at one creature are one line. The dice are the footnote, a tap away: then every creature is a row of its
-// own with its save, the rows of the approved result card (pages/dev/targetPick ResultCard), so a cast keeps one form from its first
-// waiting save to its last line in the log.
+// Every attack is a line of its own with its own roll ("22 vs AC 15", the advantage arrow beside it) and under it its target's outcome;
+// nothing is merged. What a roll has to reach (AC, DC) and a creature's save total stand without a tap, as far as the viewer is sent them;
+// the dice's faces and the formula are the footnote, a tap away: then every creature is a row of its own with its save, the rows of the
+// approved result card (pages/dev/targetPick ResultCard), so a cast keeps one form from its first waiting save to its last line in the log.
 // ============================================
 
 import { Fragment, type ReactNode } from 'react';
@@ -14,13 +15,14 @@ import { Who } from '@/components/ui/FeedLine';
 import Tooltip from '@/components/ui/Tooltip';
 import { RolledBoxes } from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
+import { rollMode } from '@/utils/rollKinds';
 import { Row } from '@/components/ui/Row';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
 import type { CombatTargetRow, RowCreature } from '@/utils/combatEventRows';
 import { LOOKS } from './data';
-import { figureOf, ownFigure, type Act, type Figure, type Run } from './model';
-import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Name, NAME_FIRST, notes, outcomeOf, partsOf, Rolled, SMALL, Symbols, Time, TurnName } from './parts';
+import { figureOf, ownFigure, type Act, type Run } from './model';
+import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
 
@@ -38,33 +40,20 @@ const NameN = ({ creature }: { creature: RowCreature }) => (creature.realName ==
   </span>
 ));
 
-/** What a creature did with one weapon to one other, or one cast: the acts it is made of and the creature rows they share. */
-interface Deed { key: string; acts: Act[] }
-const sameSwing = (a: Act, b: Act) => a.kind === 'attack' && b.kind === 'attack' && a.what === b.what && a.rows.length === 1 && b.rows.length === 1 && a.rows[0].creature.tokenId !== null && a.rows[0].creature.tokenId === b.rows[0].creature.tokenId;
-function deedsOf(acts: readonly Act[]): Deed[] {
-  const deeds: Deed[] = [];
-  for (const act of acts) {
-    const last = deeds[deeds.length - 1];
-    if (last && sameSwing(last.acts[0], act)) last.acts.push(act);
-    else deeds.push({ key: act.key, acts: [act] });
-  }
-  return deeds;
-}
-
-/** Several swings' damage as one figure; null where none of them has one. */
-function sum(figures: ReadonlyArray<Figure | null>): Figure | null {
-  const real = figures.filter((f): f is Figure => f !== null);
-  if (real.length < 2) return real[0] ?? null;
-  return { amount: real.reduce((n, f) => n + f.amount, 0), types: [...new Set(real.flatMap((f) => f.types))], heal: false, open: real.some((f) => f.open), tip: null };
-}
-
 const WORD = cn('text-sm leading-5 font-bold whitespace-nowrap', CAP);
 
-/** A creature met by one cast of several: its token, its name, then what it came to and its outcome. */
+/** A creature's own save against what the cast set: "10 vs DC 15", or "17 save" where the viewer is not sent the DC. Null: it rolled none (or the viewer is not sent it). */
+function saveOf(act: Act, row: CombatTargetRow): ReactNode {
+  const against = act.head?.against;
+  return row.roll && <RollVs total={row.roll.total} against={{ label: 'DC', value: against?.kind === 'dc' ? against.dc : null }} word="save" />;
+}
+
+/** A creature met by one cast of several: its token, its name, then what it came to, its outcome and its save. */
 function Tile({ act, row }: { act: Act; row: CombatTargetRow }) {
   const figure = figureOf(act, row);
   const outcome = outcomeOf(act, row);
-  const rest = notes(row).filter(Boolean);
+  const save = saveOf(act, row);
+  const rest = [save, ...notes(row)].filter(Boolean);
   return (
     <div data-target={row.key} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-u8">
       <Token creature={row.creature} />
@@ -80,26 +69,20 @@ function Tile({ act, row }: { act: Act; row: CombatTargetRow }) {
   );
 }
 
-/** A creature as the app's row: its token, its name over how it went, at the right what it came to. */
-function CreatureRow({ acts, open }: { acts: readonly Act[]; open: boolean }) {
-  const row = acts[acts.length - 1].rows[0];
+/** A creature as the app's row: its token, its name over how it went (outcome, its own save if it rolled one, its marks), at the right what it came to. */
+function CreatureRow({ act, open }: { act: Act; open: boolean }) {
+  const row = act.rows[0];
+  const o = outcomeOf(act, row);
   return (
     <Row
       flush data-target={row.key} lead={<Token creature={row.creature} />} title={<NameN creature={row.creature} />}
-      line={partsOf([...acts.map((a) => {
-        const o = outcomeOf(a, a.rows[0]);
-        return o && <b key={a.key} className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>;
-      }), ...acts.flatMap((a) => notes({ ...a.rows[0], ac: null }))])}
-      trailing={<FigureOnLine figure={sum(acts.map((a) => figureOf(a, a.rows[0])))} />}
+      line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null })])}
+      trailing={<FigureOnLine figure={figureOf(act, row)} />}
     >
       {open && (
         <div className="col-span-2 col-start-2 flex flex-col gap-y-4 pt-4" data-footnote="">
-          {acts.map((a) => (
-            <Fragment key={a.key}>
-              {a.roll && <div className="flex flex-wrap items-center justify-between gap-x-u12 gap-y-4"><DiceLine roll={a.roll} kind="attack" /><Rolled act={a} /></div>}
-              {a.rolled?.roll && <DiceLine roll={a.rolled.roll} kind="damage" />}
-            </Fragment>
-          ))}
+          {act.roll && <DiceLine roll={act.roll} kind="attack" />}
+          {act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
         </div>
       )}
     </Row>
@@ -131,72 +114,65 @@ function SaveRow({ act, row }: { act: Act; row: CombatTargetRow }) {
   );
 }
 
-/** What the attacker rolled, in the attacker's line and in the order of the outcomes: "22 and 11 to hit". */
-function toHit({ acts }: Deed): ReactNode {
-  const totals = acts.filter((a) => a.kind === 'attack' && a.total !== null);
-  return totals.length > 0 && <>{totals.map((a, i) => <Fragment key={a.key}>{i > 0 && (i === totals.length - 1 ? ' and ' : ', ')}<b className="font-semibold text-ink lining-nums">{a.total}</b></Fragment>)} to hit</>;
-}
-
-/** What was done, as a line of parts: "[wand] Fireball | 3rd level", "[sword] Longsword | 22 and 11 to hit". */
-const deedParts = (deed: Deed) => {
-  const act = deed.acts[0];
+/** What was done, as a line of parts: "[wand] Fireball | 3rd level | DC 15 DEX save", "[sword] Longsword [up] | 22 vs AC 15". An attack's roll is its own line's. */
+const deedParts = (act: Act) => {
+  const attack = act.kind === 'attack' && act.total !== null;
   return partsOf([
-    <span key="what" className="text-ink"><DeedIcon act={act} die={16} className="mr-1.5 inline-block size-4 [vertical-align:calc(.5cap-.5rem)]" /><DeedName act={act} mode={deed.acts.length === 1} /></span>,
-    act.head?.spell?.level, toHit(deed), act.noTarget && 'No target',
+    <span key="what" className="text-ink"><DeedIcon act={act} die={16} className="mr-1.5 inline-block size-4 [vertical-align:calc(.5cap-.5rem)]" /><DeedName act={act} mode={!attack} /></span>,
+    act.head?.spell?.level, act.kind === 'cast' && <AgainstDc key="dc" act={act} />,
+    attack && <RollVs key="roll" total={act.total as number} against={{ label: 'AC', value: act.rows.length === 1 ? act.rows[0].ac : null }} word="to hit" mode={rollMode(act.roll?.breakdown)} />,
+    act.noTarget && 'No target',
   ]);
 };
 /** At the right of a deed's line: a check's total, a shot's damage, or what a cast over several creatures rolled. */
-const DeedFigure = ({ deed }: { deed: Deed }) => {
-  const act = deed.acts[0];
+const DeedFigure = ({ act }: { act: Act }) => {
   const own = ownFigure(act);
   return act.kind === 'cast' ? <Rolled act={act} /> : own ? <FigureOnLine figure={own} /> : null;
 };
 
-/** Under a deed's line: the creatures, and opened the proof of the number beside it. */
-function DeedBody({ deed, open }: { deed: Deed; open: boolean }) {
-  const act = deed.acts[0];
+/** Under a deed's line: the creatures, and opened the dice of the roll above them. */
+function DeedBody({ act, open }: { act: Act; open: boolean }) {
   const saves = act.kind === 'cast';
   const proof = open && (act.rows.length !== 1 || saves);
   return (
     <>
-      {proof && act.head?.against?.kind === 'dc' && <div className={SMALL}><AgainstDc act={act} /></div>}
       {proof && act.roll && <DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} />}
       {proof && act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
       {(act.rows.length > 1 || (open && saves)) && (open
         ? act.rows.map((row) => <SaveRow key={row.key} act={act} row={row} />)
         : <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-4">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} />)}</div>)}
-      {act.rows.length === 1 && !(open && saves) && <CreatureRow acts={deed.acts} open={open} />}
+      {act.rows.length === 1 && !(open && saves) && <CreatureRow act={act} open={open} />}
     </>
   );
 }
 
 /** A turn (or what one creature did outside a fight, or on another's turn) as one block: the app's row (token, title, second line, figure) and under it the creatures. */
-export function BlocksN({ run, dice, now }: { run: Run; dice: DiceMode; now: boolean }) {
+export function BlocksN({ run, dice, now, first: topOfRound }: { run: Run; dice: DiceMode; now: boolean; /** The round's first turn: under the round's bar, no hairline above its first block. */ first: boolean }) {
   const blocks: Act[][] = [];
   for (const act of run.acts) {
     const last = blocks[blocks.length - 1];
     if (last && last[0].who.tokenId !== null && last[0].who.tokenId === act.who.tokenId) last.push(act);
     else blocks.push([act]);
   }
-  return blocks.map((acts) => {
+  return blocks.map((acts, i) => {
     const first = acts[0];
     const turn = first.own ? run.turn : null;
-    const [main, ...more] = deedsOf(acts);
+    const [main, ...more] = acts;
     return (
-      <Press key={first.key} label={turn ? `${turn.realName ?? turn.name}, turn` : first.who.realName ?? first.who.name} always={dice === 'open'} className="border-t border-ink/12 py-4 first:border-t-0" data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="" data-row="">
+      <Press key={first.key} label={turn ? `${turn.realName ?? turn.name}, turn` : first.who.realName ?? first.who.name} always={dice === 'open'} className={cn('py-4', !(topOfRound && i === 0) && 'border-t border-ink/12')} data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="" data-row="">
         {(open) => (
           <div className="flex flex-col gap-y-4 [--row-l2:.75rem] [--row-ring:2rem]">
             <Row
-              flush lead={<Token creature={first.who} />} className={cn(NAME_FIRST, turn && '[&>.row-text>.row-title]:text-lg', '[&>.row-text>.row-title]:font-normal!')}
+              flush data-act={main.key} lead={<Token creature={first.who} />} className={cn(NAME_FIRST, turn && '[&>.row-text>.row-title]:text-lg', '[&>.row-text>.row-title]:font-normal!')}
               title={<>{turn ? <TurnName turn={turn} /> : <Name creature={first.who} />}<Time at={first.time} now={now} /></>}
-              line={deedParts(main)} trailing={<DeedFigure deed={main} />}
+              line={deedParts(main)} trailing={<DeedFigure act={main} />}
             />
             <div className="flex flex-col gap-y-4 pl-11 [--row-lead-gap:.5rem] empty:hidden">
-              <DeedBody deed={main} open={open} />
-              {more.map((deed) => (
-                <Fragment key={deed.key}>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-u12"><div className={cn('parts-line text-sm leading-5', NAME_FIRST)}>{deedParts(deed)}</div><DeedFigure deed={deed} /></div>
-                  <DeedBody deed={deed} open={open} />
+              <DeedBody act={main} open={open} />
+              {more.map((act) => (
+                <Fragment key={act.key}>
+                  <div data-act={act.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-u12"><div className={cn('parts-line text-sm leading-5', NAME_FIRST)}>{deedParts(act)}</div><DeedFigure act={act} /></div>
+                  <DeedBody act={act} open={open} />
                 </Fragment>
               ))}
             </div>

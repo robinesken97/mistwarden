@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The fight in one of the five forms, as a list for the log's scroller: 0 today's entries as the live logs draw them, K, B, A and N.
-// K, B and A stand in the same frame (the round's bar, the turn's head); N's turn is its own block under the same bar.
+// K, B and A stand in the same frame (the round's bar, the turn's head); N's turn is its own block under the same bar, a hairline between two blocks (on the block, which is a row to the checker).
 // ============================================
 
 import { Fragment, useMemo, type CSSProperties } from 'react';
@@ -41,8 +41,8 @@ export default function Fight({ events, rolls, viewer, form, dice }: FightProps)
         <section key={group.key} aria-label={group.round === null ? undefined : `Round ${group.round}`}>
           {group.round !== null && <RoundBar round={group.round} first={g === 0} />}
           {group.runs.map((run, r) => (
-            <div key={run.key} className={cn(form === 'N' && r > 0 && 'border-t border-ink/12')}>
-              {form === 'N' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} /> : (
+            <Fragment key={run.key}>
+              {form === 'N' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} /> : (
                 <>
                   {run.turn && <TurnHead turn={run.turn} at={run.acts[0].time} now={run === lastRun} underBar={r === 0} />}
                   {/* The hairline between two entries of one turn; the first stands under the head's own. */}
@@ -55,7 +55,7 @@ export default function Fight({ events, rolls, viewer, form, dice }: FightProps)
                   </div>
                 </>
               )}
-            </div>
+            </Fragment>
           ))}
         </section>
       ))}

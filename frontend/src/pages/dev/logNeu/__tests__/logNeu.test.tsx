@@ -25,12 +25,29 @@ describe('/dev/log-neu', () => {
     expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Longsword', 'Longsword', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
   });
 
-  it('form N says what the attacker rolled in the attacker\'s line, never in the target\'s row', () => {
+  it('form N: every attack is a line of its own with its own roll, against the AC the viewer is sent; the target\'s row carries none of it', () => {
     const { container } = render(<Fight {...fight('gm')} viewer="gm" form="N" dice="closed" />);
     const turn = container.querySelector('[data-entry~="event:ev-hit"]');
-    expect(turn?.textContent).toContain('22 and 11 to hit');
-    const target = turn?.querySelector('[data-target]')?.textContent;
-    expect(target).toContain('HitMiss');
-    expect(target).not.toMatch(/22|11/);
+    expect(turn?.textContent).toContain('22 vs AC 15');
+    expect(turn?.textContent).toContain('11 vs AC 15');
+    expect(turn?.textContent).not.toMatch(/22 and 11/);
+    expect(turn?.querySelectorAll('[data-dice-mode=advantage]')).toHaveLength(1);
+    const targets = [...(turn?.querySelectorAll('[data-target]') ?? [])].map((t) => t.textContent);
+    expect(targets).toHaveLength(2);
+    expect(targets[0]).toContain('Hit');
+    expect(targets[1]).toContain('Miss');
+    expect(targets.join(' ')).not.toMatch(/22|11|AC/);
+    const player = render(<Fight {...fight('player')} viewer="player" form="N" dice="closed" />).container;
+    expect(player.querySelector('[data-entry~="event:ev-hit"]')?.textContent).toContain('22 to hit');
+  });
+
+  it('form N: a cast says its DC and every save total without a tap, a player the totals it is sent', () => {
+    const gm = render(<Fight {...fight('gm')} viewer="gm" form="N" dice="closed" />).container.querySelector('[data-entry~="event:ev-fire"]')?.textContent ?? '';
+    expect(gm).toMatch(/DC\s?15/);
+    expect(gm).toContain('10 vs DC 15');
+    expect(gm).toContain('16 vs DC 15');
+    const player = render(<Fight {...fight('player')} viewer="player" form="N" dice="closed" />).container.querySelector('[data-entry~="event:ev-fire"]')?.textContent ?? '';
+    expect(player).not.toMatch(/DC\s?\d/);
+    expect(player).toContain('17 save');
   });
 });

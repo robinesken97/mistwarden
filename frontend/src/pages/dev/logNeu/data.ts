@@ -168,8 +168,8 @@ export const LOOKS: Record<string, { type: 'player' | 'npc'; disposition: 'frien
   brann: { type: 'player', disposition: 'friendly', icon: 'fighter' },
   tamsin: { type: 'player', disposition: 'friendly', icon: 'cleric' },
   skarn: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
-  scout: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
-  fanatic: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
-  bandit: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  scout: { type: 'npc', disposition: 'hostile', icon: 'person' },
+  fanatic: { type: 'npc', disposition: 'hostile', icon: 'warlock' },
+  bandit: { type: 'npc', disposition: 'hostile', icon: 'rogue' },
   imp: { type: 'npc', disposition: 'hostile', icon: 'fiend' },
 };

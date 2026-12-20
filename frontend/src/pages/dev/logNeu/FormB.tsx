@@ -14,17 +14,17 @@ import Press from './Press';
 import type { DiceMode } from './forms';
 
 const HEAD = 'grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3';
-/** The outcome's column, as wide as "Success", "DM's call" and "Critical" over its word. */
-const OUTCOME = 'w-[4.5rem]';
+/** The outcome's column, as wide as "Critical hit" on one line (bold 16 px). */
+const OUTCOME = 'w-[5.75rem]';
 
 function CreatureLine({ act, row, open, saves }: { act: Act; row: CombatTargetRow; open: boolean; saves: boolean }) {
   const outcome = outcomeOf(act, row);
   const save = act.item.kind === 'event' && row.roll ? act.item.rolls.find((r) => r.id === row.roll?.rollId) : undefined;
   return (
-    <div data-target={row.key} className={cn('grid items-center gap-x-u8', saves ? 'grid-cols-[minmax(0,1fr)_1.5rem_4.5rem_auto]' : 'grid-cols-[minmax(0,1fr)_4.5rem_auto]')}>
+    <div data-target={row.key} className={cn('grid items-center gap-x-u8', saves ? 'grid-cols-[minmax(0,1fr)_1.5rem_5.75rem_auto]' : 'grid-cols-[minmax(0,1fr)_5.75rem_auto]')}>
       <Parts className={cn('min-w-0', NAME_FIRST)} parts={[<Name key="name" creature={row.creature} />, ...notes({ ...row, ac: null })]} />
       {saves && <span className={cn('text-center text-base leading-5 text-ink-muted lining-nums', CAP)} data-save-total="">{row.roll?.total}</span>}
-      <span className={cn('flex justify-center text-center text-base leading-(--row-l2-lh) font-bold', OUTCOME, outcome?.ink)}><span className={CAP} data-outcome="">{outcome?.word}</span></span>
+      <span className={cn('flex justify-center text-center text-base leading-(--row-l2-lh) font-bold whitespace-nowrap', OUTCOME, outcome?.ink)}><span className={CAP} data-outcome="">{outcome?.word}</span></span>
       <FigureOnLine figure={figureOf(act, row)} />
       {open && save && <div className="col-span-full pt-(--row-l2)"><DiceLine roll={save} kind="save" /></div>}
     </div>
