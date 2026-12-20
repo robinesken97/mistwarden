@@ -43,7 +43,7 @@ describe('drawAoEOverlay for a turnEnd area (the placing preview)', () => {
     return new Proxy(store, {
       get: (t, k: string) => (k in t ? t[k] : (t[k] = k === 'measureText' ? vi.fn(() => ({ width: 40, actualBoundingBoxAscent: 8 })) : vi.fn())),
       set: (t, k: string, v) => { t[k] = v; return true; },
-    }) as unknown as CanvasRenderingContext2D & Record<string, { mock: { calls: number[][] } }>;
+    }) as unknown as Record<string, { mock: { calls: number[][] } }>;
   };
   const viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 20, mapHeight: 20, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as unknown as Viewport;
   const state = (over: Record<string, unknown>) => ({
@@ -53,7 +53,7 @@ describe('drawAoEOverlay for a turnEnd area (the placing preview)', () => {
 
   it('stands in the middle of the square under a free (Alt) hover, half a square across, with its 3 x 3 reach on the grid lines', () => {
     const ctx = anyCtx();
-    drawAoEOverlay(ctx, state({ turnEnd: true }), viewport);
+    drawAoEOverlay(ctx as unknown as CanvasRenderingContext2D, state({ turnEnd: true }), viewport);
     expect(ctx.arc.mock.calls[0]).toEqual([425, 625, 25, 0, Math.PI * 2]);
     expect(ctx.moveTo.mock.calls[0]).toEqual([350, 550]);
     expect(ctx.lineTo.mock.calls.slice(0, 3)).toEqual([[500, 550], [500, 700], [350, 700]]);
@@ -61,7 +61,7 @@ describe('drawAoEOverlay for a turnEnd area (the placing preview)', () => {
 
   it('is the old circle about the hover point for any other area', () => {
     const ctx = anyCtx();
-    drawAoEOverlay(ctx, state({}), viewport);
+    drawAoEOverlay(ctx as unknown as CanvasRenderingContext2D, state({}), viewport);
     expect(ctx.arc.mock.calls[0]).toEqual([417, 612, 50, 0, Math.PI * 2]);
   });
 });
