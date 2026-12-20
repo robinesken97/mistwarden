@@ -980,14 +980,15 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
  * secret event's weapon reaches the GM and the actor's controller only (Alice her own), in no form to anyone else, live
  * or in the dice history (its rolls are labelled with it).
  */
-describe('a weapon attack named by its weapon, two of them secret', () => {
+describe('a weapon attack named by its weapon, two of them secret, one by a creature the players are not sent', () => {
   const OPEN_WEAPON = `Scimitar ${runId}`;
   const GM_SECRET_WEAPON = `Venom blade ${runId}`;
   const ALICE_SECRET_WEAPON = `Moon sickle ${runId}`;
+  const MASKED_WEAPON = `Shade claw ${runId}`;
   const armed = {} as Record<Who, Array<[string, unknown]>>;
-  const made2 = { open: '', gmSecret: '', aliceSecret: '' };
-  /** The one path this stretch adds for a player: the weapon's name, on an event they are sent. */
-  const ALLOWED_WEAPON: Record<string, string[]> = { 'combat.event': ['weapon.name'] };
+  const made2 = { open: '', gmSecret: '', aliceSecret: '', masked: '' };
+  /** The one path this stretch adds for a player: the weapon's name, on an event they are sent; and the masked actor's placeholder flag (combatEventView.ts, as before). */
+  const ALLOWED_WEAPON: Record<string, string[]> = { 'combat.event': ['weapon.name', 'actor.masked'] };
   beforeAll(async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
@@ -996,15 +997,17 @@ describe('a weapon attack named by its weapon, two of them secret', () => {
     const open = await ask('gm', 'combat.request', attack('orc', 'bob', 2, { weapon: { name: OPEN_WEAPON } }));
     const gmSecret = await ask('gm', 'combat.request', attack('orc', 'bob', 2, { weapon: { name: GM_SECRET_WEAPON }, secret: true }));
     const aliceSecret = await ask('alice', 'combat.request', attack('pc', 'orc', 110, { weapon: { name: ALICE_SECRET_WEAPON }, secret: true }));
-    for (const reply of [open, gmSecret, aliceSecret]) expect(reply).toMatchObject({ ok: true });
-    Object.assign(made2, { open: open.eventId!, gmSecret: gmSecret.eventId!, aliceSecret: aliceSecret.eventId! });
-    await until(() => Object.values(made2).every((id) => last('gm', id)?.stage === 'resolved'), 'the three attacks resolved');
+    // Shown by the GM (no secret): sent to who is sent the target, with the hidden actor masked.
+    const masked = await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'orc', 2, { weapon: { name: MASKED_WEAPON }, secret: false }));
+    for (const reply of [open, gmSecret, aliceSecret, masked]) expect(reply).toMatchObject({ ok: true });
+    Object.assign(made2, { open: open.eventId!, gmSecret: gmSecret.eventId!, aliceSecret: aliceSecret.eventId!, masked: masked.eventId! });
+    await until(() => Object.values(made2).every((id) => last('gm', id)?.stage === 'resolved'), 'the four attacks resolved');
     await barrier();
     for (const who of WHO) armed[who] = [...heard[who]];
   });
 
   it('sends the GM every weapon\'s name, on the event and on its rolls, so their absence below is meaningful', () => {
-    expect(Object.values(made2).map((id) => last('gm', id)?.weapon?.name)).toEqual([OPEN_WEAPON, GM_SECRET_WEAPON, ALICE_SECRET_WEAPON]);
+    expect(Object.values(made2).map((id) => last('gm', id)?.weapon?.name)).toEqual([OPEN_WEAPON, GM_SECRET_WEAPON, ALICE_SECRET_WEAPON, MASKED_WEAPON]);
     const labels = armed.gm.filter(([e]) => e === 'dice.rolled' || e === 'dice.rolled.secret').map(([, p]) => (p as { label?: string }).label);
     for (const name of [OPEN_WEAPON, GM_SECRET_WEAPON, ALICE_SECRET_WEAPON]) expect(labels).toContain(name);
   });
@@ -1027,5 +1030,18 @@ describe('a weapon attack named by its weapon, two of them secret', () => {
     const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
     expect(history).not.toContain(GM_SECRET_WEAPON);
     if (who !== 'alice') expect(history).not.toContain(ALICE_SECRET_WEAPON);
+  });
+
+  it.each(MEMBERS)('%s is not sent the weapon of an actor masked for them: not on the event, its rolls or the dice history', async (who) => {
+    const copy = last(who, made2.masked);
+    if (copy) expect(copy.actor).toMatchObject({ masked: true });
+    expect(JSON.stringify(armed[who])).not.toContain(MASKED_WEAPON);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body)).not.toContain(MASKED_WEAPON);
+  });
+
+  it('sends the masked actor\'s event to a player who is sent its target, so the test above is meaningful', () => {
+    expect(MEMBERS.some((who) => last(who, made2.masked) !== undefined)).toBe(true);
   });
 });

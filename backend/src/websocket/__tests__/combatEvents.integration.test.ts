@@ -969,6 +969,24 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     for (const r of (await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body.rolls as Rolled[]) expect(JSON.stringify(r)).not.toContain('Venom Blade');
   });
 
+  it('keeps the weapon where the actor is masked: off the event\'s copy and off its rolls, live and in the history', async () => {
+    // The GM shows the hidden creature's attack (no secret): the players sent its target get the event, with the actor masked.
+    const shadow = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'lurker', weapon: { name: 'Shadow Claw' }, secret: false });
+    expect(shadow).toMatchObject({ ok: true });
+    await until(() => last('gm', shadow.eventId!)?.stage === 'resolved' && last('carl', shadow.eventId!) !== undefined, 'the event');
+    expect(last('gm', shadow.eventId!)?.weapon).toEqual({ name: 'Shadow Claw' });
+    // Carl is sent the target, not the actor: the event reaches him with the actor masked, and nothing names its weapon.
+    expect(last('carl', shadow.eventId!)?.actor).toMatchObject({ masked: true });
+    expect(last('carl', shadow.eventId!)).not.toHaveProperty('weapon');
+    await quiet();
+    for (const who of PLAYERS) expect(JSON.stringify(heard[who])).not.toContain('Shadow Claw');
+    for (const r of (await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body.rolls as Rolled[]) expect(JSON.stringify(r)).not.toContain('Shadow Claw');
+    // The rolls are stored once for all their readers: named as an attack, not by the weapon.
+    const rolls = await prisma.diceRoll.findMany({ where: { combatEventId: shadow.eventId! }, select: { label: true, purpose: true } });
+    expect(rolls.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rolls)).not.toContain('Shadow Claw');
+  });
+
   it('spends the actor\'s reaction by hand only under manual opportunity attacks, in a fight, once a round', async () => {
     const oa = () => ask('alice', 'combat.request', { ...attack, mapId, weapon: { name: 'Longsword' }, reaction: true });
     // Outside a fight there is no reaction to spend.
