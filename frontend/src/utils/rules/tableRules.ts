@@ -26,6 +26,9 @@
  *   control without a spell or a shove that grants it (token.push without
  *   eventId, services/forcedMove.ts). Off (SRD): forced movement comes from an
  *   effect, and the GM always may.
+ * - castInForm: a creature in a form (Wild Shape, Polymorph) may cast a new
+ *   spell (services/combatEvents.ts castingOf). Off (SRD 5.1): it cannot, but
+ *   for what a cast already made goes on doing and the druid's Beast Spells.
  * - areaHit: who is in a spell's area (utils/areaGeometry.ts areaHitFor).
  *   `touch`: a square is hit when the area covers any part of it, a creature
  *   when any square it stands on is (a line counts each square's centre,
@@ -72,6 +75,8 @@ export interface TableRules {
   unseenKillFeatures: boolean;
   /** True: a player pushes or pulls a creature without a spell's grant (a house rule; off is the SRD). */
   playersPushFreely: boolean;
+  /** True: a creature in a form casts as it would in its own shape (a house rule; off is the SRD). */
+  castInForm: boolean;
   /** Who is in a spell's area: any square touched (`touch`), or the centre of the whole footprint (`centre`). */
   areaHit: AreaHitRule;
   /** Under `areaHit: touch`, which squares a line counts: by their centre, a third or a quarter covered, or any part. */
@@ -80,7 +85,7 @@ export interface TableRules {
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true, playersPushFreely: false, areaHit: 'touch', lineHit: 'centre',
+  unseenKillFeatures: true, playersPushFreely: false, castInForm: false, areaHit: 'touch', lineHit: 'centre',
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -97,6 +102,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
+  if (typeof map.castInForm === 'boolean') out.castInForm = map.castInForm;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   return out;

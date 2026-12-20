@@ -48,7 +48,7 @@ import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
-import { endForm, formOf, withStoredForm } from '../services/transform';
+import { droppedForm, endForm, formOf, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -312,7 +312,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // A conversion record is kept as validated: the one this conversion
       // wrote, or the one the request carries, as a character file exported
       // from 1.7.0 does (legacy/sheetConversion.ts).
-      sheetData = validationResult.data;
+      // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
+      sheetData = droppedForm(validationResult.data);
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -1858,9 +1859,10 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     const name = copyName(originalCharacter.name);
     const sheet = sheetWithoutGmNotes(originalCharacter.gameSystem, sheetAsRead(originalCharacter.gameSystem, originalCharacter.data));
     const stored = readJsonObject(sheet);
-    const copiedSheet = originalCharacter.gameSystem && stored
+    // A copy is in no form: the form's row, its tokens and its hit points belong to the character copied.
+    const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, stored, name, '')
-      : sheet;
+      : sheet);
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);
       return tx.character.create({
