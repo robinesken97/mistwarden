@@ -11,7 +11,7 @@
  */
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Minus, Pencil, Plus, Users, WandSparkles } from 'lucide-react';
+import { Check, ChevronDown, Minus, Pencil, Plus, Sparkles, Users, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -23,6 +23,7 @@ import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { areaInWords, higherLevelsText, lineCoversHigherLevels, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SheetHead } from './SheetHead';
 import { usePending } from '@/hooks/usePending';
 import { arcaneRecovery, castLevels, type SlotAutomation, type SlotPool, concentrationOnCast, levelName, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose, healPurpose } from '@/utils/rollPurposes';
@@ -46,7 +47,7 @@ import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
 import { UsePips } from './FeatureUses';
-import { CAP, EX, HEAD_GHOST, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_TITLE, SHEET_TITLE_TEXT, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, HEAD_GHOST, LINE_LABEL, ROW_META, ROW_NAME, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_TILE, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
 import type {
@@ -77,8 +78,8 @@ interface SpellcastingBlockProps {
   onRollDamage?: SheetRollHandler;
   /** The character is in a form: said once under the title, and whether its Cast buttons are off. */
   outOfUse?: { note: React.ReactNode; off: boolean };
-  /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; `line: 'none'` drops the accent line under the head for the group break (16 / hairline / 16). */
-  levelHead?: { slots?: 'group' | 'after'; line?: 'none'; /** r14h-2: with `slots`, each gem's tap target 32 px wide (touch) instead of 23. */ gems?: 'wide' };
+  /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; a level is a group, so the default has no accent line under its head, the group break instead (16 / hairline / 16); `line: 'accent'` brings the old line back. */
+  levelHead?: { slots?: 'group' | 'after'; line?: 'none' | 'accent'; /** r14h-2: with `slots`, each gem's tap target 32 px wide (touch) instead of 23. */ gems?: 'wide' };
 }
 
 /**
@@ -906,6 +907,8 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-3';
 /** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
 const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
+/** A group's head right under a section's line (Spellcasting): no line of its own, 12 px of ink under the section's line, 16 to the first control. */
+const HEAD_GROUP = 'mt-3! mb-4! border-b-0! pb-0!';
 /** r14h `line: 'none'`: HEAD_ROW without its accent line and the margin above, 4 px under it for the group break (the first row brings 12). Overrides, so the head stays `cn(HEAD_ROW, ...)` for the rowPrimitive guard. */
 const HEAD_NO_LINE = 'mt-0! mb-1 border-b-0! pb-0!';
 
@@ -1034,7 +1037,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   ];
   const castBlockId = useId();
   const formNoteId = useId();
-  const noLine = levelHead?.line === 'none';
+  const noLine = levelHead?.line !== 'accent';
   let drawn = 0;
   const noCasting = sheet ? unproficientArmor(sheet) : [];
   const castBlock: CastBlock | null = outOfUse?.off ? { reason: '', mode: 'auto', id: formNoteId } : noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
@@ -1042,11 +1045,11 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
 
   return (
     <section>
-      <h2 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Spells</span></h2>
+      <SheetHead icon={Sparkles}>Spells</SheetHead>
       {outOfUse && <div id={formNoteId} className="mb-6">{outOfUse.note}</div>}
       {/* A container of its own: under 22 rem (a 360 px phone) the ability word drops out, so "Intelligence" and the count never wrap;
           the tiles below still say it (Wis 3). Between word and count a short hairline, never a middle dot (ui rules). */}
-      <h3 className={cn(HEAD_ROW, '@container mb-3')}>
+      <h3 className={cn(HEAD_ROW, HEAD_GROUP, '@container')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
           {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}

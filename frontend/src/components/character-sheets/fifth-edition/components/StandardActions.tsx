@@ -43,8 +43,6 @@ export interface StandardActionsProps {
   target?: { tokenId?: string; name: string };
   /** What the section shows out of a fight. */
   fallback: ReactNode;
-  /** Under a section title of its own: no sub-header and no line over it. */
-  titled?: boolean;
 }
 
 export default function StandardActions({ fallback, ...props }: StandardActionsProps) {
@@ -54,7 +52,7 @@ export default function StandardActions({ fallback, ...props }: StandardActionsP
   return combatant && socket ? <TurnCard {...props} combatant={combatant} socket={socket} /> : <>{fallback}</>;
 }
 
-function TurnCard({ characterId, target, combatant, socket, titled }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
+function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActionsProps, 'fallback'> & { combatant: CombatantEntry; socket: typeof socketClient }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -94,7 +92,7 @@ function TurnCard({ characterId, target, combatant, socket, titled }: Omit<Stand
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" title={titled ? undefined : 'Standard actions'} note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to undo or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>} className={titled ? undefined : 'row-group-ruled'}>
+    <RowGroup data-turn-actions="" as="div" note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to undo or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => set({ [slot]: !economy[slot] })} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">

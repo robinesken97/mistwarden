@@ -20,7 +20,7 @@
  */
 
 import React from 'react';
-import { Calculator } from 'lucide-react';
+import { Calculator, Play, Sword } from 'lucide-react';
 import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
@@ -53,7 +53,9 @@ import { itemDisplayName } from '@/utils/libraryRowContent';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
-import { SHEET_CHIP, SHEET_LINE, SHEET_TITLE, SHEET_TITLE_TEXT, CAP, OUT_OF_USE } from '../sheetStyle';
+import { SHEET_CHIP, SHEET_LINE, CAP, OUT_OF_USE } from '../sheetStyle';
+import { SheetHead } from './SheetHead';
+import ElementIcon from '@/components/ui/ElementIcon';
 import StandardActions from './StandardActions';
 
 type Attack = FifthEditionAttack;
@@ -444,11 +446,11 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   };
   const firstWithRiders = riders.some((r) => r.effectId) ? 0 : -1;
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
-  const standardLine = <p className={cn(SHEET_LINE, 'row-group row-group-ruled [text-box:trim-both_cap_alphabetic]')}>{STANDARD_NAMES}</p>;
+  const standardLine = <p className={cn(SHEET_LINE, '[text-box:trim-both_cap_alphabetic]')}>{STANDARD_NAMES}</p>;
   return (
     <>
       <section>
-        <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Actions</span></h3>
+        <SheetHead icon={Sword}>Actions</SheetHead>
         {/* 12 px of ink under the title's hairline, as above it (index.css .sheet-title + *). */}
         {outOfUse && <div className="mb-6">{outOfUse.note}</div>}
         <div className={cn(outOfUse && OUT_OF_USE, outOfUse?.off && '[&_button:disabled]:cursor-not-allowed! [&_button:disabled]:opacity-50')}>
@@ -464,11 +466,17 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
               fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>
-        {form ? null : turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
+      </section>
+      {!form && (
+        <section>
+          <SheetHead icon={Play}>Standard actions</SheetHead>
+          {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
+        </section>
+      )}
       </section>
       {(reactions.length > 0 || form?.reactions) && (
         <section>
-          <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Reactions</span></h3>
+          <SheetHead icon={<ElementIcon name="reaction" size={20} />}>Reactions</SheetHead>
           {form?.reactions}
           {reactions.length > 0 && (
             <p className={cn(SHEET_LINE, !!form?.reactions && 'mt-3')}>
@@ -505,8 +513,8 @@ export const StandardActionsSection: React.FC<{ characterId: string }> = ({ char
   const target = useAttackTarget(characterId);
   return (
     <section>
-      <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Standard Actions</span></h3>
-      <StandardActions titled characterId={characterId} target={target} fallback={<p className={SHEET_LINE}>{STANDARD_NAMES}</p>} />
+      <SheetHead icon={Play}>Standard actions</SheetHead>
+      <StandardActions characterId={characterId} target={target} fallback={<p className={SHEET_LINE}>{STANDARD_NAMES}</p>} />
     </section>
   );
 };

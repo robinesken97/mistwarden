@@ -224,7 +224,7 @@ describe("the 5E sheet's two tabs", () => {
 
   it('put the skills, inventory, actions, features and senses on the Overview', () => {
     render(<FifthEditionCharacterView character={caster()} />);
-    for (const heading of ['All Skills', 'Inventory', 'Actions', 'Features & Traits', 'Proficiencies & Senses']) {
+    for (const heading of ['All skills', 'Inventory', 'Actions', 'Features & traits', 'Proficiencies & senses']) {
       expect(screen.getByRole('heading', { name: new RegExp(`^${heading}`) })).toBeInTheDocument();
     }
   });
