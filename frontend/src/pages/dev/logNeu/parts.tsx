@@ -88,7 +88,7 @@ export function DeedIcon({ act, className = 'size-5', die = 20 }: { act: Act; cl
 }
 
 /** "Longsword [up]", "Perception check", "Stealth check [Secret]": what was done, with its mode. */
-export function DeedName({ act, mode: shown = true }: { act: Act; /** Off where the line stands for several rolls: the advantage is one roll's. */ mode?: boolean }) {
+export function DeedName({ act, mode: shown = true, tail }: { act: Act; /** Off where the line stands for several rolls: the advantage is one roll's. */ mode?: boolean; /** Stays on the line of the last thing drawn here (the head's chevron), never alone on the next. */ tail?: ReactNode }) {
   const mode = shown ? rollMode(act.roll?.breakdown) : null;
   return (
     <>
@@ -96,7 +96,7 @@ export function DeedName({ act, mode: shown = true }: { act: Act; /** Off where 
       {act.word && <span className="text-ink-muted"> {act.word}</span>}
       {mode && <>{' '}<ModeMark mode={mode} /></>}
       {/* The 20 px pill hangs on the 1cap box, centred; the box sits on the capitals like the 16 px icon (ICON_ON_CAPS_16, same fallback), 0.27rem being the pill's overhang. */}
-      {act.secret && <span className="ml-2 inline-flex h-[1cap] items-center [vertical-align:calc(.35em-.27rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.27rem)]"><StatusPill tone="brand">Secret</StatusPill></span>}
+      {act.secret ? <span className="whitespace-nowrap"><span className="ml-2 inline-flex h-[1cap] items-center [vertical-align:calc(.35em-.27rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.27rem)]"><StatusPill tone="brand">Secret</StatusPill></span>{tail}</span> : tail}
     </>
   );
 }

@@ -50,10 +50,13 @@ export function widestOutcome(look: OutcomeLook, rows: readonly CombatTargetRow[
 
 const WORD = cn('text-sm leading-5 font-bold whitespace-nowrap', CAP);
 
+/** A finger's 44 px around a symbol, laid over its neighbours' air, so the row does not move (the tooltip's wrapper is `relative`). */
+export const TAP_AREA = 'after:absolute after:top-1/2 after:left-1/2 after:h-11 after:w-11 after:-translate-1/2 after:content-[""]';
+
 /** One symbol of the S look: its name for the screen reader and the tooltip. */
 export function OutcomeSymbol({ icon: Icon, name, ink, crit = false }: { icon: LucideIcon; name: string; ink: string; crit?: boolean }) {
   return (
-    <Tooltip content={`${name}.`} tap>
+    <Tooltip content={`${name}.`} tap className={TAP_AREA}>
       <span role="img" aria-label={name} data-outcome="" data-look="S" className={cn('relative inline-grid size-5 place-items-center', ink)}>
         <Icon aria-hidden="true" strokeWidth={1.6} className="size-5" />
         {crit && <Sparkle aria-hidden="true" strokeWidth={0} className="absolute -top-1 -right-1 size-3 fill-current" />}

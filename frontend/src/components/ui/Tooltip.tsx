@@ -47,7 +47,18 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
     const bubble = bubbleRef.current;
     if (!visible || !bubble) return setShift(0);
     const { left, right } = bubble.getBoundingClientRect();
-    setShift(left < 16 ? 16 - left : right > window.innerWidth - 16 ? window.innerWidth - 16 - right : 0);
+    // Inside the window, and inside the nearest scroll area that would cut it off (a log's panel is narrower than the window).
+    let from = 16;
+    let to = window.innerWidth - 16;
+    for (let el = wrapRef.current?.parentElement; el && el !== document.body; el = el.parentElement) {
+      if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(el).overflowX)) {
+        const box = el.getBoundingClientRect();
+        from = Math.max(from, box.left + 8);
+        to = Math.min(to, box.right - 8);
+        break;
+      }
+    }
+    setShift(left < from ? from - left : right > to ? to - right : 0);
   }, [visible]);
 
   const show = () => {

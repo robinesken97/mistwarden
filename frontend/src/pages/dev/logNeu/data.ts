@@ -49,7 +49,7 @@ const IMP = creature('imp', 'Imp');
 const of = (event: string, kind: string, label: string, more: Partial<DiceRolledEvent> = {}): Partial<DiceRolledEvent> => ({ combatEventId: event, kind, label, purpose: label, ...more });
 const npc = { secret: true };
 
-const ROLLS = {
+const BASE_ROLLS = {
   perception: roll('r-perception', 31, 'Odo', '1d20+3', d20(14), { userId: 'u-odo', userName: 'Tomas', kind: 'check', label: 'Perception', purpose: 'Perception Check' }),
   bow: roll('r-bow', 30, 'Brann', '1d20+6', d20(14), { userId: 'u-brann', userName: 'Wilhelma', kind: 'attack', label: 'Longbow', purpose: 'Longbow Attack' }),
   bowDamage: roll('r-bow-damage', 30, 'Brann', '1d8+4', [[4, 8]], { userId: 'u-brann', userName: 'Wilhelma', kind: 'damage', label: 'Longbow (piercing)', purpose: 'Longbow Damage (piercing)' }, [{ expression: '1d8+4', type: 'piercing' }]),
@@ -71,6 +71,23 @@ const ROLLS = {
   fireOdo: roll('r-fire-odo', 0.1, 'Odo', '1d20+4', d20(4), of('ev-fire', 'save', 'Dexterity', { userId: 'u-odo', userName: 'Tomas' })),
   fireSkarn: roll('r-fire-skarn', 0.1, UNKNOWN_CREATURE, '1d20+4', d20(13), of('ev-fire', 'save', 'Dexterity', { ...npc, realName: 'Skarn' })),
 };
+// Round 8 samples (?cut=types): a Flame Tongue longsword with a sneak attack, Hunter's Mark and a smite (four types), Meteor Swarm on five creatures (two types).
+const faces = (sides: number, ...values: number[]) => values.map((v): [number, number] => [v, sides]);
+const FIRE_FACES = [6, 3, 4, 2, 5, 1, 3, 4, 6, 2, 5, 3, 4, 1, 6, 2, 3, 5, 4, 3];
+const BLUDGEON_FACES = [4, 2, 5, 6, 1, 3, 4, 2, 5, 3, 6, 2, 4, 1, 5, 3, 4, 6, 2, 3];
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+const EXTRA_ROLLS = {
+  flame: roll('r-flame', 5, 'Brann', '1d20+7', d20(15), of('ev-flame', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
+  flameDamage: roll('r-flame-damage', 5, 'Brann', '1d8+3+3d6+2d6+2d6+1d6', [[6, 8], ...d6(4, 5, 2), ...d6(3, 6), ...d6(5, 4), ...d6(3)], of('ev-flame', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }),
+    [{ expression: '1d8+3+3d6', type: 'slashing' }, { expression: '2d6', type: 'fire' }, { expression: '2d6', type: 'radiant' }, { expression: '1d6', type: 'force' }]),
+  meteor: roll('r-meteor', 0.2, 'Ilse', '20d6+20d6', [...faces(6, ...FIRE_FACES), ...faces(6, ...BLUDGEON_FACES)], of('ev-meteor', 'damage', 'Meteor Swarm', { userId: 'u-ilse', userName: 'Pia' }), [{ expression: '20d6', type: 'fire' }, { expression: '20d6', type: 'bludgeoning' }]),
+  meteorBandit: roll('r-meteor-bandit', 0.2, 'Bandit', '1d20+1', d20(7), of('ev-meteor', 'save', 'Dexterity', npc)),
+  meteorScout: roll('r-meteor-scout', 0.2, 'Scout', '1d20+2', d20(3), of('ev-meteor', 'save', 'Dexterity', npc)),
+  meteorFanatic: roll('r-meteor-fanatic', 0.2, 'Cult Fanatic', '1d20+2', d20(15), of('ev-meteor', 'save', 'Dexterity', npc)),
+  meteorImp: roll('r-meteor-imp', 0.2, 'Imp', '1d20+3', d20(4), of('ev-meteor', 'save', 'Dexterity', npc)),
+  meteorBrann: roll('r-meteor-brann', 0.2, 'Brann', '1d20+1', d20(6), of('ev-meteor', 'save', 'Dexterity', { userId: 'u-brann', userName: 'Wilhelma' })),
+};
+const ROLLS = { ...BASE_ROLLS, ...EXTRA_ROLLS };
 type RollKey = keyof typeof ROLLS;
 const d = (key: RollKey) => ({ rollId: ROLLS[key].id as string, total: ROLLS[key].result, face: ROLLS[key].breakdown.rolls[0].kept?.[0] ?? ROLLS[key].breakdown.rolls[0].results?.[0] ?? null });
 const at = (key: RollKey) => ({ groupId: null, secret: false, createdAt: ROLLS[key].timestamp });
@@ -121,6 +138,37 @@ const FIRE_APPLIED: CombatEventSent = {
       : { ...t, damage: t.damage && { ...t.damage, applied: true } })),
 };
 
+/** Round 8 (?cut=types): Brann's Flame Tongue longsword with a sneak attack, Hunter's Mark (force, as the 2024 text has it) and a smite: four types on one hit. */
+const FLAME: FightEvent = {
+  ...at('flame'), id: 'ev-flame', kind: 'attack', weapon: { name: 'Flame Tongue' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('flame'),
+  damage: { rollId: 'r-flame-damage', parts: [{ amount: 20, type: 'slashing' }, { amount: 9, type: 'fire' }, { amount: 9, type: 'radiant' }, { amount: 3, type: 'force' }], total: 41 },
+  targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 41, applied: true, defenses: [] } }],
+};
+const FIRE_SUM = sum(FIRE_FACES);
+const BLUDGEON_SUM = sum(BLUDGEON_FACES);
+/** Ilse's Meteor Swarm: 20d6 fire and 20d6 bludgeoning on five creatures; the Imp is immune to fire, Brann resists it, the Cult Fanatic made its save. */
+const METEOR: CombatEventSent = {
+  ...at('meteor'), id: 'ev-meteor', kind: 'cast', stage: 'applied', actor: ILSE, against: { kind: 'dc', dc: 17, ability: 'dex' }, round: 3, turn: ILSE, spell: { id: 'meteor-swarm', name: 'Meteor Swarm', slotLevel: 9 }, onSuccess: { damage: 'half', from: 'spell' },
+  damage: { rollId: 'r-meteor', parts: [{ amount: FIRE_SUM, type: 'fire' }, { amount: BLUDGEON_SUM, type: 'bludgeoning' }], total: FIRE_SUM + BLUDGEON_SUM },
+  targets: [
+    { creature: BANDIT, roll: d('meteorBandit'), outcome: 'fail', damage: { amount: FIRE_SUM + BLUDGEON_SUM, applied: true, defenses: [] } },
+    { creature: SCOUT, roll: d('meteorScout'), outcome: 'fail', damage: { amount: FIRE_SUM + BLUDGEON_SUM, applied: true, defenses: [] } },
+    { creature: FANATIC, roll: d('meteorFanatic'), outcome: 'success', damage: { amount: Math.floor(FIRE_SUM / 2) + Math.floor(BLUDGEON_SUM / 2), applied: true, half: true, defenses: [] } },
+    { creature: IMP, roll: d('meteorImp'), outcome: 'fail', damage: { amount: BLUDGEON_SUM, applied: true, defenses: ['immunity'] } },
+    { creature: BRANN, roll: d('meteorBrann'), outcome: 'fail', damage: { amount: Math.floor(FIRE_SUM / 2) + BLUDGEON_SUM, applied: true, defenses: ['resistance'] } },
+  ],
+};
+/** NOT sent today (a target's damage is one amount with one level of defense): what each type came to for a creature whose types were treated differently, by event and token. */
+export interface TypeTook { type: DamageType; amount: number; marks: Array<'resistance' | 'immunity' | 'vulnerability'> }
+export const SPLITS: Record<string, Record<string, readonly TypeTook[]>> = {
+  'ev-meteor': {
+    imp: [{ type: 'fire', amount: 0, marks: ['immunity'] }, { type: 'bludgeoning', amount: BLUDGEON_SUM, marks: [] }],
+    brann: [{ type: 'fire', amount: Math.floor(FIRE_SUM / 2), marks: ['resistance'] }, { type: 'bludgeoning', amount: BLUDGEON_SUM, marks: [] }],
+  },
+};
+/** The entries only ?cut=types shows. */
+const EXTRAS: readonly string[] = ['ev-flame', 'ev-meteor'];
+
 // What Tamsin's player is sent. A creature that is no player character: its outcome, half and "applied" only.
 const noDc = (event: CombatEventSent, targets: CombatTargetSent[]): CombatEventSent => ({ ...event, against: event.against?.kind === 'dc' ? { kind: 'dc', ability: event.against.ability } : event.against, targets });
 const firePlayer = (event: CombatEventSent): CombatEventSent => {
@@ -132,7 +180,7 @@ const firePlayer = (event: CombatEventSent): CombatEventSent => {
 };
 const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
   const fire = applied ? FIRE_APPLIED : FIRE;
-  if (viewer === 'gm') return [HOLD, HIT, MISS, CRIT, CURE, fire];
+  if (viewer === 'gm') return [HOLD, HIT, MISS, CRIT, CURE, fire, FLAME, METEOR];
   return [
     noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
     { ...HIT, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
@@ -140,19 +188,21 @@ const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
     { ...CRIT, actor: SKARN, turn: SKARN, targets: CRIT.targets.map(({ ac: _ac, ...t }) => t) },
     CURE,
     firePlayer(fire),
+    { ...FLAME, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
+    firePlayer(METEOR),
   ];
 };
 
 /** ?cut=: a part of the fight alone, for the reading test (every form shows the same entries). */
-const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'] };
+const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'], types: ['ev-hit', 'ev-flame', 'ev-meteor'], single: ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure'] };
 
 export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string | null; applied?: boolean } = {}): { events: Record<string, CombatEventSent>; rolls: DiceRolledEvent[] } {
   const only = cut ? CUTS[cut] : undefined;
-  const events = EVENTS(viewer, applied).filter((e) => !only || only.includes(e.id));
+  const events = EVENTS(viewer, applied).filter((e) => (only ? only.includes(e.id) : !EXTRAS.includes(e.id)));
   const rolls = Object.values(ROLLS)
     .filter((r) => viewer === 'gm' || r.secret !== true)
     .filter((r) => applied || (r.id !== 'r-fire-odo' && r.id !== 'r-fire-skarn'))
-    .filter((r) => !only || (r.combatEventId !== undefined && only.includes(r.combatEventId)))
+    .filter((r) => (only ? r.combatEventId !== undefined && only.includes(r.combatEventId) : !EXTRAS.includes(r.combatEventId ?? '')))
     // `realName` is in the DM's copy of a roll alone.
     .map(({ realName, ...rest }): DiceRolledEvent => (viewer === 'gm' && realName ? { ...rest, realName } : rest));
   return { events: Object.fromEntries(events.map((e) => [e.id, e])), rolls };
@@ -169,6 +219,13 @@ export const PLACES: Record<string, { tokenId: string; round: number | null; tur
 export interface DiceSource { name: string; /** Its symbol: the weapon's, or the class's of a feature without one of its own. Null: a damage type's lines, whose symbol stands at the sum. */ symbol: 'weapon' | { class: string } | null; type: DamageType | null; expression: string; faces: number[]; sum: number }
 export const SOURCES: Record<string, readonly DiceSource[]> = {
   'r-hit-damage': [{ name: 'Longsword', symbol: 'weapon', type: 'slashing', expression: '1d8+3', faces: [5], sum: 8 }, { name: 'Divine Smite', symbol: { class: 'Paladin' }, type: 'radiant', expression: '2d6', faces: [4, 5], sum: 9 }],
+  'r-flame-damage': [
+    { name: 'Flame Tongue', symbol: 'weapon', type: 'slashing', expression: '1d8+3', faces: [6], sum: 9 },
+    { name: 'Sneak Attack', symbol: { class: 'Rogue' }, type: 'slashing', expression: '3d6', faces: [4, 5, 2], sum: 11 },
+    { name: 'Flame Tongue', symbol: 'weapon', type: 'fire', expression: '2d6', faces: [3, 6], sum: 9 },
+    { name: 'Divine Smite', symbol: { class: 'Paladin' }, type: 'radiant', expression: '2d6', faces: [5, 4], sum: 9 },
+    { name: 'Hunter\u2019s Mark', symbol: { class: 'Ranger' }, type: 'force', expression: '1d6', faces: [3], sum: 3 },
+  ],
   'r-crit-damage': [{ name: 'Scimitar', symbol: 'weapon', type: 'slashing', expression: '1d6+2', faces: [5], sum: 7 }, { name: 'Scimitar, critical', symbol: 'weapon', type: 'slashing', expression: '1d6', faces: [3], sum: 3 }],
 };
 export const turnCreature = (viewer: Viewer) => (viewer === 'gm' ? SKARN_GM : SKARN);
