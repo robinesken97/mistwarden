@@ -7,6 +7,7 @@
    for the sm: layouts, too short for a window's margins and chrome. Sorted
    after the breakpoints, so `sm:p-4 short:p-0` is p-0 on such a screen. */
 @custom-variant short (@media (max-height: 499.98px));
+@custom-variant light (&:where([data-scheme='light'], [data-scheme='light'] *));
 
 @theme {
   /* ── Semantic theme colors, from the --rgb-* channels below ── */
@@ -749,10 +750,13 @@ select:not([multiple], [size]) {
   --disc-ink: rgb(var(--rgb-ink));
   --disc-outline: rgb(var(--rgb-ink) / 0.16);
 }
-/* The symbol files are white pictures: one filter turns them dark on a light disc, no second set. */
-[data-scheme='light'] .symbol-disc img { filter: brightness(0); opacity: 0.9; }
+/* The symbol files are white pictures: one filter paints them in the theme's ink (index.html holds the filter), no second set. */
+[data-scheme='light'] .symbol-disc img { filter: url(#ms-symbol-ink); }
+#ms-symbol-ink feFlood { flood-color: rgb(var(--rgb-ink)); }
+/* The ring keeps its hue and its chroma and gives up only lightness, down to 0.6 (OKLCH): about 3:1 on every light theme's paper and fill. The school's colour stays the school's. */
 [data-scheme='light'] .symbol-disc {
   --disc-ring: color-mix(in srgb, var(--ring) 58%, rgb(var(--rgb-ink)));
+  --disc-ring: oklch(from var(--ring) min(l, 0.6) c h);
   --disc-glyph: color-mix(in srgb, var(--disc-ring) 70%, rgb(var(--rgb-ink)));
 }
 
@@ -1298,6 +1302,14 @@ select:not([multiple], [size]) {
   color: var(--type);
   border: 1px solid color-mix(in srgb, var(--type) 55%, transparent);
   background: color-mix(in srgb, var(--type) 14%, transparent);
+}
+/* A light theme's pill: the same hue, a fuller fill, the ring's own edge (3:1 on paper) and darker words (4.5:1 on the pill). */
+[data-scheme='light'] .library-row-type {
+  color: color-mix(in srgb, var(--type) 45%, rgb(var(--rgb-ink)));
+  color: oklch(from var(--type) min(l, 0.46) c h);
+  border-color: color-mix(in srgb, var(--type) 58%, rgb(var(--rgb-ink)));
+  border-color: oklch(from var(--type) min(l, 0.6) c h);
+  background: color-mix(in srgb, var(--type) 30%, rgb(var(--rgb-bg-surface-light)));
 }
 /* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
    flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries

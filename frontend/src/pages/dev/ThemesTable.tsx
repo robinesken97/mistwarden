@@ -11,6 +11,7 @@
 //   ?reaction=0      without the reaction card
 // ============================================
 
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { useEffect, useMemo, useState } from 'react';
 import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
@@ -223,7 +224,7 @@ function Inner() {
 }
 
 export default function ThemesTable() {
-  const wide = window.innerWidth >= 1024;
+  const wide = !window.matchMedia(COMPACT_LAYOUT_QUERY).matches;
   return (
     <Table tokens={TOKENS} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
       <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'tablet'}>
