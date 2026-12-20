@@ -101,7 +101,7 @@ export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap
  */
 export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3 pb-2.5 text-center';
 /** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
-export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.04em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
+export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.01em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
 /** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
 export const TILE_VALUE = 'font-heading text-[26px] leading-[1.38] font-semibold text-ink lining-nums tabular-nums';
 export const TILE_NOTE = 'text-xs text-ink-secondary';
@@ -111,6 +111,8 @@ export const SHEET_LINE = 'text-[0.875rem] leading-[1.55] text-ink';
 export const ENTRY_NAME = 'font-bold text-ink italic';
 /** A label before its value in prose: "Languages Common, Elvish". */
 export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
+/** What of the character's own sheet is out of use (a form is on): its figures, words and accents in the muted ink, which still reads (rules §1: 6.3:1). */
+export const OUT_OF_USE = '[--color-ink:var(--color-ink-muted)] [--color-ink-secondary:var(--color-ink-muted)] [--color-brand-ink:var(--color-ink-muted)] [--sheet-accent:var(--color-ink-muted)]';
 /** A pip: 12 px ring in the accent, filled when `on`. */
 export const PIP = 'inline-block size-3 shrink-0 rounded-full border-[1.5px] border-(--sheet-accent)';
 export const PIP_ON = 'bg-(--sheet-accent)';

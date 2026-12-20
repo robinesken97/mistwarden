@@ -52,6 +52,17 @@ describe('hit points in the initiative list', () => {
   });
 });
 
+describe('a combatant in a form', () => {
+  it('shows the form\'s hit points, then the character\'s own, kept', () => {
+    seat.role = 'PLAYER';
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp: { current: 31, max: 31, temp: 0, form: { current: 26, max: 34 } } }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByText('HP 26/34')).toBeInTheDocument();
+    expect(screen.getByText('31 own')).toBeInTheDocument();
+    expect(screen.queryByText('HP 31/31')).not.toBeInTheDocument();
+  });
+});
+
 describe('a combatant whose hit points a player is not sent', () => {
   it('shows no HP and no NaN for a bound creature with none in the entry or the cache', () => {
     seat.role = 'PLAYER';

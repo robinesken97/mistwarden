@@ -28,12 +28,12 @@ const STEP = 'grid size-9 shrink-0 place-items-center rounded-[10px] border bord
  * (two death save failures), pre-set when the newest damage roll at the
  * table followed a natural 20 (utils/critDamage.ts).
  */
-export function HitPointPanel({ max, current, live, onClose }: { max: number; /** Current hit points. */ current: number; live: SheetLive; onClose: () => void }) {
+export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the maximum is not offered (a form's is its creature's). */ max?: number; /** Current hit points. */ current: number; live: SheetLive; onClose: () => void }) {
   const lastCrit = useLastDamageWasCrit();
   const [crit, setCrit] = useState(lastCrit);
   useEffect(() => setCrit(lastCrit), [lastCrit]);
   const [amount, setAmount] = useState('');
-  const [maximum, setMaximum] = useState(String(max));
+  const [maximum, setMaximum] = useState(String(max ?? ''));
   const [problem, setProblem] = useState<string | null>(null);
   const apply = (kind: 'damage' | 'heal' | 'temp') => {
     const n = wholeNumber(amount);
@@ -69,12 +69,12 @@ export function HitPointPanel({ max, current, live, onClose }: { max: number; /*
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('heal')}><span className={CAP}>Heal</span></button>
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => apply('temp')}><span className={CAP}>Temp</span></button>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {max !== undefined && <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="hp-max" className={cn(TILE_LABEL, CAP, 'mr-1')}>Max</label>
         <input id="hp-max" value={maximum} onChange={(e) => setMaximum(e.target.value)} inputMode="numeric" autoComplete="off"
           onKeyDown={(e) => { if (e.key === 'Enter') setMax(); }} className={cn(SHEET_FIELD, 'w-24')} />
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={setMax}><span className={CAP}>Set max</span></button>
-      </div>
+      </div>}
       <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
       {problem && <p role="alert" className="basis-full text-sm text-danger-ink">{problem}</p>}
     </div>

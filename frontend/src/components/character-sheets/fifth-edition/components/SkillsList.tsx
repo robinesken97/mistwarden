@@ -10,7 +10,7 @@
 import React from 'react';
 import { Box, type LucideIcon } from 'lucide-react';
 import { rollTarget } from '../../useSheetRolls';
-import { PIP, PIP_ON, CAP } from '../sheetStyle';
+import { PIP, PIP_ON, CAP, OUT_OF_USE } from '../sheetStyle';
 import { BlockHeader } from '@/components/ui/Block';
 import { SKILL_ICONS } from './skillIcons';
 
@@ -20,6 +20,8 @@ interface Skill {
   bonus: number;
   /** How the bonus is made up, for the hover title and the roll menu. */
   breakdown?: string;
+  /** The skill's ability is the form's while the character is in one: the row rests in the muted ink (`dim`) and, where the Equipment slots rule turns it off, rolls nothing (`off`). */
+  rest?: 'dim' | 'off';
 }
 
 interface SkillsListProps {
@@ -28,7 +30,7 @@ interface SkillsListProps {
    * Checks the eighteen skills do not cover — tool proficiencies and homebrew.
    * Already carries a derived bonus, so this row draws exactly like the rest.
    */
-  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number }[];
+  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number; rest?: 'dim' | 'off' }[];
   /**
    * Click to roll. Omit outside campaign context. Each row is then a d20 test
    * whose roll menu the sheet's root opens on a right-click or a press and hold.
@@ -75,7 +77,9 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
 
 const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
-export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll }) => {
+export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll: rolls }) => {
+  const onRoll = skill.rest === 'off' ? undefined : rolls;
+  const row = skill.rest ? `${ROW} ${OUT_OF_USE}` : ROW;
   const expression = `1d20${formatBonus(skill.bonus)}`;
   const purpose = `${name} Check`;
   const marked = skill.proficient || skill.expertise;
@@ -87,7 +91,9 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
         {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 text-ink-secondary" />}
         <span className={`wrap-break-word ${CAP} text-ink`}>
           {name}
-          {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
+          {/* Its words for a screen reader as a 1 px mark in the line, no sr-only: in two columns WebKit places an absolute box in one long column (the page
+              grows past its end), and paints rows with `relative` there too. */}
+          {marked && <span role="img" aria-label={skill.expertise ? ' (expertise)' : ' (proficient)'} className="-mr-px inline-block size-px" />}
         </span>
       </span>
       <Box aria-hidden="true" className={`size-[13px] text-ink-muted ${onRoll ? '' : 'invisible'}`} />
@@ -99,14 +105,14 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
     <button
       type="button"
       data-skill-row
-      className={`${ROW} cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)`}
+      className={`${row} cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)`}
       onClick={() => onRoll(expression, purpose)}
       {...rollTarget(expression, purpose, 'FIFTH_EDITION', skill.breakdown)}
     >
       {content}
     </button>
   ) : (
-    <div data-skill-row className={ROW}>{content}</div>
+    <div data-skill-row className={row}>{content}</div>
   );
 };
 

@@ -61,10 +61,10 @@ function characterWith(
   } as unknown as Character;
 }
 
-/** The number in the Senses line's "passive Perception N". */
+/** The number in the Senses line's "Passive Perception N". */
 function renderedPassivePerception(): number {
   const senses = screen.getByText('Senses').parentElement!.textContent!;
-  return Number(/passive Perception (-?\d+)/.exec(senses)![1]);
+  return Number(/Passive Perception (-?\d+)/.exec(senses)![1]);
 }
 
 describe('5E passive Perception in the character view', () => {
