@@ -73,8 +73,7 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
   </span>
 );
 
-// `relative`: a row's screen-reader words stay in it; WebKit places them in one long column otherwise, and the page grows past its end.
-const ROW = 'relative grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
+const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll }) => {
   const expression = `1d20${formatBonus(skill.bonus)}`;
@@ -88,7 +87,9 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
         {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 text-ink-secondary" />}
         <span className={`wrap-break-word ${CAP} text-ink`}>
           {name}
-          {marked && <span className="sr-only">{skill.expertise ? ' (expertise)' : ' (proficient)'}</span>}
+          {/* Its words for a screen reader as a 1 px mark in the line, no sr-only: in two columns WebKit places an absolute box in one long column (the page
+              grows past its end), and paints rows with `relative` there too. */}
+          {marked && <span role="img" aria-label={skill.expertise ? ' (expertise)' : ' (proficient)'} className="-mr-px inline-block size-px" />}
         </span>
       </span>
       <Box aria-hidden="true" className={`size-[13px] text-ink-muted ${onRoll ? '' : 'invisible'}`} />

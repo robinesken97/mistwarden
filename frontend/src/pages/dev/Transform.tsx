@@ -163,17 +163,19 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
 
 const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
 /** Markers sit on the part's top left corner; `right`: over its top right, clear of the part's own title row. */
-const RIGHT = new Set([5, 6, 7, 8]);
+const RIGHT = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
 const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.parentElement ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
-  [1, () => document.querySelector('[data-sheet-header]')],
-  [2, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
+  [1, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
+  [2, () => document.querySelector('[data-form-state] button')],
   [3, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
   [4, () => document.querySelector('[data-sheet-stat-block] dl')],
-  [5, () => heading('Actions')],
-  [6, () => heading('Skills')],
-  [7, () => document.querySelector('[data-equipment-places]')],
-  [8, () => heading('Spells')],
+  [5, () => up(document.querySelector('[aria-label^="End concentration"]'), '.rounded-xl')],
+  [6, () => Array.from(document.querySelectorAll('[data-sheet-root] .rounded-xl')).find((e) => /^STR/.test(e.textContent ?? '')) ?? null],
+  [7, () => heading('Actions')],
+  [8, () => heading('All Skills')],
+  [9, () => document.querySelector('[data-equipment-places]')],
+  [10, () => heading('Spells')],
 ];
 function Marks() {
   const [boxes, setBoxes] = useState<Array<{ n: number; x: number; y: number }>>([]);
@@ -182,6 +184,8 @@ function Marks() {
       const el = find();
       if (!el) return [];
       const r = el.getBoundingClientRect();
+      // 2: beside Revert, whose row stands right under the name.
+      if (n === 2) return [{ n, x: r.right + 12 + window.scrollX, y: r.top + r.height / 2 - 4 + window.scrollY }];
       return [{ n, x: (RIGHT.has(n) ? r.right - 14 : r.left) + window.scrollX, y: r.top - (RIGHT.has(n) ? 16 : 0) + window.scrollY }];
     }));
     place();
