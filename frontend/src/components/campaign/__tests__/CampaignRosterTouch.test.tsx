@@ -103,8 +103,7 @@ it('sets the hit points typed into the field, clamped to the maximum, and keeps 
 
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: '15' } });
-  fireEvent.keyDown(field, { key: 'Enter' });
-  fireEvent.blur(field);
+  fireEvent.click(screen.getByRole('button', { name: /^Set 15/ }));
   expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', current: 10 });
 });
 

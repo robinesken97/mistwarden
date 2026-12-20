@@ -121,95 +121,61 @@ describe('opening a row to type', () => {
   });
 });
 
-describe('typing damage or healing into the field of a row', () => {
+describe('damage and healing in the field of a row', () => {
   const field = async () => {
     render(<CampaignRoster />);
     await screen.findByText('Aria');
     fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /type hit points of Aria/i }));
     return screen.getByLabelText(/^Hit points of Aria/) as HTMLInputElement;
   };
-  const type = (input: HTMLInputElement, text: string, key = 'Enter') => {
-    fireEvent.change(input, { target: { value: text } });
-    if (key) fireEvent.keyDown(input, { key });
-    if (key === 'Escape') fireEvent.blur(input);
-  };
-
-  it('says what it takes in its name and its tooltip', async () => {
-    const input = await field();
-    expect(input).toHaveAccessibleName('Hit points of Aria, out of 31: 20 sets, -8 damages, +5 heals');
-    expect(input.closest('label')).toHaveAttribute('title', '20 sets, -8 damages, +5 heals');
-  });
-
-  it('sets a number typed without a sign, as before', async () => {
-    type(await field(), '20');
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', current: 20 });
-  });
+  const button = (word: string) => screen.getByRole('button', { name: new RegExp(`^${word} .*Aria$`) });
 
   // The server takes temporary hit points first and stops healing at the maximum (backend characterHpRules.integration.test.ts,
   // "takes damage from temporary hit points first" and "carries damage past the temporary hit points").
-  it.each([['-8', -8], ['−8', -8], ['+5', 5]])('sends %s as the delta %i', async (typed, delta) => {
-    type(await field(), typed);
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledTimes(1);
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta });
-  });
-
-  const applyButton = () => screen.getByRole('button', { name: /^(Apply to|(Set|Damage|Heal) \d+ for) Aria$/ });
-
-  it.each([['20', 'Set', { current: 20 }], ['-8', 'Damage', { delta: -8 }], ['+5', 'Heal', { delta: 5 }]])('says what %s will do on the button (%s) and does it only on its press', async (typed, word, sent) => {
+  it.each([['Damage', { delta: -8 }], ['Heal', { delta: 8 }], ['Set', { current: 8 }]])('applies a typed 8 by %s, and by nothing else', async (word, sent) => {
     const input = await field();
-    expect(applyButton()).toBeDisabled();
-    expect(applyButton()).toHaveTextContent('Apply');
-    type(input, typed, '');
+    expect(button(word)).toBeDisabled();
+    fireEvent.change(input, { target: { value: '8' } });
+    expect(input.closest('label')!.textContent).not.toContain('/ 31');
+    fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.blur(input);
     expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
-    expect(input.value).toBe(typed);
+    expect(input.value).toBe('8');
 
-    expect(applyButton()).toHaveTextContent(word);
-    fireEvent.click(applyButton());
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', ...sent });
-    expect(applyButton()).toBeDisabled();
-  });
-
-  it.each([['−1 HP', '-8', -8], ['+1 HP', '+8', 8]])('gives a typed number its sign by the press on %s, and applies nothing yet', async (title, text, delta) => {
-    const input = await field();
-    type(input, '8', '');
     // The press keeps the focus, and a finger's keyboard, in the field.
-    expect(fireEvent.mouseDown(screen.getByTitle(title))).toBe(false);
-    fireEvent.click(screen.getByTitle(title));
-    expect(input.value).toBe(text);
-    expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
-    fireEvent.click(applyButton());
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta });
+    expect(fireEvent.mouseDown(button(word))).toBe(false);
+    fireEvent.click(button(word));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', ...sent });
+    expect(button(word)).toBeDisabled();
+    expect(input.closest('label')!.textContent).toContain('/ 31');
   });
 
-  it('steps one point with nothing typed', async () => {
-    await field();
-    fireEvent.click(screen.getByTitle('−1 HP'));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta: -1 });
-  });
-
-  it('keeps the typed text alone in the field, and brings back the maximum afterwards', async () => {
+  it('takes digits only; 0 is no damage and no healing, and the points as they are need no Set', async () => {
     const input = await field();
-    const label = input.closest('label')!;
-    expect(label.textContent).toContain('/ 31');
-    fireEvent.change(input, { target: { value: '-8' } });
-    expect(label.textContent).not.toContain('/ 31');
+    fireEvent.change(input, { target: { value: '-x0' } });
+    expect(input.value).toBe('0');
+    expect(button('Damage')).toBeDisabled();
+    expect(button('Heal')).toBeDisabled();
+    expect(button('Set')).toBeEnabled();
+    fireEvent.change(input, { target: { value: '27' } });
+    expect(button('Set')).toBeDisabled();
+    expect(button('Damage')).toBeEnabled();
+  });
+
+  it('steps one point by − and +, also while a number is typed', async () => {
+    const input = await field();
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.click(screen.getByTitle('−1 HP'));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -1 });
+    expect(input.value).toBe('8');
+  });
+
+  it('drops the typed number on Escape', async () => {
+    const input = await field();
+    fireEvent.change(input, { target: { value: '8' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     fireEvent.blur(input);
-    expect(label.textContent).toContain('/ 31');
-  });
-
-  it('does nothing on Escape, on a lone sign and on 0', async () => {
-    const input = await field();
-    type(input, '-8', 'Escape');
-    fireEvent.focus(input);
-    type(input, '-');
-    fireEvent.focus(input);
-    type(input, '+');
-    fireEvent.focus(input);
-    type(input, '+0');
-    fireEvent.focus(input);
-    type(input, '-0');
+    expect(input.closest('label')!.textContent).toContain('/ 31');
     expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
   });
 });
