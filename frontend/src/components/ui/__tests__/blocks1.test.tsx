@@ -30,15 +30,15 @@ vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campai
 describe('dice', () => {
   it('draws the earlier d4 outline Robin kept (18.12.)', () => {
     render(<DieButton expression="1d4+2" />);
-    const paths = screen.getByRole('button', { name: 'Roll 1d4 +2' }).querySelectorAll('path');
+    const paths = screen.getByRole('button', { name: 'Roll 1d4 + 2' }).querySelectorAll('path');
     expect(paths[0]).toHaveAttribute('d', 'M12 2.5 21 17.5 12 21.5 3 17.5Z');
     expect(paths[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
   });
 
   it('shows two d20 with advantage or disadvantage, and says so', () => {
     render(<><DieButton expression="1d20+7" mode="adv" /><DieButton expression="1d20+7" mode="dis" /></>);
-    expect(screen.getByRole('button', { name: 'Roll 1d20 +7 with advantage' }).querySelectorAll('svg')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Roll 1d20 +7 with disadvantage' }).querySelectorAll('svg')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Roll 1d20 + 7 with advantage' }).querySelectorAll('svg')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Roll 1d20 + 7 with disadvantage' }).querySelectorAll('svg')).toHaveLength(2);
   });
 
   it('has a die on its own for chips and rider rows, named when it stands for a term', () => {

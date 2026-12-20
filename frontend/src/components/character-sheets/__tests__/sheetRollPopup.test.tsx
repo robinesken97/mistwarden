@@ -51,7 +51,7 @@ describe('on a 5E sheet', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
     expect(onRoll).not.toHaveBeenCalled();
     // Two d20 at the head and the formula says so (mock ctx 8).
-    expect(die()).toHaveAccessibleName('Roll 1d20 +0 with advantage');
+    expect(die()).toHaveAccessibleName('Roll 1d20 + 0 with advantage');
     expect(screen.getByText('higher counts')).toBeInTheDocument();
     fireEvent.click(die());
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)');
@@ -70,8 +70,8 @@ describe('on a 5E sheet', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={onRoll} />);
 
     fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
-    const button = screen.getByRole('button', { name: /^Roll 1d20 [+-]\d+$/ });
-    expect(button.nextElementSibling).toHaveTextContent(/^1d20 [+-]\d+/);
+    const button = screen.getByRole('button', { name: /^Roll 1d20 [+-] \d+$/ });
+    expect(button.nextElementSibling).toHaveTextContent(/^1d20 [+-] \d+/);
     fireEvent.click(button);
 
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Stealth Check');
@@ -88,7 +88,7 @@ describe('on a 5E sheet', () => {
     fireEvent.pointerDown(document.body);
     fireEvent.contextMenu(screen.getByRole('button', { name: 'To hit +4' }), at(40, 40));
     fireEvent.click(screen.getByRole('radio', { name: 'Disadvantage' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+4/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+ 4/ }));
 
     expect(onRoll).toHaveBeenCalledWith('2d20kl1+4', 'Spear Attack (Disadvantage)');
   });
@@ -103,7 +103,7 @@ describe('on a 5E sheet', () => {
     expect(screen.getByText(/^Disadvantage: Poisoned\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Normal' }));
     expect(screen.getByText(/^The rules say Disadvantage: Poisoned\. Your choice counts\./)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+4$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20 \+ 4$/ }));
 
     expect(onRoll).toHaveBeenCalledWith('1d20+4', 'Spear Attack');
   });

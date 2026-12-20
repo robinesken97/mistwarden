@@ -64,7 +64,7 @@ describe('TermParts', () => {
   it('draws armor class terms: the armor as an item, Dexterity as an ability', () => {
     const data = { class: 'Fighter', level: 1, stats: { dexterity: { score: 16, modifier: 3 } }, inventory: [{ name: 'Scale mail', equipped: true, armor: { kind: 'medium', base: 14 } }] };
     const { terms } = fifthEditionArmorClassBreakdown(data);
-    expect(terms).toEqual([{ label: 'Scale mail', amount: 14, kind: 'item' }, { label: 'Dexterity (max 2)', amount: 2, kind: 'ability', key: 'dexterity' }]);
+    expect(terms).toEqual([{ label: 'Scale mail', amount: 14, kind: 'item', key: 'armor', base: true }, { label: 'Dexterity (max 2)', amount: 2, kind: 'ability', key: 'dexterity' }]);
   });
 
   it('centred, marks the part that opens a line (no hairline starts a line)', () => {

@@ -20,7 +20,8 @@ import type { Ability } from '@/utils/levelUp';
 const ABILITY_NAMES: readonly string[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 import ElementIcon from '@/components/ui/ElementIcon';
 import { KIND_INK } from '@/components/campaign/DiceResult';
-import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
+import TermParts from '@/components/ui/TermParts';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
@@ -146,12 +147,6 @@ type Filter = 'all' | Cost | 'ritual' | 'concentration';
 interface Row { spell: Spell; linked: SpellSummary | null; /** Its place in the sheet's spell list; -1 for a cantrip typed by name alone and for an innate spell. */ index: number; /** Set where a feature gives the spell without a slot (rules/effects/innate.ts). */ innate?: InnateSpell }
 
 const ordinal = levelName;
-
-/** "8 + prof 3 + Int 4": a breakdown's terms as the tile's note. */
-function termsInBrief(value: Breakdown): string {
-  return value.terms.map((term) => (term.label === 'Base' ? `${term.amount}`
-    : `${term.label === 'Proficiency' ? 'prof' : term.label === 'Other' ? 'other' : term.label.slice(0, 3)} ${term.amount}`)).join(' + ');
-}
 
 const TAG = 'grid size-5 place-items-center rounded-full border border-ink/25 text-[11px] font-bold text-ink-secondary';
 
@@ -956,8 +951,8 @@ interface TileProps { label: string; value: React.ReactNode; note: React.ReactNo
 const TileWords: React.FC<TileProps> = ({ label, value, note }) => (
   <>
     <div data-tile-label className={TILE_LABEL}>{label}</div>
-    <div data-tile-value className={TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]')}>{value}</div>
-    {note ? <div className={TILE_NOTE}>{note}</div> : null}
+    <div data-tile-value className={cn(TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]'), !!note && 'mt-0.5')}>{value}</div>
+    {note ? <div className={cn(TILE_NOTE, 'mt-1')}>{note}</div> : null}
   </>
 );
 
@@ -1036,8 +1031,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   // Save DC and Attack are two-up number tiles. Concentrating and the recovery tile act, so each takes a whole row at every width: text left, its button in a fixed slot on the right.
   const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = [
     ...(casts ? [
-      { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? termsInBrief(fifthEditionSpellSaveDCBreakdown(character)) : null },
-      { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? termsInBrief(fifthEditionSpellAttackBreakdown(character)) : null },
+      { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? <TermParts terms={fifthEditionSpellSaveDCBreakdown(character).terms} className="text-xs" center /> : null },
+      { key: 'attack', label: 'Spell Attack', value: attackBonus >= 0 ? `+${attackBonus}` : attackBonus, note: character ? <TermParts terms={fifthEditionSpellAttackBreakdown(character).terms} className="text-xs" center /> : null },
     ] : []),
   ];
   const castBlockId = useId();
@@ -1057,8 +1052,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       <h3 className={cn(HEAD_ROW, HEAD_GROUP, '@container')}>
         <BlockHeader tone="sub" as="div">Spellcasting</BlockHeader>
         <span className={cn(HEAD_NOTE, 'flex items-center gap-2')}>
-          {spellcasting.ability && <span className={cn(CAP, '@max-[22rem]:hidden')}>{ABILITY_NAMES.includes(spellcasting.ability.toLowerCase()) ? <AbilityWord ability={spellcasting.ability.toLowerCase() as Ability} inherit /> : spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
-          {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[22rem]:hidden" />}
+          {spellcasting.ability && <span className={cn(CAP, '@max-[16rem]:hidden')}>{ABILITY_NAMES.includes(spellcasting.ability.toLowerCase()) ? <AbilityWord ability={spellcasting.ability.toLowerCase() as Ability} inherit /> : spellcasting.ability}{limit.prepares ? ' ' : ''}</span>}
+          {spellcasting.ability && limit.prepares && <span aria-hidden="true" className="h-3.5 w-px bg-ink/18 @max-[16rem]:hidden" />}
           {limit.prepares && (live
             ? (
               <button type="button" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
@@ -1086,7 +1081,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         </div>
       )}
       {(tiles.length > 0 || held || recovery) && <div className={cn('mt-2 grid grid-cols-2 gap-2', recovering && recovery && live ? 'mb-2' : 'mb-3')}>
-        {tiles.map(({ key, ...words }) => <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}><TileWords {...words} /></div>)}
+        {tiles.map(({ key, ...words }) => <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', words.note ? 'pb-4' : 'pb-2')}><TileWords {...words} /></div>)}
         {held && <ConcentrationTile held={held} live={live} />}
         {recovery && (
           <ActionTile name="recovery" label={recovery.name} value={recovery.budget} note={recovery.used ? 'used until long rest' : 'slot levels'}

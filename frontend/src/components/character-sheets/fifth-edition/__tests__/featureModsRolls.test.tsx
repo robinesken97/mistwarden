@@ -31,6 +31,29 @@ describe('a skill row', () => {
   });
 });
 
+describe('the roll menu draws the numbers as parts', () => {
+  it('a skill: its own symbol and name first, each term with its symbol, a feature with its class symbol', () => {
+    view(bard);
+    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    fireEvent.contextMenu(row);
+    const parts = document.querySelector('[data-roll-workings]') as HTMLElement;
+    expect(parts).toBeTruthy();
+    expect(parts.querySelector('[data-term="skill"] svg')).not.toBeNull();
+    expect(parts.querySelector('[data-term="ability"] svg')).not.toBeNull();
+    // The class feature carries its class's picture, not a bare word.
+    expect(parts.querySelector('[data-term="feature"] [style*="mask-image"]')).not.toBeNull();
+    expect(parts).toHaveTextContent('Jack of All Trades');
+  });
+
+  it('a save: what a feature says that the dice do not count is a feature part and its words', () => {
+    view({ featuresAndTraits: [{ name: 'Brave', description: '' }] });
+    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    expect(JSON.parse(save.getAttribute('data-roll-parts')!).notes).toEqual([{ term: { label: 'Brave', amount: 0, kind: 'feature', key: 'species' }, text: 'Advantage against being frightened' }]);
+    fireEvent.contextMenu(save);
+    expect(document.querySelector('[data-roll-workings]')).toHaveTextContent('BraveAdvantage against being frightened');
+  });
+});
+
 describe('the rolls', () => {
   it('Initiative rolls with advantage from Feral Instinct and says so', () => {
     const onRoll = view({ class: 'Barbarian', level: 7, classes: [{ name: 'Barbarian', level: 7 }] });

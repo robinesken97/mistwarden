@@ -8,14 +8,16 @@
 
 import { useEffect, useState } from 'react';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
-import { Minus, Plus } from 'lucide-react';
+import { Footprints, Minus, Plus, Shield } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
 import { DC_ABILITY_GAP } from '@/components/ui/DcPart';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
 import type { ConcentrationCheck, DeathSaveLive, PendingHeal, SheetLive } from '../sheetLive';
-import type { Breakdown, EffectiveStat } from '@/utils/rules/fifthEdition';
+import type { EffectiveStat } from '@/utils/rules/fifthEdition';
+import TermParts from '@/components/ui/TermParts';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 
 /** A whole number typed into a field, or null for anything else. */
 export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
@@ -81,10 +83,6 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
   );
 }
 
-/** "Base 10 + Dexterity 2 + Shield 2 = 15": a worked-out Armor Class or speed, term by term. */
-export const statLine = (b: Breakdown): string =>
-  `${b.terms.map((t, i) => (i === 0 ? `${t.label} ${t.amount}` : `${t.amount < 0 ? '−' : '+'} ${t.label} ${Math.abs(t.amount)}`)).join(' ')} = ${b.total}`;
-
 /**
  * How Armor Class or speed is worked out, opened from its tile (Mistwarden,
  * 2026-12-12). A number typed by hand shows beside what the sheet works out,
@@ -97,10 +95,16 @@ export function StatPanel({ label, stat, statKey, live, onClose }: { label: stri
     <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
       className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-      <p className="min-w-0 flex-1 basis-60 text-[0.875rem] text-ink wrap-break-word">
-        {stat.mode === 'manual' && <><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}<br /></>}
-        <span className={cn(TILE_LABEL, 'mr-1.5')}>{stat.mode === 'manual' ? 'Worked out' : label}</span>{' '}{statLine(computed)}
-      </p>
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-3">
+        {stat.mode === 'manual' && <p className="text-[0.875rem] text-ink"><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}</p>}
+        {/* The stat itself first (its symbol, its name, its figure), then what it is made of: the base, then what is added. */}
+        <TermParts terms={computed.terms} before={
+          <span className="whitespace-nowrap text-ink-secondary">
+            {statKey === 'armorClass' ? <Shield aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} /> : <Footprints aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} />}
+            {stat.mode === 'manual' ? 'Worked out' : label} <span className="font-semibold text-ink lining-nums tabular-nums">{computed.total}</span>
+          </span>
+        } />
+      </div>
       {stat.incomplete && <p className="basis-full text-[13px] text-ink-secondary">Armor in use has no armor data, so the sum leaves it out. Set the armor on the item in the editor.</p>}
       {stat.mode === 'manual' && live && !stat.incomplete && (
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => live.followSheet(statKey)}><span className={CAP}>Use computed {computed.total}</span></button>

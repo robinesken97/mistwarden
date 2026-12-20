@@ -5,24 +5,29 @@
 // becomes "[symbol] DEX +2 | [symbol] Proficiency +3". The symbol comes from the term's `kind` (rules/fifthEdition.ts
 // BreakdownTerm): an ability is AbilityWord (short name, full name in the title), a skill, save and proficiency their sheet
 // symbols, a die, a damage type, a condition or effect the symbol the table gives it, AC, HP, speed and distance the
-// symbols the app uses for them. A term without a kind, or a spell or item without a symbol of its own, is its name alone.
+// symbols the app uses for them. An item is its library kind's symbol (a weapon's bonus the weapon's), a class feature its class's
+// until it has its own, a spell its own glyph, a condition the table's or the library's. A term that has none (NO_SYMBOL) is its name alone.
 // The sentence of today ("Dexterity +2 + Proficiency +3", breakdownText.ts) stays the accessible name; the parts are
 // hidden from screen readers.
 // ============================================
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Footprints, Heart, Ruler, Shield, type LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { termsText } from '@/utils/breakdownText';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { knownStateIcon } from '@/utils/tokenStates';
+import { classPicture, optionSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
 import { DIE_GLYPHS, DieIcon } from './DieButton';
 import StateIcon from './StateIcon';
+import ItemKindIcon, { type ItemKindSymbol } from './ItemKindIcon';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
 const SYMBOL = cn('mr-1 inline-block', ICON_ON_CAPS_14);
 const ABILITIES: readonly string[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -32,25 +37,75 @@ const SOLO: Partial<Record<NonNullable<BreakdownTerm['kind']>, LucideIcon>> = {
 
 const lucide = (Icon: LucideIcon) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />;
 
-/** A term's symbol, or null where it has none (its name stands alone). */
-function symbolOf(term: BreakdownTerm): ReactNode {
+/** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
+export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
+
+type PictureSpec = { picture: string };
+type LineSpec = { line: ComponentType<{ className?: string; strokeWidth?: number }> };
+/** What a term's symbol is, before it is drawn; null where it has none. */
+export type SymbolSpec =
+  | { lucide: LucideIcon } | LineSpec | PictureSpec
+  | { ability: string } | { die: keyof typeof DIE_GLYPHS } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol };
+
+const PICTURE_KINDS: readonly OptionKind[] = ['species', 'background', 'feat', 'class'];
+
+/** The picture of a feature's source (`class:rogue`: the class symbol; `species`, `feat` ...: the library's symbol of that kind). */
+function featurePicture(key: string | undefined): string | undefined {
+  if (!key) return undefined;
+  if (key.startsWith('class:')) return classPicture({ name: key.slice('class:'.length) }) ?? optionSymbol('class').src;
+  const kind = key === 'subclass' ? 'class' : key;
+  return (PICTURE_KINDS as readonly string[]).includes(kind) ? optionSymbol(kind as OptionKind).src : undefined;
+}
+
+export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   const { kind, key, label } = term;
   if (!kind) return null;
+  if (kind === 'ability') return key && ABILITIES.includes(key) ? { ability: key } : null;
   if (kind === 'skill') {
     const Icon = key ? SKILL_ICONS[key] : undefined;
-    return Icon ? lucide(Icon) : null;
+    return Icon ? { lucide: Icon } : null;
   }
   if (kind === 'die') {
     const face = Number(key ?? /d(\d+)/i.exec(label)?.[1]);
-    return face in DIE_GLYPHS ? <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={SYMBOL} /> : null;
+    return face in DIE_GLYPHS ? { die: face as keyof typeof DIE_GLYPHS } : null;
   }
-  if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? <DamageTypeIcon type={key as DamageType} size={14} className={SYMBOL} /> : null;
-  if (kind === 'spell' || kind === 'item' || kind === 'effect' || kind === 'condition') {
-    const icon = knownStateIcon(label);
-    return icon ? <StateIcon name={icon} size={14} className={SYMBOL} /> : null;
+  if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
+  if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
+  const state = knownStateIcon(label);
+  if (kind === 'feature') {
+    if (state) return { state };
+    const picture = featurePicture(key);
+    return picture ? { picture } : null;
   }
+  if (kind === 'spell') {
+    if (state) return { state };
+    const own = spellSymbol({ name: label });
+    return own.damage ? { damage: own.damage } : own.icon ? { line: own.icon } : own.src ? { picture: own.src } : null;
+  }
+  if (kind === 'condition') return state ? { state } : { item: 'condition' };
+  if (kind === 'effect') return state ? { state } : null;
   const Icon = SOLO[kind];
-  return Icon ? lucide(Icon) : null;
+  return Icon ? { lucide: Icon } : null;
+}
+
+/** A picture drawn in the text colour (a mask, its ink centred in a square). */
+const PictureIcon = ({ src }: { src: string }) => (
+  <span aria-hidden="true" className={cn('inline-block size-3.5 shrink-0 bg-current', SYMBOL)}
+    style={{ maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")`, maskSize: 'contain', WebkitMaskSize: 'contain', maskPosition: 'center', WebkitMaskPosition: 'center', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
+);
+
+/** A term's symbol, or null where it has none (its name stands alone). */
+export function symbolOf(term: BreakdownTerm): ReactNode {
+  const spec = symbolSpec(term);
+  if (!spec) return null;
+  if ('lucide' in spec) return lucide(spec.lucide);
+  if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
+  if ('picture' in spec) return <PictureIcon src={spec.picture} />;
+  if ('die' in spec) return <DieIcon face={spec.die} size={14} className={SYMBOL} />;
+  if ('damage' in spec) return <DamageTypeIcon type={spec.damage} size={14} className={SYMBOL} />;
+  if ('state' in spec) return <StateIcon name={spec.state} size={14} className={SYMBOL} />;
+  if ('item' in spec) return <ItemKindIcon kind={spec.item} size={14} className={SYMBOL} />;
+  return null;
 }
 
 /** A term's symbol and name, no amount ("[symbol] Proficiency", "[symbol] STR"). */
@@ -67,7 +122,7 @@ export function TermName({ term }: { term: BreakdownTerm }) {
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */
 export function TermAmount({ term }: { term: BreakdownTerm }) {
   if (term.kind === 'die') return null;
-  return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
+  return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.base || term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
 }
 
 /** One term as an inline part: its symbol and name, a thin space, its amount. */
@@ -107,6 +162,15 @@ export default function TermParts({ terms, before, after, className, center }: {
         {terms.map((term, i) => <span key={`${term.label}-${i}`}><TermPart term={term} /></span>)}
         {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
+    </p>
+  );
+}
+
+/** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
+export function PartsLine({ parts, className }: { parts: readonly ReactNode[]; className?: string }) {
+  return (
+    <p className={cn('parts-line text-sm', className)}>
+      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
     </p>
   );
 }
