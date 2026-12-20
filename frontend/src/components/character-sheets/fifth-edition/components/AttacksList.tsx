@@ -21,7 +21,7 @@
 
 import React from 'react';
 import { Calculator, ChevronDown, Play, Sword } from 'lucide-react';
-import { FactsLine, Parts, damageGroup, damageNotes, hitNotes, toHitGroup } from './attackParts';
+import { AddableLine, FactsLine, Parts, addableDice, damageGroup, hitNotes, toHitGroup } from './attackParts';
 import { TermName } from '@/components/ui/TermParts';
 import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
@@ -322,7 +322,7 @@ const AttackEntry: React.FC<{
         onRoll={onRollDamage ? rollIt : undefined}
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
-        {parts ? <Parts group={damageGroup(derived!, roll, label ?? 'Damage')} lead={typesLine} notes={label === undefined ? damageNotes(derived!, sheet as FifthEditionCharacterData | undefined) : []} /> : typesLine}
+        {parts ? <Parts group={damageGroup(derived!, roll, label ?? 'Damage')} lead={typesLine} /> : typesLine}
       </RollEntry>
     );
     return entry;
@@ -353,6 +353,7 @@ const AttackEntry: React.FC<{
       {parts ? <Parts group={toHitGroup(derived!)} lead="To hit" notes={hitNotes(derived!)} /> : 'To hit'}
     </RollEntry>
   );
+  const addable = parts ? addableDice(derived!, sheet as FifthEditionCharacterData | undefined) : [];
   const damageEntries = [
     ...(attack.damageRoll ? [damageLine(attack.damageRoll, undefined, attack.damageType, -1)] : []),
     ...extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index)),
@@ -375,6 +376,8 @@ const AttackEntry: React.FC<{
       {damageEntries}
     </div>
   );
+  // Once per weapon, after its last damage row, in the rows' text column (44 px die slot, 12 px gap): the dice that can come on top and are not in any number. A note, no row: no hairline.
+  const addableLine = addable.length > 0 && <div className="mt-3 grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AddableLine extras={addable} /></div></div>;
   const after = [
     // In the roll entries' text column: a 44 px die slot, then the 12 px gap.
     ...critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>),
@@ -409,7 +412,7 @@ const AttackEntry: React.FC<{
       ) : (
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>{sentence}</p>
       )}
-      {rolls}{afterRolls}
+      {rolls}{addableLine}{afterRolls}
       {derived && !autoLook && (
         <div className="mt-3 flex flex-wrap gap-2">
           <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} />

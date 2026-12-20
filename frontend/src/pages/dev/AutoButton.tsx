@@ -1,4 +1,4 @@
-// DRAFT (pictures only, 20.12., round 5): /dev/auto-button, what a worked-out value is made of, shown as parts with symbols.
+// DRAFT (pictures only, 20.12., round 6): /dev/auto-button, what a worked-out value is made of, shown as parts with symbols.
 //   ?s=<state>   one picture state (default: all of them, each under its name)
 // States: a (the Actions rows with no button, the roll menus of the attack under them: where the calculation stands in place A), b / b-zu
 //   (the same rows, the name line opens: place B), ac (the Armor Class box of the sheet), dc (the spell tiles), skill (a skill's roll menu).
@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
-import { Parts, damageGroup, damageNotes, hitNotes, menuRiders, toHitGroup } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { AddableLine, Parts, addableDice, damageGroup, hitNotes, toHitGroup } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { RollPanel } from '@/components/character-sheets/SheetRollPopup';
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { TermName } from '@/components/ui/TermParts';
@@ -27,6 +27,7 @@ const SHEET = {
   inventory: [
     { name: 'Quarterstaff', quantity: 1, equipped: true },
     { name: 'Longsword +1', quantity: 1, equipped: true },
+    { name: 'Shortsword', quantity: 1, equipped: true },
     { name: 'Scale mail', quantity: 1, equipped: true, armor: { kind: 'medium', base: 14 } },
     { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } },
     { name: 'Stone of Good Luck', quantity: 1, equipped: true },
@@ -40,13 +41,15 @@ const SHEET_ROOT = SHEET as never;
 // The library's own entry for the sword: a martial weapon, so this rogue is not proficient with it.
 const SWORD = { kind: 'weapon', subtype: 'Martial weapon', damage: '1d8 slashing', properties: ['Versatile (1d10)'], bonus: 1, name: 'Longsword +1' } as unknown as ItemSummary;
 
-/** The two attacks of the pictures, as the app works them out. The sword shows every case: not proficient, Bless on the roll, Hunter's Mark off. */
+/** The three attacks of the pictures, as the app works them out. The longsword shows every case: not proficient, Bless on the roll; the shortsword has finesse, so Sneak Attack belongs to it. */
 function attacks(): DerivedAttack[] {
-  const all = sheetDerivedAttacks(SHEET, [null, SWORD, null, null, null]);
+  const all = sheetDerivedAttacks(SHEET, [null, SWORD, null, null, null, null]);
   const staff = all.find((a) => a.name === 'Quarterstaff')!;
   const sword = all.find((a) => a.name.startsWith('Longsword'))!;
+  const short = all.find((a) => a.name === 'Shortsword')!;
+  // Faked: the running effect's rider, off on every weapon (the app gives it to each weapon attack, on or off against the target).
   const hunters = { name: "Hunter's Mark", effectName: "Hunter's Mark", on: false, type: null, damage: { expression: '+1d6', dice: 1, sides: 6, bonus: 0, label: "Hunter's Mark" } };
-  return [staff, { ...sword, toHitDice: [{ label: 'Bless', dice: '1d4' }], riders: [hunters] }];
+  return [{ ...staff, riders: [hunters] }, { ...sword, toHitDice: [{ label: 'Bless', dice: '1d4' }], riders: [hunters] }, { ...short, riders: [hunters] }];
 }
 
 const params = new URLSearchParams(window.location.search);
@@ -68,19 +71,24 @@ function Attacks({ look, open = true }: { look: 'a' | 'b'; open?: boolean }) {
   );
 }
 
-/** Place A as the sheet shows it: the same rows with no button, and what a press-and-hold on the d20 opens today; the damage menu is a draft, the damage die opens none (see the legend). */
+/** Place A: the same rows with no button, and under them the roll menus. The d20 menu is the app's (press and hold on the d20 today). The damage menus are a DRAFT: the damage die has no menu in the app (see the legend). */
 function PlaceA() {
-  const sword = attacks()[1];
+  const [, sword, short] = attacks();
   const hit = toHitGroup(sword);
-  const dmg = damageGroup(sword);
-  // DRAFT of a menu that does not exist: no control adds a feature's dice (Sneak Attack) to the damage today (withRiders is built, not wired). Shown as the rolled extra it would be, apart from the sum.
-  dmg.dice = [...dmg.dice, ...menuRiders(SHEET).map((o) => ({ label: o.name, dice: ('expression' in o.damage ? o.damage.expression : ''), when: 'once per turn' }))];
-  const type = <TermName term={{ label: 'Slashing', amount: 0, kind: 'damage', key: 'slashing' }} />;
+  const damageMenu = (a: DerivedAttack, type: string) => {
+    const group = damageGroup(a);
+    return <Menu key={a.name} expression={group.total} purpose={`Damage, ${a.name}`} parts={
+      <div className="flex flex-col gap-3">
+        <Parts group={group} lead={<TermName term={{ label: type, amount: 0, kind: 'damage', key: type.toLowerCase() }} />} />
+        <AddableLine extras={addableDice(a, SHEET)} />
+      </div>} />;
+  };
   return (
     <div className="flex flex-col items-start gap-6">
       <Attacks look="a" open={false} />
       <Menu expression={`1d20${hit.total}`} purpose={`Attack, ${sword.name}`} parts={<Parts group={hit} lead="To hit" notes={hitNotes(sword)} />} />
-      <Menu expression={dmg.total} purpose={`Damage, ${sword.name}`} parts={<Parts group={dmg} lead={type} notes={damageNotes(sword, SHEET).filter((n) => n.term.label !== 'Sneak Attack')} />} />
+      {damageMenu(sword, 'Slashing')}
+      {damageMenu(short, 'Piercing')}
     </div>
   );
 }

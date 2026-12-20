@@ -11,14 +11,14 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf } from '@/utils/termElement';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import { canSneakAttack, type DerivedAttack } from '@/utils/rules/effects';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
 export interface ExtraDice { label: string; dice: string; /** When it is added, in few words (a feature the roll menu adds). */ when?: string }
 
 /** One value of the attack with what it is made of. */
-export interface WorkGroup { head: string; total: string; terms: BreakdownTerm[]; dice: ExtraDice[] }
+export interface WorkGroup { head: string; total: string; terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tooltips by part label: where a part comes from. */ tips?: Record<string, string> }
 
 const diceOf = (roll: string) => /^\d*d\d+/i.exec(roll)?.[0];
 const faceOf = (dice: string) => Number(/d(\d+)/i.exec(dice)?.[1]);
@@ -37,7 +37,9 @@ export function toHitGroup(a: DerivedAttack): WorkGroup {
 
 /** A damage line of the attack: the roll's die, then what the flat part is made of, then the dice riders add. */
 export function damageGroup(a: DerivedAttack, roll = a.damageRoll, head = 'Damage'): WorkGroup {
-  return { head, total: roll, terms: [...dieTerm(roll), ...a.damage.terms], dice: riderDice(a) };
+  const dice = dieTerm(roll);
+  const from = a.dieFrom ?? (a.source === 'library' ? 'the Item Library' : a.source === 'feature' ? a.derivedFrom.feature : undefined);
+  return { head, total: roll, terms: [...dice, ...a.damage.terms], dice: riderDice(a), ...(from && dice[0] && { tips: { [dice[0].label]: `Die from ${from}.` } }) };
 }
 
 /** A note under the parts: a part of its own, no sentence (rules 5): the element with its symbol, then its words. */
@@ -52,21 +54,24 @@ const elementTerm = (label: string): BreakdownTerm => {
   return key ? { label, amount: 0, kind: 'feature', key } : { label, amount: 0, kind: 'spell' };
 };
 
-/** What the damage's number leaves out: a rider that is off, a feature the roll menu adds (Sneak Attack), a die from another source. */
-export function damageNotes(a: DerivedAttack, sheet?: FifthEditionCharacterData): PartsNote[] {
-  const from = a.dieFrom ?? (a.source === 'library' ? 'the Item Library' : a.source === 'feature' ? a.derivedFrom.feature : undefined);
-  return [
-    ...(from ? [{ term: { label: a.name, amount: 0, kind: 'item', key: 'weapon' } as BreakdownTerm, text: `die from ${from}` }] : []),
-    ...a.riders.filter((r) => !r.on || !('expression' in r.damage)).map((r) => ({ term: elementTerm(r.name), text: 'not included' })),
-    ...menuRiders(sheet).map((r) => ({ term: elementTerm(r.name), text: 'not included' })),
-  ];
-}
-
 /** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in the row's number. Real: featureBlocks.damageRiderOptions. */
 export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage) : []);
 
+/**
+ * The dice that can come on top of this weapon's damage and are not in its number, once per weapon: a feature the roll menu adds where
+ * the weapon allows it (Sneak Attack needs a finesse or a ranged weapon), then a rider that is off (Hunter's Mark). A rider that is on stays
+ * a part of the number's own line (`riderDice`).
+ */
+export function addableDice(a: DerivedAttack, sheet?: FifthEditionCharacterData): ExtraDice[] {
+  const bare = (expression: string) => expression.replace(/^[+-]/, '');
+  return [
+    ...menuRiders(sheet).filter((o) => o.name !== 'Sneak Attack' || canSneakAttack(a)).map((o) => ({ label: o.name, dice: bare('expression' in o.damage ? o.damage.expression : '') })),
+    ...a.riders.filter((r) => !r.on && 'expression' in r.damage).map((r) => ({ label: r.name, dice: bare('expression' in r.damage ? r.damage.expression : '') })),
+  ];
+}
+
 /** Dice an effect adds, as one part: its name with its symbol, then the dice with theirs. */
-function DicePart({ extra }: { extra: ExtraDice }) {
+function DicePart({ extra, bare }: { extra: ExtraDice; /** No sign: the dice are named, not added ('Sneak Attack 6d6'). */ bare?: boolean }) {
   const sign = extra.dice.startsWith('-') || extra.dice.startsWith('+') ? extra.dice[0] : '+';
   const dice = extra.dice.replace(/^[+-]/, '');
   const face = faceOf(dice);
@@ -74,7 +79,7 @@ function DicePart({ extra }: { extra: ExtraDice }) {
     <span className="whitespace-nowrap">
       <TermName term={elementTerm(extra.label)} />{' '}
       <span className="font-semibold text-ink lining-nums tabular-nums">
-        {sign === '-' ? '\u2212' : '+'}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn('mx-1 inline-block', ICON_ON_CAPS_14)} />}{dice}
+        {bare ? null : sign === '-' ? '\u2212' : '+'}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn(bare ? 'mr-1' : 'mx-1', 'inline-block', ICON_ON_CAPS_14)} />}{dice}
       </span>
     </span>
   );
@@ -86,10 +91,15 @@ function DicePart({ extra }: { extra: ExtraDice }) {
  * in a roll entry's second line, which brings the 12 px above; the lines keep 12 px of ink between them.
  */
 export function Parts({ group, lead, notes = [], center }: { group: WorkGroup; lead?: ReactNode; notes?: PartsNote[]; center?: boolean }) {
-  const line = <TermParts terms={group.terms} before={lead} center={center} />;
+  const line = <TermParts terms={group.terms} before={lead} center={center} tips={group.tips} />;
   const extras = group.dice.length > 0 && group.dice.map((d) => <PartsLine key={d.label} parts={[<DicePart key="d" extra={d} />, ...(d.when ? [<span key="w" className="whitespace-nowrap text-ink-muted">{d.when}</span>] : [])]} />);
   const said = notes.map((n, i) => <PartsLine key={i} parts={[<span key="t" className="[&_[data-term]]:text-ink-muted"><TermName term={n.term} /></span>, ...(n.text ? [<span key="x" className="whitespace-nowrap text-ink-muted">{n.text}</span>] : [])]} />);
   return !extras && said.length === 0 ? line : <div className="flex flex-col gap-3">{line}{extras}{said}</div>;
+}
+
+/** "Can be added" muted, then each extra as a part with its symbol and dice: one line under a weapon's last damage row (opened), or in the damage menu. */
+export function AddableLine({ extras }: { extras: readonly ExtraDice[] }) {
+  return extras.length === 0 ? null : <PartsLine parts={[<span key="t" className="whitespace-nowrap text-ink-muted">Can be added</span>, ...extras.map((d) => <DicePart key={d.label} extra={d} bare />)]} />;
 }
 
 /** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */

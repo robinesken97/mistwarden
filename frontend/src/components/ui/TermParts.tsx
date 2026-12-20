@@ -26,6 +26,7 @@ import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
 import { DIE_GLYPHS, DieIcon } from './DieButton';
 import StateIcon from './StateIcon';
+import Tooltip from './Tooltip';
 import ItemKindIcon, { type ItemKindSymbol } from './ItemKindIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 
@@ -134,9 +135,10 @@ export function TermPart({ term }: { term: BreakdownTerm }) {
  * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
  * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
  * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
- * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline.
+ * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
+ * for the part of that label (where a part's source is said, not shown).
  */
-export default function TermParts({ terms, before, after, className, center }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean }) {
+export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = line.current;
@@ -159,7 +161,7 @@ export default function TermParts({ terms, before, after, className, center }: {
       <span className="sr-only">{termsText(terms)}</span>
       <span ref={line} className="library-row-parts" aria-hidden="true">
         {before != null && <span>{before}</span>}
-        {terms.map((term, i) => <span key={`${term.label}-${i}`}><TermPart term={term} /></span>)}
+        {terms.map((term, i) => <span key={`${term.label}-${i}`}>{tips?.[term.label] ? <Tooltip content={tips[term.label]} tap><TermPart term={term} /></Tooltip> : <TermPart term={term} />}</span>)}
         {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
     </p>
