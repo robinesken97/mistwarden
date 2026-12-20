@@ -764,7 +764,12 @@ select:not([multiple], [size]) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
 
-[data-scheme='light'] { --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink))); }
+/* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
+   10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */
+[data-scheme='light'] {
+  --color-fill: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 90%, rgb(var(--rgb-ink)));
+  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 83%, rgb(var(--rgb-ink)));
+}
 
 [data-scheme='light'] select:not([multiple], [size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
@@ -1393,6 +1398,11 @@ select:not([multiple], [size]) {
   padding: var(--row-in) 1rem var(--row-in) calc(1rem + var(--row-ring) + var(--row-lead-gap));
   text-box: trim-both cap alphabetic;
 }
+/* A row's details under it that start in the text column and sit on the row's own air: the character rows' hit point bar (CampaignRoster), 12 px of ink under the row's ring and 12 over the next hairline.
+   The ring's column and its gap are the grid's (as the row's own), so no padding or margin carries the indent; a grip on a touch screen takes 18 px of the lead. */
+.row-details { display: grid; grid-template-columns: var(--row-ring) minmax(0, 1fr); column-gap: var(--row-lead-gap); padding-bottom: var(--row-in); }
+.row-details > * { grid-column: 2; }
+.row-details-grip { grid-template-columns: calc(var(--row-ring) + 1.125rem) minmax(0, 1fr); }
 /* Rendered text that opens with a list: its first item's own margin too, so the text starts where the box does. */
 .library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }

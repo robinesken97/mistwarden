@@ -171,6 +171,20 @@ describe('text on tints', () => {
   });
 });
 
+// Light themes draw buttons and fields as the surface under a wash of the ink (index.css --color-fill 10 %, --color-fill-on 17 %).
+describe('text and damage symbols on the light fill', () => {
+  it.each(PRESET_THEMES.filter((t) => t.category !== 'dark' && contrastRatioChannels(t.colors.paper, '0 0 0') > 10).flatMap((t) => [0.1, 0.17].map((wash) => [t.name, wash, t] as const)))(
+    '%s at %s', (_name, wash, theme) => {
+      const derived = deriveReadableTokens(theme.colors);
+      const back = over(theme.colors.ink, theme.colors.bgSurface, wash);
+      expect(contrastRatioChannels(theme.colors.ink, back)).toBeGreaterThanOrEqual(AA_TEXT);
+      for (const [token, value] of Object.entries(derived)) {
+        if (token.startsWith('--rgb-dt-')) expect(contrastRatioChannels(value, back), token).toBeGreaterThanOrEqual(AA_LARGE);
+        else if (token.endsWith('-ink') || token.startsWith('--rgb-ink-')) expect(contrastRatioChannels(value, back), token).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    });
+});
+
 describe('derived tokens never weaken an authored color', () => {
   it.each(PRESET_THEMES.map((t) => [t.name, t] as const))('%s', (_name, theme) => {
     const derived = deriveReadableTokens(theme.colors);

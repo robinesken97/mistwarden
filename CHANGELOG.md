@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (buttons and fields on light themes)
+- Buttons, fields and segment tracks have a visible fill on light themes, and a button that is off is easier to read on every theme.
+
+### Changed (hit points in the Party tab's roster)
+- A roster row shows the hit points as a figure, and − and + stand in the opened row. In that row a typed number is applied by one of three buttons under the field: Damage, Heal or Set (the server takes temporary hit points first and stops healing at the maximum). A tap on the figure opens the row with the caret in the field, so the iPad's keyboard comes up; the chevron opens it without. The bar stands 12 px under the player's name, an empty bar's track and the grey "not in session" dot show on light themes, and on a touch screen the drag grip ends where the ring begins. The token editor's field is unchanged.
+
+### Changed (the Party tab's roster on the shared blocks)
+- The Campaign Roster has the head of the other tabs' first section (icon, bold title, the Overview button as a ghost with its word in the head), and it and the Token roster are flat sections 60 px apart, as the other tabs' first sections are, no card and groups Dungeon Master, Players (with their count) and Spectators. One row per character: the picture or token symbol in the ring, the name, the player's name with the online dot, the bar thin under the text, and under it the stepper (44 px high, one width in every row); a figure nobody here may change stands in one column at the row's end, "38 +5 / 44" (+5 in the info blue), and so does the Crit pill, which never shortens the bar or the stepper. On a touch screen the drag grip stands in the padding left of the ring and costs the row no width. A player without a character is one row ("No character yet"); the "5E" pill shows only where a character's system differs from the campaign's. The hit points' order in the shared stepper changed to "38 +5 / 44" (token editor too). The stepper stands in every row (`hpControl="row"`); the opened-row variant (`"opened"`, the figure moves into the stepper) is kept until the owner picks one. Token roster head: same bold block header. "Loading roster." has no dots. Dev page `/dev/party`.
+
 ### Changed (four colour themes)
 - Mistwarden offers four colour themes: Mistwarden (the default), Midnight Court, Warm Earth and Slate Modern; Custom stays as it was. **If you used one of the other thirteen, you now have the one of its kind, light for light and dark for dark:** Autumn Hearth, Desert Sand, Rose Garden, Dragonfire and Parchment Classic became Warm Earth; Ocean Depths, Northern Frost, Enchanted Forest, Twilight Vale and Arcane Storm became Slate Modern; Obsidian Night and Shadow Realm became Mistwarden; Deep Dungeon became Midnight Court. The instance's default theme moved the same way. Another can be chosen under Profile, Preferences (your own) or Admin Panel, Appearance (the default).
 

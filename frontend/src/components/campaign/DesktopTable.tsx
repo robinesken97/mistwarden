@@ -209,6 +209,7 @@ export default function DesktopTable({
   // what arrives counts on the Chat tab's badge.
   useEffect(() => {
     setSessionShown(panel.open && !panel.party && library === null);
+    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
   }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.

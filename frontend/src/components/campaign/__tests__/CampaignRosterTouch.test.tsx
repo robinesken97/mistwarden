@@ -69,21 +69,27 @@ beforeEach(() => {
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
+/** The stepper stands in the opened row: the chevron opens it. */
+const openHitPoints = () => fireEvent.click(screen.getByTitle('Change hit points'));
+const FIELD = /^Hit points of Ash's hero, out of 10/;
+
 it('makes the hit point buttons and the field big enough for a finger', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
+  openHitPoints();
 
   for (const name of ['−1 HP', '+1 HP']) {
     expect(classesOf(screen.getByTitle(name))).toContain('touch-target');
   }
   // 16 pixels on a touch screen, so focusing the field does not zoom the page on an iPad.
-  expect(classesOf(screen.getByLabelText("Hit points of Ash's hero, out of 10"))).toContain('pointer-coarse:text-base');
+  expect(classesOf(screen.getByLabelText(FIELD))).toContain('pointer-coarse:text-base');
 });
 
 it('sets the hit points typed into the field, clamped to the maximum, and keeps them on Escape', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");
-  const field = screen.getByLabelText("Hit points of Ash's hero, out of 10") as HTMLInputElement;
+  openHitPoints();
+  const field = screen.getByLabelText(FIELD) as HTMLInputElement;
   expect(field.value).toBe('7');
 
   fireEvent.focus(field);
@@ -97,17 +103,16 @@ it('sets the hit points typed into the field, clamped to the maximum, and keeps 
 
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: '15' } });
-  fireEvent.keyDown(field, { key: 'Enter' });
-  fireEvent.blur(field);
+  fireEvent.click(screen.getByRole('button', { name: /^Set 15/ }));
   expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'p1-char', current: 10 });
 });
 
-it("drops the characters' indent, so the hit points fit beside a pair", async () => {
+it('has no indent for the characters: one row per character, the same left line as the group head', async () => {
   render(<CampaignRoster />);
-  await screen.findByText("Ash's hero");
+  const row = (await screen.findByText("Ash's hero")).closest('.row');
 
-  const list = screen.getByText("Ash's hero").closest('.ml-9');
-  expect(classesOf(list)).toContain('pointer-coarse:ml-0');
+  expect(row).toBeTruthy();
+  expect(document.querySelector('.ml-9')).toBeNull();
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */
@@ -281,7 +286,7 @@ describe("the DM's drag of a character onto the map", () => {
     expect(row).toHaveAttribute('draggable', 'false');
     expect(grip()).toHaveAttribute('draggable', 'true');
     expect(grip()).toHaveAttribute('title', "Drag Ash's hero onto the map");
-    expect(classesOf(grip())).toContain('touch-target');
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['h-11', 'w-[1.875rem]']));
 
     const finger = contact('touch', 1);
     finger.down(grip()!, at(10, 40));
@@ -293,22 +298,15 @@ describe("the DM's drag of a character onto the map", () => {
     expect(setData).toHaveBeenCalledWith('text/plain', expect.stringContaining('p1-char'));
   });
 
-  // At the panel's 260-pixel minimum the grip, the picture and the system
-  // badge left the name about 24 pixels: "Ar…". On a touch screen the grip
-  // takes 24 pixels of the row while its target stays 44 square, reaching
-  // into the padding beside it, and the badge goes under the name.
-  it('leaves the name room on a touch screen: a grip that takes little of the row, and the badge under the name', async () => {
-    const badged = [{ ...member('p1', 'Ash', 7), characters: [{ ...member('p1', 'Ash', 7).characters[0]!, gameSystem: 'FIFTH_EDITION' as const }] }];
-    getCampaignCharacters.mockResolvedValue({ roster: badged });
+  // The grip stands in the padding left of the ring: it takes no width of
+  // the row, so every ring and every text of the card keeps its two lines.
+  it('leaves the name room on a touch screen: a grip that takes little of the row', async () => {
     onATouchScreen();
     render(<CampaignRoster />);
-    const name = await screen.findByText("Ash's hero");
+    await screen.findByText("Ash's hero");
 
-    expect(classesOf(grip())).toEqual(expect.arrayContaining(['touch-target', '-mx-2.5']));
-    const nameAndBadge = name.parentElement!;
-    expect(nameAndBadge).toBe(screen.getByText('5E').parentElement);
-    expect(classesOf(nameAndBadge)).toEqual(expect.arrayContaining(['flex-1', 'min-w-0', 'pointer-coarse:flex-col', 'pointer-coarse:items-start']));
-    expect(classesOf(name)).toEqual(expect.arrayContaining(['truncate', 'max-w-full']));
+    expect(classesOf(grip())).toEqual(expect.arrayContaining(['absolute', '-left-[1.875rem]', 'h-11', 'w-[1.875rem]']));
+    expect(document.querySelector('.row-details-grip, .row-grip')).toBeNull();
   });
 
   // A picture is a drag of its own to a browser, which on an iPad lifts it

@@ -70,7 +70,7 @@ describe('a game system code this build does not have', () => {
     });
     render(<CampaignRoster />);
 
-    await screen.findByText('Old Hero');
+    await screen.findByText((_, el) => !!el?.classList.contains('row-title') && !!el.textContent?.startsWith('Old Hero'));
     expect(screen.queryByText(CODE)).toBeNull();
     expect(screen.getByText(UNSUPPORTED_SYSTEM_LABEL)).toBeTruthy();
   });
