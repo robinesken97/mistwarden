@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (a missed attack waits for nobody)
+- An attack whose targets all miss goes straight to applied, a player's too and whatever the Effects rule: there is nothing for the DM to apply, so no result card waits for "Done". The miss stays in every log; a hit, and a target the server could not decide, still wait for the DM.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

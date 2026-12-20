@@ -184,6 +184,21 @@ describe('Shield', () => {
     expect(offersTo('alice')).toEqual([]);
   });
 
+  it.each(['gm', 'bob'] as const)('turns the only hit into a miss: the event goes straight to applied under suggest, no result waits (attack by %s)', async (by) => {
+    await automation({ effects: 'suggest' });
+    const roll = `1d1+${AC - 1}`;
+    const damage = { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }] };
+    const { eventId } = await ask(by, 'combat.request', { kind: 'attack', mapId, actorTokenId: by === 'gm' ? 'orc' : 'bob', targetTokenId: 'pc', roll: { expression: roll }, damage });
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    const stages = heard.gm.filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === eventId).map(([, p]) => (p as CombatEventSent).stage);
+    expect(stages).toEqual(['awaitingReaction', 'applied']);
+    expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'miss', reactions: [{ name: 'Shield' }] });
+    expect((await sheetOf(wizardId)).hp.current).toBe(300);
+    expect(await ask('gm', 'combat.apply', { eventId })).toEqual({ ok: false, error: 'That event is applied already' });
+  });
+
   it('leaves a hit the +5 does not reach a hit, its damage applied', async () => {
     const { eventId } = await orcAttack('pc', AC + 5);
     await until(() => offersTo('alice').length === 1, "Aldra's card");

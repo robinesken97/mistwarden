@@ -13,7 +13,9 @@
  *   by the server at once. The GM may resolve the event at once (`combat.resolve`), rolling what still waits.
  * - Once every outcome is in, the event is `resolved`. `automation.attackDamage` `manual` rolls no damage; the
  *   campaign's `automation.effects` decides applying it (#392): `auto` at once (`applied`), otherwise the GM's
- *   `combat.apply`. A player's event always waits for `combat.apply` (`byPlayer`). A target whose outcome the server could not decide (null) is never applied: the GM's call.
+ *   `combat.apply`. A player's event always waits for `combat.apply` (`byPlayer`), unless it is an attack whose targets
+ *   all missed: with nothing to apply, any attack event goes straight to `applied`. A target whose outcome the server
+ *   could not decide (null) is never applied: the GM's call.
  *   Damage goes through the existing hit point paths (handlers/damage.ts damageToken, handlers/characters.ts
  *   changeCharacterHitPoints), so defenses, temporary hit points, death saves and concentration saves act as always.
  * - Every event is stored (the CombatEvent table, its rolls by DiceRoll.combatEventId) and sent as `combat.event`,
@@ -886,13 +888,19 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   };
 }
 
-/** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts. */
+/** An attack every target of which missed: nothing is left to apply or decide (an undecided outcome, null, is the GM's). */
+const allMissed = (event: CombatEvent): boolean => event.against?.kind === 'ac' && event.targets.length > 0 && event.targets.every((t) => t.outcome === 'miss');
+
+/**
+ * Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM
+ * acts, and for an attack whose targets all missed, whoever made it: the GM's Apply would change nothing.
+ */
 async function settle(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   event.stage = 'resolved';
   const mode = await campaignEffectsMode(campaignId);
   // After the reaction window (every path passes here once), so a hit a Shield turned into a miss gets no effect.
   if (mode !== 'manual') await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
-  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event);
+  if ((!event.byPlayer && mode === 'auto') || allMissed(event)) await applyEvent(io, campaignId, event);
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }

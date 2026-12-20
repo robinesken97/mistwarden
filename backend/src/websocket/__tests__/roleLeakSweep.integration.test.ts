@@ -1119,6 +1119,52 @@ describe('the count of turns a combat event\'s actor had begun', () => {
 });
 
 /**
+ * An attack that misses every target goes straight to `applied` (services/combatEvents.ts settle), a player's too: Alice's
+ * open miss on the orc, her secret one, and the GM's miss on Bob. Each member is sent what they were sent of a waiting
+ * result, only at the stage `applied` and never `resolved` first: no field outside their allowlist, the orc's Armor Class
+ * nowhere, a secret miss to no member but its player.
+ */
+describe('an attack that misses every target, a player\'s open and secret one and the GM\'s', () => {
+  const missed = {} as Record<Who, Array<[string, unknown]>>;
+  const made4 = { open: '', secret: '', gm: '' };
+  const stagesOf = (who: Who, id: string) => combatEvents(missed[who], id).map((e) => e.stage);
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const open = await ask('alice', 'combat.request', attack('pc', 'orc', 2));
+    const secret = await ask('alice', 'combat.request', attack('pc', 'orc', 2, { secret: true }));
+    const gm = await ask('gm', 'combat.request', attack('orc', 'bob', 2));
+    for (const reply of [open, secret, gm]) expect(reply).toMatchObject({ ok: true });
+    Object.assign(made4, { open: open.eventId!, secret: secret.eventId!, gm: gm.eventId! });
+    await until(() => Object.values(made4).every((id) => last('gm', id)?.stage === 'applied'), 'the three misses applied');
+    await barrier();
+    for (const who of WHO) missed[who] = [...heard[who]];
+  });
+
+  it('sends the GM each miss once, applied, with the orc\'s Armor Class, so the checks below are meaningful', () => {
+    for (const id of Object.values(made4)) {
+      expect(stagesOf('gm', id)).toEqual(['applied']);
+      expect(last('gm', id)?.targets[0]).toMatchObject({ outcome: 'miss' });
+    }
+    expect(found(JSON.stringify(combatEvents(missed.gm, made4.open)), AC_FORMS)).toEqual(every(AC_FORMS));
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist, and no Armor Class', (who) => {
+    expect(outsideAllowlist(missed[who], ALLOWED(false)[who])).toEqual([]);
+    expect(found(JSON.stringify(missed[who]), AC_FORMS)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s gets an open miss once, applied and never resolved first; a secret one only as its player', (who) => {
+    expect(stagesOf(who, made4.open)).toEqual(['applied']);
+    expect(stagesOf(who, made4.gm)).toEqual(['applied']);
+    expect(stagesOf(who, made4.secret)).toEqual(who === 'alice' ? ['applied'] : []);
+  });
+});
+
+/**
  * A weapon attack named by its weapon (`weapon.name`, services/combatEvents.ts): the GM's open one on Bob, the GM's
  * secret one on Bob and Alice's secret one on the orc. A weapon's name is sent as a spell's is: with the event, so a
  * secret event's weapon reaches the GM and the actor's controller only (Alice her own), in no form to anyone else, live
@@ -1145,7 +1191,8 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
     const masked = await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'orc', 2, { weapon: { name: MASKED_WEAPON }, secret: false }));
     for (const reply of [open, gmSecret, aliceSecret, masked]) expect(reply).toMatchObject({ ok: true });
     Object.assign(made2, { open: open.eventId!, gmSecret: gmSecret.eventId!, aliceSecret: aliceSecret.eventId!, masked: masked.eventId! });
-    await until(() => Object.values(made2).every((id) => last('gm', id)?.stage === 'resolved'), 'the four attacks resolved');
+    // A miss goes straight to applied (services/combatEvents.ts settle); a hit waits resolved.
+    await until(() => Object.values(made2).every((id) => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? '')), 'the four attacks resolved');
     await barrier();
     for (const who of WHO) armed[who] = [...heard[who]];
   });
