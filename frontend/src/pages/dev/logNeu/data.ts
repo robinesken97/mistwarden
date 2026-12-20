@@ -3,7 +3,7 @@
 // The one fight every form of /dev/log-neu draws, for two viewers: the DM, and Tamsin's player, who looks on. Each viewer's copy is written
 // out by hand after backend/src/services/combatEventView.ts (projectCombatEvent), never worked out here (as ../eventSample.ts does it):
 // no Armor Class, no DC, no roll and no amount of a creature that is not a player character, no secret roll, no creature off their sight (the imp).
-// Four things here the server does not send today, each named where it stands: an attack's weapon (FightEvent), a heal with its target (the
+// Four things here the server does not send today, each named where it stands: whether a weapon is ranged (FightEvent), a heal with its target (the
 // 'heal' event), the round and turn of a roll that is no event's (PLACES), and the token's looks (LOOKS; on the map they are in the game store).
 // Names: SRD 5.1 or invented.
 // ============================================
@@ -17,8 +17,8 @@ import type { TokenIcon } from '@/utils/tokenIcons';
 
 export type Viewer = 'gm' | 'player';
 
-/** An event with the weapon's name the server's next change sends (PR #469: `CombatEvent.weapon`, `CombatEventHead.weapon`); plain CombatEventSent once that is in dev. */
-export type FightEvent = CombatEventSent & { weapon?: { name: string; /** NOT sent today either: a bow draws a bow, not a sword (round 3). */ ranged?: boolean } };
+/** The weapon's name is sent (PR #469). NOT sent: whether it is ranged (a bow draws a bow, not a sword, round 3). */
+export type FightEvent = CombatEventSent & { weapon?: { name: string; ranged?: boolean } };
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const creature = (tokenId: string, name: string, more: Partial<CombatCreature> = {}): CombatCreature => ({ tokenId, mapId: 'm1', name, ...more });
@@ -97,7 +97,7 @@ const CURE: CombatEventSent = {
 };
 /** The newest entry, still open: Odo has not rolled, so nothing is applied yet (stage 'rolled') and the server holds the amounts back from players. */
 const FIRE: CombatEventSent = {
-  ...at('fire'), id: 'ev-fire', kind: 'cast', stage: 'rolled', actor: ILSE, against: { kind: 'dc', dc: 15, ability: 'dex' }, round: 3, turn: ILSE, spell: { id: 'fireball', name: 'Fireball', slotLevel: 3 },
+  ...at('fire'), id: 'ev-fire', kind: 'cast', stage: 'rolled', actor: ILSE, against: { kind: 'dc', dc: 15, ability: 'dex' }, round: 3, turn: ILSE, spell: { id: 'fireball', name: 'Fireball', slotLevel: 3 }, onSuccess: { damage: 'half', from: 'spell' },
   damage: { rollId: 'r-fire', parts: [{ amount: 28, type: 'fire' }], total: 28 },
   targets: [
     { creature: BANDIT, roll: d('fireBandit'), outcome: 'fail', damage: { amount: 28, applied: false, defenses: [] } },

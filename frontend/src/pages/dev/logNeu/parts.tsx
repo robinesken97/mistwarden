@@ -6,7 +6,7 @@
 // ============================================
 
 import type { CSSProperties, ReactNode } from 'react';
-import { BowArrow, Dices, EyeOff, Heart, Shield, Sword, WandSparkles } from 'lucide-react';
+import { BowArrow, Dices, EyeOff, Heart, Shield, Sword } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
@@ -17,6 +17,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { What, Who } from '@/components/ui/FeedLine';
 import OnLine from '@/components/ui/OnLine';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { Formula, ModeMark, RolledBoxes, stamp, TIME_LINE } from '@/components/campaign/DiceResult';
@@ -76,11 +77,11 @@ export function HiddenMark({ word = false }: { word?: boolean }) {
 /** A creature by the name the viewer is sent; the DM's own name of one kept from the table, marked as the live log marks it. */
 export const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <HiddenMark />}</>;
 
-/** The symbol of what was done: sword, wand, heart, or the die that was rolled. */
+/** The symbol of what was done: sword, the spell's own symbol, heart, or the die that was rolled. */
 export function DeedIcon({ act, className = 'size-5', die = 20 }: { act: Act; className?: string; die?: number }) {
   const cls = cn('shrink-0 text-brand-ink', className);
   if (act.kind === 'attack') return act.ranged ? <BowArrow aria-hidden="true" strokeWidth={1.8} className={cls} /> : <Sword aria-hidden="true" strokeWidth={1.8} className={cls} />;
-  if (act.kind === 'cast') return <WandSparkles aria-hidden="true" strokeWidth={1.8} className={cls} />;
+  if (act.kind === 'cast') return <CastSymbol name={act.what} className={cls} />;
   if (act.kind === 'heal') return <Heart aria-hidden="true" strokeWidth={1.8} className={cls} />;
   const face = dieForExpression(displayExpression(act.roll?.expression ?? '', act.roll?.breakdown));
   return face === null ? <Dices aria-hidden="true" strokeWidth={1.8} className={cls} /> : <DieIcon face={face} size={die} className={cn('shrink-0', className.replace(/size-\S+/, ''))} />;

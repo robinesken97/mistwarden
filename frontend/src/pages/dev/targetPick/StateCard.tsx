@@ -6,7 +6,7 @@
 //   step 5  player (Effects on auto: a player's event still waits), notset, attack, miss, effect (no condition: Levitate), open (the DM's call), crowd (12 targets)
 // ============================================
 
-import { ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
+import { ResultCard, SavePromptCard, SavesCard, type CardDraft } from '@/components/campaign/combat/CombatCards';
 import type { CombatEvent, CombatEventSent, CombatSavePrompt, CombatTarget } from '@/utils/rules/effects/combatEvent';
 import { FACTS, sentTo, SPELLS, tokenById, type SpellKey } from './data';
 
@@ -29,7 +29,7 @@ function stateOf(event: CombatEvent, card: string | null): CombatEvent {
   }
 }
 
-export default function StateCard({ step, spell, event, card, folded = false }: { step: number; spell: SpellKey; event: CombatEvent; card: string | null; folded?: boolean }) {
+export default function StateCard({ step, spell, event, card, folded = false, draft }: { step: number; spell: SpellKey; event: CombatEvent; card: string | null; folded?: boolean; draft?: CardDraft }) {
   if (step === 3) {
     const s = SPELLS[spell];
     const prompt: CombatSavePrompt = {
@@ -46,6 +46,6 @@ export default function StateCard({ step, spell, event, card, folded = false }: 
     );
   }
   const shown = asSent(stateOf(event, card));
-  if (step === 4) return <SavesCard event={shown} folded={folded} onRoll={none} onResolve={none} onLater={none} />;
-  return <ResultCard event={shown} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onLater={none} />;
+  if (step === 4) return <SavesCard event={shown} draft={draft} folded={folded} onRoll={none} onResolve={none} onLater={none} />;
+  return <ResultCard event={shown} draft={draft} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onLater={none} />;
 }

@@ -31,7 +31,7 @@ import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
-import { eventHead, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { eventHead, notSetOn, rowCreature, type CombatTargetRow } from '@/utils/combatEventRows';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { CombatConsequence, CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
@@ -166,24 +166,32 @@ interface GmCardProps {
   busy?: boolean;
   /** Puts the card away as one button; nothing is decided. */
   onLater?: () => void;
+  /** DRAFT (dev page, /dev/target-pick?rows=n2): the head and the rows of the log's form N2 in place of the lead and EventTargets. Not passed by the app. */
+  draft?: CardDraft;
+}
+export interface CardDraft {
+  head: (event: CombatEventSent, note: ReactNode) => ReactNode;
+  rows: (event: CombatEventSent, actionOf?: (row: CombatTargetRow) => ReactNode) => ReactNode;
 }
 
-export function SavesCard({ event, busy = false, folded = false, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
+export function SavesCard({ event, busy = false, folded = false, draft, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
   const [open, setOpen] = useState(!folded);
   const waiting = event.targets.filter((t) => t.pending).map((t) => gmName(t.creature));
+  const rollFor = (row: CombatTargetRow) => row.state === 'waiting' && row.creature.tokenId !== null && (
+    <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
+  );
   return (
     <PromptCard
       title={eventTitle(event)}
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
+      head={draft?.head(event, `${event.targets.length - waiting.length} of ${event.targets.length} saves are in.`)}
       note={`${event.targets.length - waiting.length} of ${event.targets.length} saves are in. Waiting for ${listed(waiting)}.`}
       row={!open ? (
         <li className="list-none"><Button variant="soft-ghost" className="w-full justify-between" onClick={() => setOpen(true)}>Show the saves<ChevronDown aria-hidden="true" className="size-5 shrink-0" /></Button></li>
       ) : (
         <TargetList>
-          <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (
-            <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
-          )} />
+          {draft ? draft.rows(withoutDamage(event), rollFor) : <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={rollFor} />}
         </TargetList>
       )}
       ruled
@@ -209,7 +217,7 @@ function TargetList({ children }: { children: ReactNode }) {
       el.style.maxHeight = '';
       if (el.scrollHeight <= el.clientHeight + 1) return;
       const top = el.getBoundingClientRect().top;
-      const rows = [...el.querySelectorAll('[data-log-entry]')].map((r) => r.getBoundingClientRect());
+      const rows = [...el.querySelectorAll('[data-log-entry], [data-target]')].map((r) => r.getBoundingClientRect());
       const cut = rows.findIndex((r) => r.bottom - top > el.clientHeight);
       if (cut > 0) el.style.maxHeight = `${rows[cut].top - top + rows[cut].height * 0.4}px`;
     };
@@ -251,7 +259,7 @@ function damageRolled(event: CombatEventSent): ReactNode {
   );
 }
 
-export function ResultCard({ event, effectsMode, busy = false, onLater, onApply, onDone }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void }) {
+export function ResultCard({ event, effectsMode, busy = false, draft, onLater, onApply, onDone }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void }) {
   const title = eventTitle(event);
   const attack = event.against?.kind === 'ac';
   const applied = event.stage === 'applied';
@@ -268,12 +276,12 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const verb = total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
   const ac = event.targets[0]?.ac;
   // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
+  const left = <>{named.map(([name, who]) => `${name} goes on ${listed(who)}. `).join('')}{open.length > 0 && `${listed(open)} ${open.length === 1 ? 'is' : 'are'} yours to decide: Apply changes nothing there.`}</>;
   const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
     <>
       {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
       {!event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
-      {named.map(([name, who]) => `${name} goes on ${listed(who)}. `).join('')}
-      {open.length > 0 && `${listed(open)} ${open.length === 1 ? 'is' : 'are'} yours to decide: Apply changes nothing there.`}
+      {left}
     </>
   );
   return (
@@ -281,8 +289,9 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       title={title}
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
+      head={draft?.head(event, applied ? note : (named.length > 0 || open.length > 0) && left)}
       note={note}
-      row={<TargetList><EventTargets className={ROWS} event={event} /></TargetList>}
+      row={<TargetList>{draft ? draft.rows(event) : <EventTargets className={ROWS} event={event} />}</TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
       secondary={applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}

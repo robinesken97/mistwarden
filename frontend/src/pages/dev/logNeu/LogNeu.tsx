@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
-// /dev/log-neu: the dice log thought through anew (Robin, 19.12.), five forms of one and the same fight in the real places. A dev-only
+// /dev/log-neu: the dice log thought through anew (Robin, 19.12.), seven forms of one and the same fight in the real places. A dev-only
 // route (App.tsx, never in a production build); nothing here is in the app.
-//   ?form=0|K|B|A|N     today, the smallest change, the hit list, the sentence, the turn block
+//   ?form=0|K|B|A|N|N1|N2   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired, N2 one row per creature (?ring=24: its small rings)
 //   ?viewer=gm|player   the DM, or Tamsin's player, who looks on
 //   ?dice=closed|d20|open   the dice by a tap | the deciding d20 beside its number | every die all the time
 //   ?input=fold         the panel's input area as one line (a separate proposal)
@@ -91,7 +91,7 @@ const SHEET_PANEL = cn(
 
 export default function LogNeu() {
   const [folded, setFolded] = useState(params.get('input') === 'fold');
-  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} /></InLog>;
+  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} ring={params.get('ring') === '24' ? 24 : undefined} /></InLog>;
   if (params.get('at') === 'sheet') {
     return (
       <div className={cn(FORM !== '0' && SHEET_PANEL)}>

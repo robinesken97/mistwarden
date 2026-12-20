@@ -65,7 +65,7 @@ export function toActs(items: readonly LogItem[], viewer: Viewer): Act[] {
       const who = head.actor ?? { name: '', realName: null, tokenId: null, masked: false };
       const heal = item.event.kind === 'heal' ? item.rolls.find((r) => r.kind === 'heal') ?? null : null;
       acts.push({
-        key: item.key, item, kind: item.event.kind === 'heal' ? 'heal' : head.spell ? 'cast' : 'attack', who, what: head.spell?.name ?? (item.event as FightEvent).weapon?.name ?? 'Attack', word: null, head, rows,
+        key: item.key, item, kind: item.event.kind === 'heal' ? 'heal' : head.spell ? 'cast' : 'attack', who, what: head.spell?.name ?? head.weapon?.name ?? 'Attack', word: null, head, rows,
         roll: find(head.roll?.rollId), total: head.roll?.total ?? null,
         rolled: heal ? { total: heal.result, parts: [], roll: heal } : head.damage && { total: head.damage.total, parts: head.damage.parts, roll: find(head.damage.rollId) },
         noTarget: false, secret: head.secret, ranged: (item.event as FightEvent).weapon?.ranged === true, time: head.createdAt, round: head.round, turn, own: turn?.tokenId != null && turn.tokenId === who.tokenId,

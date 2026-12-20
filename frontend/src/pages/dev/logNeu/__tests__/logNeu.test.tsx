@@ -1,9 +1,12 @@
 // Added for Mistwarden on 2026-12-19. The new log forms draw nothing a player is not sent, and every number with the one who rolled it.
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fight } from '../data';
 import Fight, { FORMS } from '../forms';
 import { logItems, toActs } from '../model';
+import { cardDraft } from '../cardDraft';
+import StateCard from '../../targetPick/StateCard';
+import { buildEvent } from '../../targetPick/data';
 
 describe('/dev/log-neu', () => {
   it.each(FORMS)('form %s: a player reads no hidden name, Armor Class, DC, secret roll, foe\'s save or amount', (form) => {
@@ -88,5 +91,33 @@ describe('/dev/log-neu', () => {
     const keys = (dice: 'closed' | 'open') => [...render(<Fight {...fight('gm')} viewer="gm" form="N" dice={dice} />).container.querySelectorAll('[data-entry~="event:ev-fire"] [data-target]')].map((t) => (t as HTMLElement).dataset.target);
     expect(keys('open')).toEqual(keys('closed'));
     expect(keys('open')).toHaveLength(6);
+  });
+
+  it('form N2: one row per creature with its save total, outcome and amount; the attacker\'s number stays on the attacker\'s line', () => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form="N2" dice="closed" />);
+    const rows = (key: string) => [...container.querySelectorAll(`[data-act="${key}"] [data-target]`)].map((t) => t.textContent);
+    expect(rows('event:ev-fire')).toEqual([expect.stringMatching(/^Bandit10Fail28/), expect.stringMatching(/^Cult Fanatic16Success14/), expect.stringMatching(/^Imp8Fail0/), expect.stringMatching(/^Brann17Success7/), 'OdoWaiting', expect.stringMatching(/^Skarn.*DM\u2019s call$/)]);
+    expect(rows('event:ev-hit').join()).not.toMatch(/22|AC/);
+    expect(container.querySelector('[data-act="event:ev-hit"] [data-deed-head]')?.textContent).toContain('22 vs AC 15');
+    expect(container.querySelector('[data-act="event:ev-fire"] [data-deed-head]')?.textContent).toMatch(/DC\s?15.*DEX save.*half on a success/);
+    // One type, all of it taken: the number stands once, in the creature's row.
+    expect(container.querySelector('[data-act="event:ev-crit"]')?.textContent?.match(/10/g)).toHaveLength(1);
+  });
+
+  it('form N2 opened by a tap: the dice come under that row alone, every row stays as it is', () => {
+    const { container, getByRole } = render(<Fight {...fight('gm')} viewer="gm" form="N2" dice="closed" />);
+    const rows = () => [...container.querySelectorAll('[data-target], [data-deed-head]')].map((t) => t.outerHTML);
+    const before = rows();
+    fireEvent.click(getByRole('button', { name: 'Imp, show the dice' }));
+    expect(rows()).toEqual(before);
+    expect([...container.querySelectorAll('[data-row-dice]')].map((d) => d.textContent)).toEqual([expect.stringMatching(/5.*1d20 \+ 3.*Immune/)]);
+  });
+
+  it('the DM\'s cards in the form N2: the spell is named once, by the title, and a waiting save keeps its button', () => {
+    const { container, getByRole } = render(<StateCard step={4} spell="fireball" event={buildEvent('fireball', 'rolled', ['odo'])} card={null} draft={cardDraft} />);
+    expect(container.textContent?.match(/Fireball/g)).toHaveLength(1);
+    expect(container.textContent).toContain('4 of 5 saves are in.');
+    expect(container.querySelectorAll('[data-target]')).toHaveLength(5);
+    expect(getByRole('button', { name: 'Roll the save for Odo' })).toBeInTheDocument();
   });
 });

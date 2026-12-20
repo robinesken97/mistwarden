@@ -24,10 +24,10 @@ import Press from './Press';
 import type { DiceMode } from './forms';
 
 /** The creature's token as the combat list draws it, 32 px; a creature the viewer is not sent the token of shows the question mark. */
-function Token({ creature }: { creature: RowCreature }) {
+export function Token({ creature }: { creature: RowCreature }) {
   const look = creature.tokenId ? LOOKS[creature.tokenId] : undefined;
   const token = look ? { icon: look.icon, name: creature.name, obscured: false, statBlock: undefined, characterId: null } : { icon: undefined, name: '', obscured: true, statBlock: undefined, characterId: null };
-  return <TokenSymbolAvatar token={token as never} type={look?.type} disposition={look?.disposition} className="size-8" />;
+  return <TokenSymbolAvatar token={token as never} type={look?.type} disposition={look?.disposition} className="size-(--row-ring,2rem)" />;
 }
 
 const WORD = cn('text-sm leading-5 font-bold whitespace-nowrap', CAP);
@@ -122,34 +122,40 @@ function DeedBody({ act, open }: { act: Act; open: boolean }) {
     <>
       {open && act.roll && <DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} />}
       {open && act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
-      {act.rows.length > 1 && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-4">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} open={open} word={row === first} />)}</div>}
+      {act.rows.length > 1 && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-(--tile-gap,1rem)">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} open={open} word={row === first} />)}</div>}
       {act.rows.length === 1 && <CreatureRow act={act} open={open} />}
     </>
   );
 }
 
-/** A turn (or what one creature did outside a fight, or on another's turn) as one block: the app's row (token, title, second line, figure) and under it the creatures. */
-export function BlocksN({ run, dice, now, first: topOfRound }: { run: Run; dice: DiceMode; now: boolean; /** The round's first turn: under the round's bar, no hairline above its first block. */ first: boolean }) {
+/** A run's acts as blocks of one creature each. */
+export function actorBlocks(run: Run): Act[][] {
   const blocks: Act[][] = [];
   for (const act of run.acts) {
     const last = blocks[blocks.length - 1];
     if (last && last[0].who.tokenId !== null && last[0].who.tokenId === act.who.tokenId) last.push(act);
     else blocks.push([act]);
   }
-  return blocks.map((acts, i) => {
+  return blocks;
+}
+
+/** A turn (or what one creature did outside a fight, or on another's turn) as one block: the app's row (token, title, second line, figure) and under it the creatures. */
+export function BlocksN({ run, dice, now, first: topOfRound, grouped = false }: { /** Form N1 (20.12.): N with its gaps alone repaired, 24 px from creature to creature, 32 at a group (a deed to its creatures, a deed to the next). */ grouped?: boolean; run: Run; dice: DiceMode; now: boolean; /** The round's first turn: under the round's bar, no hairline above its first block. */ first: boolean }) {
+  const group = grouped ? 'gap-y-8' : 'gap-y-4';
+  return actorBlocks(run).map((acts, i) => {
     const first = acts[0];
     const turn = first.own ? run.turn : null;
     const [main, ...more] = acts;
     return (
-      <Press key={first.key} label={turn ? `${turn.realName ?? turn.name}, turn` : first.who.realName ?? first.who.name} always={dice === 'open'} className={cn('py-4', !(topOfRound && i === 0) && 'border-t border-ink/12')} data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="" data-row="">
+      <Press key={first.key} label={turn ? `${turn.realName ?? turn.name}, turn` : first.who.realName ?? first.who.name} always={dice === 'open'} className={cn(grouped ? (topOfRound && i === 0 ? 'pt-4 pb-6' : 'py-6') : 'py-4', !(topOfRound && i === 0) && 'border-t border-ink/12')} data-entry={acts.map((a) => a.key).join(' ')} data-log-entry="" data-row="">
         {(open) => (
-          <div className="flex flex-col gap-y-4 [--row-l2:.75rem] [--row-ring:2rem]">
+          <div className={cn('flex flex-col [--row-l2:.75rem] [--row-ring:2rem]', group, grouped && '[--tile-gap:1.5rem]')}>
             <Row
               flush data-act={main.key} lead={<Token creature={first.who} />} className={cn(NAME_FIRST, turn && '[&>.row-text>.row-title]:text-lg', '[&>.row-text>.row-title]:font-normal!')}
               title={<>{turn ? <TurnName turn={turn} /> : <Name creature={first.who} />}<Time at={first.time} now={now} /></>}
               line={deedParts(main)} trailing={<DeedFigure act={main} />}
             />
-            <div className="flex flex-col gap-y-4 pl-11 [--row-lead-gap:.5rem] empty:hidden">
+            <div className={cn('flex flex-col pl-11 [--row-lead-gap:.5rem] empty:hidden', group)}>
               <DeedBody act={main} open={open} />
               {more.map((act) => (
                 <Fragment key={act.key}>

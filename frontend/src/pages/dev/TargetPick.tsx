@@ -27,6 +27,7 @@ import { buildEvent, candidates, CELL, COLS, DRAG_ORIGIN, SPELLS, TOKENS, type S
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard } from './targetPick/Panels';
 import StateCard from './targetPick/StateCard';
+import { cardDraft } from './logNeu/cardDraft';
 import SheetPanel from './targetPick/SheetPanel';
 import { LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
@@ -45,6 +46,8 @@ const BEFORE = query.has('before');
 const OPENED = query.has('open');
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
+/** ?rows=n2 (steps 4 and 5): the DM's cards with the head and the rows of the log's form N2 (/dev/log-neu?form=N2), a draft. */
+const ROWS_N2 = query.get('rows') === 'n2';
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
 const COVER_B = query.get('cover') === 'b';
 type Corner = 'br' | 'bl' | 'tr' | 'tl';
@@ -211,7 +214,7 @@ export default function TargetPick() {
         )}
         {CARDS && !AFTER && (
           <div style={at ? { '--cx': `${at.x}px`, '--cy': `${at.y}px` } as React.CSSProperties : undefined} className={cn('flex shrink-0 justify-end px-4 pb-4 min-[820px]:absolute min-[820px]:z-10', COVER_B ? 'min-[820px]:left-(--cx) min-[820px]:top-(--cy) min-[820px]:w-[min(36rem,calc(100%-2rem))] min-[820px]:p-0' : 'min-[820px]:inset-x-0 min-[820px]:bottom-0')}>
-            <div ref={cardBox} className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} folded={COVER_B} /></div>
+            <div ref={cardBox} className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} folded={COVER_B} draft={ROWS_N2 ? cardDraft : undefined} /></div>
           </div>
         )}
       </div>
