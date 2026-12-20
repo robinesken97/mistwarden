@@ -109,13 +109,15 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
   const sockets = await campaignSockets(io, campaignId);
   // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
   // else hears nothing of an NPC sheet (a change right after a hit would say
-  // it was hit), but that its tokens changed, where they are sent one.
+  // it was hit), but that its tokens changed, where they are sent one; the
+  // sheet named only where its tokens may name it (sheetIdsSentTo: its hit
+  // points are theirs), else just that the map changed.
   const rule = await sheetReadRule(campaignId, [character], sockets.map((s) => s as unknown as AuthenticatedFields));
   for (const s of sockets) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', { characterId: character.id, tokensChanged: true });
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.hp(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';
@@ -432,7 +434,9 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  * System Messages
  *
  * @param campaignId - Campaign ID
- * @param content - Message content
+ * @param content - Message content; null for a line the GM alone is sent
+ *   (`gmContent`): no other member gets it, live or in the history
+ *   (logVisibility.ts messagesVisibleTo leaves out the empty line stored)
  * @param metadata - Optional metadata (e.g., { userId, action })
  * @param gmContent - Optional fuller line for the GM: the GM's sockets and
  *   the GM's history read it, every other member `content`. Stored in the
@@ -440,7 +444,7 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  */
 export async function sendSystemMessage(
   campaignId: string,
-  content: string,
+  content: string | null,
   metadata?: Record<string, unknown>,
   gmContent?: string
 ): Promise<void> {
@@ -451,7 +455,7 @@ export async function sendSystemMessage(
         campaignId,
         userId: null, // System messages have no user
         type: 'SYSTEM',
-        content,
+        content: content ?? '',
         // `jsonOrNull` rather than a bare `null`: Prisma types a nullable Json
         // column as needing an explicit null sentinel, and the previous `as any`
         // was only hiding that. Verified against Postgres that a bare `null`
@@ -469,11 +473,11 @@ export async function sendSystemMessage(
     } else {
       for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
         const gm = (s as unknown as AuthenticatedFields).role === 'GM';
-        s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
+        if (gm || content !== null) s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
       }
     }
 
-    logger.info(`📢 System message to campaign ${campaignId}: ${content}`);
+    logger.info(`📢 System message to campaign ${campaignId}: ${content ?? gmContent}`);
   } catch (error) {
     // Log but never re-throw — a failed system message must not crash the server
     // (e.g. when the campaign was deleted just before the disconnect fires).

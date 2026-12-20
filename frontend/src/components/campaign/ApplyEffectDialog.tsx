@@ -4,8 +4,9 @@
 // GM puts an effect from a spell on creatures of the map. Opened from a
 // token's card, whose token is the source (its turn counts the rounds, its
 // concentration holds the effect). The spell, picked in the shared picker,
-// fills the duration, concentration, the condition it gives (srdSpells.ts)
-// and, for a Dominate spell, the Control section: who moves and acts with
+// fills the duration, concentration, the condition it gives (srdSpells.ts),
+// the option a spell of several effects is cast with (Blindness/Deafness:
+// blinded or deafened), and, for a Dominate spell, the Control section: who moves and acts with
 // the target, who gets it back, for how long, and whether damage gives the
 // target a new save (services/effectControl.ts on the server).
 //
@@ -19,7 +20,7 @@ import { CampaignRole, TokenType, type Token } from '@/types';
 import type { EffectApplyRequest, CreatureRef } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { Effect, EffectCondition } from '@/utils/rules/effects/model';
-import { spellEffectFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { spellEffectFor, srdSpellVariants, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { durationRounds, levelInWords } from '@/utils/spells';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -32,6 +33,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import LibraryField from '@/components/ui/LibraryField';
 import { Row } from '@/components/ui/Row';
@@ -64,10 +66,17 @@ const HANDS_OVER = /^dominate (beast|person|monster)$/i;
 /**
  * What a spell puts on its targets, cast with a slot of `slot`: the instance's own mapping, else the SRD table's effect,
  * scaled for the slot (srdSpells.ts spellEffectFor); else its name alone (the duration and condition are set here).
+ * `variant`: the table key of the option it is cast with (spellVariants).
  */
-export const spellEffect = (spell: Pick<SpellSummary, 'name'> & Partial<Pick<SpellSummary, 'level'>>, rows: readonly SpellMappingRow[] = [], slot?: number): Effect =>
-  spellEffectFor(spell.name, rows, slot ?? (spell.level || undefined))
+export const spellEffect = (spell: Pick<SpellSummary, 'name'> & Partial<Pick<SpellSummary, 'level'>>, rows: readonly SpellMappingRow[] = [], slot?: number, variant?: string | null): Effect =>
+  spellEffectFor(variant ?? spell.name, rows, slot ?? (spell.level || undefined))
   ?? { name: spell.name, source: { kind: 'spell', name: spell.name }, modifiers: [], ...(spell.level ? { spellLevel: slot ?? spell.level } : {}) };
+
+/** The options a spell of several effects is cast with (srdSpells.ts srdSpellVariants), unless the instance maps the spell itself. */
+export const spellVariants = (spell: Pick<SpellSummary, 'name'>, rows: readonly SpellMappingRow[] = []) =>
+  (spellEffectFor(spell.name, rows) ? [] : srdSpellVariants(spell.name));
+/** Up to five options are segments, more a select (ui-design-rules §4: one of more than 5 is a select). */
+const SEGMENTS_MAX = 5;
 
 /** The condition an effect gives (Charmed), if it gives one. */
 export const effectCondition = (effect: Effect): EffectCondition | undefined =>
@@ -169,7 +178,9 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [spell, setSpell] = useState<SpellSummary | null>(initialSpell ?? null);
   // The slot it is cast with, from the spell's own level up: a higher one scales the effect (upcast.ts).
   const [slot, setSlot] = useState<number | null>(initialSpell?.level ? initialSpell.level : null);
-  const [effect, setEffect] = useState<Effect | null>(initialSpell ? spellEffect(initialSpell, rows) : null);
+  // The option of a spell of several effects (Blindness/Deafness: blinded), its first until another is picked.
+  const [variant, setVariant] = useState<string | null>(initialSpell ? spellVariants(initialSpell, rows)[0]?.key ?? null : null);
+  const [effect, setEffect] = useState<Effect | null>(initialSpell ? spellEffect(initialSpell, rows, undefined, variant) : null);
   const [targetIds, setTargetIds] = useState<string[]>(initialTargetIds);
   const [duration, setDuration] = useState<Span>(() => spanOf(initialSpell ? durationRounds(initialSpell.duration) : 10));
   const [concentration, setConcentration] = useState(!!initialSpell && (initialSpell.concentration || !!spellEffect(initialSpell).concentration));
@@ -182,18 +193,24 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [controlTime, setControlTime] = useState<Span>({ unit: 'none', count: 3 });
   const [endsOnDamage, setEndsOnDamage] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
   const [picking, setPicking] = useState<'spell' | 'targets' | null>(null);
+  /** The targets as their picker opened, which its Cancel gives back. */
+  const [targetsBefore, setTargetsBefore] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const ids = { duration: useId(), hint: useId(), control: useId(), slot: useId() };
+  const ids = { duration: useId(), hint: useId(), control: useId(), slot: useId(), variant: useId() };
 
   const targets = targetIds.map((id) => tokens[id]).filter((t): t is Token => !!t);
   const firstController = targets[0]?.controlledBy;
   const returnsShown = returnsTo ?? (isPlayer(firstController) ? firstController! : '');
   const condition = effect && effectCondition(effect);
 
+  const variants = spell ? spellVariants(spell, rows) : [];
+
   const pickSpell = (picked: SpellSummary) => {
-    const fx = spellEffect(picked, rows);
+    const first = spellVariants(picked, rows)[0]?.key ?? null;
+    const fx = spellEffect(picked, rows, undefined, first);
+    setVariant(first);
     const rounds = durationRounds(picked.duration) ?? (fx.duration && 'rounds' in fx.duration ? fx.duration.rounds : null);
     setSpell(picked);
     setSlot(picked.level ? picked.level : null);
@@ -209,11 +226,17 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
   const pickSlot = (level: number) => {
     if (!spell) return;
-    const fx = spellEffect(spell, rows, level);
+    const fx = spellEffect(spell, rows, level, variant);
     setSlot(level);
     setEffect(fx);
     // A longer duration at this slot (Hunter's Mark: 8 hours at 3rd) replaces the one shown.
     if (fx.upcast?.rounds && fx.duration && 'rounds' in fx.duration) setDuration(spanOf(fx.duration.rounds));
+  };
+
+  const pickVariant = (key: string) => {
+    if (!spell) return;
+    setVariant(key);
+    setEffect(spellEffect(spell, rows, slot ?? undefined, key));
   };
 
   const apply = async () => {
@@ -268,6 +291,22 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
         </Block>
 
+        {variants.length > 0 && (variants.length <= SEGMENTS_MAX ? (
+          <Block>
+            <ChoiceSegments label="Option" fit value={variant} onChange={pickVariant} describedBy={ids.variant}
+              options={variants.map((v) => [v.key, capital(v.label)] as const)} />
+            <Hint id={ids.variant}>The spell lets the caster choose. Each option puts its own effect on the targets.</Hint>
+          </Block>
+        ) : (
+          <Block>
+            <FieldLabel htmlFor={`${ids.variant}-select`}>Option</FieldLabel>
+            <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={GHOST_IN_BLOCK}>
+              {variants.map((v) => <option key={v.key} value={v.key}>{capital(v.label)}</option>)}
+            </Select>
+            <Hint id={ids.variant}>The spell lets the caster choose. Each option puts its own effect on the targets.</Hint>
+          </Block>
+        ))}
+
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
             <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
@@ -292,7 +331,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             ))}
             {targets.length < TARGETS_MAX && (
               <li>
-                <button type="button" onClick={() => setPicking('targets')} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
+                <button type="button" onClick={() => { setTargetsBefore(targetIds); setPicking('targets'); }} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
                   <Plus className="size-3.5 text-ink-muted" aria-hidden="true" />
                   <span className={CAP}>Add target</span>
                 </button>
@@ -388,10 +427,15 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           rows={found.map((t) => ({ id: t.id, name: tokenDisplayName(t), group: t.type === TokenType.PLAYER ? 'Players' : 'Creatures' }))
             .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))}
           onPick={(id) => {
-            setTargetIds((list) => (list.includes(id) || list.length >= TARGETS_MAX ? list : [...list, id]));
-            return `Added ${tokenDisplayName(tokens[id])}`;
+            const name = tokenDisplayName(tokens[id]);
+            // Said only when it happened: a target already in the list, or the list full, is no "Added".
+            if (targetIds.includes(id)) return { refused: `${name} is a target already.` };
+            if (targetIds.length >= TARGETS_MAX) return { refused: `A cast takes at most ${TARGETS_MAX} targets.` };
+            setTargetIds((list) => [...list, id]);
+            return `Added ${name}.`;
           }}
-          onClose={() => { setPicking(null); setSearch(''); }}
+          onClose={() => { setTargetIds(targetsBefore); setPicking(null); setSearch(''); }}
+          onDone={() => { setPicking(null); setSearch(''); }}
         />
       )}
     </Modal>

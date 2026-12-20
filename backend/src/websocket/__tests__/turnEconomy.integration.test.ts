@@ -20,6 +20,7 @@ import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '.
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { clearContests, openContests, type Contest } from '../../services/turnEconomy';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
@@ -204,6 +205,37 @@ describe('opportunity attacks', () => {
     expect((await again).id).toBe(offer.id);
     expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'skip' })).ok).toBe(true);
     expect(economy('brann')?.reaction).toBe(false);
+  });
+});
+
+describe('no reactions (Slow, Confusion: SRD 5.1)', () => {
+  /** Put the SRD table's entry on a creature, as the Apply effect dialog does. */
+  const putOn = async (name: string, target: Record<string, string>) =>
+    expect((await call(gm, 'effect.apply', { targets: [target], sourceTokenId: 'cultist', effect: srdSpellEffect(name) })).ok).toBe(true);
+
+  it('offer a slowed foe no opportunity attack, and refuse a card it took before the spell', async () => {
+    await start();
+    const offered = waitForEvent<ReactionOffer>(gm, 'reaction.offer');
+    await move('brann', 4);
+    const offer = await offered;
+    await putOn('Slow', { tokenId: 'cultist' });
+    expect(await call(gm, 'reaction.resolve', { id: offer.id, choice: 'use' })).toEqual({ ok: false, error: 'Slow: it cannot take reactions' });
+    expect(economy('cultist')?.reaction).toBe(false);
+    expect((await call(gm, 'reaction.resolve', { id: offer.id, choice: 'skip' })).ok).toBe(true);
+    await move('brann', 1);
+    const none = expectNoEvent(gm, 'reaction.offer', 600);
+    await move('brann', 5);
+    await none;
+  });
+
+  it('offer a confused character (its sheet) no card, and the DM fires no readied action for it', async () => {
+    await start();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'When it runs, attack' })).ok).toBe(true);
+    await putOn('Confusion', { characterId: charId });
+    const none = expectNoEvent(player, 'reaction.offer', 600);
+    await move('cultist', 5);
+    await none;
+    expect(await call(gm, 'ready.fire', { tokenId: 'brann' })).toEqual({ ok: false, error: 'Confusion: it cannot take reactions' });
   });
 });
 

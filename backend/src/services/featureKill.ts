@@ -7,12 +7,15 @@
  * an effect's damage hook from its source (services/effectClock.ts).
  *
  * - The table is told as `creature.reducedToZero` (the GM and the attacker's
- *   owner): the sheet says an `attackNote` with `after: 'critOrKill'` once its
+ *   owner, where they are sent the creature): the sheet says an `attackNote` with `after: 'critOrKill'` once its
  *   attack killed, as after a critical hit (effects/attacks.ts attackNotes).
  * - The attacker's kill hooks act (utils/rules/effects/kill.ts): temporary hit
  *   points (Dark One's Blessing) taken unless the campaign's `effectClock` is
  *   `manual` (the Table preset), as a feature's turn hooks are
- *   (services/featureTurn.ts); said either way as `effect.hook`.
+ *   (services/featureTurn.ts); said either way as `effect.hook`. The table
+ *   rule `unseenKillFeatures` off (Rules tab), they act only where the
+ *   attacker's owner is sent the creature's token whole, so nothing tells them
+ *   an unseen creature dropped.
  *
  * Never throws: the damage is already dealt.
  */
@@ -26,7 +29,9 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
 import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
+import { seenBy } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { tableRulesOf } from '../utils/rules/tableRules';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -66,14 +71,26 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     // to whoever is sent it. The kill hooks below act either way: they are the attacker's own feature.
     const sheet = target.characterId ? await prisma.character.findFirst({ where: { id: target.characterId, campaignId }, select: { id: true, userId: true } }) : null;
     const rule = sheet ? await sheetReadRule(campaignId, [sheet], told.map((s) => s as unknown as AuthenticatedFields)) : null;
+    // A token without a sheet: told to a player only where they are sent that token whole (seenBy `tokenIds`), so the
+    // drop of a creature out of their sight never reaches them, nor that of one they are sent only masked as obscured:
+    // the mask carries neither `down` nor its disposition (utils/tokenMask.ts), and "hostile" and the drop would.
+    const players = !sheet && target.tokenId ? told.map((s) => s as unknown as AuthenticatedFields).filter((r) => r.role !== 'GM' && !!r.userId) : [];
+    const seen = players.length ? await seenBy(campaignId, players.map((r) => ({ userId: r.userId!, role: r.role ?? 'PLAYER' }))) : null;
     for (const s of told) {
       const reader = s as unknown as AuthenticatedFields;
-      if (!sheet || !rule) { s.emit('creature.reducedToZero', event); continue; }
+      if (!sheet || !rule) {
+        if (reader.role === 'GM' || (target.tokenId && seen?.get(reader.userId ?? '')?.tokenIds.has(target.tokenId))) s.emit('creature.reducedToZero', event);
+        continue;
+      }
       if (!rule.hp(reader, sheet)) continue;
       // A reader who reads the sheet whole knows its name. Any other is sent the name of the token they are sent, never the sheet's.
       s.emit('creature.reducedToZero', rule.whole(reader, sheet) ? event : { ...event, targetName: (await tokenNamesSentTo(campaignId, [reader], sheet.id, { withHp: true })).get(reader.userId ?? '') ?? UNKNOWN_CREATURE });
     }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
+    if (target.tokenId && !tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).unseenKillFeatures) {
+      const role = (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: attacker.userId }, select: { role: true } }))?.role;
+      if (role !== 'GM' && !(await seenBy(campaignId, [{ userId: attacker.userId, role: role ?? 'PLAYER' }])).get(attacker.userId)?.tokenIds.has(target.tokenId)) return;
+    }
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });
     if (!grants.length) return;
     const auto = await clockWritesSheets(campaignId);

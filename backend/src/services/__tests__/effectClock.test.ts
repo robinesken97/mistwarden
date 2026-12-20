@@ -20,7 +20,9 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import { bestSaveAbility } from '../effectClock';
 import { clearState, setState, type CombatantEntry } from '../../websocket/initiativeState';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(15000);
 
@@ -83,6 +85,7 @@ beforeAll(async () => {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander'),
       // Saves that cannot miss DC 13, or make DC 30.
+      tok('webbed', { statBlock: { savingThrows: { dex: 2, str: 0 } } }), tok('free', { statBlock: { savingThrows: { dex: 2, str: 0 } } }),
       tok('sage', { statBlock: { savingThrows: { wis: 30 } } }), tok('dolt', { statBlock: { savingThrows: { wis: -10 } } })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -333,17 +336,21 @@ describe('save hooks follow the effects automation', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => ({ ...t, conditions: [] }))) } });
   });
 
-  it('auto: rolled from the stat block and posted; a success ends the effect and its condition', async () => {
+  it('auto: rolled from the stat block and posted to the GM alone; a success ends the effect and its condition', async () => {
     await setMode('auto');
     const id = await applyTo('sage', 13);
     expect(await tokenConditions('sage')).toEqual(['Paralyzed']);
-    const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string }>(player, 'dice.rolled');
+    // The roll tells the stat block's save bonus and the DC: the GM's (and a controlling player's), never the table's.
+    const rolls = collect<{ purpose: string; label: string; expression: string; result: number; characterName: string; secret: boolean }>(gm, 'dice.rolled');
+    const toPlayer = collect<unknown>(player, 'dice.rolled');
     const told = collect<{ text: string }>(gm, 'effect.hook');
     await start(); // the sage's turn starts
     await until(() => told.got.some((t) => /a success\. It ends\.$/.test(t.text)), true);
-    rolls.stop(); told.stop();
+    await sleep(300); // a settle window for the negative check: nothing may reach the player
+    rolls.stop(); toPlayer.stop(); told.stop();
+    expect(toPlayer.got).toHaveLength(0);
     expect(rolls.got).toHaveLength(1);
-    expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage' });
+    expect(rolls.got[0]).toMatchObject({ purpose: 'Wisdom Save (Hold Person)', label: 'Hold Person · DC 13', characterName: 'sage', secret: true });
     expect(rolls.got[0].expression).toBe('1d20+30');
     expect(told.got.map((t) => t.text)).toContainEqual(expect.stringMatching(/^Hold Person: Wisdom saving throw, DC 13: \d+, a success\. It ends\.$/));
     expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
@@ -415,5 +422,50 @@ describe('save hooks follow the effects automation', () => {
     await start(); // the sage's turn starts: its last round
     expect(await until(async () => (await prisma.activeEffect.findUnique({ where: { id } })) === null, true)).toBe(true);
     expect(await until(() => tokenConditions('sage'), [])).toEqual([]);
+  });
+
+  // The SRD spell table's entries (utils/rules/effects/srdSpells.ts) as the GM puts them on: the condition is set,
+  // and the repeat save comes at the end of the target's own turn, through the hook runner. A token caster keeps no spell save DC: the GM's.
+  it.each([
+    ['Hold Person', 'Paralyzed', 'Wisdom'],
+    ['Blindness/Deafness (blinded)', 'Blinded', 'Constitution'],
+    ['Blindness/Deafness (deafened)', 'Deafened', 'Constitution'],
+    ['Sunburst', 'Blinded', 'Constitution'],
+    ['Power Word Stun', 'Stunned', 'Constitution'],
+  ])('%s from the SRD table: %s, and a %s save at the end of its turn', async (name, condition, ability) => {
+    await setMode('manual');
+    const table = srdSpellEffect(name)!;
+    // Cast by the dolt's token, which holds the concentration; a token keeps no spell save DC.
+    const answer = await call(gm, 'effect.apply', { targets: [{ tokenId: 'sage' }], effect: table, sourceTokenId: 'dolt', ...(table.concentration && { concentration: true }) });
+    expect(answer.error).toBeUndefined();
+    const id = answer.applied![0];
+    expect(await until(() => tokenConditions('sage'), [condition])).toEqual([condition]);
+    const told = collect<{ text: string }>(gm, 'effect.hook');
+    await start(); // the sage's turn starts: nothing is owed yet
+    await sleep(200);
+    expect(told.got).toEqual([]);
+    await next(); // the sage's turn ends
+    await until(() => told.got.length, 1);
+    told.stop();
+    expect(told.got.map((t) => t.text)).toEqual([`${table.name}: make a ${ability} saving throw, the spell save DC. A success ends it.`]);
+    expect(await prisma.activeEffect.findUnique({ where: { id } })).not.toBeNull();
+  });
+});
+
+describe('bestSaveAbility', () => {
+  const pick = (tokenId: string, disadvantage?: string) => bestSaveAbility(campaignId, { targetCharacterId: null, targetTokenId: tokenId }, ['dex', 'str'], disadvantage);
+  const webbed = () => apply({ targets: [{ tokenId: 'webbed' }], effect: { name: 'Webbed', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'dis' }] } });
+
+  it('takes the higher bonus, and weighs the disadvantage an effect gives against it', async () => {
+    expect(await pick('free')).toBe('dex');
+    // Disadvantage on Dexterity saves is worth about 3.3: Dexterity +2 falls below Strength +0.
+    await webbed();
+    expect(await pick('webbed')).toBe('str');
+  });
+
+  it('counts the disadvantage it is told of: Heightened Spell lowers Strength, not the Dexterity that has it already', async () => {
+    await webbed();
+    expect(await pick('webbed', 'Heightened Spell')).toBe('dex');
+    expect(await pick('free', 'Heightened Spell')).toBe('dex');
   });
 });

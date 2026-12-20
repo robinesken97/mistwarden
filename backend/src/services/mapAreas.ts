@@ -25,6 +25,7 @@ import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 import { seenBy } from './effects';
 import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
+import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
@@ -79,6 +80,17 @@ export interface AreaSent {
   onceOnly: boolean;
   /** A trigger's: no player is sent it until it fires. */
   hiddenFromPlayers: boolean;
+  /** A trigger's: what sets it off, `enter`, `door` (triggerDoorId opened) or `manual` (areaLimits.ts TRIGGER_ON). */
+  triggerOn: string;
+  triggerDoorId: string | null;
+  /** A trigger's burst: every creature within this many feet of its anchor is dealt its dice (Glyph of Warding: 20). */
+  burstFt: number | null;
+  /** The spell a trigger holds, cast when it fires in place of its dice (Glyph of Warding's spell glyph). */
+  storedSpellId: string | null;
+  storedSpellName: string | null;
+  storedSpellLevel: number | null;
+  /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
+  glyphSlotLevel: number | null;
   createdAt: string;
 }
 
@@ -129,6 +141,8 @@ export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
+export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
+export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
 /**
  * Whether a member of this role is sent this area: as a drawing is
@@ -182,12 +196,31 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
  * sent (hidden, in the dark, on another plane). Tied to the caster's player,
  * not to sight: sight changes as tokens move, and an area is not sent again
  * when it does.
+ *
+ * `saveDc` is a target number like the DC of a combat event (combatEventView.ts): it goes to the GM, to a player on their
+ * own area or on one their character concentrates on (their own spell's), and to everyone where the campaign's
+ * `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null.
  */
-export function areaForReader<A extends Pick<AreaSent, 'concentrationOf'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>): A {
-  if (role === 'GM' || !area.concentrationOf) return area;
-  const player = casters.get(area.concentrationOf);
-  return player && player === userId ? area : { ...area, concentrationOf: null };
+export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
+  if (role === 'GM') return area;
+  // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
+  const known = 'triggerOn' in area ? { ...area, ...GLYPH_UNSENT } : area;
+  const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
+  const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
+  if (!seen.concentrationOf) return seen;
+  const player = casters.get(seen.concentrationOf);
+  return player && player === userId ? seen : { ...seen, concentrationOf: null };
 }
+
+/** Whether the campaign shows its players the target numbers (Armor Class and DC): the switch `playersSeeTargetNumbers`. */
+export async function playersSeeNumbers(db: Pick<typeof prisma, 'campaign'> | Prisma.TransactionClient, campaignId: string): Promise<boolean> {
+  return (await db.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } }))?.playersSeeTargetNumbers === true;
+}
+
+/** A trigger's glyph fields as anyone but the GM is sent them: as an area's, which never has them. */
+const GLYPH_UNSENT = {
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+} as const satisfies Partial<AreaSent>;
 
 /** A stored area as it is sent. */
 export function areaSent(row: MapArea): AreaSent {
@@ -224,6 +257,13 @@ export function areaSent(row: MapArea): AreaSent {
     triggerCreatureType: row.triggerCreatureType,
     onceOnly: row.onceOnly,
     hiddenFromPlayers: row.hiddenFromPlayers,
+    triggerOn: row.triggerOn,
+    triggerDoorId: row.triggerDoorId,
+    burstFt: row.burstFt,
+    storedSpellId: row.storedSpellId,
+    storedSpellName: row.storedSpellName,
+    storedSpellLevel: row.storedSpellLevel,
+    glyphSlotLevel: row.glyphSlotLevel,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -238,7 +278,7 @@ export function areaForArchive(row: MapArea, gmId: string | null) {
   return { share: drawingShare(row, gmId), ...fields };
 }
 
-type Reader = Pick<typeof prisma, 'mapArea'> | Prisma.TransactionClient;
+type Reader = Pick<typeof prisma, 'mapArea' | 'map'> | Prisma.TransactionClient;
 
 /** A map's areas as a member of this role is sent them, oldest first; `userId` the member's (areaForReader). */
 export async function areasFor(mapId: string, role: string | undefined, userId?: string, db: Reader = prisma): Promise<AreaSent[]> {
@@ -247,11 +287,12 @@ export async function areasFor(mapId: string, role: string | undefined, userId?:
     orderBy: [...AREA_ORDER],
   });
   const casters = role === 'GM' ? new Map<string, string | null>() : await casterPlayers(db as Prisma.TransactionClient, rows);
-  return rows.map((row) => areaForReader(areaSent(row), role, userId, casters));
+  const seeNumbers = role === 'GM' || (await db.map.findUnique({ where: { id: mapId }, select: { campaign: { select: { playersSeeTargetNumbers: true } } } }))?.campaign.playersSeeTargetNumbers === true;
+  return rows.map((row) => areaForReader(areaSent(row), role, userId, casters, seeNumbers));
 }
 
 const LOCKED_MAP = {
-  campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
+  wallSegments: true, campaignId: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, tokens: true,
   campaign: { select: { status: true, playersMayDraw: true, currentMapId: true, gameSystem: true } },
 } as const satisfies Prisma.MapSelect;
 
@@ -263,14 +304,35 @@ async function readableMap(tx: Prisma.TransactionClient, mapId: string, actor: A
 }
 
 /** How many areas one share of a map holds (drawingShare's split), read under the lock. */
-async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: MarkupShare, gmId: string | null): Promise<number> {
+async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: MarkupShare, gmId: string | null, sentToPlayers?: boolean): Promise<number> {
   const inShare: Prisma.MapAreaWhereInput = share === 'GM'
     ? { OR: [{ audience: 'GM' }, ...(gmId ? [{ authorId: gmId }] : [])] }
     : { audience: 'ALL', ...(gmId ? { OR: [{ authorId: null }, { authorId: { not: gmId } }] } : {}) };
-  return tx.mapArea.count({ where: { mapId, ...inShare } });
+  // `sentToPlayers`: only those a player is sent (true), or only the hidden glyphs (false), so a player's refusal
+  // never counts what they may not know is there.
+  const hidden = sentToPlayers === undefined ? {} : { hiddenFromPlayers: !sentToPlayers };
+  return tx.mapArea.count({ where: { mapId, ...inShare, ...hidden } });
 }
 
 type Locked<T> = { refused: string } | { done: T };
+
+/**
+ * Whether a player's trigger is a Glyph of Warding as its caster places it (D3): hidden from the players and gone once
+ * it fires ("the glyph ... is nearly invisible"; "once a glyph is triggered, this spell ends"). Its audience is the
+ * players' share (addArea), so a player's glyphs never fill the DM's, and areaSentTo keeps it from every player, its
+ * caster too, until it fires.
+ */
+export function playersGlyph(area: Pick<NewArea, 'kind' | 'hiddenFromPlayers' | 'onceOnly'>): boolean {
+  return area.kind === 'trigger' && area.hiddenFromPlayers && area.onceOnly;
+}
+
+/** Whether a map's walls hold this door. */
+function isDoorOn(walls: Prisma.JsonValue, doorId: string): boolean {
+  return (Array.isArray(walls) ? walls : []).some((w) => {
+    const wall = w as { id?: unknown; type?: unknown };
+    return wall.id === doorId && typeof wall.type === 'string' && wall.type.startsWith('door-');
+  });
+}
 
 const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
 
@@ -287,7 +349,9 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
     if (!canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
-    if (area.kind === 'trigger' && actor.role !== 'GM') return { refused: AREA_TRIGGER_GM_ONLY };
+    // A player places a trigger only as its caster places a Glyph of Warding: hidden, once only (playersGlyph).
+    if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
+    if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
     if (unheld) return { refused: unheld };
@@ -298,16 +362,29 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
       if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
       if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
+    } else {
+      // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.
+      const stand = turnEndStand(area, frameOf(map));
+      if (stand) placed = { ...area, anchorX: stand.centre.x, anchorY: stand.centre.y, exact: false };
     }
     if (areaOutsideMap(placed, map)) return { refused: AREA_OUTSIDE_MAP_MESSAGE };
     const audience = actor.role === 'GM' ? area.audience : 'ALL';
     const gmId = await campaignGmId(tx, actor.campaignId);
     const share = drawingShare({ authorId: actor.userId, audience }, gmId);
-    if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
+    if (actor.role === 'GM') {
+      if (await shareHeld(tx, mapId, share, gmId) >= AREA_LIMITS.perShare) return { refused: AREA_SHARE_FULL[share] };
+    } else if (await shareHeld(tx, mapId, share, gmId, !placed.hiddenFromPlayers) >= AREA_LIMITS.perShare) {
+      // A player's areas count those players are sent; the hidden glyphs players placed have a limit of their own.
+      return { refused: placed.hiddenFromPlayers ? AREA_HIDDEN_GLYPHS_FULL : AREA_SHARE_FULL[share] };
+    }
     // Light from spells (D3): the areas its spell dispels.
     let dispelled: MapArea[] = [];
     if (placed.spellId) {
-      const others = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
+      // A non-GM actor's area meets only the areas they are sent (areasFor's filter, and followSentTo): one hidden
+      // from them neither ends by it nor refuses it, so placing never shows nor removes what the GM hides.
+      const all = await tx.mapArea.findMany({ where: { mapId, spellId: { not: null } } });
+      const sight = actor.role === 'GM' ? null : await followSight(actor.campaignId, all, { userId: actor.userId, role: actor.role ?? '' });
+      const others = actor.role === 'GM' ? all : all.filter((o) => areaSentTo(actor.role, o) && followSentTo(actor.role, actor.userId, o, sight));
       const spells = await areaSpells(tx, actor.campaignId, [placed.spellId, ...others.map((o) => o.spellId)]);
       const spell = spells.get(placed.spellId) ?? null;
       const plan = dispelPlan(placed, spell, others, (id) => (id ? spells.get(id) ?? null : null), frameOf(map, map.campaign.gameSystem));
@@ -323,11 +400,12 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
   const { row, dispelled } = outcome.done;
   const sent = areaSent(row);
   const casters = await casterPlayers(prisma, [row]);
+  const seeNumbers = await playersSeeNumbers(prisma, actor.campaignId);
   const io = getSocketInstance();
   await announceRemoved(actor.campaignId, mapId, dispelled);
   const sight = await followSight(actor.campaignId, [row]);
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:added', (reader, userId) =>
-    areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters), ...labels(actor) } satisfies AreaAddedBroadcast } : null
+    areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters, seeNumbers), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
   // After the area is out: what it dispelled ends its caster's concentration.
@@ -475,11 +553,12 @@ export async function resendAreas(campaignId: string, mapId: string): Promise<vo
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
       const casters = await casterPlayers(tx, all);
+      const seeNumbers = await playersSeeNumbers(tx, campaignId);
       const io = getSocketInstance();
       // Sent again as a followed token moves (areaZones.ts followToken): one that left a player's sight leaves their list.
       const sight = await followSight(campaignId, all);
       await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ({
-        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters)) } satisfies AreasStateBroadcast,
+        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });
   } catch (error) {

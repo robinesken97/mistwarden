@@ -1,0 +1,48 @@
+// Added for Mistwarden on 2026-12-19.
+/**
+ * What the client sends, as the server reads it: every payload in the client's fixture
+ * (frontend/src/services/__tests__/fixtures/clientPayloads.json, which the client's socket tests assert its methods send)
+ * passes the validator of its event. A field the client adds and the server's strict schema does not know fails here.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import type { ZodType } from 'zod';
+import { CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
+import { ReactionResolveSchema } from '../economy';
+import { FormCharacterSchema, FormStartSchema } from '../transform';
+import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
+import { AreaMoveSchema } from '../movement';
+
+const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/services/__tests__/fixtures/clientPayloads.json'), 'utf8')) as Record<string, unknown>;
+
+const SCHEMAS: Record<string, ZodType> = {
+  'combat.request': CombatRequestSchema,
+  'combat.save': CombatSaveAnswerSchema,
+  'combat.resolve': CombatEventIdSchema,
+  'combat.apply': CombatEventIdSchema,
+  'reaction.resolve': ReactionResolveSchema,
+  'character.form.start': FormStartSchema,
+  'character.form.revert': FormCharacterSchema,
+  'character.form.view': FormCharacterSchema,
+  'token.creature.get': TokenCreatureGetSchema,
+  'token.creature.update': TokenCreatureUpdateSchema,
+  'area.move': AreaMoveSchema,
+};
+
+describe('the client\'s payloads', () => {
+  it('names only events this test knows the validator of', () => {
+    expect(Object.keys(fixture).filter((k) => !k.startsWith('_')).sort()).toEqual(Object.keys(SCHEMAS).sort());
+  });
+
+  for (const [event, schema] of Object.entries(SCHEMAS)) {
+    it(`passes ${event}`, () => {
+      const payloads = fixture[event] as unknown[];
+      expect(payloads.length).toBeGreaterThan(0);
+      for (const payload of payloads) {
+        const parsed = schema.safeParse(payload);
+        expect(parsed.success ? 'ok' : `${JSON.stringify(payload)}: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`).toBe('ok');
+      }
+    });
+  }
+});

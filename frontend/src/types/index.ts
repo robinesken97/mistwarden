@@ -268,6 +268,9 @@ export interface TokenHp {
   temp:    number;
 }
 
+/** A change to a creature token's hit points, made by the server (UpdateTokenRequest.hpChange). */
+export type TokenHpChange = { delta: number } | { temp: number } | { current: number };
+
 /** Reusable token template — saved configuration for placing tokens across maps. */
 export interface TokenTemplate {
   id: string;
@@ -638,6 +641,8 @@ export interface Campaign {
   aiDraftsPerDay?: number;
   /** Players are told a creature's damage defenses (resistance, "11 becomes 5"); off, only the GM and a character's owner are. */
   playersSeeDefenses?: boolean;
+  /** Players are told a creature's Armor Class and a spell's save DC in combat results; off, only the GM is (their own cast and saves always). */
+  playersSeeTargetNumbers?: boolean;
   /** When on, players need GM approval per character before applying a level-up. */
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count (0-99) the GM awards; off, at most one, the rules default. */
@@ -1496,6 +1501,7 @@ export interface UpdateCampaignRequest {
   /** Drafts a player gets per UTC day. */
   aiDraftsPerDay?: number;
   playersSeeDefenses?: boolean;
+  playersSeeTargetNumbers?: boolean;
   requireLevelUpApproval?: boolean;
   inspirationAsPoints?: boolean;
   inspirationEffect?: InspirationEffect;
@@ -1527,9 +1533,11 @@ export interface UpdateCharacterRequest {
   tokenImageUrl?: string;
   /**
    * The character's `updatedAt` as the sheet was loaded. The server refuses the
-   * save with 409 if the character has changed since.
+   * save with 409 if the character has changed since. Required here so no
+   * save from this app can be written blind over a newer version (F14); the
+   * server still takes a request without one, from an older client.
    */
-  updatedAt?: string;
+  updatedAt: string;
 }
 
 // Map
@@ -1656,7 +1664,16 @@ export interface UpdateTokenRequest {
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;
+  /** The hit points as a whole: the GM's replacement (the maximum, tracking turned on). A change to them is `hpChange`. */
   hp?: TokenHp | null;
+  /**
+   * GM only, a creature without a sheet: a change the server makes to the
+   * hit points stored when it lands, so two made at once both count (F13).
+   * `delta` damages (negative, temporary hit points first) or heals; `temp`
+   * sets the temporary hit points; `current` is "set hit points to". Never
+   * sent with `hp`.
+   */
+  hpChange?: TokenHpChange;
   showHpBar?: boolean;
   notes?: string;
   initiative?: number | null;
@@ -1803,6 +1820,8 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
+  combatEventId?: string;
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
@@ -1917,6 +1936,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 // Atmosphere Events
@@ -2214,6 +2234,10 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** The acting combatant's character has made its death save this turn. */
   deathSaveRolled?: boolean;
+  /** The characters whose death save is still owed from a turn the GM's Next Round passed over: the GM is sent all, a player their own. */
+  deathSavesOwed?: string[];
+  /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
+  turnId?: string;
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }
@@ -2227,6 +2251,10 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  */
 export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
+/** `surprised`: the combatants surprised at the start (SRD 5.1, Surprise); left out, the marks already set stand. */
+export interface InitiativeStartEvent  { surprised?: string[]; }
+/** A combatant's own End turn: the acting token and the turn the page saw. */
+export interface InitiativeEndTurnEvent { tokenId: string; turnId: string; }
 
 // ============================================
 // Map Pings — transient "look here" marks

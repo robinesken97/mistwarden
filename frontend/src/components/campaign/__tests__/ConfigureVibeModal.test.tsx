@@ -62,7 +62,7 @@ describe('ConfigureVibeModal', () => {
   });
 
   // The footer is the dialog's own row of buttons (DIALOG_ACTIONS): Cancel, then the main one, which shares the row
-  // below sm and keeps its own width, at the right, from sm up.
+  // below sm and keeps its own width, at the right, from sm up (a wide dialog; a narrow one shares the row at every size).
   it('puts Cancel and Save Periods in the dialog footer, the main button last', async () => {
     render(<ConfigureVibeModal onClose={vi.fn()} />);
     const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/);
@@ -71,7 +71,7 @@ describe('ConfigureVibeModal', () => {
 
     expect(save.parentElement).toBe(cancel.parentElement);
     expect(cancel.nextElementSibling).toBe(save);
-    expect(classes(save.parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:justify-end']));
+    expect(classes(save.parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:not-in-data-[narrow]:justify-end']));
   });
 
   it('puts the period cards inside a scrollable region', async () => {

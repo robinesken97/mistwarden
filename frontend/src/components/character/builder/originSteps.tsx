@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { ChevronRight, Coins, Dices, Footprints, Languages, Moon, Plus, Ruler, Search, ShieldCheck, Star } from 'lucide-react';
+import { ChevronRight, Coins, Dices, Footprints, Moon, Plus, Ruler, Search, ShieldCheck, Star } from 'lucide-react';
+import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Input, Select } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
@@ -411,7 +412,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
               <>
                 <div className="grid grid-cols-3 gap-1.5">
                   <Tile label="Skills" icon={Star} value={d.skills.length + (d.skillChoices?.count ?? 0)} />
-                  <Tile label="Languages" icon={Languages} value={d.languages.length + (d.languageChoices ?? 0)} />
+                  <Tile label="Languages" icon={ELEMENT_LUCIDE.languages} value={d.languages.length + (d.languageChoices ?? 0)} />
                   <Tile label="Gold" icon={Coins} value={d.gold ? `${d.gold} gp` : '—'} />
                 </div>
                 <div className={cn(SECTION, 'text-[0.875rem] leading-[1.45] text-ink-muted')}>

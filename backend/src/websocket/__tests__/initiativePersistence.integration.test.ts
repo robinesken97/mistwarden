@@ -12,7 +12,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import {
-  clearAllState, clearState, flushCombatStates, getState, loadCombatStates, markPlayerRolled, playerHasRolled, setState,
+  clearAllState, clearState, deathSavesOwedNow, flushCombatStates, getState, loadCombatStates, markPlayerRolled, oweDeathSave, playerHasRolled, setState,
   WRITE_DELAY_MS, type CombatState,
 } from '../initiativeState';
 
@@ -26,6 +26,7 @@ const makeFight = (): CombatState => ({
   active: true,
   round: 3,
   currentTokenId: 'b',
+  turnId: 'turn-b3',
   combatants: [
     { tokenId: 'a', mapId, name: 'Ogre', imageUrl: '', initiative: 17, hp: { current: 40, max: 59, temp: 0 }, type: 'npc', disposition: 'hostile', characterId: null },
     { tokenId: 'b', mapId, name: 'Liora', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: 'friendly', characterId: 'c1' },
@@ -87,6 +88,28 @@ it('reloads after the memory is dropped, as a restore does', async () => {
   expect(getState(campaignId).active).toBe(false);
   await loadCombatStates();
   expect(getState(campaignId)).toEqual(fight);
+});
+
+it('keeps a death save owed from a passed turn across a restore, and forgets it with the fight', async () => {
+  setState(campaignId, structuredClone(fight));
+  oweDeathSave(campaignId, 'c1');
+  await flushCombatStates();
+  clearAllState();
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
+  await loadCombatStates();
+  expect(deathSavesOwedNow(campaignId)).toEqual(['c1']);
+  expect(getState(campaignId)).toEqual(fight);
+  clearState(campaignId);
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
+});
+
+it('gives a fight stored before turns had ids a turn id, so its player can end the turn', async () => {
+  const { turnId: _turnId, ...older } = structuredClone(fight);
+  setState(campaignId, older);
+  await flushCombatStates();
+  clearAllState();
+  await loadCombatStates();
+  expect(getState(campaignId)).toEqual({ ...older, turnId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 });
 
 it('stores null when the fight ends, and nothing is read back', async () => {

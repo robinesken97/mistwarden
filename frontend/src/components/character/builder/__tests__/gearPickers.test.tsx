@@ -1,0 +1,42 @@
+// Added for Mistwarden on 2026-12-20.
+/** The creator's two library pickers: Done keeps what was added, Cancel takes back what was added since the dialog opened. Every name is invented. */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import { EquipmentStep, SpellsStep } from '../gearSteps';
+
+const api = vi.hoisted(() => ({ listCampaignItems: vi.fn(), listCampaignSpells: vi.fn(), getCampaignItem: vi.fn(), getCampaignSpell: vi.fn(), getServerConfig: vi.fn() }));
+vi.mock('@/services/api', () => ({ api, default: api }));
+beforeEach(() => {
+  api.listCampaignItems.mockResolvedValue(['Moth Lamp', 'Ironwood Staff'].map((name) => ({ ...EMPTY_STRUCTURE, id: name, name, source: 'custom', kind: 'gear', rarity: null, costCp: 1, weightLb: 1, damage: null, properties: [], armorClass: null, updatedAt: '1' })));
+  api.listCampaignSpells.mockResolvedValue(['Hush Bell', 'Sleet Lance'].map((name) => ({ id: name, name, source: 'custom', level: 0, school: 'Evocation', castingTime: '1 action', range: '60 feet', classes: [], updatedAt: '1' })));
+  api.getServerConfig.mockResolvedValue({});
+});
+
+let now: BuilderState;
+function Step({ what }: { what: 'items' | 'spells' }) {
+  const [state, setState] = useState(emptyBuilderState);
+  now = state;
+  const props = { state, set: (patch: Partial<BuilderState>) => setState((s) => ({ ...s, ...patch })), campaignId: null, prog: undefined, className: '' };
+  return <QueryClientProvider client={new QueryClient()}>{what === 'items' ? <EquipmentStep {...props} background={undefined} /> : <SpellsStep {...props} />}</QueryClientProvider>;
+}
+
+describe.each([['items', 'Add from the Item Library', 'Moth Lamp', 'Ironwood Staff'], ['spells', 'From the Spell Library', 'Hush Bell', 'Sleet Lance']] as const)('the %s picker', (what, opener, first, second) => {
+  it('Done keeps, Cancel takes back', async () => {
+    const press = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+    render(<Step what={what} />);
+    await press(opener);
+    await press(`Add ${first}`);
+    await press('Done');
+    expect(now[what].map((x) => x.name)).toEqual([first]);
+    await press(opener);
+    await press(`Add ${second}`);
+    expect(now[what]).toHaveLength(2);
+    await press('Cancel');
+    expect(now[what].map((x) => x.name)).toEqual([first]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

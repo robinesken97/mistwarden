@@ -339,7 +339,9 @@ describe("the rail's size", () => {
     fireEvent.click(within(rail()).getByRole('button', { name: 'Measure' }));
 
     for (const button of within(rail()).getAllByRole('button')) {
-      expect(classesOf(button)).toEqual(expect.arrayContaining(['size-10', 'pointer-coarse:size-11']));
+      // The card's X is the dialogs' X (CLOSE_BUTTON): 44 px for every pointer.
+      const classes = classesOf(button);
+      expect(classes.includes('size-11') || (classes.includes('size-10') && classes.includes('pointer-coarse:size-11'))).toBe(true);
     }
     for (const row of within(openPopover('Grid')).getAllByRole('button')) {
       expect(classesOf(row)).toEqual(expect.arrayContaining(['min-h-10', 'pointer-coarse:min-h-11']));

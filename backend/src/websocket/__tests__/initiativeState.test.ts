@@ -7,7 +7,7 @@
  * as it is now. No database: the recipient's token list is an input.
  */
 
-import { projectCombatState, sortCombatants, removeCombatants, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
+import { projectCombatState, sortCombatants, removeCombatants, getState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../initiativeState';
 
 const hp = (current: number) => ({ current, max: 10, temp: 0 });
 const entry = (tokenId: string, extra: Partial<CombatantEntry> = {}): CombatantEntry => ({
@@ -123,5 +123,49 @@ describe('removeCombatants', () => {
     setState('c-remove-5', { active: true, round: 1, currentTokenId: 'b', combatants: [combatant('a'), combatant('b'), combatant('c'), combatant('d')] });
     removeCombatants('c-remove-5', (e) => e.tokenId === 'b' || e.tokenId === 'c');
     expect(getState('c-remove-5')).toMatchObject({ round: 1, currentTokenId: 'd' });
+  });
+});
+
+describe('the turn id', () => {
+  const fight = (): CombatState => ({ active: true, round: 1, currentTokenId: 'hero', combatants: [entry('hero'), entry('goblin')], turnId: 'turn-1' });
+
+  it('is new at each turn start', () => {
+    const state = fight();
+    startTurn(state);
+    const first = state.turnId;
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    startTurn(state);
+    expect(state.turnId).not.toBe(first);
+  });
+
+  it('is new when the acting combatant leaves the order, and kept when another does', () => {
+    expect(withoutCombatants(fight(), (c) => c.tokenId === 'hero')?.turnId).not.toBe('turn-1');
+    expect(withoutCombatants(fight(), (c) => c.tokenId === 'goblin')?.turnId).toBe('turn-1');
+  });
+
+  it('is sent to everyone in a fight, and to nobody outside one', () => {
+    const sent = new Map([['hero', token('hero')]]);
+    expect(projectCombatState(fight(), sent, false).turnId).toBe('turn-1');
+    expect(projectCombatState(fight(), new Map(), true).turnId).toBe('turn-1');
+    expect(projectCombatState({ ...fight(), active: false }, sent, true)).not.toHaveProperty('turnId');
+  });
+});
+
+describe('the count of turns begun (server only)', () => {
+  const fight = (): CombatState => ({ active: true, round: 1, currentTokenId: 'hero', combatants: [entry('hero'), entry('goblin')], turnId: 'turn-1' });
+
+  it('counts one per turn the acting combatant begins, an older stored fight reading as none', () => {
+    const state = fight();
+    startTurn(state);
+    startTurn(state);
+    state.currentTokenId = 'goblin';
+    startTurn(state);
+    expect(state.turnsBegun).toEqual({ hero: 2, goblin: 1 });
+  });
+
+  it('is sent to nobody, hidden combatants included', () => {
+    const state = { ...fight(), turnsBegun: { hero: 1, goblin: 3 } };
+    const sent = new Map([['hero', token('hero')]]);
+    for (const isGM of [false, true]) expect(projectCombatState(state, sent, isGM)).not.toHaveProperty('turnsBegun');
   });
 });

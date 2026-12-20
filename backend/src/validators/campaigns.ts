@@ -46,6 +46,8 @@ export const RulesSchema = z.object({
   freeFeatAtLevel1: z.boolean({ error: 'freeFeatAtLevel1 must be true or false' }).optional(),
   multiclassMinimums: z.boolean({ error: 'multiclassMinimums must be true or false' }).optional(),
   encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),
+  unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
+  playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
@@ -181,7 +183,7 @@ export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;
 /** How long a reaction card waits for its holder (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
 export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
-/** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
+/** Where dice are rolled (automation.dice): in the app, or at the table (a save's d20 face is typed in only then, services/combatEvents.ts answerSave). */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });

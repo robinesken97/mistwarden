@@ -18,7 +18,10 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, waitForEvent, expectNoEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState } from '../../websocket/initiativeState';
+import { clearState, getState } from '../../websocket/initiativeState';
+import { clearOffers, endOffer, offerReaction } from '../../services/reactions';
+import { TURN_CARDS_OPEN } from '../../services/combatEvents';
+import { getSocketInstance } from '../../websocket/utils';
 import type { CombatState } from '../../websocket/initiativeState';
 
 jest.setTimeout(60000);
@@ -254,4 +257,36 @@ it('reorders and rolls over REST, a roll for a hidden token reaching no player',
   expect(hidden.status).toBe(200);
   expect(await gmRoll).toMatchObject({ characterName: 'Lurker', secret: true });
   await Promise.all(unseen);
+});
+
+describe('POST /initiative/next while a reaction card of the turn is open', () => {
+  afterEach(() => clearOffers());
+
+  it('is refused; with skipCards the card closes as Skip, its event goes on, and only then the turn passes', async () => {
+    await threeCombatants();
+    expect((await gmRest.post(`${base()}/start`)).status).toBe(200);
+    const turnId = getState(campaignId).turnId!;
+    // An event card of this turn whose event takes a while to go on once closed.
+    // Each close: its choice and the turn it went on in.
+    const closed: Array<{ choice: string; turnId?: string }> = [];
+    await offerReaction(getSocketInstance(), campaignId, null, {
+      kind: 'event', reactorTokenId: GOBLIN, mapId, reactorName: 'Goblin', triggerTokenId: HERO, triggerName: 'Hero', text: 'Hero attacks.', mode: 'auto', eventId: randomUUID(),
+    }, null, async (io, card, choice) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await endOffer(io, card.id, choice, 'dm');
+      closed.push({ choice, turnId: getState(campaignId).turnId });
+      return { ok: true };
+    }, { turnId, turnsBegun: 0 });
+
+    const refused = await gmRest.post(`${base()}/next`);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toBe(TURN_CARDS_OPEN);
+    expect(getState(campaignId).turnId).toBe(turnId);
+    expect((await gmRest.post(`${base()}/next`).send({ skipCards: 'yes' })).status).toBe(400);
+
+    expect((await gmRest.post(`${base()}/next`).send({ skipCards: true })).status).toBe(200);
+    // Closed as Skip, and its event went on in the turn that held it, before the turn passed.
+    expect(closed).toEqual([{ choice: 'skip', turnId }]);
+    expect(getState(campaignId).turnId).not.toBe(turnId);
+  });
 });

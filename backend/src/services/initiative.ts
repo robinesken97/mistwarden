@@ -13,7 +13,8 @@
  * between its own awaits as the handlers did: the caller never hands state in.
  *
  * Who may act is the caller's check: the socket handlers refuse everyone but
- * the GM (and gate a player's own roll), the routes are campaignGM.
+ * the GM (and gate a player's own roll), the routes are campaignGM. endTurn is
+ * the exception: it checks the token's controller itself, as it reads the token.
  */
 
 import { Server } from 'socket.io';
@@ -30,9 +31,9 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { withMagicalDarkness } from './areaZones';
-import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
-import { canReadMap } from './permissions';
+import { canControlToken, canReadMap } from './permissions';
 import {
   getState as getCombatState,
   setState as setCombatState,
@@ -41,6 +42,8 @@ import {
   withoutCombatants,
   projectCombatState,
   deathSaveRolledNow,
+  deathSavesOwedNow,
+  dropDeathSaveOwed,
   getVersion,
   startSend,
   latestSend,
@@ -58,7 +61,10 @@ import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
-import { sheetHpRule } from './sheetHp';
+import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
+import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
+// A cycle (combatEvents.ts imports this file), used at call time only.
+import { turnPassRefusal } from './combatEvents';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -98,11 +104,13 @@ async function recipientsSentToken(
  * which the map's own copy asks too): on a lit map, one in their sight, and
  * on any other map, every one the role filter keeps. The order still lists
  * a combatant out of their sight, so its name and picture stay; its
- * character goes, so the order tells them no more than the map does.
+ * character goes, so the order tells them no more than the map does. Where
+ * the map does send it, an NPC sheet is named only as the map names it
+ * (`sheetIdSent`, services/sheetHp.ts sheetIdsSentTo).
  */
-function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string): CombatantSource[] {
+function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string, sheetIdSent: SheetIdSent): CombatantSource[] {
   if (!map) return [];
-  const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId);
+  const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId, sheetIdSent);
   const sent = new Set(tokensSentTo(map, role, spiritVisible, userId).map((t) => t.id));
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
 }
@@ -170,15 +178,21 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const actingId = savedNow ? state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId : null;
   const acting = actingId ? await prisma.character.findFirst({ where: { id: actingId, campaignId }, select: { id: true, userId: true } }) : null;
   const mayHearSave = acting ? await sheetHpRule(campaignId, [acting], recipients) : null;
+  // A combatant's sheet named to a player as the map names it (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens) : []);
+  // A death save still owed from a passed turn: the GM is told of every one, a player of their own characters' only.
+  const owed = deathSavesOwedNow(campaignId);
+  const owners = owed.length ? await prisma.character.findMany({ where: { id: { in: owed }, campaignId }, select: { id: true, userId: true } }) : [];
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets));
+      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets, owed));
       continue;
     }
     if (!r.userId) continue;
-    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets));
+    const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
+    const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
+    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
   }
 }
 
@@ -284,7 +298,7 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign));
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign), deathSavesOwedNow(campaignId));
 }
 
 /** Add a token to the combatant list. */
@@ -647,17 +661,32 @@ export async function reorderCombatants(io: Server, actor: InitiativeActor, data
   return { ok: true };
 }
 
-/** Begin combat: round 1, the first combatant acting. */
-export async function startCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/**
+ * Begin combat: round 1, the first combatant acting. `surprised`, where sent, names the combatants that are surprised
+ * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
+ * token card stand. Under the campaign's 2024 surprise rule every mark is taken off: that rule skips no turn.
+ */
+export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[] } = {}): Promise<InitiativeOutcome> {
+  if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
+  const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+
+  // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
   if (state.combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
-
+  // Under the 2024 rule every mark goes, so one set before the rule was switched cannot come back with it.
+  if (data.surprised !== undefined || !skips) {
+    const surprised = new Set(skips ? data.surprised : []);
+    for (const c of state.combatants) {
+      if (surprised.has(c.tokenId)) c.surprised = true;
+      else delete c.surprised;
+    }
+  }
   state.active = true;
   state.round = 1;
   state.currentTokenId = state.combatants[0].tokenId;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
-  setCombatState(actor.campaignId, state);
+  setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
@@ -667,10 +696,22 @@ export async function startCombat(io: Server, actor: InitiativeActor): Promise<I
   return { ok: true };
 }
 
-/** Pass the turn to the next combatant, or round to the top of the order in a new round. */
-export async function nextTurn(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/** What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `quiet` for a turn passed over at once: no surprise line, its death save owed. */
+interface TurnPass { turnId?: string; quiet?: boolean }
+
+/**
+ * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
+ * after the last one. The GM's Next and Next round and a player's End turn all come here, so each runs the same hooks: the turn's end (effects' turnEnd hooks and repeat saves, the surprise mark
+ * off), the next turn's start (its economy, the reaction with it, cleared; turnStart hooks; the round's clocks when the
+ * round wraps), the surprise and death save prompts.
+ *
+ * `turnId` names the turn to end: where it is no longer the turn now (sent twice, or after the turn passed) nothing
+ * passes and `advanced` is false. The check and the pass are one step, with nothing awaited between them.
+ */
+async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
+  if (pass.turnId !== undefined && pass.turnId !== state.turnId) return { ok: true, advanced: false };
 
   const { currentTokenId: prev, round: roundBefore } = state;
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
@@ -685,14 +726,87 @@ export async function nextTurn(io: Server, actor: InitiativeActor): Promise<Init
   }
 
   setCombatState(actor.campaignId, startTurn(state));
+  // Its own turn asks for its death save: one owed from a turn passed over earlier lapses.
+  dropDeathSaveOwed(actor.campaignId, state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId);
   // The turn that ended was the surprised combatant's first: its surprise is over (services/surprise.ts).
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev, next: state.currentTokenId, roundWrapped: state.round > roundBefore });
-  await promptSurprise(io, actor.campaignId);
-  await promptDeathSave(io, actor.campaignId);
+  // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
+  if (!pass.quiet) await promptSurprise(io, actor.campaignId);
+  // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
+  await promptDeathSave(io, actor.campaignId, pass.quiet === true);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
-  return { ok: true };
+  return { ok: true, advanced: true };
+}
+
+/**
+ * Why the turn `turnId` names may not pass now (combatEvents.ts turnPassRefusal: a reaction card of it is open; the
+ * GM's `skipCards` closes those as Skip). Null where it may, or where it is no longer the turn now: passTurn then passes nothing.
+ */
+async function cardsRefusal(actor: InitiativeActor, turnId: string | undefined, skipCards: boolean | undefined): Promise<string | null> {
+  if (turnId !== undefined && turnId !== getCombatState(actor.campaignId).turnId) return null;
+  return turnPassRefusal(actor, skipCards === true);
+}
+
+/**
+ * Pass the turn to the next combatant, or round to the top of the order in a new round. With `turnId`, only while
+ * that turn is the one now: a double click passes one turn. Refused while a reaction card of the turn is open, unless `skipCards`.
+ */
+export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  const open = await cardsRefusal(actor, data.turnId, data.skipCards);
+  if (open) return refuse(409, open);
+  return passTurn(io, actor, { turnId: data.turnId });
+}
+
+/**
+ * The GM's Next round: the turns left in this round pass one after another, each as Next passes it (its turn-end and
+ * turn-start hooks, its round clocks, a surprise ending with it), with no surprise line for a turn passed over, and the
+ * next round starts at the top of the order. A dying character's turn passed over still owes its death save: prompted,
+ * and taken after that turn (initiativeState.ts oweDeathSave). On the last combatant it is Next. A turn passed by someone else meanwhile
+ * stops it where that left the order.
+ */
+export async function nextRound(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  // The turn now ends first: refused, as Next is, while a reaction card of it is open.
+  const open = await cardsRefusal(actor, data.turnId, data.skipCards);
+  if (open) return refuse(409, open);
+  const start = getCombatState(actor.campaignId);
+  if (!start.active || start.combatants.length === 0) return refuse(409, 'Combat is not active');
+  if (data.turnId !== undefined && data.turnId !== start.turnId) return { ok: true, advanced: false };
+  const roundBefore = start.round;
+  let turnId = start.turnId;
+  for (let passes = 0; passes <= start.combatants.length; passes += 1) {
+    // Read and passed in one step: passTurn reads the same state before it awaits anything.
+    const now = getCombatState(actor.campaignId);
+    const at = now.combatants.findIndex((c) => c.tokenId === now.currentTokenId);
+    const wraps = at === -1 || at >= now.combatants.length - 1;
+    const outcome = await passTurn(io, actor, { turnId, quiet: !wraps });
+    if (!outcome.ok || !outcome.advanced) return passes === 0 ? outcome : { ok: true, advanced: true };
+    const after = getCombatState(actor.campaignId);
+    if (!after.active || after.round > roundBefore) break;
+    turnId = after.turnId;
+  }
+  return { ok: true, advanced: true };
+}
+
+/**
+ * A combatant's own End turn: allowed to the GM, and to the player who controls the token whose turn it is
+ * (canControlToken, as for moving it). `turnId` is the turn the client saw: once it has passed, the request ends
+ * nothing (`advanced` false), so a second tap or a late request never ends the next combatant's turn.
+ */
+export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+  const state = getCombatState(actor.campaignId);
+  if (!state.active) return refuse(409, 'Combat is not active');
+  if (state.turnId !== data.turnId || state.currentTokenId !== data.tokenId) return { ok: true, advanced: false };
+  if (actor.role !== 'GM') {
+    const entry = state.combatants.find((c) => c.tokenId === data.tokenId);
+    const token = entry ? (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
+    if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse(403, 'You can only end your own turn');
+  }
+  const open = await cardsRefusal(actor, data.turnId, data.skipCards);
+  if (open) return refuse(409, open);
+  // Checked again in the pass itself: the turn may have passed while the token was read.
+  return passTurn(io, actor, { turnId: data.turnId });
 }
 
 /** End combat and clear the order. */

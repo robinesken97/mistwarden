@@ -19,7 +19,7 @@
  * come before this table (spellEffectFor): that is where a book's spells go.
  */
 
-import { DAMAGE_TYPES, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
+import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
 import { castSpellEffect } from './upcast';
 
@@ -69,10 +69,56 @@ const enlargeReduce = (change: (typeof SIZE_CHANGES)[number]): Effect => {
   };
 };
 
+/**
+ * Blindness/Deafness: "You can blind or deafen a foe", named "Blindness/Deafness (blinded)". 1 minute, no concentration;
+ * "at the end of each of its turns, the target can make a Constitution saving throw. On a success, the spell ends."
+ * More targets for a higher slot are the caster's to pick.
+ */
+const SENSE_LOSSES = ['blinded', 'deafened'] as const;
+const blindnessDeafness = (condition: (typeof SENSE_LOSSES)[number]): Effect => ({
+  name: `Blindness/Deafness (${condition})`, source: { kind: 'spell', name: 'Blindness/Deafness' }, duration: { rounds: 10 }, tone: 'harmful',
+  modifiers: [{ kind: 'condition', condition }],
+  hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 'sourceSpellDC' }, onSuccess: 'end' } }],
+});
+
+/**
+ * Bestow Curse, its first option: disadvantage on checks and saves with one ability, named "Bestow Curse (Wisdom)".
+ * Up to 1 minute, concentration; a 4th-level slot makes it 10 minutes, 5th 8 hours, 7th 24 hours (rounds upcast).
+ * From a 5th-level slot it needs no concentration: the Apply effect dialog's switch. The 9th-level "until dispelled",
+ * and the other options (disadvantage against the caster only, the wasted turn, the caster's extra 1d8 necrotic), are the table's.
+ */
+const CURSE_ABILITIES: ReadonlyArray<{ name: string; ability: AbilityKey }> = [
+  { name: 'Strength', ability: 'str' }, { name: 'Dexterity', ability: 'dex' }, { name: 'Constitution', ability: 'con' },
+  { name: 'Intelligence', ability: 'int' }, { name: 'Wisdom', ability: 'wis' }, { name: 'Charisma', ability: 'cha' },
+];
+const bestowCurse = ({ name, ability }: (typeof CURSE_ABILITIES)[number]): Effect => ({
+  name: `Bestow Curse (${name})`, source: { kind: 'spell', name: 'Bestow Curse' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+  modifiers: [{ kind: 'roll', on: { kind: 'check', ability }, mode: 'dis' }, { kind: 'roll', on: { kind: 'save', ability }, mode: 'dis' }],
+  upcast: { base: 3, rounds: [{ from: 4, rounds: 100 }, { from: 5, rounds: 4800 }, { from: 7, rounds: 14400 }] },
+});
+
+/**
+ * Fire Shield: "The warm shield grants you resistance to cold damage, and the chill shield grants you resistance to fire damage",
+ * named "Fire Shield (warm)". 10 minutes, no concentration. The 2d8 back at a creature within 5 feet that hits with a melee
+ * attack, and the light it sheds, are the table's.
+ */
+const FIRE_SHIELDS: ReadonlyArray<{ kind: 'warm' | 'chill'; resists: DamageType }> = [{ kind: 'warm', resists: 'cold' }, { kind: 'chill', resists: 'fire' }];
+const fireShield = ({ kind, resists }: (typeof FIRE_SHIELDS)[number]): Effect => ({
+  name: `Fire Shield (${kind})`, source: { kind: 'spell', name: 'Fire Shield' }, duration: { rounds: 100 }, tone: 'beneficial',
+  modifiers: [{ kind: 'resist', damage: [resists], level: 'resistance' }],
+});
+
+/** "At the end of each of its turns, the target can make another <ability> saving throw. On a success, the spell ends": the repeat save. */
+const saveEnds = (ability: AbilityKey): NonNullable<Effect['hooks']>[number] => ({ at: 'turnEnd', of: 'target', action: { save: { ability, dc: 'sourceSpellDC' }, onSuccess: 'end' } });
+const said = (at: 'turnStart' | 'turnEnd', of: 'target' | 'source', prompt: string): NonNullable<Effect['hooks']>[number] => ({ at, of, action: { prompt } });
+
 const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   ...Object.fromEntries(ENERGY_TYPES.map((type) => [`protection from energy (${type})`, protectionFromEnergy(type)])),
   ...Object.fromEntries(ENHANCEMENTS.map((e) => [`enhance ability (${e.name.toLowerCase()})`, enhanceAbility(e)])),
   ...Object.fromEntries(SIZE_CHANGES.map((change) => [`enlarge/reduce (${change})`, enlargeReduce(change)])),
+  ...Object.fromEntries(SENSE_LOSSES.map((c) => [`blindness/deafness (${c})`, blindnessDeafness(c)])),
+  ...Object.fromEntries(CURSE_ABILITIES.map((c) => [`bestow curse (${c.name.toLowerCase()})`, bestowCurse(c)])),
+  ...Object.fromEntries(FIRE_SHIELDS.map((f) => [`fire shield (${f.kind})`, fireShield(f)])),
   // "1d4 + 4 temporary hit points for the duration" (1 hour).
   'false life': {
     name: 'False Life', source: { kind: 'spell', name: 'False Life' }, duration: { rounds: 600 },
@@ -157,7 +203,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // and one attack a turn; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
   slow: {
     name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
-    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }],
+    modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }, { kind: 'noReactions' }],
     hooks: [
       { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
       { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
@@ -303,10 +349,220 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Warding Bond', source: { kind: 'spell', name: 'Warding Bond' }, duration: { rounds: 600 },
     modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }, { kind: 'bonus', target: 'save.all', amount: 1 }, { kind: 'resist', damage: [...DAMAGE_TYPES], level: 'resistance' }],
   },
+  // --- Conditions on a failed save (the save on the cast is the spell row's `saveAbility`; who failed is the caster's to pick). ---
+  // Paralyzed; "at the end of each of its turns, the target can make another Wisdom saving throw". Up to 1 minute, concentration.
+  // Hold Person: humanoids only; Hold Monster: not undead. More targets for a higher slot are the caster's to pick.
+  'hold person': {
+    name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
+    hooks: [saveEnds('wis')],
+  },
+  'hold monster': {
+    name: 'Hold Monster', source: { kind: 'spell', name: 'Hold Monster' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
+    hooks: [saveEnds('wis')],
+  },
+  // Attack rolls against an outlined creature have advantage if the attacker can see it, and it gains nothing from being invisible.
+  // Up to 1 minute, concentration. The dim light it sheds is the area preset's (spellAreaPresets.ts tokenLight).
+  // shortcut: advantage on every attack against it; no roll context says whether the attacker sees the target, so a blinded attacker's is the GM's to take off.
+  'faerie fire': {
+    name: 'Faerie Fire', source: { kind: 'spell', name: 'Faerie Fire' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }],
+  },
+  // Unconscious for 1 minute, no save: the hit point pool (5d8, +2d8 a slot level) is the spell row's `hpPool`, who falls the caster's
+  // to pick. Waking on damage, or when shaken awake with an action, is the GM's to end.
+  sleep: {
+    name: 'Sleep', source: { kind: 'spell', name: 'Sleep' }, duration: { rounds: 10 }, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'unconscious' }],
+  },
+  // Frightened; it drops what it holds, and dashes away from the caster each turn. A save "if it ends its turn where it has no line
+  // of sight to you" only: said, not rolled. Up to 1 minute, concentration.
+  fear: {
+    name: 'Fear', source: { kind: 'spell', name: 'Fear' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'frightened' }],
+    hooks: [
+      said('turnStart', 'target', 'Fear: take the Dash action and move away from the caster by the safest route, unless there is nowhere to go'),
+      said('turnEnd', 'target', 'Fear: if you end this turn with no line of sight to the caster, make a Wisdom save against the spell; on a success it ends for you'),
+    ],
+  },
+  // Charmed, and while charmed incapacitated with a speed of 0. Up to 1 minute, concentration. It ends for a creature that takes
+  // damage or is shaken out of it with an action: the GM's to end.
+  'hypnotic pattern': {
+    name: 'Hypnotic Pattern', source: { kind: 'spell', name: 'Hypnotic Pattern' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'charmed' }, { kind: 'condition', condition: 'incapacitated' }, { kind: 'speedScale', factor: 0 }],
+  },
+  // Put on a holder that took the damage, failed its Constitution save and kept the object: disadvantage on attack rolls and ability
+  // checks "until the start of your next turn", one round on the caster's clock. The 2d8 fire (1d8 more a slot level above 2nd) is the
+  // spell row's; the caster's bonus action deals it again on each later turn of the spell (up to 1 minute, concentration), and the GM
+  // puts this on again after each such failed save. No turn hook: it would end before the caster's turn starts.
+  'heat metal': {
+    name: 'Heat Metal', source: { kind: 'spell', name: 'Heat Metal' }, duration: { rounds: 1 }, tone: 'harmful',
+    modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'check' }, mode: 'dis' }],
+  },
+  // Disadvantage on Wisdom (Perception) checks to notice anyone other than the caster. 1 minute, no concentration.
+  // shortcut: every Perception check, as no roll says whom it looks for; it ends early once the target can't hear the caster (the GM's).
+  enthrall: {
+    name: 'Enthrall', source: { kind: 'spell', name: 'Enthrall' }, duration: { rounds: 10 }, tone: 'harmful',
+    modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'wis', skill: 'perception' }, mode: 'dis' }],
+  },
+  // Prone and incapacitated, unable to stand. Up to 1 minute, concentration; a Wisdom save at the end of each of its turns (and with
+  // advantage each time it takes damage: the table's to roll). Prone comes off with the effect, the stand-up cost is the table's.
+  'hideous laughter': {
+    name: 'Hideous Laughter', source: { kind: 'spell', name: 'Hideous Laughter' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'prone' }, { kind: 'condition', condition: 'incapacitated' }],
+    hooks: [saveEnds('wis')],
+  },
+  // Restrained by the plants or the strands; its action buys a Strength check against the caster's spell save DC to break free.
+  // Entangle: up to 1 minute; Web: up to 1 hour; both concentration. The difficult terrain is the area preset's.
+  entangle: {
+    name: 'Entangle', source: { kind: 'spell', name: 'Entangle' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    hooks: [said('turnStart', 'target', 'Entangle: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+  },
+  web: {
+    name: 'Web', source: { kind: 'spell', name: 'Web' }, duration: { rounds: 600 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    hooks: [said('turnStart', 'target', 'Web: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+  },
+  // No reactions, and a d10 at the start of each turn decides what it does; a Wisdom save at the end of each turn ends it.
+  // Up to 1 minute, concentration.
+  confusion: {
+    name: 'Confusion', source: { kind: 'spell', name: 'Confusion' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'noReactions' }],
+    hooks: [
+      said('turnStart', 'target', 'Confusion: no reactions. Roll a d10: 1 move in a random direction, no action; 2-6 no move, no action; 7-8 melee attack a random creature in reach (else nothing); 9-10 act and move as you like'),
+      saveEnds('wis'),
+    ],
+  },
+  // Frightened; at the end of each of its turns a Wisdom save: a success ends it, a failure deals 4d10 psychic (said, not dealt).
+  // Phantasmal Killer: up to 1 minute, concentration, 1d10 more per slot level above 4th. Weird: the same, to each creature it picks.
+  // The damage is said as the turn starts, while the effect still holds: a prompt after the save would be said after a success too
+  // (services/effectClock.ts runs each hook on its own), and a damage hook would deal it on a success.
+  'phantasmal killer': {
+    name: 'Phantasmal Killer', source: { kind: 'spell', name: 'Phantasmal Killer' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'frightened' }],
+    hooks: [said('turnStart', 'target', 'Phantasmal Killer: if your Wisdom save at the end of this turn fails, take 4d10 psychic damage (1d10 more per slot level above 4th)'), saveEnds('wis')],
+  },
+  weird: {
+    name: 'Weird', source: { kind: 'spell', name: 'Weird' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'frightened' }],
+    hooks: [said('turnStart', 'target', 'Weird: if your Wisdom save at the end of this turn fails, take 4d10 psychic damage'), saveEnds('wis')],
+  },
+  // Dances in place: no movement, disadvantage on Dexterity saves and attack rolls, attacks against it with advantage. Its action
+  // buys a Wisdom save that ends it. Up to 1 minute, concentration. A creature that can't be charmed is immune (the GM's).
+  'irresistible dance': {
+    name: 'Irresistible Dance', source: { kind: 'spell', name: 'Irresistible Dance' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [
+      { kind: 'speedScale', factor: 0 },
+      { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'dis' },
+      { kind: 'roll', on: { kind: 'attack' }, mode: 'dis' },
+      { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' },
+    ],
+    hooks: [said('turnStart', 'target', 'Irresistible Dance: you may use your action for a Wisdom save against the spell; on a success it ends')],
+  },
+  // Restrained as its flesh hardens; a Constitution save at the end of each of its turns, three successes end it and three failures
+  // petrify it for the rest of the duration (counted by the table). Up to 1 minute, concentration.
+  'flesh to stone': {
+    name: 'Flesh to Stone', source: { kind: 'spell', name: 'Flesh to Stone' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    hooks: [said('turnEnd', 'target', 'Flesh to Stone: make a Constitution save. Three successes end it; three failures turn you to stone (petrified) until the spell ends')],
+  },
+  // Stunned, no save on the cast (150 hit points or fewer: the GM's to check); a Constitution save at the end of each of its turns ends it.
+  // The spell is instantaneous: the effect lasts until that save, no clock.
+  'power word stun': {
+    name: 'Power Word Stun', source: { kind: 'spell', name: 'Power Word Stun' }, duration: { until: 'manual' }, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'stunned' }],
+    hooks: [saveEnds('con')],
+  },
+  // Blinded for 1 minute on a failed Constitution save (the 12d6 radiant are the spell row's); a Constitution save at the end of
+  // each of its turns ends the blindness. Instantaneous spell: no concentration.
+  sunburst: {
+    name: 'Sunburst', source: { kind: 'spell', name: 'Sunburst' }, duration: { rounds: 10 }, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'blinded' }],
+    hooks: [saveEnds('con')],
+  },
+  // The caster is invisible while an illusory double acts for it. Up to 1 hour, concentration; the invisibility ending on an attack
+  // or a spell is the player's to end. Put it on the caster.
+  mislead: {
+    name: 'Mislead', source: { kind: 'spell', name: 'Mislead' }, duration: { rounds: 600 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'condition', condition: 'invisible' }],
+  },
+  // --- Buffs ---
+  // A misty form: a flying speed of 10 feet, resistance to nonmagical damage, advantage on Strength, Dexterity and Constitution saves.
+  // Up to 1 hour, concentration. That it can't attack, cast, talk or fall, and moves only by flying, is the table's.
+  'gaseous form': {
+    name: 'Gaseous Form', source: { kind: 'spell', name: 'Gaseous Form' }, duration: { rounds: 600 }, concentration: true, tone: 'beneficial',
+    modifiers: [
+      { kind: 'set', target: 'speed.fly', value: 10 },
+      { kind: 'resist', damage: [...DAMAGE_TYPES], level: 'resistance', nonmagical: true },
+      { kind: 'roll', on: { kind: 'save', ability: 'str' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' },
+      { kind: 'roll', on: { kind: 'save', ability: 'con' }, mode: 'adv' },
+    ],
+  },
+  // +10 to Dexterity (Stealth) checks for the caster and each creature within 30 feet of it. Up to 1 hour, concentration.
+  // Put it on each creature in reach; one that leaves the 30 feet is the GM's to take it off. Not tracked by magic: the table's.
+  'pass without trace': {
+    name: 'Pass without Trace', source: { kind: 'spell', name: 'Pass without Trace' }, duration: { rounds: 600 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'bonus', target: 'skill.stealth', amount: 10 }],
+  },
+  // Immune to poison (damage and the poisoned condition) and to being frightened, advantage on Wisdom saves, for 24 hours.
+  // The 2d10 more to the hit point maximum (and as many hit points) is the caster's to roll and add by hand.
+  "heroes' feast": {
+    name: "Heroes' Feast", source: { kind: 'spell', name: "Heroes' Feast" }, duration: { rounds: 14400 }, tone: 'beneficial',
+    modifiers: [
+      { kind: 'resist', damage: ['poison'], level: 'immunity' },
+      { kind: 'conditionImmunity', conditions: ['frightened', 'poisoned'] },
+      { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'adv' },
+    ],
+  },
+  // Advantage on all saving throws, and disadvantage on attack rolls against the creature, within 30 feet of the caster.
+  // Up to 1 minute, concentration. Put it on each creature the caster picks; a fiend or undead blinded on a melee hit is the table's.
+  'holy aura': {
+    name: 'Holy Aura', source: { kind: 'spell', name: 'Holy Aura' }, duration: { rounds: 10 }, concentration: true, tone: 'beneficial',
+    modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv' }, { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
+  },
+  // --- Movement ---
+  // On a hit, "its speed is reduced by 10 feet until the start of your next turn": every speed it has, one round on the caster's clock.
+  // The damage is the spell row's. A bonus counts only on a speed the creature has, and never below 0 (fifthEdition.ts fifthEditionOtherSpeeds).
+  // shortcut: a speed equal to the walking speed (`asWalk`, Spider Climb) loses the 10 feet twice, once through the walking speed; the GM's to set right.
+  'ray of frost': {
+    name: 'Ray of Frost', source: { kind: 'spell', name: 'Ray of Frost' }, duration: { rounds: 1 }, tone: 'harmful',
+    modifiers: SPEED_KINDS.map((kind) => ({ kind: 'bonus' as const, target: `speed.${kind}` as const, amount: -10 })),
+  },
+  // Rises up to 20 feet and hangs there; moves only by pushing or pulling against something fixed, as if climbing. Up to 10 minutes,
+  // concentration. A marker: the height is the token's, the caster's 20-foot change each turn is said to the caster; the fall when it ends is the table's.
+  levitate: {
+    name: 'Levitate', source: { kind: 'spell', name: 'Levitate' }, duration: { rounds: 100 }, concentration: true,
+    modifiers: [],
+    hooks: [said('turnStart', 'source', 'Levitate: you may raise or lower the target by up to 20 feet this turn')],
+  },
+  // Markers: what they allow is the table's to tell; the clock is theirs. Water Breathing: breathe underwater, 24 hours.
+  // Water Walk: walk across any liquid as if it were solid ground, 1 hour. Neither needs concentration.
+  'water breathing': {
+    name: 'Water Breathing', source: { kind: 'spell', name: 'Water Breathing' }, duration: { rounds: 14400 }, tone: 'beneficial',
+    modifiers: [],
+  },
+  'water walk': {
+    name: 'Water Walk', source: { kind: 'spell', name: 'Water Walk' }, duration: { rounds: 600 }, tone: 'beneficial',
+    modifiers: [],
+  },
 };
 
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
+
+/**
+ * The effects an SRD spell of several choices comes in, by the spell's own name ("Blindness/Deafness": blinded, deafened;
+ * "Bestow Curse": one per ability): each one's table key, for spellEffectFor, and its words ("blinded"). None for a spell
+ * of one effect. The Apply effect dialog offers them.
+ */
+export function srdSpellVariants(name: string): Array<{ key: string; label: string }> {
+  const base = `${name.trim().toLowerCase()} (`;
+  return Object.entries(SRD_SPELL_EFFECTS)
+    .filter(([key]) => key.startsWith(base))
+    .map(([key, effect]) => ({ key, label: effect.name.slice(effect.name.lastIndexOf('(') + 1, -1) }));
+}
 
 /** The effect an SRD spell puts on its targets, as a fresh copy, or undefined for a spell the table lacks. */
 export function srdSpellEffect(name: string): Effect | undefined {

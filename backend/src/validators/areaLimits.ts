@@ -46,8 +46,9 @@ export type AreaKind = (typeof AREA_KINDS)[number];
  * When an area's dice are dealt (services/areaZones.ts):
  * - `enter`: on entering it and at the start of a turn inside (Cloudkill, Spirit Guardians);
  * - `moved`: for every 5 feet a creature travels inside it, counted along its path (Spike Growth);
- * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square, and to one it is rammed
- *   into as it is moved (Flaming Sphere).
+ * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square (the one its anchor lies in: the area
+ *   stands in a square, drawn as the square's sphere with its reach round it, utils/areaGeometry.ts turnEndStand), and to one it is
+ *   rammed into as it is moved (Flaming Sphere).
  */
 export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd'] as const;
 export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
@@ -55,6 +56,14 @@ export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
 /** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
 export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
+
+/**
+ * What sets a trigger off (Glyph of Warding: "a creature entering the glyph's area or another creature opening the
+ * warded object"): `enter`, a creature moving in; `door`, its door (`triggerDoorId`) opened; `manual`, the GM,
+ * for a chest or a book opened, which the map does not know of.
+ */
+export const TRIGGER_ON = ['enter', 'door', 'manual'] as const;
+export type TriggerOn = (typeof TRIGGER_ON)[number];
 
 export const AREA_LIMITS = {
   /**
@@ -81,4 +90,15 @@ export const AREA_LIMITS = {
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,
   maxMovementCost: 4,
+  /**
+   * The spell level a trigger may hold (Glyph of Warding's spell glyph): 3rd
+   * or lower, or up to the level of a higher slot the glyph is cast with.
+   */
+  minStoredSpellLevel: 1,
+  maxStoredSpellLevel: 3,
+  /** The slot a spell glyph is cast with, above the 3rd level it holds a spell of anyway. */
+  minGlyphSlotLevel: 3,
+  maxGlyphSlotLevel: 9,
+  /** Characters in the name of the spell a trigger holds. */
+  maxStoredSpellNameLength: 60,
 } as const;

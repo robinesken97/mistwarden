@@ -16,6 +16,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
 import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Campaign, type CampaignMap, type Token } from '@/types';
 import { api } from '@/services/api';
+import { TURN_CARDS_OPEN } from '@/services/socket';
 import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -152,7 +153,10 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
 // ── The table ────────────────────────────────────────────
 
 /** A socket that is never connected: it answers every call and sends nothing. */
-const SOCKET = new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : () => undefined) });
+const SOCKET = new Proxy({}, {
+  // ?open=skip: the server refuses every pass because a reaction card of the turn is open, which opens the GM's Skip and pass dialog.
+  get: (_t, key) => (key === 'then' ? undefined : key === 'emitInitiativeNext' && OPEN === 'skip' ? () => Promise.resolve({ ok: false, error: TURN_CARDS_OPEN }) : () => undefined),
+});
 
 export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, activeSession = null, tokens = TOKENS, mapOverrides = {} }: {
   children: ReactNode; gm?: boolean; status?: CampaignStatus; activeSession?: { id: string; sessionNumber: number; startedAt: string } | null; tokens?: Token[]; mapOverrides?: Partial<CampaignMap>;

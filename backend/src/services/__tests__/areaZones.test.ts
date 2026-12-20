@@ -5,7 +5,7 @@
  */
 
 import type { MapArea } from '@prisma/client';
-import { sideOf, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
+import { fireWalls, firstEntry, isBurningSide, sideOf, turnKey, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
 import { areaWalls, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { Token } from '../../websocket/shared';
@@ -22,6 +22,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
   exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'none',
   damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
   triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 
@@ -39,6 +40,15 @@ describe('a zone effect', () => {
       .toEqual({ name: 'Spirit Guardians', source: { kind: 'area', name: 'Spirit Guardians', id: 'sg' }, modifiers: [], tone: 'harmful' });
     expect(zoneEffect(area({ effect: 'none', damage: '5d8' }), 0)?.tone).toBe('harmful');
     expect(zoneEffect(area({ effect: 'slowed' }), 0)?.name).toBe('Slowed');
+  });
+
+  it('never gives a condition (a combat event puts those on, so none is doubled), for any area effect', () => {
+    for (const effect of ['none', 'slowed', 'damage', 'difficult', 'heavilyObscured', 'magicalDarkness', 'protection', 'courage', 'light', 'dimLight'] as const) {
+      for (const damage of [null, '5d8']) {
+        const row = zoneEffect(area({ effect, damage }), 2);
+        expect(row?.modifiers.filter((m) => m.kind === 'condition') ?? []).toEqual([]);
+      }
+    }
   });
 
   it('is a bonus to every save for Aura of Protection', () => {
@@ -106,5 +116,66 @@ describe('the walls a line area makes', () => {
     expect(areaWalls([wall], frame)).toEqual([{ id: 'w', x1: 100, y1: 100, x2: 400, y2: 100, blocksSight: true, blocksMovement: false }]);
     expect(areaWalls([{ ...wall, blocksSight: false }], frame)).toEqual([]);
     expect(areaWalls([{ ...wall, shape: 'sphere', widthFt: null }], frame)).toEqual([]);
+  });
+});
+
+describe('the turn a zone meets a creature in on entering', () => {
+  const fight = { active: true, round: 2, currentTokenId: 'orc', turnsBegun: { orc: 2 }, turnId: 't1' };
+
+  it('is the turn id, round, whose turn it is and that creature\'s turns begun; none outside a fight or before its first turn', () => {
+    expect(turnKey(fight)).toBe('t1|2|orc|2');
+    expect(turnKey({ ...fight, turnsBegun: { orc: 3 } })).not.toBe(turnKey(fight));
+    expect(turnKey({ ...fight, turnsBegun: undefined, turnId: undefined })).toBe('|2|orc|0');
+    // A new fight whose first turn has the same round, creature and count is a new turn: its id is new.
+    expect(turnKey({ ...fight, turnId: 't2' })).not.toBe(turnKey(fight));
+    expect(turnKey({ ...fight, active: false })).toBeNull();
+    expect(turnKey({ ...fight, currentTokenId: null })).toBeNull();
+  });
+
+  it('meets each creature once per area and turn, and again on a new turn; always without a turn', () => {
+    expect(firstEntry('c-once', 't1', 'moonbeam', 'orc')).toBe(true);
+    expect(firstEntry('c-once', 't1', 'moonbeam', 'orc')).toBe(false);
+    expect(firstEntry('c-once', 't1', 'moonbeam', 'goblin')).toBe(true);
+    expect(firstEntry('c-once', 't1', 'guardians', 'orc')).toBe(true);
+    expect(firstEntry('c-other', 't1', 'moonbeam', 'orc')).toBe(true);
+    expect(firstEntry('c-once', 't2', 'moonbeam', 'orc')).toBe(true);
+    expect(firstEntry('c-once', null, 'moonbeam', 'orc')).toBe(true);
+    expect(firstEntry('c-once', null, 'moonbeam', 'orc')).toBe(true);
+  });
+});
+
+describe('a Wall of Fire as stored: a line and its burning side', () => {
+  const wall = (over: Partial<MapArea> = {}) => area({ id: 'w1', shape: 'line', anchorX: 200, anchorY: 475, sizeFt: 60, widthFt: 5, label: 'Wall of Fire', spellId: 's1', damage: '5d8', ...over });
+  const side = (over: Partial<MapArea> = {}) => area({ id: 'b1', kind: 'trigger', shape: 'line', anchorX: 200, anchorY: 550, sizeFt: 60, widthFt: 10, label: 'Wall of Fire (burning side)', spellId: 's1', damage: '5d8', onceOnly: false, ...over });
+
+  it('tells a burning side by its label, a trigger only', () => {
+    expect(isBurningSide(side())).toBe(true);
+    expect(isBurningSide(side({ kind: 'area' }))).toBe(false);
+    expect(isBurningSide(area({ kind: 'trigger', label: 'Glyph of Warding' }))).toBe(false);
+  });
+
+  it('pairs a side with its wall: same spell, aim and length, the nearest where two match', () => {
+    const far = wall({ id: 'w2', anchorY: 900 });
+    expect(fireWalls([far, wall(), side()], frame)).toEqual([{ side: side(), wall: wall() }]);
+    expect(fireWalls([wall({ spellId: 's2' }), side()], frame)).toEqual([{ side: side(), wall: undefined }]);
+    expect(fireWalls([wall({ angle: 1 }), side()], frame)[0].wall).toBeUndefined();
+    expect(fireWalls([wall({ concentrationOf: 'c1' }), side()], frame)[0].wall).toBeUndefined();
+  });
+
+  it('pairs one to one, by where each wall\'s side would stand: two parallel walls 10 ft apart keep their own sides', () => {
+    // Wall B runs 10 ft behind wall A, so A's side stands nearer B's anchor than A's: the anchors alone would mispair them.
+    const a = wall();
+    const b = wall({ id: 'w2', anchorY: 575 });
+    const sideA = side();
+    const sideB = side({ id: 'b2', anchorY: 650 });
+    expect(fireWalls([b, a, sideA, sideB], frame).map((p) => [p.side.id, p.wall?.id])).toEqual([['b1', 'w1'], ['b2', 'w2']]);
+    // Two sides for one wall: the other has none.
+    expect(fireWalls([a, sideA, side({ id: 'b3', anchorY: 560 })], frame).map((p) => [p.side.id, p.wall?.id])).toEqual([['b1', 'w1'], ['b3', undefined]]);
+  });
+
+  it('reads a long label cut to fit, as the page cuts it, and a wall with none as "Wall"', () => {
+    const long = 'A'.repeat(60);
+    expect(fireWalls([wall({ label: long }), side({ label: `${long.slice(0, 45)} (burning side)` })], frame)[0].wall?.id).toBe('w1');
+    expect(fireWalls([wall({ label: null }), side({ label: 'Wall (burning side)' })], frame)[0].wall?.id).toBe('w1');
   });
 });

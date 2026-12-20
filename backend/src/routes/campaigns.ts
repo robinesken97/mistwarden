@@ -9,6 +9,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
+import { resendEffects } from '../services/effects';
 import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
@@ -27,6 +28,7 @@ import {
 } from '../services/initiative';
 import { ChatMessageSchema, CHAT_CONTENT_REFUSAL } from '../validators/chat';
 import { DiceRollSchema } from '../validators/dice';
+import { InitiativePassSchema } from '../validators/initiative';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from '../services/campaignExporter';
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
@@ -48,7 +50,7 @@ import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
+import { messagesVisibleTo, rollAsSentTo, rollSheet, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -748,6 +750,7 @@ export interface CampaignSettingsUpdatedBroadcast {
   automation: unknown;
   rules: unknown;
   optionalRules: unknown;
+  playersSeeTargetNumbers: boolean;
 }
 
 /**
@@ -840,7 +843,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // without a reload: the chat box's cooldown, the campaign's name, whether
     // they may draw. The change is saved either way, so a failed broadcast is
     // only logged.
-    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules].some((value) => value !== undefined)) {
+    if ([name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers].some((value) => value !== undefined)) {
       try {
         const settings: CampaignSettingsUpdatedBroadcast = {
           campaignId,
@@ -858,6 +861,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
           automation: campaign.automation,
           rules: campaign.rules,
           optionalRules: campaign.optionalRules,
+          playersSeeTargetNumbers: campaign.playersSeeTargetNumbers,
         };
         broadcastToCampaign(campaignId, 'campaign.settings.updated', settings);
       } catch (error) {
@@ -867,6 +871,8 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
 
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
+    // The areas' save DCs follow the switch (services/mapAreas.ts areaForReader); players read the current map alone.
+    if (playersSeeTargetNumbers !== undefined && campaign.currentMapId) await resendAreas(campaignId, campaign.currentMapId);
 
     return res.status(200).json({
       message: 'Campaign updated successfully',
@@ -1117,10 +1123,15 @@ router.post('/:campaignId/initiative/start', campaignGM, gmActionLimiter, initia
 /**
  * POST /api/campaigns/:campaignId/initiative/next
  * Pass the turn on (GM only), as the socket's initiative.next; after the
- * last combatant a new round begins. 409 when combat is not active.
+ * last combatant a new round begins. 409 when combat is not active, or while
+ * a reaction card of the turn is open. Body: { turnId?, skipCards? } as the
+ * socket's: skipCards passes anyway, the open cards closing as Skip
+ * (services/combatEvents.ts turnPassRefusal).
  */
 router.post('/:campaignId/initiative/next', campaignGM, gmActionLimiter, initiativeRoute('Failed to advance initiative', async (req, res) => {
-  await answerInitiative(req, res, await nextTurn(getSocketInstance(), initiativeActor(req)));
+  const parsed = InitiativePassSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return void res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid request' });
+  await answerInitiative(req, res, await nextTurn(getSocketInstance(), initiativeActor(req), parsed.data));
 }));
 
 /**
@@ -1685,6 +1696,8 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
   await resendInitiative(campaignId);
+  // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).
+  await resendEffects(campaignId);
   const shown = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = shown?.currentMapId ? await prisma.map.findUnique({ where: { id: shown.currentMapId } }) : null;
   if (!map) return;
@@ -2049,6 +2062,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
       }
     }
 
+    const isGm = req.campaignMembership?.role === 'GM';
     // One row beyond the page: its presence is what says there is more, exactly,
     // where a count of all messages cannot — the count would include the dice
     // rows this endpoint filters out.
@@ -2070,7 +2084,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // The type marks a whisper private and the recipient says who it is
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
-          messagesVisibleTo(userId),
+          messagesVisibleTo(userId, isGm),
           ...(cursor
             ? [
                 {
@@ -2098,7 +2112,6 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const isGm = req.campaignMembership?.role === 'GM';
     const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
@@ -2270,37 +2283,40 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
     // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
     // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
-    const sheetOf = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
-    const sheetIds = [...new Set(rolls.flatMap((r) => sheetOf(r.breakdown)?.characterId ?? []))];
+    // A roll whose creature the reader is not sent by name (utils/logVisibility.ts rollNamedTo) names neither.
+    const sheetIds = [...new Set(rolls.flatMap((r) => rollSheet(r.breakdown)?.characterId ?? []))];
     const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
     const reader = { userId, role: req.campaignMembership?.role };
     const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
-    const shown = (breakdown: unknown, characterName: string | null) => {
-      const sheet = sheetOf(breakdown);
-      if (!sheet) return { breakdown, characterName };
-      const { sheet: _kept, ...rest } = breakdown as Record<string, unknown>;
-      const whole = isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c));
+    const shown = (breakdown: unknown, characterName: string | null, unnamed: boolean) => {
+      const sheet = rollSheet(breakdown);
+      if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
+      const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
+      const whole = !unnamed && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
       return { breakdown: rest, characterName: whole ? sheet.name : characterName };
     };
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => ({
-      id: roll.id,
-      userId: roll.userId,
-      userName: roll.user?.displayName ?? null,
-      ...shown(roll.breakdown, roll.characterName),
-      expression: roll.expression,
-      result: roll.result,
-      purpose: roll.purpose,
-      kind: roll.kind,
-      label: roll.label,
-      secret: roll.secret,
-      timestamp: roll.rolledAt.toISOString(),
-      // The token's own name behind a placeholder is the GM's alone.
-      ...(isGM ? { realName: roll.realName } : {}),
-      ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
-    }));
+    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
+      const sent = rollAsSentTo(roll, userId, isGM);
+      return {
+        id: roll.id,
+        userId: sent.anonymous ? null : roll.userId,
+        userName: sent.anonymous ? null : roll.user?.displayName ?? null,
+        ...shown(roll.breakdown, sent.characterName, sent.unnamed),
+        expression: roll.expression,
+        result: roll.result,
+        purpose: sent.purpose,
+        kind: roll.kind,
+        label: sent.label,
+        secret: sent.secret,
+        timestamp: roll.rolledAt.toISOString(),
+        // The token's own name behind a placeholder is the GM's alone.
+        ...(isGM ? { realName: roll.realName } : {}),
+        ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
+      };
+    });
 
     return res.status(200).json({
       rolls: formattedRolls,
