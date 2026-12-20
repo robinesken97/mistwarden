@@ -45,7 +45,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
-import { classPicture, optionSymbol, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { classPicture, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { featureSourceOf } from '@/utils/termElement';
 import { withRiders, type RiderOption } from '@/utils/featureBlocks';
 import Button from '@/components/ui/Button';
@@ -192,11 +192,12 @@ const AddRow: React.FC<{ option: RiderOption; added: boolean; attackName: string
   return (
     <StaticLibraryRow
       data-attack-addable={option.name}
-      symbol={picture ? <SymbolDisc src={picture} ring={optionSymbol('class').ring} className="size-10" /> : <SymbolDisc {...spellSymbol({ name: option.name })} className="size-10" />}
+      // The block's one grey ring and size, whatever the symbol's source.
+      symbol={picture ? <SymbolDisc src={picture} ring={GREY_RING} className="size-10" /> : <SymbolDisc {...spellSymbol({ name: option.name })} ring={GREY_RING} className="size-10" />}
       name={<span className={CAP}>{option.name}</span>}
-      parts={extraParts(damage?.type, damage ? damage.expression.replace(/^\+/, '') : null, fact)}
+      parts={[...extraParts(damage?.type, damage ? damage.expression.replace(/^\+/, '') : null, fact), ...(added ? [<span key="added" className="text-success-ink">Added to the next roll</span>] : [])]}
       slots={[{ width: EXTRA_SLOT, node: (
-        <Button variant="soft" aria-label={`${added ? 'Undo' : 'Add'} ${option.name} ${added ? 'on' : 'to'} ${attackName}`} onClick={onToggle}>{added ? 'Undo' : 'Add'}</Button>
+        <Button variant="soft" className="w-18" aria-label={`${added ? 'Undo' : 'Add'} ${option.name} ${added ? 'on' : 'to'} ${attackName}`} onClick={onToggle}>{added ? 'Undo' : 'Add'}</Button>
       ) }]}
     />
   );
@@ -230,14 +231,14 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
 };
 
 const AttackEntry: React.FC<{
-  attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext; showRiderHint: boolean;
+  attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext;
   onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage'];
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
   /** The sheet, for what a feature's count reads (Brutal Critical by barbarian level) and for the dice a feature can add. */
   sheet?: unknown;
   /** A worked-out attack: its parts open on the arrow at its name. */
   open?: boolean; onToggle?: () => void;
-}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onRollAttack, onRollDamage, mods, reckless, sheet, open = false, onToggle }) => {
+}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, mods, reckless, sheet, open = false, onToggle }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -433,7 +434,7 @@ const AttackEntry: React.FC<{
       {(shown.length > 0 || menu.length > 0) && (
         // One block for everything that can come on top of this weapon's damage, closed or opened: a feature's Add, a running spell's switch. Last, so its rows give their air back.
         <RowGroup as="div" headAs="h4" title="Can be added" className={cn(offers.length === 0 && 'row-group-ruled', '-mb-(--row-air)')}
-          note={showRiderHint ? [shown.length > 0 && "A rider adds its dice to this weapon's damage while its spell runs. On by default when the target fits.", menu.length > 0 && "Add puts a feature's dice on the next damage roll."].filter(Boolean).join(' ') : undefined}>
+          note="Dice that can come on top of this weapon's damage. Spells count while they run, features with Add on the next roll.">
           <ul aria-label={`Can be added on ${attack.name}`}>
             {menu.map((o) => (
               <AddRow key={o.name} option={o} added={added.includes(o.name)} attackName={attack.name} onToggle={() => setAdded(added.includes(o.name) ? added.filter((n) => n !== o.name) : [...added, o.name])} />
@@ -502,8 +503,6 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
       return token ? tokenDisplayName(token) : undefined;
     },
   };
-  // The first weapon whose "Can be added" block shows says what it is (once).
-  const firstWithRiders = [...list.map(() => undefined), ...derived].findIndex((a) => riders.some((r) => r.effectId) || (!!a && addableRiders(a, turn?.data).length > 0));
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
   const standardLine = <StandardActionParts />;
   return (
@@ -516,14 +515,14 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
+            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
-          {derived.map((attack, index) => {
+          {derived.map((attack) => {
             const key = `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`;
             return (
               <AttackEntry key={key} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
-                riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
+                riders={attack.riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
                 fromItem={attack.derivedFrom.inventoryIndex !== undefined} open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
             );
           })}

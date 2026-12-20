@@ -45,6 +45,8 @@ describe('the Can be added block', () => {
     expect(rows.getByRole('switch', { name: "Hunter's Mark on Dagger" })).toBeTruthy();
     expect(rows.getAllByText("Hunter's Mark")).toHaveLength(1);
     expect(screen.getAllByText('Can be added')).toHaveLength(2);
+    // The same short sentence under every head.
+    expect(screen.getAllByText(/^Dice that can come on top of this weapon's damage\./)).toHaveLength(2);
     expect(screen.queryByText('Riders')).toBeNull();
   });
 
@@ -53,6 +55,7 @@ describe('the Can be added block', () => {
     const rows = within(dagger());
     await userEvent.click(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' }));
     expect(rows.getByRole('button', { name: 'Undo Sneak Attack on Dagger' })).toBeTruthy();
+    expect(rows.getByText('Added to the next roll')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d4+4+3d6' }));
     expect(onRollDamage).toHaveBeenLastCalledWith('1d4+4+3d6', 'Dagger Damage (piercing) + Sneak Attack', [{ expression: '1d4+4', type: 'piercing' }, { expression: '3d6', type: 'piercing' }]);
     // The roll cleared it: Add again, the next roll has the weapon's dice alone.
