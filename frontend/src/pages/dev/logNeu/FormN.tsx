@@ -4,7 +4,7 @@
 // combat list draw it; under it what they did, and then the creatures it met, each with its own token: first what it came to, then why.
 // Every attack is a line of its own with its own roll ("22 vs AC 15", the advantage arrow beside it) and under it its target's outcome;
 // nothing is merged. What a roll has to reach (AC, DC) and a creature's save total stand without a tap, as far as the viewer is sent them;
-// the dice's faces and the formula are the footnote, a tap away: then every creature is a row of its own with its save, the rows of the
+// the dice's faces and the formula are a tap away, under the line of the roll they belong to (never in a target's row): then every creature is a row of its own with its save, the rows of the
 // approved result card (pages/dev/targetPick ResultCard), so a cast keeps one form from its first waiting save to its last line in the log.
 // ============================================
 
@@ -22,6 +22,7 @@ import { cn } from '@/utils/cn';
 import type { CombatTargetRow, RowCreature } from '@/utils/combatEventRows';
 import { LOOKS } from './data';
 import { figureOf, ownFigure, type Act, type Run } from './model';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { AgainstDc, CAP, DeedIcon, DeedName, DiceLine, FigureOnLine, Name, NAME_FIRST, notes, outcomeOf, partsOf, RollVs, Rolled, Symbols, Time, TurnName } from './parts';
 import Press from './Press';
 import type { DiceMode } from './forms';
@@ -70,7 +71,7 @@ function Tile({ act, row }: { act: Act; row: CombatTargetRow }) {
 }
 
 /** A creature as the app's row: its token, its name over how it went (outcome, its own save if it rolled one, its marks), at the right what it came to. */
-function CreatureRow({ act, open }: { act: Act; open: boolean }) {
+function CreatureRow({ act }: { act: Act }) {
   const row = act.rows[0];
   const o = outcomeOf(act, row);
   return (
@@ -78,14 +79,7 @@ function CreatureRow({ act, open }: { act: Act; open: boolean }) {
       flush data-target={row.key} lead={<Token creature={row.creature} />} title={<NameN creature={row.creature} />}
       line={partsOf([o && <b key="outcome" className={cn('font-bold whitespace-nowrap', o.ink)} data-outcome="">{o.word}</b>, saveOf(act, row), ...notes({ ...row, ac: null })])}
       trailing={<FigureOnLine figure={figureOf(act, row)} />}
-    >
-      {open && (
-        <div className="col-span-2 col-start-2 flex flex-col gap-y-4 pt-4" data-footnote="">
-          {act.roll && <DiceLine roll={act.roll} kind="attack" />}
-          {act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
-        </div>
-      )}
-    </Row>
+    />
   );
 }
 
@@ -118,7 +112,7 @@ function SaveRow({ act, row }: { act: Act; row: CombatTargetRow }) {
 const deedParts = (act: Act) => {
   const attack = act.kind === 'attack' && act.total !== null;
   return partsOf([
-    <span key="what" className="text-ink"><DeedIcon act={act} die={16} className="mr-1.5 inline-block size-4 [vertical-align:calc(.5cap-.5rem)]" /><DeedName act={act} mode={!attack} /></span>,
+    <span key="what" className="text-ink"><DeedIcon act={act} die={16} className={cn('mr-1.5 inline-block size-4', ICON_ON_CAPS_16)} /><DeedName act={act} mode={!attack} /></span>,
     act.head?.spell?.level, act.kind === 'cast' && <AgainstDc key="dc" act={act} />,
     attack && <RollVs key="roll" total={act.total as number} against={{ label: 'AC', value: act.rows.length === 1 ? act.rows[0].ac : null }} word="to hit" mode={rollMode(act.roll?.breakdown)} />,
     act.noTarget && 'No target',
@@ -133,15 +127,14 @@ const DeedFigure = ({ act }: { act: Act }) => {
 /** Under a deed's line: the creatures, and opened the dice of the roll above them. */
 function DeedBody({ act, open }: { act: Act; open: boolean }) {
   const saves = act.kind === 'cast';
-  const proof = open && (act.rows.length !== 1 || saves);
-  return (
+    return (
     <>
-      {proof && act.roll && <DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} />}
-      {proof && act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
+      {open && act.roll && <DiceLine roll={act.roll} kind={act.kind === 'attack' ? 'attack' : 'check'} />}
+      {open && act.rolled?.roll && <DiceLine roll={act.rolled.roll} kind="damage" />}
       {(act.rows.length > 1 || (open && saves)) && (open
         ? act.rows.map((row) => <SaveRow key={row.key} act={act} row={row} />)
         : <div className="grid grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-x-u12 gap-y-4">{act.rows.map((row) => <Tile key={row.key} act={act} row={row} />)}</div>)}
-      {act.rows.length === 1 && !(open && saves) && <CreatureRow act={act} open={open} />}
+      {act.rows.length === 1 && !(open && saves) && <CreatureRow act={act} />}
     </>
   );
 }

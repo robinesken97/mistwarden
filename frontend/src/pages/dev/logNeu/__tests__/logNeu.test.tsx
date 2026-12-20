@@ -41,6 +41,13 @@ describe('/dev/log-neu', () => {
     expect(player.querySelector('[data-entry~="event:ev-hit"]')?.textContent).toContain('22 to hit');
   });
 
+  it('form N opened: the attacker\'s dice stand under the attack\'s own line, never inside a target\'s row', () => {
+    const { container } = render(<Fight {...fight('gm')} viewer="gm" form="N" dice="open" />);
+    const turn = container.querySelector('[data-entry~="event:ev-hit"]');
+    expect(turn?.querySelectorAll('[data-dice-proof]').length).toBeGreaterThan(1);
+    expect(turn?.querySelectorAll('[data-target] [data-dice-proof]')).toHaveLength(0);
+  });
+
   it('form N: a cast says its DC and every save total without a tap, a player the totals it is sent', () => {
     const gm = render(<Fight {...fight('gm')} viewer="gm" form="N" dice="closed" />).container.querySelector('[data-entry~="event:ev-fire"]')?.textContent ?? '';
     expect(gm).toMatch(/DC\s?15/);
