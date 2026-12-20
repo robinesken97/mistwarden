@@ -80,7 +80,6 @@ import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITI
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollWorkings } from '../RollWorkings';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
-import { getModeLabels } from '@/utils/rollModes';
 import { statTerms } from '@/utils/rules/effects/evaluate';
 import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
@@ -298,6 +297,9 @@ function phoneSpan(index: number, count: number): string {
 export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, markTaken = 'field', castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
+  // The worked-out attacks opened to their parts: kept here, so a tab or the form page does not close them again.
+  const [openAttacks, setOpenAttacks] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleAttack = (key: string) => setOpenAttacks((keys) => { const next = new Set(keys); if (!next.delete(key)) next.add(key); return next; });
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
@@ -736,11 +738,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       </>
     );
     // A tile that opens or rolls: the button fills its place in the grid, its words are the styled tooltip (hover and focus) and its accessible name.
-    const press = (t: (typeof tiles)[number], tip: string, action: string, button: (props: { className: string; 'aria-label': string }) => React.ReactNode) => (
-      <Tooltip key={t.key} side="top" content={[t.name, tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>
-        {button({ className: cn(VITAL_TILE, airOf(t), 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') })}
-      </Tooltip>
-    );
+    // `tip` null: the tile's hover shows what the roll is made of (RollPartsTip, from the button's parts), not a sentence.
+    const press = (t: (typeof tiles)[number], tip: string | null, action: string, button: (props: { className: string; 'aria-label': string }) => React.ReactNode) => {
+      const node = button({ className: cn(VITAL_TILE, airOf(t), 'h-full w-full', ROLLABLE), 'aria-label': [`${t.said}. ${action}.`, t.flagText].filter(Boolean).join(' ') });
+      return tip === null
+        ? <div key={t.key} className={cn('flex min-w-0', spanOf(t))}>{node}</div>
+        : <Tooltip key={t.key} side="top" content={[t.name, tip, t.flagText].filter(Boolean).join('\n')} className={cn('min-w-0', spanOf(t))}>{node}</Tooltip>;
+    };
 
     return (
       <div className={cn('@container @container/sheet', formFacts && 'h-full')}>
@@ -761,11 +765,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const own = counted ? advantage !== 'none' : advantage === 'advantage';
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
               const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
-              // rollTarget's title (a native bubble) is dropped: its breakdown goes in the styled tooltip, with the hint in whole sentences.
-              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, workingsOf(bonus, INITIATIVE_ROLL));
-              const labels = getModeLabels(character.gameSystem);
-              const tip = [target['data-roll-breakdown'], `Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`].filter(Boolean).join('\n');
-              return press(t, tip, 'Roll initiative', (props) => (
+              // The hover shows the parts (RollPartsTip); the tile's own flag (advantage cancelled and the like) is said in them.
+              const worked = workingsOf(bonus, INITIATIVE_ROLL);
+              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, t.flagText ? { ...worked, hints: [...worked.hints, t.flagText] } : worked);
+              return press(t, null, 'Roll initiative', (props) => (
                 <button type="button" {...props} {...target} title={undefined}
                   onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}>
                   {body(t)}
@@ -922,7 +925,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE, form && markTaken === 'field' && cn('rounded-xl p-1.5', taken && 'bg-check-ink/10 ring-1 ring-inset ring-check-ink/35'))}>
                 {rolls ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
-                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, checkWorked.terms.length > 1 ? workingsOf(checkWorked, { kind: 'check', ability: abilityKey }) : undefined)}>
+                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, workingsOf(checkWorked, { kind: 'check', ability: abilityKey }))}>
                     {ability}
                   </button>
                 ) : (
@@ -1038,7 +1041,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
@@ -1101,7 +1104,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         initiative: formatModifier(fifthEditionInitiativeBreakdown(data, tableMods).total),
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
-          <SheetAttacksList form={{ actions, reactions }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+          <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,

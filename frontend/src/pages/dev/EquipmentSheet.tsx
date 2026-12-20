@@ -31,7 +31,7 @@ import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-e
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { libraryRowData } from '@/utils/libraryRows';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 
 const CAMPAIGN = 'dev-campaign';
 const STATE = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -51,6 +51,8 @@ const ITEMS: ItemSummary[] = [
   weapon('long', 'Longsword', '1d8 slashing', 1500, ['Versatile (1d10)'], { weightLb: 3 }),
   weapon('great', 'Greatsword', '2d6 slashing', 5000, ['Heavy', 'Two-handed'], { weightLb: 6 }),
   weapon('flame', 'Flame Tongue', '1d6 piercing', 450_000, ['Finesse', 'Light'], { requiresAttunement: true, weightLb: 3 }),
+  weapon('long1', 'Longsword +1', '1d8 slashing', 100_000, ['Versatile (1d10)'], { rarity: 'uncommon', bonus: 1, weightLb: 3 }),
+  weapon('bow', 'Shortbow', '1d6 piercing', 2500, ['Ammunition (range 80/320)', 'Two-handed'], { subtype: 'Simple ranged weapons', weightLb: 2 }),
   weapon('dagger', 'Dagger', '1d4 piercing', 200, ['Finesse', 'Light', 'Thrown (range 20/60)'], { subtype: 'Simple melee weapons', weightLb: 1 }),
   item('plate', 'Plate Armor', { kind: 'armor', subtype: 'Heavy armor', armorClass: '18', costCp: 150_000, weightLb: 65 }),
   item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', costCp: 7500, weightLb: 55 }),
@@ -113,6 +115,15 @@ const TILE_SAMPLES: Sample[] = [
     ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 1 }, 4: { total: 3, expended: 0 }, 5: { total: 2, expended: 0 } },
     spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, ...['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Detect Magic', 'Misty Step', 'Invisibility', 'Web', 'Fireball', 'Counterspell', 'Fly', 'Dimension Door', 'Cone of Cold']
       .map((name, i) => ({ name, level: i < 5 ? 1 : i < 7 ? 2 : i < 10 ? 3 : i < 12 ? 4 : 5, prepared: true })), { name: 'Wall of Force', level: 5, prepared: true }] } } },
+  // The attack rows of the calculation look (/dev/equipment?sheet&state=attacks): Bless and Divine Favor running, Hunter's Mark with no mark picked, a +1 weapon the rogue is not proficient with, a finesse and a ranged weapon.
+  { id: 'attacks', caption: 'A 5th-level rogue: Bless and Divine Favor running, a +1 martial weapon without proficiency, a finesse weapon, a bow', weapons: 'Simple weapons',
+    inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('bow', on), row('plate'), ...PACK],
+    data: { class: 'Rogue', level: 5, classes: [{ name: 'Rogue', level: 5 }], featuresAndTraits: [{ name: 'Sneak Attack', description: '', ...srdFeatureBlocks('Sneak Attack') }] },
+    effects: [
+      effectOn('attacks', 'Bless', [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }]),
+      effectOn('attacks', 'Divine Favor', [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }]),
+      effectOn('attacks', "Hunter's Mark", [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }]),
+    ] },
   { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2, speedMode: 'computed', baseSpeed: 30 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
