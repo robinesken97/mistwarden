@@ -89,9 +89,15 @@ describe('PUT /api/admin/settings customThemeColors', () => {
 
 describe('PUT /api/admin/settings theme and font', () => {
   it('accepts a theme and a font the app has', async () => {
-    const res = await save({ themeId: 'ocean-depths', fontId: 'medieval' });
+    const res = await save({ themeId: 'slate-modern', fontId: 'medieval' });
     expect(res.status).toBe(200);
-    expect(res.body.settings).toMatchObject({ themeId: 'ocean-depths', fontId: 'medieval' });
+    expect(res.body.settings).toMatchObject({ themeId: 'slate-modern', fontId: 'medieval' });
+  });
+
+  it('stores a retired theme, from a page open since before the update, as the one that took its place', async () => {
+    const res = await save({ themeId: 'deep-dungeon', fontId: 'medieval' });
+    expect(res.status).toBe(200);
+    expect(res.body.settings).toMatchObject({ themeId: 'midnight-court', fontId: 'medieval' });
   });
 
   it('refuses a theme the app does not have', async () => {

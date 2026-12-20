@@ -29,6 +29,9 @@ Lora
 MedievalSharp
   Copyright (c) 2011, wmk69 (wmk69@o2.pl),
   with Reserved Font Name MedievalSharp.
+  The bundled files are a modified version: the cap-height and x-height values (OS/2 table) are corrected
+  (201 and 224 for 1511 and 1130 units), so `text-box: trim cap` works, and the internal name is changed to
+  "Medieval Cap Fix" as the Reserved Font Name asks. Glyphs are unchanged.
 
 Merriweather
   Copyright 2020 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather4) with Reserved Font Name "Merriweather".

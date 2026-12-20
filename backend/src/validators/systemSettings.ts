@@ -11,14 +11,14 @@
  */
 
 import { z } from 'zod';
-import { THEME_IDS, FONT_IDS, CustomThemeColorsSchema } from './appearance';
+import { ThemeIdSchema, FONT_IDS, CustomThemeColorsSchema } from './appearance';
 
 export const UpdateSystemSettingsSchema = z.object({
   instanceName: z.string().optional(),
   allowRegistration: z.boolean().optional(),
   requireAdminApproval: z.boolean().optional(),
   usersReadImportedTexts: z.boolean().optional(),
-  themeId: z.enum(THEME_IDS).optional(),
+  themeId: ThemeIdSchema.optional(),
   fontId: z.enum(FONT_IDS).optional(),
   /** null clears the custom colours. */
   customThemeColors: CustomThemeColorsSchema.nullable().optional(),

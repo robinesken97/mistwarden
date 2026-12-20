@@ -16346,7 +16346,8 @@ paths:
                   type: boolean
                 themeId:
                   type: string
-                  enum: [cozy-default, autumn-hearth, desert-sand, rose-garden, ocean-depths, northern-frost, enchanted-forest, twilight-vale, obsidian-night, shadow-realm, deep-dungeon, midnight-court, parchment-classic, slate-modern, dragonfire, arcane-storm, custom]
+                  enum: [mistwarden, cozy-default, midnight-court, slate-modern, custom]
+                  description: A retired preset's id (such as ocean-depths) is stored as the theme that took its place.
                 customThemeColors:
                   type: object
                   nullable: true
@@ -19327,24 +19328,12 @@ components:
         themeId:
           type: string
           enum:
+            - mistwarden
             - cozy-default
-            - autumn-hearth
-            - desert-sand
-            - rose-garden
-            - ocean-depths
-            - northern-frost
-            - enchanted-forest
-            - twilight-vale
-            - obsidian-night
-            - shadow-realm
-            - deep-dungeon
             - midnight-court
-            - parchment-classic
             - slate-modern
-            - dragonfire
-            - arcane-storm
             - custom
-          description: Preset theme identifier, or "custom" to use customThemeColors.
+          description: Preset theme identifier, or "custom" to use customThemeColors. A retired preset's id (such as ocean-depths) sent in an update is stored as the theme that took its place.
         customThemeColors:
           type: object
           nullable: true
