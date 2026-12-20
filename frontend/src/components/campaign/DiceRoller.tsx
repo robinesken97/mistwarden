@@ -25,6 +25,7 @@ import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/ut
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
@@ -164,6 +165,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   /** Scroll anchor, so a new roll brings the list to the bottom. */
   const rollsEndRef = useRef<HTMLDivElement>(null);
   const rollsContainerRef = useRef<HTMLDivElement>(null);
+  // The sheet's log is bottom-pinned, so its top edge usually cuts a row (a table notice sits above it in the sheet): the fade says that it goes on.
+  const { ref: logRef, more: logMore } = useScrollMore<HTMLDivElement>(rollsContainerRef, 'y');
   // A roll from a character sheet says its result while this log is off the screen.
   useDiceLogOnScreen(rollsContainerRef);
   const wasAtBottomRef = useRef(true);
@@ -975,13 +978,13 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
       {/* -mb-4: the last row's own 16 px of air (LOG_AIR) is the log's end, so the controls' hairline stands 16 px of ink under it. */}
       <div className="relative flex-1 min-h-0 flex flex-col -mb-4">
       <div
-        ref={rollsContainerRef}
+        ref={logRef}
         onScroll={handleRollsScroll}
         role="log"
         aria-live={historyIn ? 'polite' : 'off'}
         aria-label="Dice rolls"
         aria-relevant="additions"
-        className={cn('flex-1 overflow-y-auto min-h-0', compact && 'pt-2')} // compact: no panel head above, so the first entry's ink stands 16 px under the sheet's top (8 + the sheet's own 8)
+        className={cn('flex-1 overflow-y-auto min-h-0', compact && 'pt-2', compact && scrollFade(logMore === 'both' ? 'start' : logMore === 'end' ? 'none' : logMore, { axis: 'y' }))} // compact: no panel head above, so the first entry's ink stands 16 px under the sheet's top (8 + the sheet's own 8)
       >
         {rolls.length === 0 && shown.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 h-full text-center p-4">
