@@ -7,7 +7,7 @@ describe('DieButton', () => {
     const onClick = vi.fn();
     render(<DieButton expression="1d20+7" onClick={onClick} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d20 +7' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll 1d20 + 7' }));
 
     expect(onClick).toHaveBeenCalledTimes(1);
   });
@@ -15,7 +15,7 @@ describe('DieButton', () => {
   it('is 44 px square and passes on what a roll control carries', () => {
     render(<DieButton expression="2d6+3" data-roll="2d6+3" role="menuitem" />);
 
-    const button = screen.getByRole('menuitem', { name: 'Roll 2d6 +3' });
+    const button = screen.getByRole('menuitem', { name: 'Roll 2d6 + 3' });
     expect(button.className.split(/\s+/)).toContain('size-11');
     expect(button).toHaveAttribute('data-roll', '2d6+3');
     expect(button).toHaveAttribute('type', 'button');

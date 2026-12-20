@@ -1066,11 +1066,11 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           const text = (
             <>
               <div data-tile-label className={TILE_LABEL}>{label}</div>
-              <div data-tile-value className={TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]')}>{value}</div>
-              {note ? <div className={TILE_NOTE}>{note}</div> : null}
+              <div data-tile-value className={cn(TILE_VALUE.replace('leading-[1.38]', 'leading-[31px]'), !!note && 'mt-0.5')}>{value}</div>
+              {note ? <div className={cn(TILE_NOTE, 'mt-1')}>{note}</div> : null}
             </>
           );
-          if (key !== 'concentrating' && key !== 'recovery') return <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', 'pb-2')}>{text}</div>;
+          if (key !== 'concentrating' && key !== 'recovery') return <div key={key} data-spell-tile={key} className={SHEET_TILE.replace('pb-2.5', note ? 'pb-4' : 'pb-2')}>{text}</div>;
           // The text block pins to the top of the tile, the button slot is centred on that block.
           return (
             <div key={key} data-spell-tile={key} className="col-span-2 flex min-h-24 min-w-0 items-start rounded-xl bg-ink/5 px-3 pt-3 pb-2 text-left">

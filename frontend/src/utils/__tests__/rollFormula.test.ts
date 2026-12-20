@@ -31,10 +31,11 @@ describe('dieForExpression', () => {
 
 describe('formatFormula', () => {
   it('sets a space before each sign', () => {
-    expect(formatFormula('1d20+7')).toBe('1d20 +7');
-    expect(formatFormula('1d20-1')).toBe('1d20 -1');
-    expect(formatFormula('2d6+1d4+3')).toBe('2d6 +1d4 +3');
-    expect(formatFormula('1d20 + 7')).toBe('1d20 +7');
+    expect(formatFormula('1d20+7')).toBe('1d20 + 7');
+    expect(formatFormula('1d20-1')).toBe('1d20 - 1');
+    expect(formatFormula('2d6+1d4+3')).toBe('2d6 + 1d4 + 3');
+    expect(formatFormula('1d20 + 7')).toBe('1d20 + 7');
     expect(formatFormula('2d20kh1')).toBe('2d20kh1');
+    expect(formatFormula('-1')).toBe('-1');
   });
 });
