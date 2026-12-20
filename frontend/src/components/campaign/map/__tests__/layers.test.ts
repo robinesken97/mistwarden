@@ -990,6 +990,20 @@ describe('the HP bar under a token', () => {
     expect(ctx.calls.some((c) => c.method === 'fillText' && (c.args[0] === '7/13' || c.args[0] === '+4'))).toBe(false);
   });
 
+  it('stands clear of the lilac selection ring, its dark edge and 2 px more, also with every bar level (a selected token\'s bar lay over the ring by about 4 px)', () => {
+    const figureY = (extra: Record<string, unknown>) => {
+      const ctx = makeMockCtx();
+      drawTokens(ctx, baseTokenState({ tokens: [hurt()], isGM: true, ...extra }), viewport3x3);
+      // The bar's top: the last translate before its figures.
+      const at = ctx.calls.findIndex((c) => c.method === 'fillText' && String(c.args[0]).includes('7'));
+      return (ctx.calls.slice(0, at).filter((c) => c.method === 'translate').slice(-1)[0].args as number[])[1];
+    };
+    // Plain: 3 px (at the furniture scale) over the token. Selected: 2 gap + 4 lilac + 1 edge, then 2.
+    expect(figureY({}) - figureY({ selectedTokenId: 'a' })).toBeCloseTo(9 - 3 * furnitureScale(50), 5);
+    // The level variant lifts every bar to the tallest badge's height (>= 9 px here), so the ring is cleared already.
+    expect(figureY({ barsLevel: true }) - figureY({ barsLevel: true, selectedTokenId: 'a' })).toBeGreaterThanOrEqual(0);
+  });
+
   it("shows a player no bar for a creature whose HP bar the DM keeps hidden", () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({ tokens: [{ ...hurt(), showHpBar: false }], isGM: false }), viewport3x3);

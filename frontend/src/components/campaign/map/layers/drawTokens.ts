@@ -789,10 +789,10 @@ export function drawTokens(
     const hpFill = hpSource ? hpFillColour(Math.max(0, Math.min(1, hpSource.current / hpSource.max))) : '';
     if (hpSource && !compact) {
       const discPx = (displayMode === 'full-art' ? tokenWidth : radius * 2) * zoom;
-      // As the plate stands under the token: 2 px clear of a badge or mark, and above an acting token's gold ring.
+      // As the plate stands under the token: 2 px clear of a badge or mark, and above the outermost ring a selected or acting token carries (the lilac edge or the gold).
       const barRoom = Math.max(
         Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2, barSlot > 0 ? barSlot + 2 : 0) / zoom,
-        active ? turnBase + reach + PLATE_BELOW_RING / zoom : 0,
+        active || selected ? outerRing + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
