@@ -294,6 +294,7 @@ const AttackEntry: React.FC<{
         expression={rolled.expression}
         headline={headParts.join(' +')}
         at={crit ? 'critical' : undefined}
+        damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}
         onRoll={onRollDamage ? rollIt : undefined}
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
