@@ -179,7 +179,7 @@ describe('the sheet of a character in a form', () => {
   });
 
   const withoutForm = () => { const data = druid(); delete (data.hp as { form?: unknown }).form; return data; };
-  const lines = () => Array.from(document.querySelectorAll('[data-sheet-root] p')).map((p) => p.textContent);
+  const lines = () => Array.from(document.querySelectorAll('[data-sheet-root] p')).map((p) => p.textContent?.replace(/\u00a0/g, ' '));
 
   it('the lines under the abilities say what the form gives and what is the character\'s on the form\'s page, and what counts on the own page', async () => {
     const { unmount } = render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} />);
@@ -187,6 +187,8 @@ describe('the sheet of a character in a form', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
     expect(lines().some((l) => /are Tamsin's own/.test(l ?? ''))).toBe(false);
     expect(lines()).toContain('While you are a Black Bear, its AC, Speed, Initiative, STR, DEX and CON count.');
+    // Every stat named in it has its symbol: AC, Speed, Initiative, STR, DEX, CON.
+    expect(Array.from(document.querySelectorAll('[data-sheet-root] p')).find((p) => /^While you are/.test(p.textContent ?? ''))!.querySelectorAll('svg')).toHaveLength(6);
     unmount();
     // Polymorph: all six scores are the form's, the line says so and the own page names all six. The article follows the name.
     const poly = druid();
