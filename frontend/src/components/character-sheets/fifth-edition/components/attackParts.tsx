@@ -4,13 +4,13 @@
 // The order is the one that comes up most: the ability, proficiency (or "Not proficient" in its place), the weapon's own bonus, every
 // other bonus, then the dice an effect adds, which are rolled apart from the sum. For damage the line starts with the damage type, then the die.
 // The fixed parts add up to the number on the row (attackParts.test.tsx). The parts are the row's own: what the options and riders the player
-// has switched on add is in them, what is off stands in the "Can be added" row of the weapon.
+// has switched on add is in them, what is off stands in the weapon's "Can be added" block (AttacksList).
 // ============================================
 
 import type { ReactNode } from 'react';
 import { DIE_GLYPHS, DieIcon } from '@/components/ui/DieButton';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
-import TermParts, { PartsLine, TermName } from '@/components/ui/TermParts';
+import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
 import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf } from '@/utils/termElement';
@@ -83,29 +83,25 @@ export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFr
 /** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. */
 export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage) : []);
 
-/**
- * The dice that can come on top of this weapon's damage and are in no number, once per weapon: a feature the roll menu adds where the weapon
- * allows it (Sneak Attack needs a finesse or a ranged weapon), then a rider that is switched off (Hunter's Mark).
- */
-export function addableDice(a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, isOn: (rider: DerivedAttack['riders'][number]) => boolean, sheet?: FifthEditionCharacterData): ExtraDice[] {
-  const bare = (expression: string) => expression.replace(/^[+-]/, '');
-  return [
-    ...menuRiders(sheet).filter((o) => o.name !== 'Sneak Attack' || canSneakAttack(a)).map((o) => ({ label: o.name, dice: bare('expression' in o.damage ? o.damage.expression : '') })),
-    ...a.riders.filter((r) => !isOn(r) && 'expression' in r.damage).map((r) => ({ label: r.name, dice: bare('expression' in r.damage ? r.damage.expression : '') })),
-  ];
+/** The class features the roll menu adds that this weapon allows (Sneak Attack needs a finesse or a ranged weapon): one row each in the weapon's "Can be added" block. */
+export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => o.name !== 'Sneak Attack' || canSneakAttack(a));
+
+/** Dice as a figure: the die's symbol, then the dice in bold ("3d6"). `sign` is written before the symbol ('+' or the minus sign). */
+export function DiceFigure({ dice, sign }: { dice: string; sign?: string }) {
+  const face = faceOf(dice);
+  return (
+    <span className="font-semibold text-ink lining-nums tabular-nums">
+      {sign}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn(sign ? 'mx-1' : 'mr-1', 'inline-block', ICON_ON_CAPS_14)} />}{dice}
+    </span>
+  );
 }
 
 /** Dice an effect adds, as one part: its name with its symbol, then the dice with theirs. */
-function DicePart({ extra, bare }: { extra: ExtraDice; /** No sign: the dice are named, not added ('Sneak Attack 6d6'). */ bare?: boolean }) {
-  const sign = extra.dice.startsWith('-') ? '\u2212' : '+';
-  const dice = extra.dice.replace(/^[+-]/, '');
-  const face = faceOf(dice);
+function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
       <TermName term={elementTerm(extra.label)} />{' '}
-      <span className="font-semibold text-ink lining-nums tabular-nums">
-        {bare ? null : sign}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn(bare ? 'mr-1' : 'mx-1', 'inline-block', ICON_ON_CAPS_14)} />}{dice}
-      </span>
+      <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} />
     </span>
   );
 }
@@ -116,22 +112,6 @@ function DicePart({ extra, bare }: { extra: ExtraDice; /** No sign: the dice are
  */
 export function Parts({ group, lead, center }: { group: WorkGroup; lead?: ReactNode; center?: boolean }) {
   return <TermParts terms={group.terms} before={lead} after={group.dice.map((d) => <DicePart key={d.label} extra={d} />)} center={center} tips={group.tips} />;
-}
-
-/**
- * "Can be added" muted, then each extra as a part with its symbol and dice: a row of the weapon after its last damage row (opened).
- * The label is a column of its own (its hairline stands beside it), so a wrapped line starts under the first extra, not under the label.
- */
-export function AddableLine({ extras }: { extras: readonly ExtraDice[] }) {
-  // Under 16.5 rem the label and the widest extra do not fit side by side: the extras go under the label, no hairline.
-  return extras.length === 0 ? null : (
-    <div className="@container text-sm">
-      <div className="grid gap-x-4 gap-y-3 @min-[16.5rem]:grid-cols-[auto_1fr]">
-        <span className="relative whitespace-nowrap text-ink-muted [text-box:trim-both_cap_alphabetic] @min-[16.5rem]:after:absolute @min-[16.5rem]:after:left-[calc(100%+.46875rem)] @min-[16.5rem]:after:top-[calc((1cap-.875rem)/2)] @min-[16.5rem]:after:h-3.5 @min-[16.5rem]:after:w-px @min-[16.5rem]:after:bg-ink/18 @min-[16.5rem]:after:content-['']">Can be added</span>
-        <PartsLine parts={extras.map((d) => <DicePart key={d.label} extra={d} bare />)} />
-      </div>
-    </div>
-  );
 }
 
 /** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */

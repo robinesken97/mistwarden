@@ -1,0 +1,72 @@
+// Added for Mistwarden on 2026-12-20.
+/**
+ * The weapon's "Can be added" block (calculation round 8, owner's look B): every extra that can come on top of this weapon's damage is a row of
+ * its own, nothing twice. A running spell's rider has its switch, a feature the roll menu adds (Sneak Attack) has Add / Undo: Add puts its dice
+ * on the weapon's next damage roll once, Undo takes them off, the roll clears it. The block shows closed too.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { AttacksList } from '../components/AttacksList';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import type { EffectView } from '@/types/effects';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
+
+const rogue = {
+  attacks: [], level: 5, classes: [{ name: 'Rogue', level: 5 }], proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 10 } },
+  inventory: [{ name: 'Dagger', equipped: true }],
+  featuresAndTraits: [{ name: 'Sneak Attack', description: '', ...srdFeatureBlocks('Sneak Attack') }],
+} as unknown as FifthEditionCharacterData;
+const mark: EffectView = {
+  id: 'fx-mark', remainingRounds: 8, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-1',
+  effect: { ...srdSpellEffect("Hunter's Mark")! },
+};
+const list = (onRollDamage = vi.fn(), applied: EffectView[] = [mark], open = false) => {
+  const derived = sheetDerivedAttacks(rogue, [], { applied });
+  render(<AttacksList attacks={[]} derived={derived} applied={applied} turn={{ data: rogue }} opened={open ? { keys: new Set(derived.map((d) => `auto-${d.derivedFrom.inventoryIndex ?? d.derivedFrom.feature}-${d.name}`)), toggle: vi.fn() } : undefined} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+  return onRollDamage;
+};
+const dagger = () => screen.getByRole('list', { name: 'Can be added on Dagger' });
+
+beforeEach(() => cleanup());
+
+describe('the Can be added block', () => {
+  it('shows on a closed weapon: Sneak Attack with Add, Hunter\'s Mark with its switch, each once', () => {
+    list();
+    const rows = within(dagger());
+    expect(rows.getAllByRole('listitem')).toHaveLength(2);
+    expect(rows.getByText('Sneak Attack')).toBeTruthy();
+    expect(rows.getByText('Once per turn')).toBeTruthy();
+    expect(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' })).toBeTruthy();
+    expect(rows.getByRole('switch', { name: "Hunter's Mark on Dagger" })).toBeTruthy();
+    expect(rows.getAllByText("Hunter's Mark")).toHaveLength(1);
+    expect(screen.getAllByText('Can be added')).toHaveLength(2);
+    expect(screen.queryByText('Riders')).toBeNull();
+  });
+
+  it('Add puts the dice on the next damage roll once; Undo takes them off', async () => {
+    const onRollDamage = list(vi.fn(), []);
+    const rows = within(dagger());
+    await userEvent.click(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' }));
+    expect(rows.getByRole('button', { name: 'Undo Sneak Attack on Dagger' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Damage 1d4+4+3d6' }));
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d4+4+3d6', 'Dagger Damage (piercing) + Sneak Attack', [{ expression: '1d4+4', type: 'piercing' }, { expression: '3d6', type: 'piercing' }]);
+    // The roll cleared it: Add again, the next roll has the weapon's dice alone.
+    expect(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Damage 1d4+4' }));
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d4+4', 'Dagger Damage (piercing)', [{ expression: '1d4+4', type: 'piercing' }]);
+
+    await userEvent.click(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' }));
+    await userEvent.click(rows.getByRole('button', { name: 'Undo Sneak Attack on Dagger' }));
+    expect(screen.getByRole('button', { name: 'Damage 1d4+4' })).toBeTruthy();
+  });
+
+  it('the opened weapon shows the same block, still once', () => {
+    list(vi.fn(), [mark], true);
+    expect(within(dagger()).getAllByRole('listitem')).toHaveLength(2);
+  });
+});
