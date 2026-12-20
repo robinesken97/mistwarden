@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (calculation look B)
+- Attacks: "Can be added" is one block under each weapon, closed or opened, a row of its own for every extra that can come on top of the damage (symbol, name, damage type, dice, one key fact). A running spell's rider (Divine Favor, Hunter's Mark) keeps its switch; a feature (Sneak Attack, Divine Smite) has Add, which puts its dice on the weapon's next damage roll, and Undo until then. Nothing appears twice (the "Riders" block and the Hunter's Mark entry in the old line are gone). The last line of parts keeps 12 px of ink to the next hairline, symbols included.
 - Attacks on the sheet and on a form's page: an arrow at the weapon's name opens how each roll is worked out, as parts on one line (ability, proficiency or "Not proficient", the weapon's own bonus, other bonuses, dice from effects such as Bless); damage starts with its type and die. What is open stays open while the sheet is on. "Can be added" is a row of its own per weapon. The calculator button and the text box are gone from the attacks; "Make manual" moved into Edit as "Own values" under Attacks & Spellcasting. On hover, abilities, saves, skills and initiative show the same parts in a styled tip (touch keeps the press-and-hold roll menu).
 
 ### Changed (a character in a form: the stat block is the sheet)

@@ -157,7 +157,7 @@ export default function TermParts({ terms, before, after, className, center, tip
     return () => watch.disconnect();
   });
   return (
-    <p className={cn('parts-line text-sm', center && 'parts-center', className)}>
+    <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
       <span ref={line} className="library-row-parts" aria-hidden="true">
         {before != null && <span>{before}</span>}
