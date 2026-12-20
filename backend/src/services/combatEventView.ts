@@ -6,6 +6,7 @@
  *
  * - A GM gets the event whole.
  * - A secret event goes to the GMs and the actor's controller only.
+ * - `weapon` goes where the actor's name goes: not where the actor is masked.
  * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
  *   (no token id; "Unknown creature", or its name where it is a player character every member reads and its token may
  *   be named in front of the table: maskedFor) with its outcome and nothing else, unless the server added it from the area: then
@@ -150,7 +151,10 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, ...rest } = event;
+  const actor = event.actor && (viewer.controlsActor
+    ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
+    : creatureFor(viewer, event.actor));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
@@ -162,9 +166,9 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(maskStage && { stage: 'rolled' as const }),
     against,
     targets,
-    actor: event.actor && (viewer.controlsActor
-      ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
-      : creatureFor(viewer, event.actor)),
+    actor,
+    // The weapon goes where the actor's name goes: a masked actor's would tell who it is.
+    ...(weapon && !(actor && 'masked' in actor) && { weapon }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

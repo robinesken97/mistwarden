@@ -14,7 +14,8 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ]
+      ],
+      "weapon": true
     },
     "traits": {
       "magical": true
@@ -26,6 +27,9 @@
         "versatile (1d10)"
       ],
       "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
     }
   },
   "weaponAttackSecret": {
@@ -43,7 +47,8 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ]
+      ],
+      "weapon": true
     },
     "weaponAttack": {
       "range": 5,
@@ -51,6 +56,9 @@
         "versatile (1d10)"
       ],
       "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
     },
     "secret": true
   },
@@ -69,7 +77,8 @@
           "expression": "1d8+3",
           "type": "slashing"
         }
-      ]
+      ],
+      "weapon": true
     },
     "autoCrit": true,
     "knockOut": true,
@@ -79,6 +88,9 @@
         "versatile (1d10)"
       ],
       "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
     }
   },
   "creatureBite": {
@@ -127,8 +139,42 @@
         "heavy",
         "two-handed"
       ],
-      "ability": "str"
+      "ability": "str",
+      "twoHanded": true
+    },
+    "weapon": {
+      "name": "Greatsword"
     }
+  },
+  "weaponAttackOpportunity": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
+    },
+    "reaction": true
   },
   "creatureFlatBite": {
     "kind": "attack",

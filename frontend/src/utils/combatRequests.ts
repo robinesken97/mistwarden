@@ -63,6 +63,12 @@ export interface AttackSituation {
   autoCrit?: boolean;
   /** A melee hit that drops the target to 0 hit points knocks it out. */
   knockOut?: boolean;
+  /**
+   * A melee weapon thrown (its thrown property) at a target beyond its reach, as targetContext.ts attackSituation reads
+   * `ranged`: the throw's range in feet (its normal range). The attack is then a ranged weapon attack: no melee weapon's
+   * critical dice, no grip, and the server reads this range, not the reach.
+   */
+  thrownRange?: number;
 }
 
 const secretOf = (ctx: RequestContext) => (ctx.secret ? { secret: true as const } : {});
@@ -97,7 +103,10 @@ export interface WeaponAttackInput {
   properties?: string[];
   /** A worked-out attack's ability, for a critical hit's extra dice (the server reads it with the range). */
   ability?: AbilityKey;
-  /** The inventory row's hands: 2 for a versatile weapon held in both. Only this (or the "two-handed" property) makes the grip two-handed. */
+  /**
+   * The sheet's hand use for the row (fifthEdition.ts equipSlotUse(row).hands): 2 where it is held in both hands. The grip
+   * is read from this alone, never from a property the row lacks: a row that does not say 2 is held in one.
+   */
   hands?: 1 | 2;
   additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
   riders?: AttackRider[];
@@ -113,6 +122,12 @@ export interface WeaponAttackOptions {
   /** The player's rider switches by name; absent, a rider's own default. */
   on?: Readonly<Record<string, boolean>>;
   situation?: AttackSituation;
+  /**
+   * An opportunity attack taken by hand: the server spends the actor's reaction. Only where the campaign offers no card
+   * for it (`automation.opportunityAttacks` manual); where it does, the card's `reaction.resolve` spends it and the server
+   * refuses this.
+   */
+  reaction?: boolean;
 }
 
 /** The first damage line a roll can use, as AttacksList picks the one the Attack and damage rule rolls after a hit. */
@@ -123,16 +138,19 @@ function firstLine(attack: WeaponAttackInput): { roll: string; label: string | u
 }
 
 /**
- * Where SRD 5.1 lets Great Weapon Fighting reroll: a melee weapon held in two hands. Melee is the row's own reach and
- * properties (a longbow is "two-handed" and ranged); a versatile weapon counts only where the row says both hands.
- * The server rerolls every die of a request marked `weapon`, riders' too, and cannot tell the grips apart.
+ * A melee weapon attack (`damage.weapon`: a critical hit's extra dice, Brutal Critical and Savage Attacks): the row's
+ * reach (up to 10 ft) and not a ranged weapon by its properties (ammunition, a range), and not thrown (`thrownRange`).
  */
-function twoHandedMelee(a: WeaponAttackInput): boolean {
-  const props = (a.properties ?? []).map((p) => p.toLowerCase());
-  if (typeof a.range !== 'number' || a.range > 10 || props.some((p) => p.startsWith('ammunition') || p.startsWith('range'))) return false;
-  return props.some((p) => p.startsWith('two-handed')) || (a.hands === 2 && props.some((p) => p.startsWith('versatile')));
-}
-const isMelee = (a: WeaponAttackInput) => typeof a.range === 'number' && a.range <= 10 && !(a.properties ?? []).some((p) => /^(?:ammunition|range)/i.test(p));
+const isMelee = (a: WeaponAttackInput, s: AttackSituation) =>
+  s.thrownRange === undefined && typeof a.range === 'number' && a.range <= 10 && !(a.properties ?? []).some((p) => /^(?:ammunition|range)/i.test(p));
+/**
+ * Where SRD 5.1 lets Great Weapon Fighting reroll (`weaponAttack.twoHanded`): a melee weapon attack with a two-handed or
+ * versatile weapon the sheet says is held in both hands. The server rerolls the weapon's own dice only (the first part).
+ */
+const twoHandedMelee = (a: WeaponAttackInput, s: AttackSituation) =>
+  isMelee(a, s) && a.hands === 2 && (a.properties ?? []).some((p) => /^(?:two-handed|versatile)/i.test(p));
+/** The validator's limit on a name (validators/diceLimits.ts MAX_ROLL_CHARACTER_NAME_LENGTH). */
+const NAME_MAX = 200;
 
 /** Part counts and lengths the server's schema takes (validators/combatEvent.ts damageParts, expression). */
 const PARTS_MAX = 8;
@@ -154,14 +172,12 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const line = firstLine(attack);
   let damage: CombatAttackRequest['damage'];
   let spent: AttackRider[] = [];
-  let mixedDice = false;
   if (line) {
     const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders] };
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
-    // `weapon` rerolls (Great Weapon Fighting) every die of the roll: not with a rider's dice beside the weapon's.
-    mixedDice = rolled.damageParts.slice(1).some((p) => /d\d/i.test(p.expression)) || (rolled.damageParts[0].expression.match(/\d*d\d+/gi) ?? []).length > 1;
-    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(!mixedDice && twoHandedMelee(attack) && { weapon: true }) };
+    // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
+    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(isMelee(attack, situation) && { weapon: true }) };
     spent = rolled.spent;
   }
 
@@ -169,16 +185,21 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const traits = Object.fromEntries(Object.entries(hit.traits).filter(([, on]) => on));
   const properties = (attack.properties ?? []).filter((p) => p.length > 0 && p.length <= 40).slice(0, 20);
   const notCarried = [
-    ...(mixedDice && isMelee(attack) ? ['Great Weapon Fighting, Brutal Critical and Savage Attacks are not applied: the roll has more dice than the weapon\'s own, which the server cannot tell apart'] : []),
     ...(attack.toHitDice ?? []).map((d) => `${d.label} ${d.dice} is not added to the roll`),
     ...(attack.riders ?? []).filter((r) => !r.effectId && o.on?.[r.name] === true).map((r) => `${r.name} is added from the roll menu, which spends its use`),
   ];
+  const range = situation.thrownRange ?? attack.range;
+  const name = attack.name.trim();
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll: { expression: roll.expression },
     ...(damage && { damage }),
     ...(Object.keys(traits).length > 0 && { traits }),
     ...cover, ...situationFields(situation),
-    ...(damage && typeof attack.range === 'number' && { weaponAttack: { range: attack.range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }) } }),
+    ...(damage && typeof range === 'number' && {
+      weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }) },
+    }),
+    ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+    ...(o.reaction && { reaction: true as const }),
     ...secretOf(ctx),
   };
   return { ok: true, request, notCarried, spent };
@@ -349,8 +370,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
 // 3. An opportunity attack
 // ---------------------------------------------------------------------------
 
-// None: CombatAttackRequest has no field that marks the actor's reaction (and the strict schema refuses one), so the
-// attack is weaponAttackRequest of a melee attack and the reaction is not spent by the server. Decisions in the PR.
+// weaponAttackRequest of a melee attack. Where the card is offered, its `reaction.resolve` spends the reaction and the
+// request carries nothing more; taken by hand (`automation.opportunityAttacks` manual), with `reaction: true`.
 
 // ---------------------------------------------------------------------------
 // 4. A spell
@@ -383,8 +404,12 @@ export interface SpellCastInput {
   dc?: number;
 }
 
-/** SRD 5.1 spells whose damage entries add up in one cast (the server takes up to 8 typed parts and halves each on a passed save). */
-const ADDITIVE_SPELLS: ReadonlySet<string> = new Set(['flame strike', 'ice storm', 'meteor swarm']);
+/**
+ * SRD 5.1 spells whose damage entries add up in one cast (the server takes up to 8 typed parts and halves each on a passed
+ * save), with the damage types a higher slot may grow: spellDamage grows the first entry only, so that entry must be one
+ * of them (Flame Strike: the fire or the radiant, the caster's choice, the first entry; Ice Storm: the bludgeoning).
+ */
+const ADDITIVE_SPELLS: ReadonlyMap<string, readonly string[]> = new Map([['flame strike', ['fire', 'radiant']], ['ice storm', ['bludgeoning']], ['meteor swarm', []]]);
 
 const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_KEYS.map((k) => [ABILITY_LABELS[k].toLowerCase(), k]));
 
@@ -410,11 +435,15 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name },
   );
   // Several entries may be alternatives (Chromatic Orb) or one hit (Flame Strike): only the SRD spells known to add up are read.
-  if (parts.length > 1 && !ADDITIVE_SPELLS.has(i.spell.name.trim().toLowerCase())) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  const grows = ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase());
+  if (parts.length > 1 && !grows) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  const upcast = parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
+  if (upcast && parts[0].scaled && !grows!.includes(readDamageType(parts[0].type) ?? '')) return refused('The dice a higher slot adds would go on the wrong damage entry');
   const typed = parts.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
   const damage = typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
   const notCarried = [
-    ...(parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level ? ['The dice a higher slot adds are not in the library row and not added'] : []),
+    // The row reads its per-slot dice from "At Higher Levels" (backend spellMechanics.ts higherLevel); one without them adds none.
+    ...(upcast && !parts[0].scaled ? ['The dice a higher slot adds are not in the library row and not added'] : []),
     ...(i.spell.name.trim().toLowerCase() === 'eldritch blast' && !linked.projectiles && i.characterLevel >= 5 ? ['Eldritch Blast: the row has no beam count, one beam is requested (two from level 5, three from 11, four from 17)'] : []),
   ];
   if (damage && (diceExpressionProblem(damage.expression) !== null || damage.expression.length > EXPRESSION_MAX)) return refused('The damage is not dice the server rolls');
