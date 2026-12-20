@@ -7,6 +7,7 @@
 // server's rule (token centre inside the outline; nearest square for the sphere). Names are SRD 5.1 or invented.
 // Round 2 (20.12.): the stepped line is thinner and weaker than the shape's own line; the labels are drawn by this page, clear of every outline,
 // stepped line and token frame (drawAreas' own plate sits on the outline); ?s=pair shows a Large pair under today's rule and the proposed one.
+// Round 3 (20.12.): ?s=paar (V and Z side by side) | deckung (V in three strengths) | kegel | wuerfel; V = the whole squares of the box round the shape, Z = the squares whose middle lies in it; ?a=0.14 the tint, ?map=light.
 // Query: ?s=all | circle2 | fireball | cone | line | cube | sphere | large | pair | free | hex | stats  ?map=dark|light  ?t=0 (today) | 1 (weak) | 2 (strong)  ?m=fill | edge | both (default both)  ?rule=centre | any
 // ============================================
 
@@ -31,6 +32,8 @@ const STRENGTH = q.get('t') === '2' ? 2 : 1;
 const RULE_PAGE: Rule = q.get('rule') === 'any' ? 'any' : 'centre';
 /** ?t=0: today's look, no tint. */
 const TINT = q.get('t') !== '0';
+/** ?a=0.14: the round 3 tint strength (V and Z pictures). */
+const ALPHA3 = Number(q.get('a') ?? '0.14');
 /** The tint's alpha: two strengths to choose from. */
 const ALPHA = { dark: { 1: 0.2, 2: 0.36 }, light: { 1: 0.3, 2: 0.42 } } as const;
 
@@ -48,7 +51,9 @@ const area = (over: Partial<MapArea>): MapArea => ({
 /** Who is hit: today the creature's centre inside the outline; proposed, any one of the squares it stands on counted. */
 type Rule = 'centre' | 'any';
 type Cre = { name: string; col: number; row: number; size: 1 | 2; friendly?: boolean };
-interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; creatures?: Cre[]; gridType?: string }
+interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string }
+/** Round 3 (20.12.): V = the complete square around the shape (whole grid squares), Z = only the squares whose middle lies in the shape. */
+type Variant = 'V' | 'Z';
 
 /** A cell's top-left corner and size in pixels: cell.y counts from the bottom, rows from the top. */
 const middleOf = (col: number, row: number, cell: number) => ({ x: (col + 0.5) * cell, y: (row + 0.5) * cell });
@@ -69,6 +74,19 @@ export function counted(a: MapArea, frame: AreaFrame): Set<string> {
   }
   return areaDifficultCells([{ ...a, audience: 'ALL', difficultTerrain: true }], frame);
 }
+
+/** V: every whole grid square of the box round the shape (round 3). Keys as in `counted` (y from the bottom). */
+export function boxCells(a: MapArea, frame: AreaFrame): Set<string> {
+  const gs = frame.gridSize;
+  const path = placedAreaPath(a, frame);
+  const b = areaBounds(path.reach ?? path.outline);
+  const e = 0.02 * gs;
+  const c0 = Math.floor((b.minX + e) / gs), c1 = Math.ceil((b.maxX - e) / gs) - 1, r0 = Math.floor((b.minY + e) / gs), r1 = Math.ceil((b.maxY - e) / gs) - 1;
+  const keys = new Set<string>();
+  for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) keys.add(`${c},${frame.height - 1 - r}`);
+  return keys;
+}
+const cellsOf = (v: Variant, a: MapArea, frame: AreaFrame) => (v === 'V' ? boxCells(a, frame) : counted(a, frame));
 
 /** Whether a creature is hit: its centre inside the outline (the sphere: its nearest square within reach). */
 function hitBy(a: MapArea, frame: AreaFrame, c: Cre): boolean {
@@ -125,6 +143,25 @@ const SCENES: Scene[] = (() => {
       area: A({ shape: 'sphere', sizeFt: 5, damageWhen: 'turnEnd', label: 'Flaming Sphere', remainingRounds: 80, damage: '2d6' }, s6.cell, [4.5, 3.5]), creatures: [{ name: 'Ogre', col: 5, row: 2, size: 1 }, { name: 'Imp', col: 2, row: 4, size: 1 }, { name: 'Giant Spider', col: 7, row: 3, size: 1 }] },
   ];
 })();
+
+/** Round 3 scenes (20.12.). Circles of an even number of squares across stand on a grid crossing (anchor at whole numbers, exact), so the box is whole squares. */
+const X = 40;
+function fireballX(): Scene {
+  const s = mk(13, 13, 36);
+  return { id: 'fireballx', title: 'Feuerball', note: '', ...s, area: A({ shape: 'sphere', sizeFt: 20, label: 'Fireball' }, s.cell, [6, 7], true),
+    creatures: [{ name: 'Wolf', col: 5, row: 5, size: 1 }, { name: 'Imp', col: 9, row: 3, size: 1 }, { name: 'Scout', col: 11, row: 6, size: 1 }] };
+}
+function deckungScene(): Scene {
+  const s = mk(13, 12, 36);
+  return { id: 'deckung', title: 'Feuerball und Kreis', note: '', ...s, area: A({ shape: 'sphere', sizeFt: 20, label: 'Fireball' }, s.cell, [5, 6], true),
+    more: [A({ id: 'b', shape: 'sphere', sizeFt: 5, label: '10 ft across' }, s.cell, [11, 6], true)], creatures: [] };
+}
+function coneScene(): Scene { const s = mk(13, 8, X); return { id: 'cone3', title: 'Kegel 15 ft schräg', note: '', ...s, area: A({ shape: 'cone', sizeFt: 15, angle: 0.43, label: 'Burning Hands' }, s.cell, [1.5, 3.5]), creatures: [] }; }
+function coneFlat(): Scene { const s = mk(13, 7, X); return { id: 'cone-flat', title: 'Kegel 15 ft gerade', note: '', ...s, area: A({ shape: 'cone', sizeFt: 15, angle: 0, label: 'Burning Hands' }, s.cell, [1.5, 3.5]), creatures: [] }; }
+function lineFlat(): Scene { const s = mk(13, 5, X); return { id: 'line-flat', title: 'Linie 40 x 5 ft', note: '', ...s, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: 0, element: 'lightning', label: 'Lightning Bolt' }, s.cell, [1.5, 3.5]), creatures: [] }; }
+function lineSlant(): Scene { const s = mk(13, 6, X); return { id: 'line-slant', title: 'Linie schräg', note: '', ...s, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: 0.22, element: 'lightning', label: 'Lightning Bolt' }, s.cell, [1.5, 1.5]), creatures: [] }; }
+function cubeScene(): Scene { const s = mk(8, 6, 56); return { ...SCENES[4], ...s, id: 'cube3', area: A({ shape: 'cube', sizeFt: 15, element: 'cold', label: 'Cube' }, s.cell, [3.5, 2.5]) }; }
+function sphereScene(): Scene { const s = mk(9, 7, 54); return { ...SCENES[5], ...s, id: 'sphere3' }; }
 
 /** Large creatures at the edge of a Fireball: one hit with squares untinted, one touching without being hit. Found by the page, not placed by hand. */
 function largeScene(): Scene {
@@ -187,7 +224,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, scene: Scene, frame: AreaFrame
   drawMapTip(ctx, text, at.x, at.y, size, unit, { edge: areaStyle(scene.area.element).stroke });
 }
 
-function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scene: Scene; tint?: boolean; fill?: 'square' | 'hex'; rule?: Rule }) {
+function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant, alpha = ALPHA3, light = LIGHT, maxPx }: { scene: Scene; tint?: boolean; fill?: 'square' | 'hex'; rule?: Rule; variant?: Variant; alpha?: number; light?: boolean; maxPx?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -203,9 +240,9 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scen
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(rows * cell * zoom * dpr);
       ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
-      ctx.fillStyle = LIGHT ? 'rgb(226, 220, 203)' : 'rgb(38, 42, 34)';
+      ctx.fillStyle = light ? 'rgb(226, 220, 203)' : 'rgb(38, 42, 34)';
       ctx.fillRect(0, 0, cols * cell, rows * cell);
-      ctx.strokeStyle = LIGHT ? 'rgba(40, 30, 20, 0.28)' : 'rgba(255, 255, 255, 0.1)';
+      ctx.strokeStyle = light ? 'rgba(40, 30, 20, 0.28)' : 'rgba(255, 255, 255, 0.1)';
       ctx.lineWidth = 1 / zoom;
       if (frame.gridType === 'square') {
         for (let i = 0; i <= cols; i++) { ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, rows * cell); ctx.stroke(); }
@@ -222,10 +259,10 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scen
       if (frame.gridType !== 'square') {
         for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) { const c = cellCentre({ x, y }, frame); hexPath(c.x, c.y); ctx.stroke(); }
       }
-      if (tint && MODE !== 'fill' && frame.gridType === 'square') {
+      if (tint && !variant && MODE !== 'fill' && frame.gridType === 'square') {
         // The other idea: no fill, the counted squares' outer boundary as a stepped line.
         // Weaker than the shape's own 2 px line, which stays full: 1.25 px at 70 %, in the element's colour (on the light map a darker one of it).
-        ctx.strokeStyle = rgbaOf(LIGHT ? shade(style.stroke, 0.6) : style.stroke, 0.7);
+        ctx.strokeStyle = rgbaOf(light ? shade(style.stroke, 0.6) : style.stroke, 0.7);
         ctx.lineWidth = 1.25 / zoom;
         ctx.lineCap = 'butt';
         const has = (x: number, y: number) => keys.has(`${x},${y}`);
@@ -240,25 +277,46 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scen
         }
         ctx.stroke();
       }
-      if (tint && !(MODE === 'edge' && frame.gridType === 'square')) {
-        ctx.fillStyle = rgbaOf(style.stroke, ALPHA[LIGHT ? 'light' : 'dark'][STRENGTH]);
+      if (tint && !variant && !(MODE === 'edge' && frame.gridType === 'square')) {
+        ctx.fillStyle = rgbaOf(style.stroke, ALPHA[light ? 'light' : 'dark'][STRENGTH]);
         for (const key of keys) {
           const [cx, cy] = key.split(',').map(Number);
           if (frame.gridType === 'square') ctx.fillRect(cx * cell, (rows - 1 - cy) * cell, cell, cell);
           else if (fill === 'hex') { const c = cellCentre({ x: cx, y: cy }, frame); hexPath(c.x, c.y); ctx.fill(); }
         }
       }
+      const areas = [scene.area, ...(scene.more ?? [])];
+      const shown = areas.map((ar) => (variant ? cellsOf(variant, ar, frame) : counted(ar, frame)));
+      if (variant) {
+        areas.forEach((ar, i) => {
+          const st = areaStyle(ar.element);
+          ctx.fillStyle = rgbaOf(light ? shade(st.stroke, 0.6) : st.stroke, alpha);
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const key of shown[i]) {
+            const [cx, cy] = key.split(',').map(Number);
+            const px = cx * cell, py = (rows - 1 - cy) * cell;
+            ctx.fillRect(px, py, cell, cell);
+            x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px + cell); y1 = Math.max(y1, py + cell);
+          }
+          if (variant === 'V') {
+            // the quiet edge of the box: one thin line, half strength
+            ctx.strokeStyle = rgbaOf(light ? shade(st.stroke, 0.6) : st.stroke, 0.5);
+            ctx.lineWidth = 1 / zoom;
+            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+          }
+        });
+      }
       const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: cell, mapWidth: cols, mapHeight: rows };
       const list = scene.creatures ?? [];
       const dots = list.map((c) => ({ ...middleOf(c.col + (c.size - 1) / 2, c.row + (c.size - 1) / 2, cell), r: (c.size * cell) / 2 }));
       // The app's own name plate sits on the outline and its token dots hang on the token frame: both off here, the page draws the name clear of everything.
-      drawAreas(ctx, { areas: [scene.area], frame, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache, show: { ...areaShow(), names: false, dots: false } }, viewport);
+      drawAreas(ctx, { areas, frame, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache, show: { ...areaShow(), names: false, dots: false } }, viewport);
       void dots;
-      drawLabel(ctx, scene, frame, keys, zoom, list);
+      areas.forEach((ar, i) => drawLabel(ctx, { ...scene, area: ar }, frame, variant ? shown[i] : keys, zoom, list));
       for (const c of list) {
         const m = middleOf(c.col + (c.size - 1) / 2, c.row + (c.size - 1) / 2, cell);
         // its footprint: the squares it stands on
-        ctx.strokeStyle = LIGHT ? 'rgba(20, 20, 19, 0.7)' : 'rgba(255, 255, 255, 0.55)';
+        ctx.strokeStyle = light ? 'rgba(20, 20, 19, 0.7)' : 'rgba(255, 255, 255, 0.55)';
         ctx.lineWidth = 1.5 / zoom;
         ctx.strokeRect(c.col * cell + 2, c.row * cell + 2, c.size * cell - 4, c.size * cell - 4);
         ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.34, 0, Math.PI * 2);
@@ -266,7 +324,7 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scen
         ctx.fillStyle = 'rgb(20, 20, 19)'; ctx.font = `700 ${Math.round(cell * 0.3 * (c.size === 2 ? 1.4 : 1))}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.name[0], m.x, m.y + 1);
         if ((rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
-          ctx.lineWidth = 3 / zoom; ctx.strokeStyle = LIGHT ? 'rgb(20, 20, 19)' : 'rgba(255, 255, 255, 0.95)';
+          ctx.lineWidth = 3 / zoom; ctx.strokeStyle = light ? 'rgb(20, 20, 19)' : 'rgba(255, 255, 255, 0.95)';
           ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.4, 0, Math.PI * 2); ctx.stroke();
         }
       }
@@ -275,16 +333,63 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE }: { scen
     const o = new ResizeObserver(draw);
     o.observe(canvas);
     return () => o.disconnect();
-  }, [scene, tint, fill, rule]);
-  return <canvas ref={ref} role="img" aria-label={scene.title} className="block w-full rounded-[10px]" style={{ aspectRatio: `${scene.cols} / ${scene.rows}` }} />;
+  }, [scene, tint, fill, rule, variant, alpha, light]);
+  return <canvas ref={ref} role="img" aria-label={scene.title} className="block w-full rounded-[10px]" style={{ aspectRatio: `${scene.cols} / ${scene.rows}`, maxWidth: maxPx }} />;
 }
 
-function Panel({ scene, tint, fill, rule, caption }: { scene: Scene; tint?: boolean; fill?: 'square' | 'hex'; rule?: Rule; caption?: string }) {
+function Panel({ scene, tint, fill, rule, caption, variant, alpha, light, maxPx }: { scene: Scene; tint?: boolean; fill?: 'square' | 'hex'; rule?: Rule; caption?: string; variant?: Variant; alpha?: number; light?: boolean; maxPx?: number }) {
   return (
-    <section data-pic={caption ? `${scene.id}-${rule}` : scene.id} className="flex flex-col gap-2">
+    <section data-pic={caption ? `${scene.id}-${variant ?? rule}` : scene.id} className="flex flex-col gap-2">
       <MockNote><b>{caption ?? `${scene.title}.`}</b>{caption ? null : <> {scene.note}</>}</MockNote>
-      <Stage scene={scene} tint={tint} fill={fill} rule={rule} />
+      <Stage scene={scene} tint={tint} fill={fill} rule={rule} variant={variant} alpha={alpha} light={light} maxPx={maxPx} />
     </section>
+  );
+}
+
+/** Numbers for the captions: squares lit in V and Z, and how many of them the app counts (middle in the shape). */
+const lit = (s: Scene, v: Variant) => cellsOf(v, s.area, frameOf(s.cols, s.rows, s.cell)).size;
+const pct = (a: number) => `${Math.round(a * 100)} %`;
+
+/** Round 3 pages. */
+function Round3({ which }: { which: string }) {
+  const nums: Record<string, unknown> = {};
+  (window as unknown as { __nums: unknown }).__nums = nums;
+  if (which === 'paar') {
+    const s = fireballX();
+    nums.fireball = { V: lit(s, 'V'), Z: lit(s, 'Z') };
+    return (
+      <div className="grid grid-cols-1 gap-6 min-[760px]:grid-cols-2">
+        <Panel scene={s} variant="V" caption={`V: das ganze Viereck, ${lit(s, 'V')} Felder gleichmäßig getönt`} />
+        <Panel scene={s} variant="Z" caption={`Z: nur Felder mit der Mitte im Kreis, ${lit(s, 'Z')} Felder`} />
+      </div>
+    );
+  }
+  if (which === 'deckung') {
+    const s = deckungScene();
+    return (
+      <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-3">
+        {[false, true].flatMap((l) => [0.08, 0.14, 0.2].map((a) => <Panel key={`${l}${a}`} scene={s} variant="V" alpha={a} light={l} caption={`V, Tönung ${pct(a)}, ${l ? 'helle' : 'dunkle'} Karte`} />))}
+      </div>
+    );
+  }
+  if (which === 'kegel') {
+    const list = [coneScene(), coneFlat(), lineFlat(), lineSlant()];
+    const px = 43;
+    return (
+      <div className="grid grid-cols-1 gap-6 min-[760px]:grid-cols-2">
+        {list.flatMap((s) => (['V', 'Z'] as const).map((v) => {
+          const z = lit(s, 'Z'), vv = lit(s, 'V');
+          nums[`${s.id}-${v}`] = { V: vv, Z: z };
+          return <Panel key={`${s.id}${v}`} scene={s} variant={v} maxPx={s.cols * px} caption={`${s.title}, ${v}: ${v === 'V' ? vv : z} getönt, ${z} getroffen${v === 'V' && vv > z ? `, ${vv - z} zu viel` : ''}`} />;
+        }))}
+      </div>
+    );
+  }
+  const sc = [cubeScene(), sphereScene()];
+  return (
+    <div className="grid grid-cols-1 gap-6 min-[760px]:grid-cols-2">
+      {sc.map((s) => <Panel key={s.id} scene={s} variant="V" caption={`${s.title}, V: ${lit(s, 'V')} getönt, ${lit(s, 'Z')} getroffen`} />)}
+    </div>
   );
 }
 
@@ -303,13 +408,15 @@ function Stats() {
   );
 }
 
+const R3 = ['paar', 'deckung', 'kegel', 'wuerfel'];
+
 export default function Areas() {
   const extra: Record<string, Scene> = { large: largeScene(), free: freeScene(), hex: hexScene() };
   const one = SCENES.find((s) => s.id === WHICH) ?? extra[WHICH];
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
-      <div className="mx-auto flex max-w-[72rem] flex-col gap-6">
-        {WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
+      <div className={`mx-auto flex ${R3.includes(WHICH) ? 'max-w-[90rem]' : 'max-w-[72rem]'} flex-col gap-6`}>
+        {R3.includes(WHICH) ? <Round3 which={WHICH} /> : WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-3">{SCENES.map((s) => <Panel key={s.id} scene={s} />)}</div>
         ) : WHICH === 'hex' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-2"><Panel scene={hexScene()} tint={false} /><Panel scene={hexScene()} fill="hex" /></div>

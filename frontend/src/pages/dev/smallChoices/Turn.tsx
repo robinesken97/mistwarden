@@ -123,7 +123,9 @@ function FieldsA({ e }: { e: Eco }) {
     );
   };
   return (
-    <div role="group" aria-label="This turn" className="@container grid grid-cols-4 gap-1">
+    // A narrow card lets the row reach 8 px past the card's text lines (the hover fill may, as a clickable row's does), so "Reaction" keeps 6 px or more to the pressed fill.
+    <div className="@container">
+    <div role="group" aria-label="This turn" className="grid grid-cols-4 gap-1 @max-[24rem]:-mx-2">
       {(['action', 'bonus', 'reaction'] as const).map(field)}
       <div className="relative flex h-[6.25rem] min-w-0 flex-col items-center gap-1 px-0.5 py-2">
         <span className={m.symbol}><Symbol slot="move" /></span>
@@ -131,6 +133,7 @@ function FieldsA({ e }: { e: Eco }) {
         <span className={cn('whitespace-nowrap text-sm leading-5', m.state)}>{move.text}</span>
         {move.share !== null && <Bar share={move.share} className="absolute inset-x-[10%] bottom-2" />}
       </div>
+    </div>
     </div>
   );
 }
