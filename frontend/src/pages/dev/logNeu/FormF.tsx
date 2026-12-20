@@ -95,11 +95,12 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
 /** "fire"; "slashing" over "+ radiant": centred under the symbols and the number as one group, the marks' room beside it left out, whatever the word's width. `extra`: rem the head's second symbol takes on the left. */
 function TypeWord({ className, extra = 0, children }: { className?: string; extra?: number; children: string }) {
   return (
-    <span data-type-word="" style={{ width: `calc(1.25rem + var(--num) + var(--marks, 1.125rem) + ${extra}rem)` }} className={cn(className, 'flex shrink-0')}>
-      <span className="flex min-w-0 flex-1 flex-col items-center gap-y-u8 text-center text-ink-muted">
+    <span data-type-word="" style={{ width: `calc(1.25rem + var(--num) + var(--marks, 1.125rem) + ${extra + 0.75}rem)` }} className={cn(className, 'flex shrink-0')}>
+      {/* The word's box reaches 12 px past the group on both sides (padding), so a word wider than its figure still lies inside it. */}
+      <span className="flex min-w-0 flex-1 flex-col items-center px-3 gap-y-u8 text-center text-ink-muted">
         {children.split(' + ').map((t, i) => <Fragment key={t}>{i > 0 && ' '}<span className={SMALL}>{i > 0 && '+ '}{t}</span></Fragment>)}
       </span>
-      <span aria-hidden="true" className="w-(--marks,1.125rem) shrink-0" />
+      <span aria-hidden="true" className="w-[calc(var(--marks,1.125rem)-0.75rem)] shrink-0" />
     </span>
   );
 }
@@ -276,9 +277,9 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', always 
 
 /** Where the outcome stands beside the roll and where under it, by the width of the LIST (its container), not the screen's: a word needs room ("Success" 58 px, "Pass" 30), a symbol never stands under. The log in the Dice tab is 22 rem wide on an iPad, the same as on a phone. */
 const BESIDE = {
-  W: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[24rem]:contents', roll: '@min-[24rem]:mr-1 @min-[24rem]:ml-4.5' },
-  K: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[21.5rem]:contents', roll: '@min-[21.5rem]:mr-2 @min-[21.5rem]:ml-4.5' },
-  S: { wrap: 'contents', roll: 'mr-2 ml-4.5' },
+  W: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[24rem]:contents', roll: '@min-[24rem]:mr-1 @min-[24rem]:ml-4' },
+  K: { wrap: 'flex min-w-14 flex-col items-center gap-y-u12 @min-[21.5rem]:contents', roll: '@min-[21.5rem]:mr-2 @min-[21.5rem]:ml-4' },
+  S: { wrap: 'contents', roll: 'mr-2 ml-4' },
 } as const;
 
 /** A deed's creatures: a hairline between two, from the names to the right edge, 12 px of ink to the rings above and below. */
