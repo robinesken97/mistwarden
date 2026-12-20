@@ -59,7 +59,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, cl
         className={cn(STEP, stepWidth, 'border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
         <Minus className="size-4" aria-hidden="true" />
       </button>
-      <label className={cn('flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap', fit && 'min-w-26')}>
+      <label className={cn('flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap', fit && 'min-w-26 pointer-coarse:min-w-0')}>
         <input
           type="text"
           inputMode="numeric"
