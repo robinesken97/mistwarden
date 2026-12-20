@@ -31,11 +31,10 @@ export function FactList({ children, className, ...rest }: { children: ReactNode
   return <dl {...rest} data-fact-list="" className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-sm leading-5', className)}>{children}</dl>;
 }
 
-/** One fact: its symbol (14 px, it stands out of the capitals by half the difference: the 12 px of air are measured to its top).
- * Its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves. */
+/** One fact: its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves. */
 export function Fact({ icon, label, children, parts = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean }) {
   return (
-    <div data-fact={label} className="col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 pt-[calc(.75rem+(.875rem-1cap)/2)] pb-3 first:border-t-0 first:pt-0 last:pb-0">
+    <div data-fact={label} className="col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 py-3 first:border-t-0 first:pt-0 last:pb-0">
       <dt className={cn('whitespace-nowrap text-ink-muted', TRIM)}>{icon}{label}</dt>
       <dd className={cn('min-w-0 text-ink', !parts && TRIM)}>{children}</dd>
     </div>
