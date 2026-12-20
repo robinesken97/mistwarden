@@ -76,6 +76,8 @@ export interface CombatEventHead {
   /** Null for an area or trap acting on its own. */
   actor: RowCreature | null;
   spell: { name: string; slotLevel: number | null; level: string } | null;
+  /** The weapon an attack is made with ("attacks with Longsword"); null where the event names none (a stored one from before). */
+  weapon: { name: string } | null;
   /**
    * What the rolls are compared with. `dc` null: the viewer is not sent it (not their save, not their cast, the table's
    * switch off). The ability is always sent.
@@ -109,6 +111,7 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     stage: event.stage,
     actor: event.actor ? rowCreature(event.actor) : null,
     spell: event.spell ? { name: event.spell.name, slotLevel: event.spell.slotLevel, level: levelLabel(event.spell.slotLevel) } : null,
+    weapon: event.weapon ? { name: event.weapon.name } : null,
     against: a === null ? null
       : a.kind === 'ac' ? { kind: 'ac' }
         : { kind: 'dc', dc: a.dc ?? null, ability: a.ability, abilities: a.abilities ?? [a.ability] },

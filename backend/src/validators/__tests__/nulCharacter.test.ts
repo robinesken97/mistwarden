@@ -3,7 +3,7 @@
  * in what a request, an event or a campaign archive carries.
  */
 
-import { holdsNulCharacter, removeNulCharacters } from '../nulCharacter';
+import { holdsLoneSurrogate, holdsNulCharacter, LONE_SURROGATE_REFUSAL, NUL_REFUSAL, removeNulCharacters, unstorableTextRefusal } from '../nulCharacter';
 
 /** A list nested `depth` deep, with `inner` at the bottom. */
 function nested(depth: number, inner: unknown): unknown {
@@ -68,5 +68,30 @@ describe('removeNulCharacters', () => {
     const deep = nested(200_000, 'a\u0000');
     expect(removeNulCharacters(deep).removed).toBe(1);
     expect(holdsNulCharacter(deep)).toBe(false);
+  });
+});
+
+describe('a lone surrogate, which the database cannot store either (Mistwarden, 2026-12-20)', () => {
+  it.each([
+    ['a high half alone', 'Long\ud800sword'],
+    ['a low half alone', '\udc00'],
+    ['a high half at the end', 'Longsword\ud83d'],
+    ['a key', { notes: { 'sec\udfffret': 1 } }],
+    ['text deep in a list', nested(1000, ['ok', 'a\ud800'])],
+  ])('finds it in %s, and refuses it with its own message', (_where, value) => {
+    expect(holdsLoneSurrogate(value)).toBe(true);
+    expect(unstorableTextRefusal(value)).toBe(LONE_SURROGATE_REFUSAL);
+  });
+
+  it('finds none in a whole pair (an emoji), plain text or numbers', () => {
+    for (const value of ['Longsword \ud83d\udde1', 'Longsword', [1, null, { a: 'b' }]]) {
+      expect(holdsLoneSurrogate(value)).toBe(false);
+      expect(unstorableTextRefusal(value)).toBeNull();
+    }
+  });
+
+  it('answers U+0000 as before, also beside a lone surrogate', () => {
+    expect(unstorableTextRefusal({ a: 'x\u0000' })).toBe(NUL_REFUSAL);
+    expect(unstorableTextRefusal({ a: 'x\u0000', b: '\ud800' })).toBe(NUL_REFUSAL);
   });
 });

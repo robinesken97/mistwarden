@@ -21,6 +21,7 @@ import { attackOptions, sheetModifiers, type AttackOptionOffer, type DerivedAtta
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { actionRolls } from '@/utils/npcRolls';
 import { applyRollMode } from '@/utils/rollModes';
+import { equipSlotUse } from '@/utils/rules/fifthEdition';
 import { creatureActionRequest, spellRequests, weaponAttackRequest, type RequestContext, type SpellCastInput } from '@/utils/combatRequests';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { EffectView } from '@/types/effects';
@@ -164,6 +165,12 @@ describe('`secret` is as the table\'s own roll path sends it', () => {
   const fireBolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10', school: 'Evocation' } as SpellSummary;
   const cast = (over: Partial<SpellCastInput> = {}): SpellCastInput => ({ spell: { name: 'Fire Bolt', level: 0 }, linked: fireBolt, slotLevel: null, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc'], ...over });
 
+  it('a context must say it: one without `secret` is refused by the type, so no caller forgets the table\'s source', () => {
+    // @ts-expect-error `secret` is required (it was optional, and a caller that left it out sent a hidden token's roll as the token says).
+    const unsaid: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc' };
+    expect(unsaid).not.toHaveProperty('secret');
+  });
+
   it('true is in the request; false leaves the key out so the server reads the token', () => {
     const asked = [
       (c: RequestContext) => weaponAttackRequest(c, 't', club),
@@ -178,49 +185,75 @@ describe('`secret` is as the table\'s own roll path sends it', () => {
         return 'requests' in built ? built.requests[0] : built.request;
       };
       expect(requestOf({ ...ctx, secret: true }).secret).toBe(true);
-      expect(requestOf({ ...ctx, secret: false })).not.toHaveProperty('secret');
+      // Not `secret: false` nor an undefined key: the server reads a missing flag from the token (`request.secret ?? actor.visible === false`).
+      expect(Object.keys(requestOf({ ...ctx, secret: false }))).not.toContain('secret');
     }
   });
 });
 
-describe('`damage.weapon` is sent only where Great Weapon Fighting may reroll', () => {
-  const row = { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str' as const };
-  const weaponOf = (attack: Parameters<typeof weaponAttackRequest>[2], o?: Parameters<typeof weaponAttackRequest>[3]) => {
+describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `weaponAttack.twoHanded` the grip (Great Weapon Fighting)', () => {
+  const row = { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str' as const, hands: 2 as const };
+  const sentOf = (attack: Parameters<typeof weaponAttackRequest>[2], o?: Parameters<typeof weaponAttackRequest>[3]) => {
     const built = weaponAttackRequest(ctx, 't', attack, o);
     if (!built.ok) throw new Error(built.reason);
-    return { weapon: built.request.damage?.weapon, notCarried: built.notCarried };
+    return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
-  const vest = (expression: string, label = 'Hex') => ({ name: label, damage: { expression, dice: 1, sides: 6, bonus: 0, label }, effectName: label, on: true, type: null, effectId: 'fx-1' });
+  const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+  const heavySwingOn = { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] };
 
-  it('a two-handed melee weapon: yes, also with a flat option beside it', () => {
-    expect(weaponOf(row)).toEqual({ weapon: true, notCarried: [] });
-    expect(weaponOf(row, { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] }).weapon).toBe(true);
+  it('a two-handed melee weapon: both, also with a flat option beside it; a one-handed melee weapon with the same option keeps its crit dice', () => {
+    expect(sentOf(row)).toEqual({ weapon: true, twoHanded: true, range: 5, notCarried: [] });
+    expect(sentOf(row, heavySwingOn)).toMatchObject({ weapon: true, twoHanded: true });
+    // The grip is the only thing between these two: a one-handed weapon is still a melee weapon for Brutal Critical and Savage Attacks.
+    const sword = { ...row, name: 'Longsword', damageRoll: '1d8+3', properties: ['versatile (1d10)'], hands: 1 as const };
+    expect(sentOf(sword, heavySwingOn)).toEqual({ weapon: true, twoHanded: undefined, range: 5, notCarried: [] });
   });
 
-  it('a ranged weapon is not melee, although a longbow is two-handed; a one-handed melee weapon is not two-handed', () => {
-    expect(weaponOf({ ...row, name: 'Longbow', range: 150, properties: ['ammunition', 'heavy', 'two-handed', 'range 150/600'] }).weapon).toBeUndefined();
-    expect(weaponOf({ ...row, name: 'Spear', range: 20, properties: ['thrown (20/60)', 'versatile'], hands: 2 }).weapon).toBeUndefined();
-    expect(weaponOf({ ...row, name: 'Shortsword', damageRoll: '1d6+3', properties: ['finesse', 'light'] }).weapon).toBeUndefined();
-    expect(weaponOf({ ...row, name: 'Unarmed Strike', damageRoll: '1', properties: [] }).weapon).toBeUndefined();
+  it('a ranged weapon is no melee weapon, although a longbow is held in two hands; an unarmed strike is a melee one in no grip', () => {
+    expect(sentOf({ ...row, name: 'Longbow', range: 150, properties: ['ammunition', 'heavy', 'two-handed', 'range 150/600'] })).toMatchObject({ weapon: undefined, twoHanded: undefined, range: 150 });
+    expect(sentOf({ ...row, name: 'Unarmed Strike', damageRoll: '1', properties: [], hands: undefined })).toMatchObject({ weapon: true, twoHanded: undefined });
   });
 
-  it('a versatile weapon only where the row says both hands', () => {
-    const sword = { ...row, name: 'Longsword', damageRoll: '1d8+3', properties: ['versatile'] };
-    expect(weaponOf(sword).weapon).toBeUndefined();
-    expect(weaponOf({ ...sword, hands: 1 }).weapon).toBeUndefined();
-    expect(weaponOf({ ...sword, hands: 2 }).weapon).toBe(true);
-    // Two hands on a weapon that is not versatile (a one-handed row held in two) is not read as a grip.
-    expect(weaponOf({ ...sword, properties: ['finesse'], hands: 2 }).weapon).toBeUndefined();
+  it('the grip is the sheet\'s hand use, never read from a property: a row that does not say both hands is held in one', () => {
+    const { hands: _hands, ...noHands } = row;
+    expect(sentOf(noHands)).toMatchObject({ weapon: true, twoHanded: undefined });
+    const sword = { ...row, name: 'Longsword', damageRoll: '1d8+3', properties: ['versatile (1d10)'] };
+    expect(sentOf({ ...sword, hands: 1 }).twoHanded).toBeUndefined();
+    expect(sentOf({ ...sword, hands: 2 }).twoHanded).toBe(true);
+    // Two hands on a weapon that is neither two-handed nor versatile give Great Weapon Fighting nothing.
+    expect(sentOf({ ...sword, properties: ['finesse'], hands: 2 }).twoHanded).toBeUndefined();
   });
 
-  it('with a rider\'s dice in the roll the server would reroll them too: weapon stays off and the request says so', () => {
-    const built = weaponOf({ ...row, riders: [vest('+1d6')] });
-    expect(built.weapon).toBeUndefined();
-    expect(built.notCarried).toEqual(['Great Weapon Fighting, Brutal Critical and Savage Attacks are not applied: the roll has more dice than the weapon\'s own, which the server cannot tell apart']);
-    // A ranged weapon with a rider: no note, the grip features are melee ones.
-    expect(weaponOf({ ...row, range: 150, properties: ['ammunition'], riders: [vest('+1d6')] }).notCarried).toEqual([]);
-    // A weapon row of two dice terms is not told apart either.
-    expect(weaponOf({ ...row, damageRoll: '2d6+1d4' }).weapon).toBeUndefined();
+  it('a rider\'s dice beside the weapon\'s keep both flags: the server rerolls the weapon\'s own part only', () => {
+    expect(sentOf({ ...row, riders: [vest('+2d8')] })).toEqual({ weapon: true, twoHanded: true, range: 5, notCarried: [] });
+  });
+});
+
+describe('a thrown weapon, as the sheet calls the builder: the attack list\'s row, the inventory row\'s hand use, the throw\'s range', () => {
+  const holding = (name: string) => ({ ...fighter, inventory: [{ name, equipped: true, hands: 2 }] }) as unknown as FifthEditionCharacterData;
+  it.each(['Spear', 'Trident'])('a %s held in both hands and thrown is a ranged weapon attack: no melee flag, no grip, the throw\'s range', async (name) => {
+    const data = holding(name);
+    const { attack } = await rolledByList(data, name);
+    const hands = equipSlotUse(data.inventory![0]).hands as 1 | 2;
+    expect(hands).toBe(2);
+    const input = { ...attack, hands };
+    const thrown = weaponAttackRequest(ctx, 't', input, { situation: { thrownRange: 20 } });
+    expect(thrown.ok && thrown.request.damage?.weapon).toBeUndefined();
+    expect(thrown.ok && thrown.request.weaponAttack).toMatchObject({ range: 20 });
+    expect(thrown.ok && thrown.request.weaponAttack).not.toHaveProperty('twoHanded');
+    // The same row in melee: a melee weapon in both hands.
+    const struck = weaponAttackRequest(ctx, 't', input);
+    expect(struck.ok && struck.request).toMatchObject({ damage: { weapon: true }, weaponAttack: { range: 5, twoHanded: true } });
+  });
+});
+
+describe('the weapon\'s name', () => {
+  it('goes with a weapon attack for the log, as the sheet names the row; a creature\'s action and a spell carry none', async () => {
+    const { attack } = await rolledByList(fighter, 'Greatsword');
+    const built = weaponAttackRequest(ctx, 't', attack);
+    expect(built.ok && built.request.weapon).toEqual({ name: 'Greatsword' });
+    expect(weaponAttackRequest(ctx, 't', { name: '  ', attackBonus: 2 })).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
+    expect(weaponAttackRequest(ctx, 't', { name: 'x'.repeat(201), attackBonus: 2 })).toMatchObject({ ok: true, request: expect.not.objectContaining({ weapon: expect.anything() }) });
   });
 });
 
@@ -410,13 +443,26 @@ describe('spellRequests', () => {
   });
 
   it('Flame Strike, Ice Storm and Meteor Swarm add their entries up in one save; a higher slot says what is missing', () => {
-    const row = (name: string, level: number, damage: string) => ({ id: name, name, level, school: 'Evocation', saveAbility: 'dexterity', damage } as SpellSummary);
-    const cast = (name: string, level: number, damage: string, slotLevel = level) => spellRequests(ctx, { spell: { name, level }, linked: row(name, level, damage), slotLevel, characterLevel: 17, mods: [], attackBonus: 0, targets: ['a'] });
+    const row = (name: string, level: number, damage: string, higherLevel?: string) => ({ id: name, name, level, school: 'Evocation', saveAbility: 'dexterity', damage, ...(higherLevel && { higherLevel }) } as SpellSummary);
+    const cast = (name: string, level: number, damage: string, slotLevel = level, higherLevel?: string) => spellRequests(ctx, { spell: { name, level }, linked: row(name, level, damage, higherLevel), slotLevel, characterLevel: 17, mods: [], attackBonus: 0, targets: ['a'] });
     const strike = cast('Flame Strike', 5, '4d6 fire; 4d6 radiant');
     expect(strike).toMatchObject({ ok: true, notCarried: [], requests: [{ kind: 'save', damage: { expression: '4d6+4d6', parts: [{ expression: '4d6', type: 'fire' }, { expression: '4d6', type: 'radiant' }] } }] });
     expect(cast('Ice Storm', 4, '2d8 bludgeoning; 4d6 cold')).toMatchObject({ ok: true, requests: [{ damage: { parts: [{ type: 'bludgeoning' }, { type: 'cold' }] } }] });
     expect(cast('Meteor Swarm', 9, '20d6 fire; 20d6 bludgeoning')).toMatchObject({ ok: true, requests: [{ damage: { expression: '20d6+20d6' } }] });
     expect(cast('Flame Strike', 5, '4d6 fire; 4d6 radiant', 6)).toMatchObject({ ok: true, notCarried: ['The dice a higher slot adds are not in the library row and not added'] });
+  });
+
+  it('Flame Strike and Ice Storm at a higher slot: the dice their library row reads from "At Higher Levels" go on the part that grows', () => {
+    // The rows as the SRD seed stores them: services/spellMechanics.ts reads "increases by 1d6 for each slot level above 5th" as 1d6.
+    const row = (name: string, level: number, damage: string, higherLevel: string) => ({ id: name, name, level, school: 'Evocation', saveAbility: 'dexterity', damage, higherLevel } as SpellSummary);
+    const cast = (linked: SpellSummary, slotLevel: number) => spellRequests(ctx, { spell: { name: linked.name, level: linked.level }, linked, slotLevel, characterLevel: 17, mods: [], attackBonus: 0, targets: ['a'] });
+    const strike = row('Flame Strike', 5, '4d6 fire; 4d6 radiant', '1d6');
+    expect(cast(strike, 7)).toEqual({ ok: true, notCarried: [], requests: [expect.objectContaining({ damage: { expression: '6d6+4d6', parts: [{ expression: '6d6', type: 'fire' }, { expression: '4d6', type: 'radiant' }] }, spell: { id: 'Flame Strike', name: 'Flame Strike', slotLevel: 7 } })] });
+    const storm = row('Ice Storm', 4, '2d8 bludgeoning; 4d6 cold', '1d8');
+    expect(cast(storm, 6)).toEqual({ ok: true, notCarried: [], requests: [expect.objectContaining({ damage: { expression: '4d8+4d6', parts: [{ expression: '4d8', type: 'bludgeoning' }, { expression: '4d6', type: 'cold' }] } })] });
+    // A row whose entries stand in another order would grow the wrong part (the cold): refused rather than guessed.
+    expect(cast(row('Ice Storm', 4, '4d6 cold; 2d8 bludgeoning', '1d8'), 6)).toEqual({ ok: false, reason: 'The dice a higher slot adds would go on the wrong damage entry' });
+    expect(cast(row('Ice Storm', 4, '4d6 cold; 2d8 bludgeoning', '1d8'), 4)).toMatchObject({ ok: true, notCarried: [] });
   });
 
   it('Eldritch Blast: one beam, and the request says so from level 5', () => {
@@ -464,7 +510,8 @@ describe('the stored requests', () => {
   keep('weaponAttackSecret', weaponAttackRequest({ ...ctx, secret: true }, 'tok-orc', club));
   keep('weaponAttackCrit', weaponAttackRequest(ctx, 'tok-orc', club, { situation: { autoCrit: true, knockOut: true } }));
   keep('creatureBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +10 to hit, reach 10 ft., one target. Hit: 17 (2d10 + 6) piercing damage plus 3 (1d6) fire damage.' }, ['tok-pc']));
-  keep('weaponAttackTwoHanded', weaponAttackRequest(ctx, 'tok-orc', { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str' }));
+  keep('weaponAttackTwoHanded', weaponAttackRequest(ctx, 'tok-orc', { name: 'Greatsword', attackBonus: 6, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['heavy', 'two-handed'], ability: 'str', hands: 2 }));
+  keep('weaponAttackOpportunity', weaponAttackRequest(ctx, 'tok-orc', club, { reaction: true }));
   keep('creatureFlatBite', creatureActionRequest(gm, { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 1 piercing damage.' }, ['tok-pc']));
   keep('creatureBreath', creatureActionRequest(gm, { name: 'Fire Breath', description: 'Each creature must make a DC 17 Dexterity saving throw, taking 56 (16d6) fire damage on a failed save, or half as much damage on a successful one.' }, ['tok-pc', 'tok-orc']));
   keep('spellSave', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc', 'tok-goblin'], casting: { metamagic: ['Heightened Spell'], heightened: 'tok-orc' } }));
