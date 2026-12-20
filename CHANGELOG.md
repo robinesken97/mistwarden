@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (turn state as four fields, the head's X)
+- What a creature still has in its turn (Action, Bonus action, Reaction, Movement) is four equal fields in one row on the sheet's Standard actions, one block (`ui/TurnFields`) in place of the four pills: symbol, name and state ("Ready" or "Used"; Movement "15 / 30 ft" with its bar of the share moved). A tap on one of the first three still marks it by hand. On a phone the names read "Bonus" and "Move". The sword (Action) and the circle with a plus (Bonus action) are placeholder symbols.
+- The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.
+
 ### Fixed (a form's hit points on the map)
 - A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers, in the DM's party overview, the roster, the phone's sheet line and the token's hit points form, live and after a reload, its temporary hit points after them; once the form ends, its own again. While the form has hit points the character is not down, makes no death save, can still react, and an aura it holds stays on; Survivor counts the form's hit points. Deleting a character in a form ends the form first, so its tokens look as before. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
 

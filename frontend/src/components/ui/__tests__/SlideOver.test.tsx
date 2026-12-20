@@ -101,7 +101,7 @@ describe('SlideOver', () => {
     );
     const close = screen.getByRole('button', { name: 'Close' });
     const classes = (close.getAttribute('class') ?? '').split(/\s+/);
-    expect(classes).toEqual(expect.arrayContaining(['size-11', 'left-4', '[&>svg]:p-1', '-my-1']));
+    expect(classes).toEqual(expect.arrayContaining(['size-11', 'left-4', '[&>svg]:p-[0.4375rem]', '-my-1']));
   });
 
   it('closes when the backdrop is clicked', () => {
