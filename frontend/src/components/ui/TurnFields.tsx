@@ -18,7 +18,7 @@ const WORD: Record<TurnSlot, string> = { action: 'Action', bonus: 'Bonus action'
 const Words = ({ long, short }: { long: string; short: string }) => (<><span className="@max-[24rem]:hidden">{long}</span><span className="@min-[24rem]:hidden">{short}</span></>);
 
 /**
- * One optical size: every symbol's INK is 21.6 px high (a Lucide drawing at its 1.6 stroke, cropped to its ink by the viewBox so the box IS the
+ * One optical size: every symbol's INK is 21.6 px high at the browser's text size, set in rem (a Lucide drawing at its 1.6 stroke, cropped to its ink by the viewBox so the box IS the
  * ink; the sword is drawn 10 % larger because a diagonal reads smaller than a ring). Reaction's own 24 px glyph stands in the same 22 px frame.
  */
 const INK_H = 21.6;
@@ -30,7 +30,7 @@ const CROP: Record<'sword' | 'plus' | 'feet', { box: [number, number, number, nu
 function Cropped({ k }: { k: keyof typeof CROP }) {
   const { box: [x, y, w, h], icon: Icon } = CROP[k];
   const scale = INK_H / h;
-  return <Icon viewBox={`${x} ${y} ${w} ${h}`} width={w * scale} height={INK_H} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
+  return <Icon viewBox={`${x} ${y} ${w} ${h}`} style={{ width: `${(w * scale) / 16}rem`, height: `${INK_H / 16}rem` }} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
 }
 function Symbol({ slot }: { slot: TurnSlot | 'move' }) {
   const glyph = slot === 'reaction' ? <ElementIcon name="reaction" size={24} /> : slot === 'move' ? <Cropped k="feet" /> : slot === 'action' ? <Cropped k="sword" /> : <Cropped k="plus" />;
