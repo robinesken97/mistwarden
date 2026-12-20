@@ -377,7 +377,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
   const players = new Map(members.flatMap((m) => (m.userId && m.role !== 'GM' ? [[m.userId, m.role ?? 'SPECTATOR'] as const] : [])));
   const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
-    where: { campaignId, id: { in: [...new Set(events.flatMap((e) => e.targets.flatMap((t) => (t.creature.characterId ? [t.creature.characterId] : []))))] } },
+    where: { campaignId, id: { in: [...new Set(events.flatMap(eventSheetIds))] } },
     select: { id: true, userId: true },
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
@@ -394,7 +394,9 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
       const mine = m.userId ? seen.get(m.userId) ?? null : null;
       const reader = { userId: m.userId, role: m.role };
       const sheetOfTarget = (tokenId: string) => {
-        const target = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
+        // Any creature of the event (actor, turn, target, reactor): a player character keeps its name masked (combatEventView.ts maskedFor).
+        const reactors = [...(event.reactions ?? []), ...event.targets.flatMap((t) => t.reactions ?? [])].map((r) => r.by);
+        const target = [event.actor, event.turn, ...event.targets.map((t) => t.creature), ...reactors].find((c) => c?.tokenId === tokenId) ?? undefined;
         return target?.characterId ? sheets.find((s) => s.id === target.characterId) : undefined;
       };
       return {
@@ -446,9 +448,15 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   const members = (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } }));
   const viewerOf = await viewersFor(campaignId, event, members);
   const gets = new Set(members.filter((m) => projectCombatEvent(event, viewerOf(m)) !== null).map((m) => m.userId));
+  // Who is sent a creature by name, read off the same sight, so a roll does not read it again (services/dice.ts namedToOf).
+  const players = members.filter((m) => m.role !== 'GM');
+  const namedTo = (tokenId: string) => {
+    const list = players.filter((m) => viewerOf(m).seen?.tokenIds.has(tokenId) === true).map((m) => m.userId);
+    return { list, all: list.length === players.length };
+  };
   return {
-    event: (userId, role) => role === 'GM' || (!!userId && gets.has(userId)),
-    target: (tokenId) => (userId, role) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)),
+    event: Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId)), { namedTo }),
+    target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
   };
 }
 
