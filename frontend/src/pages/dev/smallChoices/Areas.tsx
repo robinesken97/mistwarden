@@ -10,6 +10,7 @@
 // Round 3 (20.12.): ?s=paar (V and Z side by side) | deckung (V in three strengths) | kegel | wuerfel; V = the whole squares of the box round the shape, Z = the squares whose middle lies in it; ?a=0.14 the tint, ?map=light.
 // Round 4 (20.12.): the switch "Squares that are hit": ?s=r4&p=fireball-aus|fireball-an|kegel-aus|kegel-an|linie-aus|linie-an|gross-aus|gross-an&look=a|b&map=light (one picture each), ?s=r4all (all of them),
 // ?s=r4schalter (the real Show on map group with the fifth row). Off = V (round 3); on = H: only the hit squares, one connected outline and an even fill above the effect.
+// Round 5 (20.12.): every square the shape touches is hit (?s=r5&p=fireball|kegel|linie|gross|aura|fireball-aus|kegel-heute|linie-heute|fireball-heute, ?s=r5all, ?s=r5stats); the rule is page-local (cellsBy), the build plan puts it in utils/areaGeometry.ts.
 // Query: ?s=all | circle2 | fireball | cone | line | cube | sphere | large | pair | free | hex | stats  ?map=dark|light  ?t=0 (today) | 1 (weak) | 2 (strong)  ?m=fill | edge | both (default both)  ?rule=centre | any
 // ============================================
 
@@ -21,7 +22,7 @@ import { areaStyle } from '@/components/campaign/map/layers/drawAreas';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import { areaShow } from '@/components/campaign/map/areaDisplay';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { areaDifficultCells, areaPath, pointInArea, withinTurnEndReach, type AreaFrame } from '@/utils/areaGeometry';
+import { areaDifficultCells, areaPath, pointInArea, withinTurnEndReach, type AreaFrame, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 import { cellCentre } from '@/utils/tokenCentre';
 import type { MapArea } from '@/types/areas';
 import { MockNote } from '../targetPick/parts';
@@ -55,8 +56,8 @@ const area = (over: Partial<MapArea>): MapArea => ({
 
 /** Who is hit: today the creature's centre inside the outline; proposed, any one of the squares it stands on counted. */
 type Rule = 'centre' | 'any';
-type Cre = { name: string; col: number; row: number; size: 1 | 2; friendly?: boolean };
-interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string }
+type Cre = { name: string; col: number; row: number; size: 1 | 2 | 3; friendly?: boolean };
+interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string; cells?: CellRule }
 /** Round 3 (20.12.): V = the complete square around the shape (whole grid squares), Z = only the squares whose middle lies in the shape. */
 type Variant = 'V' | 'Z' | 'H';
 
@@ -129,6 +130,65 @@ function hitByAny(a: MapArea, frame: AreaFrame, c: Cre): boolean {
   return false;
 }
 
+
+// ── Round 5: the squares a shape touches ──
+/** Which squares an area hits: `centre` today's rule (the square's middle inside), `touch` any shared area, `half` at least half of the square covered. */
+type CellRule = 'centre' | 'touch' | 'half';
+
+/** A convex polygon for a polygon or a sector (the arc in 24 steps), else null (a circle). */
+function polyOf(o: AreaOutline): Pt[] | null {
+  if (o.kind === 'polygon') return o.points;
+  if (o.kind === 'sector') {
+    const pts: Pt[] = [o.centre];
+    for (let i = 0; i <= 24; i++) { const a = o.from + ((o.to - o.from) * i) / 24; pts.push({ x: o.centre.x + o.radius * Math.cos(a), y: o.centre.y + o.radius * Math.sin(a) }); }
+    return pts;
+  }
+  return null;
+}
+
+/** Whether the outline and the axis-aligned square share AREA (an edge or a corner alone does not count). Convex outlines: separating axes. */
+export function touchesSquare(o: AreaOutline, x0: number, y0: number, x1: number, y1: number): boolean {
+  const E = 1e-6;
+  if (o.kind === 'circle') {
+    const dx = Math.max(x0 - o.centre.x, 0, o.centre.x - x1), dy = Math.max(y0 - o.centre.y, 0, o.centre.y - y1);
+    return Math.hypot(dx, dy) < o.radius - E;
+  }
+  const pts = polyOf(o) as Pt[];
+  const axes: Pt[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
+  pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; const n = Math.hypot(b.x - a.x, b.y - a.y) || 1; axes.push({ x: -(b.y - a.y) / n, y: (b.x - a.x) / n }); });
+  const rect = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  return axes.every((ax) => {
+    const pa = pts.map((p) => p.x * ax.x + p.y * ax.y), pb = rect.map((p) => p.x * ax.x + p.y * ax.y);
+    return Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) > E;
+  });
+}
+
+/** The squares an area hits by `rule`, keys as `counted` (y from the bottom). A turn-end sphere keeps its own reach rule. */
+export function cellsBy(a: MapArea, frame: AreaFrame, rule: CellRule): Set<string> {
+  if (rule === 'centre' || a.damageWhen === 'turnEnd' || frame.gridType !== 'square') return counted(a, frame);
+  const gs = frame.gridSize, { outline } = areaPath(a, frame), b = areaBounds(outline), keys = new Set<string>();
+  const N = 40;
+  for (let x = Math.max(0, Math.floor(b.minX / gs)); x <= Math.min(frame.width - 1, Math.floor(b.maxX / gs)); x++) {
+    for (let r = Math.max(0, Math.floor(b.minY / gs)); r <= Math.min(frame.height - 1, Math.floor(b.maxY / gs)); r++) {
+      const x0 = x * gs, y0 = r * gs;
+      if (!touchesSquare(outline, x0, y0, x0 + gs, y0 + gs)) continue;
+      if (rule === 'half') {
+        let n = 0;
+        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (pointInArea(outline, { x: x0 + ((i + 0.5) / N) * gs, y: y0 + ((j + 0.5) / N) * gs })) n++;
+        if (n < (N * N) / 2) continue;
+      }
+      keys.add(`${x},${frame.height - 1 - r}`);
+    }
+  }
+  return keys;
+}
+
+/** A creature is hit as soon as any square it stands on is in the set. */
+function hitAnySquare(cells: Set<string>, frame: AreaFrame, c: Cre): boolean {
+  for (let dc = 0; dc < c.size; dc++) for (let dr = 0; dr < c.size; dr++) if (cells.has(`${c.col + dc},${frame.height - 1 - (c.row + dr)}`)) return true;
+  return false;
+}
+
 const A = (over: Partial<MapArea>, cell: number, at: [number, number], exactCrossing = false) =>
   area({ anchorX: at[0] * cell, anchorY: at[1] * cell, exact: exactCrossing, ...over });
 
@@ -167,6 +227,7 @@ function coneScene(): Scene { const s = mk(13, 8, X); return { id: 'cone3', titl
 function coneFlat(): Scene { const s = mk(13, 7, X); return { id: 'cone-flat', title: 'Kegel 15 ft gerade', note: '', ...s, area: A({ shape: 'cone', sizeFt: 15, angle: 0, label: 'Burning Hands' }, s.cell, [1.5, 3.5]), creatures: [] }; }
 function lineFlat(): Scene { const s = mk(13, 5, X); return { id: 'line-flat', title: 'Linie 40 x 5 ft', note: '', ...s, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: 0, element: 'lightning', label: 'Lightning Bolt' }, s.cell, [1.5, 3.5]), creatures: [] }; }
 function lineSlant(): Scene { const s = mk(13, 6, X); return { id: 'line-slant', title: 'Linie schräg', note: '', ...s, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: 0.22, element: 'lightning', label: 'Lightning Bolt' }, s.cell, [1.5, 1.5]), creatures: [] }; }
+function lineSlant12(): Scene { const s = mk(13, 6, X); return { id: 'line-slant12', title: 'Linie schräg 12 Grad', note: '', ...s, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: (12 * Math.PI) / 180, element: 'lightning', label: 'Lightning Bolt' }, s.cell, [1.5, 1.5]), creatures: [] }; }
 function cubeScene(): Scene { const s = mk(8, 6, 56); return { ...SCENES[4], ...s, id: 'cube3', area: A({ shape: 'cube', sizeFt: 15, element: 'cold', label: 'Cube' }, s.cell, [3.5, 2.5]) }; }
 function sphereScene(): Scene { const s = mk(9, 7, 54); return { ...SCENES[5], ...s, id: 'sphere3' }; }
 
@@ -328,7 +389,8 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
         }
       }
       const areas = [scene.area, ...(scene.more ?? [])];
-      const shown = areas.map((ar) => (variant ? cellsOf(variant, ar, frame) : counted(ar, frame)));
+      const shown = areas.map((ar) => (variant === 'H' ? cellsBy(ar, frame, scene.cells ?? 'centre') : variant ? cellsOf(variant, ar, frame) : counted(ar, frame)));
+      const hitSet = scene.cells ? cellsBy(scene.area, frame, scene.cells) : null;
       if (variant && variant !== 'H') {
         areas.forEach((ar, i) => {
           const st = areaStyle(ar.element);
@@ -379,9 +441,9 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
         ctx.strokeRect(c.col * cell + 2, c.row * cell + 2, c.size * cell - 4, c.size * cell - 4);
         ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.34, 0, Math.PI * 2);
         ctx.fillStyle = c.friendly ? 'rgb(108, 157, 226)' : 'rgb(218, 134, 128)'; ctx.fill();
-        ctx.fillStyle = 'rgb(20, 20, 19)'; ctx.font = `700 ${Math.round(cell * 0.3 * (c.size === 2 ? 1.4 : 1))}px 'Inter', system-ui, sans-serif`;
+        ctx.fillStyle = 'rgb(20, 20, 19)'; ctx.font = `700 ${Math.round(cell * 0.3 * (c.size >= 2 ? 1.4 : 1))}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.name[0], m.x, m.y + 1);
-        if ((rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
+        if (hitSet && scene.area.damageWhen !== 'turnEnd' ? (scene.cells === 'centre' ? hitBy(scene.area, frame, c) : hitAnySquare(hitSet, frame, c)) : (rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
           ctx.lineWidth = 3 / zoom; ctx.strokeStyle = light ? 'rgb(20, 20, 19)' : 'rgba(255, 255, 255, 0.95)';
           ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.4, 0, Math.PI * 2); ctx.stroke();
         }
@@ -546,6 +608,99 @@ function Round4() {
   );
 }
 
+
+// ── Round 5 pictures ──
+const cre = (name: string, c: number[], frame: AreaFrame, size: 1 | 2 | 3 = 1, friendly = false): Cre => ({ name, col: c[0], row: frame.height - 1 - c[1], size, friendly });
+const parse = (set: Iterable<string>) => [...set].map((k) => k.split(',').map(Number));
+
+/** Four creatures, found by the page: Wolf in a square the middle rule hits, Gnoll in one only the touch rule adds, Imp in the box but not hit, Scout well outside. */
+function withTokens5(s: Scene, cells: CellRule): Scene {
+  const frame = frameOf(s.cols, s.rows, s.cell);
+  const mid = (list: number[][]) => list.reduce((m, [x, y]) => ({ x: m.x + x / list.length, y: m.y + y / list.length }), { x: 0, y: 0 });
+  const centre = counted(s.area, frame), touch = cellsBy(s.area, frame, 'touch'), box = boxCells(s.area, frame);
+  const m = mid(parse(touch));
+  const d = (c: number[]) => Math.hypot(c[0] - m.x, c[1] - m.y);
+  const first = (list: number[][], score: (c: number[]) => number) => [...list].sort((a, b) => score(a) - score(b))[0];
+  const wolf = first(parse(centre), d);
+  const gnoll = first(parse(touch).filter(([x, y]) => !centre.has(`${x},${y}`)), (c) => d(c) + (Math.abs(c[0] - wolf[0]) + Math.abs(c[1] - wolf[1]) < 2 ? 50 : 0));
+  const imp = first(parse(box).filter(([x, y]) => !touch.has(`${x},${y}`)), (c) => -d(c));
+  const near = new Set<string>();
+  for (const [x, y] of parse(box)) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.add(`${x + dx},${y + dy}`);
+  const out: number[][] = [];
+  for (let x = 0; x < frame.width; x++) for (let y = 0; y < frame.height; y++) if (!near.has(`${x},${y}`)) out.push([x, y]);
+  const scout = first(out, d);
+  return { ...s, cells, creatures: [cre('Wolf', wolf, frame), cre('Gnoll', gnoll, frame), cre('Imp', imp, frame), cre('Scout', scout, frame)] };
+}
+
+/** A Large and a Huge creature on the fireball's rim: Large with two touched squares, Huge with one, both with their middle outside (today not hit). */
+function gross5(): Scene {
+  const s = fireballX();
+  const frame = frameOf(s.cols, s.rows, s.cell);
+  const touch = cellsBy(s.area, frame, 'touch');
+  const n = (col: number, row: number, size: number) => { let k = 0; for (let dc = 0; dc < size; dc++) for (let dr = 0; dr < size; dr++) if (touch.has(`${col + dc},${frame.height - 1 - (row + dr)}`)) k++; return k; };
+  let large: Cre | null = null, huge: Cre | null = null;
+  for (let row = 0; row < frame.height - 2; row++) for (let col = 0; col < frame.width - 2; col++) {
+    const L: Cre = { name: 'Ogre', col, row, size: 2 }, H: Cre = { name: 'Giant', col, row, size: 3 };
+    if (!large && col >= 8 && row >= 2 && row <= 6 && n(col, row, 2) === 2 && !hitBy(s.area, frame, L)) large = L;
+    if (!huge && col >= 7 && row >= 8 && n(col, row, 3) === 1 && !hitBy(s.area, frame, H)) huge = H;
+  }
+  return { ...s, id: 'gross5', cells: 'touch', creatures: [large, huge].filter(Boolean) as Cre[] };
+}
+
+/** An aura of 10 ft round a token by today's rule (the middle inside the circle), beside a breath cone by the touch rule. */
+function auraScenes(): [Scene, Scene] {
+  const s = mk(9, 9, 52), frame = frameOf(s.cols, s.rows, s.cell);
+  const at = [4, 4];
+  const aura: Scene = { id: 'aura5', title: 'Aura', note: '', ...s, cells: 'centre',
+    area: area({ shape: 'sphere', sizeFt: 10, exact: true, anchorX: (at[0] + 0.5) * s.cell, anchorY: (frame.height - 1 - at[1] + 0.5) * s.cell, element: 'none', effect: 'aura', label: 'Aura of Protection', followTokenId: 't', damage: null, damageType: null, saveAbility: null, saveDc: null }),
+    creatures: [cre('Paladin', at, frame, 1, true), cre('Wolf', [at[0] + 2, at[1]], frame), cre('Imp', [at[0] - 1, at[1] + 1], frame), cre('Gnoll', [at[0] - 2, at[1] - 1], frame), cre('Scout', [at[0] + 1, at[1] - 3], frame)] };
+  const c = mk(9, 9, 52);
+  const cone: Scene = { id: 'breath5', title: 'Breath Weapon', note: '', ...c, cells: 'touch', area: A({ shape: 'cone', sizeFt: 15, angle: 0.43, label: 'Breath Weapon' }, c.cell, [1.5, 3.5]) };
+  const cf = frameOf(c.cols, c.rows, c.cell), t = cellsBy(cone.area, cf, 'touch'), ctr = counted(cone.area, cf);
+  const only = parse(t).filter(([x, y]) => !ctr.has(`${x},${y}`)), both = parse(ctr);
+  cone.creatures = [cre('Dragonborn', [1, 5], cf, 1, true), cre('Wolf', both[Math.floor(both.length / 2)], cf), cre('Gnoll', only[0], cf), cre('Scout', [7, 0], cf)];
+  return [aura, cone];
+}
+
+const R5SCENE: Record<string, () => Scene> = {
+  fireball: () => withTokens5(fireballX(), 'touch'),
+  'fireball-heute': () => withTokens5(fireballX(), 'centre'),
+  'fireball-aus': () => withTokens5(fireballX(), 'touch'),
+  kegel: () => withTokens5(coneScene(), 'touch'),
+  'kegel-heute': () => withTokens5(coneScene(), 'centre'),
+  linie: () => withTokens5(lineSlant12(), 'touch'),
+  'linie-heute': () => withTokens5(lineSlant12(), 'centre'),
+  gross: gross5,
+};
+
+function Round5Pic({ id, light = LIGHT }: { id: string; light?: boolean }) {
+  if (id === 'aura') {
+    const [a, b] = auraScenes();
+    return (
+      <div data-pic="aura" className="flex max-w-full flex-wrap items-start gap-4">
+        {[a, b].map((sc) => <div key={sc.id} className="w-full" style={{ maxWidth: sc.cols * 52 }}><Stage scene={sc} variant="H" light={light} maxPx={sc.cols * 52} /></div>)}
+      </div>
+    );
+  }
+  const s = R5SCENE[id]();
+  return <section data-pic={id}><Stage scene={s} variant={id.endsWith('-aus') ? 'V' : 'H'} light={light} maxPx={s.cols * 52} /></section>;
+}
+
+/** The numbers of the legend: the squares each rule hits, per shape. */
+function Round5Stats() {
+  const list: Array<[string, Scene]> = [['fireball', fireballX()], ['circle10', { ...SCENES[0], area: A({ shape: 'sphere', sizeFt: 10 }, 60, [3, 3], true) }], ['cone-flat', coneFlat()], ['cone-slant', coneScene()], ['line-flat', lineFlat()], ['line-slant', lineSlant12()], ['aura10', auraScenes()[0]]];
+  const rows = list.map(([id, s]) => { const f = frameOf(s.cols, s.rows, s.cell); return { id, centre: counted(s.area, f).size, touch: cellsBy(s.area, f, 'touch').size, half: cellsBy(s.area, f, 'half').size, box: boxCells(s.area, f).size }; });
+  (window as unknown as { __stats5: unknown }).__stats5 = rows;
+  return <table data-pic="stats5" className="text-sm"><tbody>{rows.map((r) => <tr key={r.id}><td className="pr-4">{r.id}</td><td className="pr-4">{r.centre}</td><td className="pr-4">{r.touch}</td><td className="pr-4">{r.half}</td><td>{r.box}</td></tr>)}</tbody></table>;
+}
+
+function Round5() {
+  const p = q.get('p');
+  if (WHICH === 'r5stats') return <Round5Stats />;
+  if (p) return <div className="w-fit"><Round5Pic id={p} /></div>;
+  return <div className="flex flex-col gap-6">{[...Object.keys(R5SCENE), 'aura'].map((id) => <Round5Pic key={id} id={id} />)}</div>;
+}
+
 const R3 = ['paar', 'deckung', 'kegel', 'wuerfel'];
 
 export default function Areas() {
@@ -553,8 +708,8 @@ export default function Areas() {
   const one = SCENES.find((s) => s.id === WHICH) ?? extra[WHICH];
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
-      <div className={`mx-auto flex ${R3.includes(WHICH) || WHICH.startsWith('r4') ? 'max-w-[90rem]' : 'max-w-[72rem]'} flex-col gap-6`}>
-        {WHICH === 'r4' || WHICH === 'r4all' || WHICH === 'r4schalter' ? <Round4 /> : R3.includes(WHICH) ? <Round3 which={WHICH} /> : WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
+      <div className={`mx-auto flex ${R3.includes(WHICH) || WHICH.startsWith('r4') || WHICH.startsWith('r5') ? 'max-w-[90rem]' : 'max-w-[72rem]'} flex-col gap-6`}>
+        {WHICH.startsWith('r5') ? <Round5 /> : WHICH === 'r4' || WHICH === 'r4all' || WHICH === 'r4schalter' ? <Round4 /> : R3.includes(WHICH) ? <Round3 which={WHICH} /> : WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-3">{SCENES.map((s) => <Panel key={s.id} scene={s} />)}</div>
         ) : WHICH === 'hex' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-2"><Panel scene={hexScene()} tint={false} /><Panel scene={hexScene()} fill="hex" /></div>
