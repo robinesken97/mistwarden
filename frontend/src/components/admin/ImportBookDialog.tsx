@@ -213,15 +213,15 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
           />
           <Hint id="import-book-edition-help">Decides which campaigns allow it by default. Required.</Hint>
         </Block>
-        {/* min-h-0!: no 44 px box round the row (6 px of air over 32 of ink), so the 24 between fields counts from the ink; the switch is its own hit area. */}
-        <Row
-          flush
-          className="min-h-0!"
-          title="Replace entries this tag already holds"
-          line="Off: they stay as stored, with any corrections made by hand."
-          lineId="import-book-replace-help"
-          trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
-        />
+        {/* -my-3 takes back the row's own 12 px of air each side: the BlockStack's 24 between fields counts from the row's ink. */}
+        <div className="-my-3">
+          <Row
+            title="Replace entries this tag already holds"
+            line="Off: they stay as stored, with any corrections made by hand."
+            lineId="import-book-replace-help"
+            trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
+          />
+        </div>
         {check && (
           <div role="status" className="text-sm text-ink">
             {brings.length === 0 ? (
