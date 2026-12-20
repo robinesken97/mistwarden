@@ -579,6 +579,10 @@ export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier
  */
 export const canSneakAttack = (attack: OptionAttack): boolean => attackFits(attack, 'ranged') || (attack.properties ?? []).some((p) => p.trim().toLowerCase() === 'finesse');
 
+/** `canSneakAttack` for the roll menu: undefined where the row tells nothing (a stored row typed by hand with no properties and no long range), so the menu does not rule it out. */
+export const sneakWeaponOf = (attack: OptionAttack, worked: boolean): boolean | undefined =>
+  worked || (attack.properties ?? []).length > 0 || (attack.range ?? 0) > 10 ? canSneakAttack(attack) : undefined;
+
 /** The rules the sheet's `attackIgnore` modifiers set aside on this attack (no disadvantage at long range, cover ignored), each once, with the source that sets it aside. */
 export function attackIgnores(attack: OptionAttack, mods: readonly SourcedModifier[]): Array<{ ignore: AttackIgnore; from: string }> {
   const out: Array<{ ignore: AttackIgnore; from: string }> = [];

@@ -1089,9 +1089,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         )}
       </div>}
       {recovering && recovery && live && <RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} />}
-      <div role="group" aria-label="Filter spells" className={cn('grid gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]',
-        // Three words: equal thirds, but never narrower than their word with its 8 px of padding, so "Concentration" keeps its air at 360 too (it stood 4 px from the edge).
-        filters.length > 3 ? 'grid-cols-3 @min-[40rem]:grid-cols-6' : 'grid-cols-[repeat(3,minmax(max-content,1fr))]')}>
+      <div role="group" aria-label="Filter spells" className={cn('grid grid-cols-[repeat(3,auto)] gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px] @min-[24rem]:grid-cols-3', filters.length > 3 && '@min-[40rem]:grid-cols-6')}>
+        {/* Under 24 rem (a phone) the columns are as wide as their longest word and the rest is shared equally: every word has the same air, "Concentration" at least 8 px at 360 (equal thirds left it 4 px from the edge). From 24 rem equal thirds. */}
         {filters.map(([value, label]) => (
           <button
             key={value}

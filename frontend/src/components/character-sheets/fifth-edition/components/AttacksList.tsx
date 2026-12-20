@@ -29,7 +29,7 @@ import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
-  attackIgnores, attackNotes, attackOptions, attackReach, canSneakAttack, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
+  attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, derivedAttackLines, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
@@ -240,7 +240,7 @@ const AttackEntry: React.FC<{
   const critDice = critDiceOf(asOption, mods, sheet).count;
   // Its reach and range and what its features set aside, for the roll menu's range, cover and flanking.
   const ignores = attackIgnores(asOption, mods).map((i) => i.ignore);
-  const reachAndRange = { ...attackReach(asOption), sneakWeapon: canSneakAttack(asOption), ...(ignores.length && { ignore: ignores }) };
+  const reachAndRange = { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!derived), ...(ignores.length && { ignore: ignores }) };
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   // An option's flat damage rides on every damage line of the attack while it is on.
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
