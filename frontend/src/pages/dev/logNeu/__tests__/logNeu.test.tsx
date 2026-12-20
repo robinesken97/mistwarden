@@ -251,7 +251,9 @@ describe('/dev/log-neu', () => {
     it('each entry reserves the room of its own marks, none without: the number ends on the right line', () => {
       const { container } = list();
       const var_ = (key: string, name: string) => act(container, key).style.getPropertyValue(name);
-      expect(var_('event:ev-fire', '--marks')).toBe('1.125rem');
+      expect(var_('event:ev-fire', '--marks')).toBe('1.25rem');
+      // One number line for the whole log: every entry's number box is two digits wide and centred on the same line (a three-digit one hangs out 6.4 px each side).
+      expect(['event:ev-fire', 'event:ev-hit', 'r-perception'].map((k) => var_(k, '--num'))).toEqual(['1.6rem', '1.6rem', '1.6rem']);
       expect(var_('event:ev-hit', '--marks')).toBe('0rem');
       expect(var_('event:ev-hold', '--marks')).toBe('0rem');
     });

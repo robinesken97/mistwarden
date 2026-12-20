@@ -66,15 +66,25 @@ export function shownMarks(row: CombatTargetRow): MarkKind[] {
 export const leftSymbol = (parts: readonly HitPart[] = [], heal = false, dice = false) => heal || dice || parts.filter((p) => p.type).length === 1;
 
 /**
- * The measures of ONE entry (an action or a card): its longest number (the box fits it at the head's 20 px, so the figure ends on the card's right line), the room
- * for its own marks (0, 1 or 2), whether any number has a symbol left of it, and what stands UNDER a number: its longest word (laid unseen in every figure of the entry,
- * as the outcome column does) and the most type symbols. The damage column is as wide as its widest content, so word and figure share one centre line in every row.
- * `floor`: the column is at least as wide as a symbol with a sum of two types (a lone creature's: its miss keeps the column of its hit). Nothing is reserved list-wide.
+ * The measures of ONE entry (an action or a card). The log has ONE number line: the centre of every number, counted from the content's right line, is the
+ * centre of a box two digits wide at the head's 20 px (1.6 rem), so a two-digit figure of the head ends on the right line. A wider number keeps its centre and
+ * hangs out on both sides, but at most 8 px past the line, else its box (and with it the entry's whole column) moves left (`--num-mr`). A word or the types'
+ * symbols under a number are centred on that centre too (Figure); only a longer one moves left until it ends 8 px past the line.
+ * Left of the number: its symbol (`--sym`, if any number of the entry has one), and left of that the room for the entry's own marks (`--marks`, 0, 1 or 2; none, no room).
+ * `--fig-min`: what a word or the symbols under a number need to the LEFT of the line, so the column (and its hairline) is as wide as its widest content; `floor`: at least 56 px
+ * (a lone creature's: its miss keeps the column of its hit). Nothing is reserved list-wide.
  */
-export const entryVars = (digits: number, marks: number, sym: boolean, word = '', types = 0, floor = false): CSSProperties => ({
-  '--num': `${Math.max(1, digits) * 0.8}rem`, '--marks': `${marks * 1.125}rem`, '--sym': sym ? '1.25rem' : '0rem',
-  '--under-min': `${Math.max(types > 0 ? types * 1.25 - 0.25 + (sym ? 1.25 : 0) : 0, floor ? (sym ? 1.25 : 0) + 2.25 : 0)}rem`, '--word-widest': `"${word}"`,
-} as CSSProperties);
+export const entryVars = (digits: number, marks: number, sym: boolean, word = '', types = 0, floor = false): CSSProperties => {
+  const num = Math.max(1.6, digits * 0.8);
+  const over = Math.min(0.5, (num - 1.6) / 2);
+  const centre = num / 2 - over;
+  const wide = types * 1.25 - 0.25;
+  const under = types > 0 ? (wide <= 2 * centre + 1 ? centre + wide / 2 : wide - 0.5) : 0;
+  return {
+    '--num': `${num}rem`, '--num-mr': `${-over}rem`, '--num-c': `${centre}rem`, '--marks': `${marks > 0 ? marks * 1.125 + 0.125 : 0}rem`, '--sym': sym ? '1.25rem' : '0rem',
+    '--fig-min': `${Math.max(under, floor ? 3.5 : 0)}rem`, '--word-widest': `"${word}"`,
+  } as CSSProperties;
+};
 /** The list's measures. `digits`: the entry's longest number. `rows`: its rows, for the marks' room and the outcome column (as wide as the longest word of the look chosen, list-wide). `own`: the player's card, whose rows also say "Your save". `word`/`types`: what stands under the entry's numbers (entryVars). */
 export const figureVars = (digits: number, rows: readonly CombatTargetRow[] = [], own = false, sym = true, word = '', types = 0, floor = false): CSSProperties => ({
   '--row-ring': '2rem', '--row-tb': '2rem', '--row-l2': '.75rem', '--row-lead-gap': '.5rem',
@@ -104,15 +114,15 @@ export interface FigureProps {
   /** In the number's place: a card's "Roll the save". */
   children?: ReactNode;
 }
-/** Number and what stands under it: 12 px of ink between the number's baseline line (the 16 px line of symbol and number) and the capitals of the word. */
-const UNDER = 'col-start-1 row-start-2 mt-u12 flex justify-center';
-/** The types' symbols stand on the NUMBER's middle: the symbol slot's room is left out of their half of the column. */
-const UNDER_SYMBOLS = cn(UNDER, 'pl-(--sym,1.25rem)');
+/** Number and what stands under it: 12 px of ink between the number's baseline line (the 16 px line of symbol and number) and the capitals of the word. It stands in a box as wide as the number's, so it is centred on the NUMBER. */
+const UNDER = 'col-start-1 row-start-2 mt-u12 mr-(--num-mr) flex w-(--num) justify-center';
+/** What is wider than the number's box hangs out on both sides; a long one moves left until it ends 8 px past the right line (the centre is --num-c from it). */
+const SHIFT = { translate: 'calc(-1 * max(0px, 50% - var(--num-c) - .5rem))' } as const;
 /**
- * One number of the damage column, ONE group with what stands under it. One type: its symbol left of the number and its word under both. Several: the sum alone and the
- * types' symbols under it, no words. The column is as wide as its widest content (the number with its symbol, the entry's longest word, the symbols); the number with its symbol is
- * centred in it, the word on the middle of that group, the symbols on the number's own middle. Marks hang right of the group. Every number of an entry stands on one line (its centre),
- * the head's big one too; with no marks and no word the number ends on the right line. The group is as high as its lines, so a row grows with it.
+ * One number of the damage column, ONE group with what stands under it. Left to right: the room for the entry's marks, the symbol, the number. The number stands in the log's one
+ * number line (entryVars) in every figure of every entry, so heads, rows, sums, healing and checks all have their numbers on one x. One type: its symbol left of the number and its word
+ * under the NUMBER (equal centres). Several: the sum alone and the types' symbols under it, no words. The column is as wide as its widest content; marks (left of the symbol) share one
+ * x inside an entry, symbols one x. The group is as high as its lines, so a row grows with it.
  */
 export function Figure({ value, big = false, parts = [], heal = false, dice = false, marks = [], applied = true, tip, word, children }: FigureProps) {
   const types = parts.flatMap((p) => (p.type ? [p.type] : []));
@@ -120,10 +130,11 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
   const left = !many && (heal || dice || (value !== null && types.length > 0));
   const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6 font-extrabold' : 'text-base leading-5 font-bold', 'lining-nums', CAP, heal ? 'text-success-ink' : 'text-ink')}>{value}</span>;
   return (
-    <span data-figure="" className="grid shrink-0 grid-cols-[minmax(var(--under-min,0px),auto)_var(--marks,0rem)] grid-rows-[1rem]">
-      {/* The unseen sizer: the entry's longest word, so every figure of the entry has one column. */}
-      <span aria-hidden="true" className="invisible col-start-1 row-start-1 h-0 overflow-hidden text-sm whitespace-nowrap after:block after:h-0 after:content-(--word-widest)" />
-      <span data-group="" className="relative col-start-1 row-start-1 flex items-center justify-self-center">
+    <span data-figure="" className="grid shrink-0 grid-cols-[minmax(var(--fig-min,0px),auto)] grid-rows-[1rem] justify-items-end">
+      {/* The unseen sizer: the entry's longest word, as far as it reaches left of the line (it ends 8 px past it), so every figure of the entry has one column. */}
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 -mr-2 h-0 overflow-hidden text-sm whitespace-nowrap after:block after:h-0 after:content-(--word-widest)" />
+      <span data-group="" className="relative col-start-1 row-start-1 flex items-center">
+        <span data-marks="" className="flex w-(--marks,0rem) shrink-0 items-center gap-0.5">{marks.map((m) => <ConsequenceMark key={m} kind={m} className={MARK_AREA} pointer />)}</span>
         <span data-symbols="" className={cn('flex w-(--sym,1.25rem) shrink-0 items-center', !left && 'invisible')}>
           <span className="mr-u4 flex w-4 justify-end">
             {heal && <Heart aria-hidden="true" className="size-4 text-success-ink" strokeWidth={2} />}
@@ -131,11 +142,10 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
             {value !== null && !many && types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}
           </span>
         </span>
-        <span className="flex min-w-(--num) shrink-0 justify-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap pointer>{number}</Tooltip> : number)}</span>
-        {marks.length > 0 && <span className="absolute top-1/2 left-full ml-0.5 flex -translate-y-1/2 items-center gap-0.5">{marks.map((m) => <ConsequenceMark key={m} kind={m} className={MARK_AREA} pointer />)}</span>}
+        <span data-number-box="" className="mr-(--num-mr) flex w-(--num) shrink-0 justify-center">{children ?? (tip && number ? <Tooltip content={tip} side="bottom" tap pointer>{number}</Tooltip> : number)}</span>
       </span>
-      {many && <span data-type-symbols="" className={UNDER_SYMBOLS}><span className="flex h-4 items-center gap-u4">{types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}</span></span>}
-      {!many && value !== null && word && <span className={UNDER}><span data-type-word="" className={cn(SMALL, 'text-ink-muted')}>{word}</span></span>}
+      {many && <span data-type-symbols="" className={UNDER}><span style={SHIFT} className="flex h-4 shrink-0 items-center gap-u4">{types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}</span></span>}
+      {!many && value !== null && word && <span className={UNDER}><span data-type-word="" style={SHIFT} className={cn(SMALL, 'shrink-0 text-ink-muted')}>{word}</span></span>}
     </span>
   );
 }
@@ -363,7 +373,7 @@ function TargetRow({ row, stage, rolled, rolls, attack, wordIn = 'head', always 
       {slot && (
         <>
           {/* The damage column's own hairline, as tall as the row (the ring's height, the text block's); in every row of a deed that has an entry in the column, those without one (Waiting, the DM's call, a Miss) too, so it reads as the column's edge and not as a mark of its figures. */}
-          <span aria-hidden="true" data-column-line={column ? '' : undefined} className={cn('w-px self-stretch', column && 'bg-ink/12')} />
+          <span aria-hidden="true" data-column-line={column ? '' : undefined} className={cn('ml-2 w-px self-stretch', column && 'bg-ink/12')} />
           <span className={cn('row-trail gap-0!', !under && '-my-2')}>
             <span className="flex"><Figure {...(took ?? { value: null })} big={lone && took !== null} word={word}>{actionOf?.(row) || undefined}</Figure></span>
           </span>
