@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a form's sheet from the server)
+- `character.form.view` gives what the sheet shows of a character in a form (Wild Shape, Polymorph): the creature's printed stat block, its attacks as sheet rows, its picture where the viewer may load it, whether the own proficiencies count, the rounds left and whether the viewer may revert; the form's Armor Class counts the effects on the character. A new cast in a form follows the Rules tab's `castInForm` (off by default), and Beast Spells lets a druid cast a verbal and somatic spell in Wild Shape.
+
 ### Changed (temporary hit points)
 - The Hit Points tile shows the temporary points on the figures' line, "38 +5 / 44", in the party overview and on the sheet alike: the current points big (40 px in the sheet from 60 rem, else 32), then "+5" in the info blue and "/ 44" in the secondary ink at 24 px (20 px in the party overview's tile, 16 px where the tile's inside is under 9.8 rem, which is every party card from 360 up to 1920 but a landscape iPad's), the line centred as a whole. In the party overview's narrowest tiles (360 px) the figures of every tile take 24 px, with or without temporary points. The sheet's bar is 12 px under the figures and 8 px from the tile's edge, so the tiles stay 24 px from figures to edge and no higher than before.
 - The Hit Dice tile reads the same, "4 / 5" beside its die at the Hit Points' sizes, on the sheet and in the party overview; a two-figure count ("10 / 10") takes smaller figures after the slash where the tile is narrow.
