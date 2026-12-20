@@ -251,7 +251,7 @@ describe('the numbers', () => {
     expect(within(tile('Armor Class')).getByText('14')).toBeTruthy();
     expect(within(tile('Speed')).getByText('60')).toBeTruthy();
     await userEvent.click(tile('Armor Class'));
-    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Shield of Faith 2');
+    expect(screen.getByRole('group', { name: 'How Armor Class is worked out' }).textContent).toContain('Shield of Faith +2');
   });
 
   it('counts a proposal waiting for the DM in nothing', () => {

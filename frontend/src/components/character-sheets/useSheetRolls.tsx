@@ -28,6 +28,7 @@ import { type DieRow, type DieUse } from '@/utils/featureBlocks';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
+import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
 
 /** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
 export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
@@ -41,7 +42,7 @@ const ROLL_TARGET = '[data-roll]';
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
  * held finger selects no text and iOS shows no callout.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach, workings?: RollWorkings) {
   const labels = getModeLabels(gameSystem);
   const hint = `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`;
   return {
@@ -51,6 +52,8 @@ export function rollTarget(expression: string, purpose: string, gameSystem: stri
     ...(attack ? { 'data-roll-attack': JSON.stringify(attack) } : {}),
     // How the bonus is made up, for the menu a press opens (no hover on touch).
     ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
+    // The same numbers as parts with their symbols, which the menu draws in place of the sentence.
+    ...(workings ? { 'data-roll-parts': workingsAttribute(workings) } : {}),
     title: breakdown ? `${breakdown}\n${hint}` : hint,
   };
 }
@@ -91,7 +94,7 @@ export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'ski
   testOf?: (purpose: string) => RollTest | undefined;
 };
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; attack?: AttackReach }
+interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach }
 
 /** The reach and range `rollTarget` wrote on a row; undefined where it wrote none or it does not read. */
 function readAttack(json: string | undefined): AttackReach | undefined {
@@ -162,10 +165,11 @@ export function useSheetRolls(
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
-    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
     const attack = readAttack(rollAttack);
-    setOpen({ at, expression, purpose, breakdown, ...(attack && { attack }) });
+    const workings = readWorkings(rollParts);
+    setOpen({ at, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }) });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -212,6 +216,7 @@ export function useSheetRolls(
       expression={open.expression}
       purpose={open.purpose}
       breakdown={open.breakdown}
+      workings={open.workings}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
       rules={rules}

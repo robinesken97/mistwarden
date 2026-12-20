@@ -73,9 +73,12 @@ import {
   breakdown,
   fifthEditionPreparedMax,
   type EffectiveStat,
+  type Breakdown,
+  type BreakdownTerm,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
+import type { RollWorkings } from '../RollWorkings';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
 import { getModeLabels } from '@/utils/rollModes';
 import { statTerms } from '@/utils/rules/effects/evaluate';
@@ -87,7 +90,7 @@ import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/rules/attackAutomation';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, type RollSelector } from '@/utils/rules/effects';
+import { checkTerms, collectModifiers, hpMaxBonus, rollNotes, rollNoteParts, type RollSelector } from '@/utils/rules/effects';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import type { Advancement } from '@/types/librarySources';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
@@ -427,6 +430,16 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // By hand, what a feature, a granted die or an extra d20 can add is a note, spent and written down at the table.
     ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
   ].filter(Boolean).join('\n');
+  /** The same as parts for the menu: the terms with their symbols, the notes as a feature and what it says (rollNoteParts), the table's own dice by hand as sentences. */
+  const workingsOf = (worked: Breakdown, on: RollSelector, lead?: BreakdownTerm): RollWorkings => {
+    const byHand = conditionsOnRollsMode(rollRules?.automation) === 'manual';
+    return {
+      ...(lead && { lead }),
+      terms: worked.terms,
+      notes: byHand ? [] : rollNoteParts(data, on, tableMods),
+      hints: byHand && (on.kind === 'attack' || on.kind === 'check' || on.kind === 'save') ? dieHints(data, on.kind) : [],
+    };
+  };
 
   // The spend makes the roll (at the table the server rolls it and heals), so the die is rolled once.
   // One spend at a time: the button waits for the server's answer (or the page's own roll and save), so a double click spends once.
@@ -739,7 +752,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
               const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
               // rollTarget's title (a native bubble) is dropped: its breakdown goes in the styled tooltip, with the hint in whole sentences.
-              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL));
+              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, workingsOf(bonus, INITIATIVE_ROLL));
               const labels = getModeLabels(character.gameSystem);
               const tip = [target['data-roll-breakdown'], `Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`].filter(Boolean).join('\n');
               return press(t, tip, 'Roll initiative', (props) => (
@@ -895,7 +908,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               <div key={key} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE)}>
                 {rolls ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
-                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined)}>
+                    onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, checkWorked.terms.length > 1 ? workingsOf(checkWorked, { kind: 'check', ability: abilityKey }) : undefined)}>
                     {ability}
                   </button>
                 ) : (
@@ -904,7 +917,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 {worked && (rolls ? (
                   // A button where it rolls, so Enter and Space roll it too.
                   <button type="button" aria-label={saveName} className={cn(pill, ROLLABLE)} onClick={() => rollTest(saveExpr, `${fullName} Save`, { kind: 'save', ability: key })}
-                    {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, withNotes(breakdownText(worked), { kind: 'save', ability: abilityKey }))}>
+                    {...rollTarget(saveExpr, `${fullName} Save`, character.gameSystem, withNotes(breakdownText(worked), { kind: 'save', ability: abilityKey }), undefined, workingsOf(worked, { kind: 'save', ability: abilityKey }, { label: 'Saving throw', amount: 0, kind: 'save' }))}>
                     {saveContent}
                   </button>
                 ) : <div role="group" aria-label={saveName} className={pill}>{saveContent}</div>)}
@@ -932,7 +945,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
       const worked = fifthEditionSkillBreakdown(data, key, tableMods);
       const ability = FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability;
-      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), rest: restOf(ability) }];
+      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), workings: workingsOf(worked, { kind: 'check', ability, skill: key }, { label: SKILL_NAMES[key] ?? key, amount: 0, kind: 'skill', key }), rest: restOf(ability) }];
     }))
     : null);
 
