@@ -62,7 +62,7 @@ const TEXT_TOKENS: TextToken[] = [
 
 describe('preset theme contrast', () => {
   it('ships the themes the picker expects', () => {
-    expect(PRESET_THEMES.length).toBeGreaterThanOrEqual(16);
+    expect(PRESET_THEMES.map((t) => t.id)).toEqual(['mistwarden', 'cozy-default', 'midnight-court', 'slate-modern']);
   });
 
   describe.each(PRESET_THEMES.map((t) => [t.name, t] as const))('%s', (_name, theme) => {

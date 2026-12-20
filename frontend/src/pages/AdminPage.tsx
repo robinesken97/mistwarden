@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-20: a retired default theme is shown as the one that took its place.
 // Modified for Mistwarden on 2026-12-04: the deployment guide link points at the Mistwarden repository.
 // ============================================
 // AdminPage
@@ -86,6 +87,7 @@ import {
   FONT_OPTIONS,
   applyThemeColors,
   applyFont,
+  currentThemeId,
 } from '@/themes';
 import ThemePicker from '@/components/appearance/ThemePicker';
 import TableSkeleton from '@/components/skeletons/TableSkeleton';
@@ -510,7 +512,8 @@ export default function AdminPage() {
         requireAdminApproval: settings.requireAdminApproval,
       });
       setAppearanceForm({
-        themeId: settings.themeId || 'mistwarden',
+        // A retired theme's id (an older server's answer) is the theme that took its place.
+        themeId: currentThemeId(settings.themeId || 'mistwarden'),
         fontId: settings.fontId || 'mistwarden',
         customColors: (settings.customThemeColors as AppearanceColors | null) || {
           primary: '#4A5D4E',
