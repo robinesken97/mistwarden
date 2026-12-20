@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (buttons and fields on light themes)
+- Buttons, fields and segment tracks have a visible fill on light themes, and a button that is off is easier to read on every theme.
+
 ### Changed (hit points in the Party tab's roster)
 - A roster row shows the hit points as a figure, and − and + stand in the opened row. In that row a typed number is applied by one of three buttons under the field: Damage, Heal or Set (the server takes temporary hit points first and stops healing at the maximum). A tap on the figure opens the row with the caret in the field, so the iPad's keyboard comes up; the chevron opens it without. The bar stands 12 px under the player's name, an empty bar's track and the grey "not in session" dot show on light themes, and on a touch screen the drag grip ends where the ring begins. The token editor's field is unchanged.
 

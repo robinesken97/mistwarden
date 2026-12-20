@@ -764,7 +764,12 @@ select:not([multiple], [size]) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
 
-[data-scheme='light'] { --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink))); }
+/* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
+   10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */
+[data-scheme='light'] {
+  --color-fill: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 90%, rgb(var(--rgb-ink)));
+  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 83%, rgb(var(--rgb-ink)));
+}
 
 [data-scheme='light'] select:not([multiple], [size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
