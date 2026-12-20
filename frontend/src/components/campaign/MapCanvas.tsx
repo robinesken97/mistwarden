@@ -5629,15 +5629,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       case 'draw':
         return drawPanel && (
-          <RailCard title="Draw" label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>
+          <RailCard title="Draw" icon={Pencil} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={drawPanel.onClose} strip={strip}>
             <DrawControls {...drawPanel} />
           </RailCard>
         );
       case 'measure':
-        return <RailCard title="Measure" onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
+        return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" onClose={handleToggleAoE} strip={strip}>
+          <RailCard title="Spell area" icon={Zap} onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -5663,6 +5663,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return (
           <RailCard
             title="DM tools"
+            icon={Layers}
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(

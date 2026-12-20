@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the last heads with their own X)
+- The map's rail cards (DM tools, Draw, Measure, Spell area, Spirit Layer, Active effects), the stat block cards, the Scene copy dialog, the AI writing help card, the AI help panel, the table tour's card and the three side panels that used `SlideOverClose` (NPC editor, Atmosphere, asset details) draw the dialogs' X (`CLOSE_BUTTON`): a small hover fill and keyboard ring on the icon, at least 8 px from the card's edge, with a 44 px hit area. A card with a control before its X (stat cards' Pin, the tour's fold) uses `CLOSE_BUTTON_IN_ROW`, which pulls the box out by a margin so the control moves with it.
+- Rail cards, the Scene copy dialog and the AI writing help card carry a title tile (icons of the rail's own buttons: Draw pencil, Measure ruler, Spell area bolt, DM tools layers; the copy icon of the Duplicate item; the wand of the AI button); the rail card's body starts 24 px under its head. Teleport has no tile yet (no icon in the app). The Scene copy dialog's panel uses the card surface, so the tile shows. Atmosphere's head is the shared tall panel head (`PanelHeader`), its line for a DM reads "Moods, music and weather".
+- `SlideOverClose` is the dialogs' X for every panel and no longer takes an icon class or a look of its own (`className` only places it).
+- Dev page `/dev/heads-x?c=rail|aiwrite|aihelp|tour|atmo` (dev builds only).
+
 ### Changed (the pickers: Cancel and Done, nothing saved before Done)
 - Every picker has two buttons below: Cancel and Done, in halves in a narrow dialog. Cancel, the X and Escape are the same way out and take back everything since the picker opened, without a question. A picker that closes on its first press (a spell, a weapon, a base, a feat) has Cancel alone.
 - A feature's choice (Invocations, Metamagic, Pact Boon and the like) saved every press at once; now a press changes a draft and Done sends it as one request. The server checks it with the same rules as before and writes all of it or none. A refusal is shown and the draft stays; a list that changed on another device meanwhile is read again under it, and what is there already is not sent twice. With a target number Done stays off until the choice is complete, so a partly made choice is no longer kept.

@@ -20,6 +20,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { Block, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
+import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useStatBlockCards } from './statCardSlots';
@@ -136,7 +137,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
       className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-brand/20 bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
-      <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-1.5 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
+      <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
         <GripVertical className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <Row
           flush
@@ -156,8 +157,8 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
                 <Pin className="size-5" aria-hidden="true" />
               </button>
             )}
-            <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(ICON_BUTTON, 'text-ink-muted hover:bg-ink/5 hover:text-ink')}>
-              <X className="size-5" aria-hidden="true" />
+            <button type="button" onClick={onClose} aria-label="Close" title="Close" className={CLOSE_BUTTON_IN_ROW}>
+              <X className="size-[1.125rem]" aria-hidden="true" />
             </button>
           </>}
         />

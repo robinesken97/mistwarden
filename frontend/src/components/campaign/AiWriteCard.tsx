@@ -22,6 +22,8 @@ import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/Bot
 import { ButtonRow, Seg } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { useDismiss } from './TopBarMenu';
+import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
@@ -182,21 +184,15 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
       hidden={!open}
       className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
     >
-      <div className="-mr-3 flex items-center gap-2 pt-1">
-        <Wand className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
+      <div className="flex min-h-10 items-center gap-u12 pt-u16">
+        <TitleTile icon={Wand} />
         <h3 className="m-0 min-w-0 flex-1 truncate font-heading text-lg leading-6 font-bold text-brand-ink">AI writing help</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          title="Close"
-          className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <X className="size-5" aria-hidden="true" />
+        <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
+          <X className="size-[1.125rem]" aria-hidden="true" />
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <div className="-mx-4 flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">{children}</div>
+      <div className="-mx-4 flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-u24 pb-4">{children}</div>
     </section>
   );
 }
