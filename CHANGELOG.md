@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (turn state as four fields, the head's X)
+- What a creature still has in its turn (Action, Bonus action, Reaction, Movement) is four equal fields in one row on the sheet's Standard actions, one block (`ui/TurnFields`) in place of the four pills: symbol, name and state ("Ready" or "Used"; Movement "15 / 30 ft" with its bar of the share moved). A tap on one of the first three still marks it by hand. On a phone the names read "Bonus" and "Move". The sword (Action) and the circle with a plus (Bonus action) are placeholder symbols.
+- The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.
+
 ### Changed (temporary hit points)
 - The Hit Points tile shows the temporary points on the figures' line, "38 +5 / 44", in the party overview and on the sheet alike: the current points big (40 px in the sheet from 60 rem, else 32), then "+5" in the info blue and "/ 44" in the secondary ink at 24 px (20 px in the party overview's tile, 16 px where the tile's inside is under 9.8 rem, which is every party card from 360 up to 1920 but a landscape iPad's), the line centred as a whole. In the party overview's narrowest tiles (360 px) the figures of every tile take 24 px, with or without temporary points. The sheet's bar is 12 px under the figures and 8 px from the tile's edge, so the tiles stay 24 px from figures to edge and no higher than before.
 - The Hit Dice tile reads the same, "4 / 5" beside its die at the Hit Points' sizes, on the sheet and in the party overview; a two-figure count ("10 / 10") takes smaller figures after the slash where the tile is narrow.
