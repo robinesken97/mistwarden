@@ -20,7 +20,7 @@
  */
 
 import React from 'react';
-import { Calculator } from 'lucide-react';
+import { Calculator, ChevronDown, Info } from 'lucide-react';
 import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
@@ -95,7 +95,13 @@ interface AttacksListProps {
   mods?: readonly SourcedModifier[];
   /** The character, to put Reckless on it; without one (or a table) Reckless Attack is not offered. */
   characterId?: string | null;
+  /** DRAFT, pictures only (dev page /dev/auto-button): where the worked-out breakdown stands. Left out, it is the calculator button of today; a: no button; b: the name line opens (chevron); c: an info button on the name line opens a popover. */
+  autoLook?: AutoLook;
+  /** DRAFT: the breakdown starts open. */
+  autoOpen?: boolean;
 }
+
+export type AutoLook = 'a' | 'b' | 'c';
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
 const NAME = 'font-bold text-ink';
@@ -210,8 +216,9 @@ const AttackEntry: React.FC<{
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
   /** The sheet, for what a feature's count reads (Brutal Critical by barbarian level). */
   sheet?: unknown;
-}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless, sheet }) => {
-  const [open, setOpen] = React.useState(false);
+  autoLook?: AutoLook; autoOpen?: boolean;
+}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, showRiderHint, onMakeManual, onRollAttack, onRollDamage, mods, reckless, sheet, autoLook, autoOpen = false }) => {
+  const [open, setOpen] = React.useState(autoOpen);
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -308,6 +315,32 @@ const AttackEntry: React.FC<{
   const properties = attack.properties?.filter(Boolean) ?? [];
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
+      {derived && (autoLook === 'b' || autoLook === 'c') ? (
+        <div className="relative flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
+        <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
+        {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
+        {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+        {properties.length > 0 && <> {properties.join(', ')}.</>}
+        {attack.notes && <> {attack.notes}</>}
+        {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
+            </p>
+          </div>
+          <button type="button" aria-expanded={open} aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={() => setOpen(!open)} data-attack-auto
+            className="-mt-3 -mr-3 grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+            {autoLook === 'b' ? <ChevronDown aria-hidden="true" className={cn('size-5 transition-transform', open && 'rotate-180')} /> : <Info aria-hidden="true" className="size-5" />}
+          </button>
+          {autoLook === 'c' && open && derived && (
+            <div role="dialog" aria-label={`How ${itemDisplayName(attack.name)} is worked out`} data-attack-source className="absolute top-10 right-0 z-10 w-[min(22rem,100%)] rounded-lg border border-ink/15 bg-fill p-4 text-[13px] leading-[1.45] text-ink-secondary shadow-[0_12px_32px_rgba(0,0,0,.55)] lining-nums tabular-nums">
+              {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
+              {onMakeManual && (
+                <button type="button" className={cn(SHEET_CHIP, 'mt-3')} onClick={() => { setOpen(false); onMakeManual(derived); }}><span className={CAP}>Make manual</span></button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
         <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
@@ -316,6 +349,15 @@ const AttackEntry: React.FC<{
         {attack.notes && <> {attack.notes}</>}
         {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
       </p>
+      )}
+      {autoLook === 'b' && derived && open && (
+        <div data-attack-source className="mt-3 rounded-xl border border-ink/15 p-4 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums">
+          {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
+          {onMakeManual && (
+            <button type="button" className={cn(SHEET_CHIP, 'mt-2')} onClick={() => { setOpen(false); onMakeManual(derived); }}><span className={CAP}>Make manual</span></button>
+          )}
+        </div>
+      )}
       <div className="mt-4 flex flex-col gap-3">
         <RollEntry
           expression={expression}
@@ -338,12 +380,12 @@ const AttackEntry: React.FC<{
           <div data-attack-rolled className="grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AutomationHint ruleKey="attackDamage">A hit: the app rolled the damage.</AutomationHint></div></div>
         )}
       </div>
-      {derived && (
+      {derived && !autoLook && (
         <div className="mt-3 flex flex-wrap gap-2">
           <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} />
         </div>
       )}
-      {derived && open && (
+      {derived && open && !autoLook && (
         // 12 px under its button, 16 px inside its frame to the ink: the first line's capitals and the last line's baseline trimmed.
         <div data-attack-source className="mt-3 rounded-xl border border-ink/15 p-4 text-[13px] leading-[1.45] text-ink-secondary lining-nums tabular-nums [&>p:first-child]:[text-box:trim-start_cap_alphabetic] [&>p:last-child]:[text-box:trim-end_cap_alphabetic] [&>p:only-child]:[text-box:trim-both_cap_alphabetic]">
           {derivedAttackLines(derived).map((line) => <p key={line}>{line}</p>)}
@@ -386,7 +428,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, autoLook, autoOpen }) => {
   const list = attacks ?? [];
   const tokens = useGameStore((s) => s.tokens);
   const socket = useOptionalWebSocket()?.socket;
@@ -438,7 +480,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           {derived.map((attack, index) => (
             <AttackEntry key={`auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
               riders={attack.riders} riderContext={riderContext} showRiderHint={list.length + index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
-              fromItem={attack.derivedFrom.inventoryIndex !== undefined} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+              fromItem={attack.derivedFrom.inventoryIndex !== undefined} autoLook={autoLook} autoOpen={autoOpen && (autoLook !== 'c' || index === 0)} onMakeManual={onMakeManual} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
           ))}
         </div>
         {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}

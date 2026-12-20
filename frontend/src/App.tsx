@@ -48,6 +48,7 @@ const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ri
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
+const AutoButtonDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AutoButton')) : null;
 const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
 const DialogAirDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DialogAir')) : null;
 const HeadsXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HeadsX')) : null;
@@ -237,6 +238,7 @@ function App() {
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
+          {AutoButtonDev && <Route path="/dev/auto-button" element={<AutoButtonDev />} />}
           {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
           {DialogAirDev && <Route path="/dev/dialog-air" element={<DialogAirDev />} />}
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
