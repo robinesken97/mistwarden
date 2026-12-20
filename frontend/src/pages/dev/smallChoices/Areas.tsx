@@ -17,6 +17,7 @@
 import { useEffect, useRef } from 'react';
 import { drawAreas } from '@/components/campaign/map/layers/drawAreas';
 import { areaBounds, placedAreaPath } from '@/components/campaign/map/aoeGeometry';
+import { themeRgb } from '@/components/campaign/map/themeRgb';
 import { drawMapTip, mapTipBox, mapTipFont } from '@/components/campaign/map/mapTip';
 import { areaStyle } from '@/components/campaign/map/layers/drawAreas';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
@@ -414,6 +415,7 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
       const areas = [scene.area, ...(scene.more ?? [])];
       const shown = areas.map((ar) => (variant === 'H' ? cellsBy(ar, frame, scene.cells ?? 'centre') : variant ? cellsOf(variant, ar, frame) : counted(ar, frame)));
       const hitSet = scene.cells ? cellsBy(scene.area, frame, scene.cells) : null;
+      const edgeCells = scene.anyOf ? cellsBy(scene.area, frame, 'touch') : null;
       if (variant && variant !== 'H') {
         areas.forEach((ar, i) => {
           const st = areaStyle(ar.element);
@@ -474,6 +476,10 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
         if (hitSet && scene.area.damageWhen !== 'turnEnd' ? (scene.cells === 'centre' && !scene.anyOf ? hitBy(scene.area, frame, c) : hitAnySquare(hitSet, frame, c)) : (rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
           ctx.lineWidth = 3 / zoom; ctx.strokeStyle = light ? 'rgb(20, 20, 19)' : 'rgba(255, 255, 255, 0.95)';
           ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.4, 0, Math.PI * 2); ctx.stroke();
+        } else if (scene.anyOf && hitSet && edgeCells && hitAnySquare(edgeCells, frame, c)) {
+          // Round 6: on the edge (the shape touches a square it stands on, this rule does not count it): the dashed lilac ring of the target pick.
+          ctx.save(); ctx.lineWidth = 2 / zoom; ctx.setLineDash([5 / zoom, 4 / zoom]); ctx.strokeStyle = themeRgb('brand', '186 175 230');
+          ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.4, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
         }
       }
     };
@@ -770,7 +776,7 @@ function case6(id: string): Scene {
       case 'g1': return line6(0, 12, 5, [1.5, 2.5], false);
       case 'g2': case 'g6': return line6(12, 12, 6, [1.5, 1.5], false);
       case 'g3': return line6(27, 12, 7, [1.5, 1.5], false);
-      case 'g3b': return line6(35, 12, 7, [1.5, 1.5], false);
+      case 'g3b': return line6(35, 12, 8, [1.5, 1.5], false);
       case 'g4': return line6(45, 9, 8, [1, 1], true);
       default: return line6(0, 12, 5, [1, 2], true);
     }
