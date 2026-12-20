@@ -160,6 +160,8 @@ const COMBAT: CombatState = {
   combatants: TOKENS.map((t, i) => ({
     tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: t.imageUrl, initiative: [18, 15, 12, 9][i], hp: (t as { hp?: CombatState['combatants'][number]['hp'] }).hp ?? null,
     type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
+    // The server's budget for Tamsin: her form's walking speed, else her own (services/movement.ts budgetsOf).
+    ...(t.id === 'tamsin' && { economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: SPEEDS?.walk ?? 30 } }),
   })),
 };
 useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: COMBAT,

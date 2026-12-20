@@ -36,7 +36,7 @@ import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
 import { pickConflict, type SheetLive } from '../sheetLive';
-import { CAP } from '../sheetStyle';
+import { CAP, OUT_OF_USE } from '../sheetStyle';
 import { WithLinkedItems } from './InventoryList';
 
 export interface EquipmentPlacesProps {
@@ -304,7 +304,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       {note && <Hint className="mt-3">{note}</Hint>}
       {/* What the Auto rule last took off, until the next pick: 12 px of ink under the title. */}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && `mt-3 ${CAP}`)}>{live?.equipNote}</p>
-      <div className="mt-6">
+      <div className={cn('mt-6', note && OUT_OF_USE)}>
         {groups.map(({ title, rows }) => (
           <RowGroup key={title} as="div" headAs="h4" title={title} count={title === 'Attuned' ? `${places.attuned.length} of ${attunementMax}` : undefined}>
             <ul className={live && 'select-rows'}>{rows.map(renderRow)}</ul>

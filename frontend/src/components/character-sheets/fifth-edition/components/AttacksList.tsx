@@ -401,6 +401,9 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
+/** "A", "A or B", "A, B or C". */
+export const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
+
 export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse }) => {
   const list = attacks ?? [];
   const [onRollAttack, onRollDamage] = outOfUse?.off ? [] : [rollsAttack, rollsDamage];
@@ -448,7 +451,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Actions</span></h3>
         {/* 12 px of ink under the title's hairline, as above it (index.css .sheet-title + *). */}
         {outOfUse && <div className="mb-6">{outOfUse.note}</div>}
-        <div className={cn(outOfUse?.off && `${OUT_OF_USE} [&_button:disabled]:cursor-not-allowed! [&_button:disabled]:opacity-50`)}>
+        <div className={cn(outOfUse && OUT_OF_USE, outOfUse?.off && '[&_button:disabled]:cursor-not-allowed! [&_button:disabled]:opacity-50')}>
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
@@ -469,7 +472,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           {form?.reactions}
           {reactions.length > 0 && (
             <p className={cn(SHEET_LINE, !!form?.reactions && 'mt-3')}>
-              <span className={NAME}>Opportunity Attack.</span> {reactions.join(', ')}, when a creature you can see leaves your reach.
+              <span className={NAME}>Opportunity Attack.</span> Use {orList(reactions)} when a creature you can see leaves your reach.
             </p>
           )}
           {!form && <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (action, bonus, reaction) are on the Spells tab.</p>}

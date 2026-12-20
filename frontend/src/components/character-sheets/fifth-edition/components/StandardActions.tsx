@@ -24,7 +24,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
 import { RowGroup } from '@/components/ui/Row';
-import AutomationHint from '@/components/ui/AutomationHint';
+import { AutomationLink } from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import TurnFields from '@/components/ui/TurnFields';
 import { Input } from '@/components/ui/Input';
@@ -94,7 +94,7 @@ function TurnCard({ characterId, target, combatant, socket, titled }: Omit<Stand
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" title={titled ? undefined : 'Standard actions'} note={`What ${name} still has this turn. Tap a field to mark it by hand.`} className={titled ? undefined : 'row-group-ruled'}>
+    <RowGroup data-turn-actions="" as="div" title={titled ? undefined : 'Standard actions'} note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to undo or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>} className={titled ? undefined : 'row-group-ruled'}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => set({ [slot]: !economy[slot] })} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
@@ -140,9 +140,6 @@ function TurnCard({ characterId, target, combatant, socket, titled }: Omit<Stand
           );
         })}
       </ul>
-      <AutomationHint ruleKey="standardActions">
-        {mode === 'manual' ? 'Use does not mark the action. Tap a field to mark it by hand.' : 'Use marks the action as used above. Tap a used field to undo it by hand.'}
-      </AutomationHint>
     </RowGroup>
   );
 }

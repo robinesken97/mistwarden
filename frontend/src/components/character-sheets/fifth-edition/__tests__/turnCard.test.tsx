@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AttacksList } from '../components/AttacksList';
+import { AttacksList, orList } from '../components/AttacksList';
 import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -75,6 +75,27 @@ describe('the turn card', () => {
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash' });
     await userEvent.click(screen.getByRole('button', { name: 'Bonus action used. Mark it ready' }));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
+  });
+
+  it('puts one note under the group head, in every mode, and none under the last row', () => {
+    for (const [mode, words] of [['manual', /Use does not mark it/], ['suggest', /Use marks it/], ['auto', /Use marks it/]] as const) {
+      table.automation = { standardActions: mode };
+      fight({ action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 });
+      const view = wrap(sheetList());
+      const note = view.container.querySelector('.group-note')!;
+      expect(note.textContent).toMatch(/^What Brann still has this turn\. /);
+      expect(note.textContent).toMatch(words);
+      expect(note.textContent).toContain('Automation, Standard actions');
+      expect(screen.getAllByText(/Automation, Standard actions/)).toHaveLength(1);
+      view.unmount();
+    }
+    table.automation = {};
+  });
+
+  it('names one, two or three attacks for an Opportunity Attack with a verb', () => {
+    expect(orList(['Bite'])).toBe('Bite');
+    expect(orList(['Bite', 'Claws'])).toBe('Bite or Claws');
+    expect(orList(['A', 'B', 'C'])).toBe('A, B or C');
   });
 
   it('says the feet moved alone where the server tells no budget, and no feet with the movement rule off', () => {
