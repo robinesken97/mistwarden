@@ -534,8 +534,8 @@ export default function DesktopTable({
       data-dock-size={panel.open ? dock.size : 'folded'}
       style={dockStyle()}
       className={cn(
-        // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px.
-        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
+        // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px. The ground is the side panel's (cards stand lighter on it, as beside the map).
+        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
         layout === 'phone' ? 'fixed z-50' : 'absolute z-40',
         'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         !panel.open && dockDrag === null && 'invisible',

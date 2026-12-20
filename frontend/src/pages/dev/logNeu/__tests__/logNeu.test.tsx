@@ -238,6 +238,10 @@ describe('/dev/log-neu', () => {
       expect([...flame.querySelectorAll('[data-source]')].map((d) => d.textContent)).toEqual([expect.stringMatching(/^To hit/), expect.stringMatching(/^Slashing/), expect.stringMatching(/^Fire/), expect.stringMatching(/^Radiant/), expect.stringMatching(/^Force/), 'Total41']);
       const meteor = container.querySelector<HTMLElement>('[data-act="event:ev-meteor"]')!;
       expect([...meteor.querySelectorAll('[data-target]')].map((t) => t.querySelectorAll('[data-mark]').length)).toEqual([0, 0, 0, 1, 1]);
+      // A sign stands with the symbol of ITS type (never with the type the creature still takes), and says so in words.
+      const pairOf = (name: string) => [...meteor.querySelectorAll('[data-target]')].find((t) => t.textContent?.startsWith(name))!.querySelector('[data-pairs]')!;
+      expect(['Imp', 'Brann'].map((n) => [...pairOf(n).querySelectorAll('[data-mark]')].map((m) => m.getAttribute('aria-label')))).toEqual([['Immune to fire'], ['Resistant to fire']]);
+      expect(['Imp', 'Brann'].map((n) => pairOf(n).querySelectorAll('svg, img').length)).toEqual([2, 2]);
       fireEvent.click(meteor.querySelector<HTMLElement>('[data-target] button[aria-label^="Imp"], button[aria-label^="Imp"]')!);
       expect([...meteor.querySelectorAll('[data-split] > div')].map((l) => l.textContent)).toEqual(['Fire0', 'Bludgeoning71']);
     });

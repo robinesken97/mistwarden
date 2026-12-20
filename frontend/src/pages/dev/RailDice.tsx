@@ -316,7 +316,7 @@ export default function RailDice({ given }: { given?: RailState } = {}) {
           <LayoutProvider compact={compact}>
             <main className="min-h-page bg-canvas text-ink" data-rail-dice={name}>
               {compact ? (
-                <section aria-label={label} className={cn('flex flex-col bg-surface', !flow && 'h-dvh')}>{panel}</section>
+                <section aria-label={label} className={cn('flex flex-col bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]', !flow && 'h-dvh')}>{panel}</section>
               ) : (
                 <section aria-label={label} className={cn('flex w-96 flex-col border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112', !flow && 'h-dvh')}>
                   <PanelHeader

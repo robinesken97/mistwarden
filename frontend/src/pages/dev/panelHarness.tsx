@@ -217,7 +217,7 @@ export function Rail({ label, children, height = 'h-[44rem]' }: { label: string;
             <div className="min-w-0 flex-1 bg-[#14161b]" aria-hidden="true" />
           </div>
         ) : (
-          <div className={cn('relative mx-auto w-full max-w-2xl overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface', height)}>{children}</div>
+          <div className={cn('relative mx-auto w-full max-w-2xl overflow-hidden rounded-t-2xl border-t border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]', height)}>{children}</div>
         )}
       </LayoutProvider>
     </section>
