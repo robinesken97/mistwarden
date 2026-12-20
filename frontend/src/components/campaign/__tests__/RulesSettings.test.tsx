@@ -432,6 +432,10 @@ describe('the table rules', () => {
     await saved({ rules: { unseenKillFeatures: false } });
     fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures' }));
     await saved({ rules: { playersPushFreely: true } });
+    // Who is in an area: touched squares unless the campaign chose the centre.
+    expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
+    pick('Who is in an area', 'Centre');
+    await saved({ rules: { areaHit: 'centre' } });
   });
 
   it('turn encumbrance off, to the simple rule or to the variant with the one switch it always was, and keep today\'s meaning for today\'s value', async () => {

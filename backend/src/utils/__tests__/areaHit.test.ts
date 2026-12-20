@@ -1,0 +1,206 @@
+/**
+ * Who is in an area (utils/areaGeometry.ts): a square is hit when the area covers any part of it, an edge or a corner
+ * shared alone not counting; a creature when any square it stands on is hit, whatever its size. A line counts each
+ * square's centre (AREA_HIT_BY_SHAPE). The campaign setting `centre` keeps the rule before: the centre of the whole
+ * footprint, as auras always do. The readers on the server (zones, triggers, a path's feet) read it the same way.
+ */
+import type { MapArea } from '@prisma/client';
+import {
+  AREA_HIT_BY_SHAPE, areaCellSetting, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, cellTouched, hitCells,
+  tokensInPlacedArea, type AreaFrame, type AreaOutline, type AreaSpec,
+} from '../areaGeometry';
+import { cellAt, cellCentre } from '../tokenCentre';
+import { feetInside, zoneTargets } from '../../services/areaZones';
+import { movedInto, targetsOf } from '../../services/areaTriggers';
+import type { Token } from '../../websocket/shared';
+
+const G = 50;
+const H = 20;
+const touch: AreaFrame = { width: 20, height: H, gridSize: G, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 5, coneRule: 'width-equals-distance', areaHit: 'touch' };
+const centre: AreaFrame = { ...touch, areaHit: 'centre' };
+const hexTouch: AreaFrame = { ...touch, gridType: 'hexPointy' };
+
+const spec = (over: Partial<AreaSpec>): AreaSpec => ({ shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: true, ...over });
+const outlineOf = (over: Partial<AreaSpec>, frame: AreaFrame = touch): AreaOutline => areaPath(spec(over), frame).outline;
+/** A token whose top-left corner stands at map pixel (px, py), `size` squares across. */
+const tok = (id: string, px: number, py: number, size = 1, extra: Partial<Token> = {}): Token => ({
+  id, name: id, imageUrl: '', position: { x: px / G, y: H - py / G - size }, size: { width: size, height: size }, layer: 'token', visible: true,
+  rotation: 0, conditions: [], metadata: {}, type: 'npc', ...extra,
+});
+const area = (over: Partial<MapArea>): MapArea => ({
+  id: 'a', mapId: 'm', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 10, widthFt: null,
+  exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'slowed',
+  damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
+  triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
+  triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
+});
+const count = (outline: AreaOutline, shape: string, hit: 'touch' | 'centre', frame: AreaFrame = touch) => hitCells(outline, frame, shape, hit).length;
+/** How many of a token's squares an outline touches. */
+const squaresTouched = (outline: AreaOutline, t: Token) => {
+  let n = 0;
+  for (let dx = 0; dx < t.size!.width; dx++) for (let dy = 0; dy < t.size!.height; dy++) if (cellTouched(outline, touch, { x: t.position.x + dx, y: t.position.y + dy }, 'touch')) n++;
+  return n;
+};
+
+describe('the squares an area hits', () => {
+  it('a circle of 20 ft on a grid crossing: 60 touched, 52 by their centres', () => {
+    const o = outlineOf({ sizeFt: 20 });
+    expect(count(o, 'sphere', 'touch')).toBe(60);
+    expect(count(o, 'sphere', 'centre')).toBe(52);
+  });
+
+  it('a circle of 10 ft: 16 touched, 12 by their centres', () => {
+    const o = outlineOf({ sizeFt: 10 });
+    expect(count(o, 'sphere', 'touch')).toBe(16);
+    expect(count(o, 'sphere', 'centre')).toBe(12);
+  });
+
+  it('a straight 15 ft cone: 7 touched, 5 by their centres', () => {
+    const o = outlineOf({ shape: 'cone', sizeFt: 15, anchorX: 525, anchorY: 525, exact: false });
+    expect(count(o, 'cone', 'touch')).toBe(7);
+    expect(count(o, 'cone', 'centre')).toBe(5);
+  });
+
+  it('a straight 5 by 40 ft line: 8 either way, and a line reads by centres', () => {
+    const o = outlineOf({ shape: 'line', sizeFt: 40, widthFt: 5, anchorX: 525, anchorY: 525, exact: false });
+    expect(count(o, 'line', 'touch')).toBe(8);
+    expect(count(o, 'line', 'centre')).toBe(8);
+    const all = hitCells(o, touch, 'cube', 'touch');
+    expect(all).toHaveLength(8);
+    expect(AREA_HIT_BY_SHAPE).toEqual({ sphere: 'touch', cylinder: 'touch', cube: 'touch', cone: 'touch', line: 'centre' });
+  });
+
+  it('a square that shares only an edge or a corner with the area is not hit', () => {
+    const cube: AreaOutline = { kind: 'polygon', points: [{ x: 500, y: 500 }, { x: 600, y: 500 }, { x: 600, y: 600 }, { x: 500, y: 600 }] };
+    expect(cellTouched(cube, touch, cellAt({ x: 525, y: 525 }, touch), 'touch')).toBe(true);
+    expect(cellTouched(cube, touch, cellAt({ x: 625, y: 525 }, touch), 'touch')).toBe(false);
+    expect(cellTouched(cube, touch, cellAt({ x: 525, y: 475 }, touch), 'touch')).toBe(false);
+    expect(cellTouched(cube, touch, cellAt({ x: 625, y: 625 }, touch), 'touch')).toBe(false);
+    expect(cellTouched(cube, touch, cellAt({ x: 475, y: 475 }, touch), 'touch')).toBe(false);
+    expect(count(cube, 'cube', 'touch')).toBe(4);
+    // A circle that meets a square's corner, or runs along its edge, does not hit it either.
+    const circle = outlineOf({ sizeFt: 10 });
+    expect(cellTouched(circle, touch, cellAt({ x: 625, y: 475 }, touch), 'touch')).toBe(false);
+    expect(areaHitsToken(circle, touch, tok('beside', 600, 450), 'touch')).toBe(false);
+    expect(cellTouched({ kind: 'circle', centre: { x: 525, y: 500 }, radius: 50 }, touch, cellAt({ x: 625, y: 525 }, touch), 'touch')).toBe(false);
+  });
+
+  it('on a hex map: the hexes the circle covers part of', () => {
+    const c = cellCentre({ x: 4, y: 4 }, hexTouch);
+    // Three quarters of a hex across: past the edge the six neighbours share, short of their centres.
+    const o = outlineOf({ anchorX: c.x, anchorY: c.y, sizeFt: 3.75 }, hexTouch);
+    expect(count(o, 'sphere', 'touch', hexTouch)).toBe(7);
+    expect(count(o, 'sphere', 'centre', hexTouch)).toBe(1);
+    const beside = { position: { x: 5, y: 4 }, size: { width: 2, height: 2 } };
+    expect(areaHitsToken(o, hexTouch, beside, 'touch')).toBe(true);
+    expect(areaHitsToken(o, hexTouch, beside, 'footprint')).toBe(false);
+    expect(areaHitsToken(o, hexTouch, { position: { x: 7, y: 4 } }, 'touch')).toBe(false);
+  });
+});
+
+describe('the creatures an area hits', () => {
+  const circle = outlineOf({ sizeFt: 10 });
+
+  it('a Large creature with two of its four squares in', () => {
+    const large = tok('large', 550, 500, 2);
+    expect(squaresTouched(circle, large)).toBe(2);
+    expect(areaHitsToken(circle, touch, large, 'touch')).toBe(true);
+    expect(areaHitsToken(circle, touch, large, 'footprint')).toBe(false);
+  });
+
+  it('a Huge creature with one of its nine squares in', () => {
+    const huge = tok('huge', 550, 550, 3);
+    expect(squaresTouched(circle, huge)).toBe(1);
+    expect(areaHitsToken(circle, touch, huge, 'touch')).toBe(true);
+    expect(areaHitsToken(circle, touch, huge, 'footprint')).toBe(false);
+  });
+
+  it('a line by the centre of any square the creature stands on', () => {
+    const line = spec({ shape: 'line', sizeFt: 40, widthFt: 5, anchorX: 525, anchorY: 525, exact: false });
+    // Huge, its lowest row on the line: the centre of its space is off it, the centres of three squares on it.
+    const huge = tok('huge', 600, 400, 3);
+    expect(areaHitFor(line, touch)).toBe('centre');
+    expect(tokensInPlacedArea([huge], line, touch)).toEqual([huge]);
+    expect(tokensInPlacedArea([huge], line, centre)).toEqual([]);
+  });
+
+  it('the setting `centre` (or none) reads the centre of the whole footprint, as before', () => {
+    const large = tok('large', 550, 500, 2);
+    const sphere = spec({ sizeFt: 10 });
+    expect(tokensInPlacedArea([large], sphere, touch)).toEqual([large]);
+    expect(tokensInPlacedArea([large], sphere, centre)).toEqual([]);
+    expect(areaHitFor(sphere, { ...touch, areaHit: undefined })).toBe('footprint');
+    expect(areaHitFor(sphere, centre)).toBe('footprint');
+    expect(areaHitFor(sphere, touch)).toBe('touch');
+  });
+
+  it('an aura, an area that follows a creature, keeps the centre of the footprint', () => {
+    expect(areaHitFor({ shape: 'sphere', followTokenId: 't' }, touch)).toBe('footprint');
+    expect(areaCellSetting({ shape: 'sphere', followTokenId: 't' }, touch)).toBe('centre');
+    const holder = tok('holder', 450, 450);
+    const large = tok('large', 550, 500, 2);
+    const guardians = area({ id: 'g', followTokenId: 'holder', anchorX: 500, anchorY: 500 });
+    const fog = area({ id: 'f' });
+    expect(zoneTargets([guardians, fog], [holder, large], touch, new Set()).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
+  });
+
+  it('a token placed between squares keeps the centre of its space', () => {
+    // Over the touched square (11, 9) in part, its centre 105 px from the circle's, 5 px past its edge.
+    const between = { position: { x: 11.6, y: 9.5 }, size: { width: 1, height: 1 } };
+    expect(areaHitsToken(circle, touch, between, 'touch')).toBe(false);
+    expect(areaHitsToken(circle, touch, { position: { x: 11, y: 9 } }, 'touch')).toBe(true);
+  });
+
+  it('a glyph\'s burst meets each creature it touches', () => {
+    const large = tok('large', 550, 500, 2);
+    const glyph = { burstFt: 10, anchorX: 500, anchorY: 500, exact: true };
+    expect(targetsOf(glyph, null, [large], touch)).toEqual([large]);
+    expect(targetsOf(glyph, null, [large], centre)).toEqual([]);
+  });
+});
+
+describe('difficult terrain from an area', () => {
+  const web = (over: Partial<MapArea> = {}) => area({ difficultTerrain: true, ...over });
+
+  it('counts the squares the area touches, or their centres under the setting `centre`', () => {
+    expect(areaDifficultCells([web()], touch).size).toBe(16);
+    expect(areaDifficultCells([web()], centre).size).toBe(12);
+    expect(areaMovementCosts([web({ movementCost: 4 })], touch).size).toBe(16);
+    expect(areaMovementCosts([web({ movementCost: 4 })], centre).size).toBe(12);
+  });
+
+  it('counts the hexes of a hex map', () => {
+    const c = cellCentre({ x: 4, y: 4 }, hexTouch);
+    const keys = areaDifficultCells([web({ anchorX: c.x, anchorY: c.y, sizeFt: 3.75 })], hexTouch);
+    expect(keys.size).toBe(7);
+    expect(keys.has('4,4')).toBe(true);
+    expect(areaMovementCosts([web({ anchorX: c.x, anchorY: c.y, sizeFt: 3.75, movementCost: 4 })], hexTouch).get('4,4')).toBe(4);
+  });
+});
+
+describe('entering and leaving along a path', () => {
+  // The 10 ft circle's corner square (400..450, 400..450) is touched, its centre is not; the squares left of it neither.
+  const circle = outlineOf({ sizeFt: 10 });
+  const walker = tok('w', 300, 400);
+  const A = { x: 6, y: 11 };
+  const mid = { x: 7, y: 11 };
+  const B = { x: 8, y: 11 };
+
+  it('enters where a square it steps on is touched', () => {
+    expect(movedInto(circle, touch, walker, A, B, false, [mid], 'touch')).toBe(true);
+    expect(movedInto(circle, touch, walker, A, B, false, undefined, 'touch')).toBe(true);
+    expect(movedInto(circle, touch, walker, A, B, true, undefined, 'touch')).toBe(true);
+    expect(movedInto(circle, touch, walker, A, B, false, [mid], 'footprint')).toBe(false);
+  });
+
+  it('a move that leaves enters nothing; one that leaves and comes back enters', () => {
+    expect(movedInto(circle, touch, walker, B, A, false, [mid], 'touch')).toBe(false);
+    expect(movedInto(circle, touch, walker, B, B, false, [mid, A, mid], 'touch')).toBe(true);
+  });
+
+  it('counts the feet walked on touched squares', () => {
+    expect(feetInside(walker, A, [mid, B], circle, touch, 'touch')).toBe(5);
+    expect(feetInside(walker, A, [mid, B], circle, touch, 'footprint')).toBe(0);
+  });
+});
