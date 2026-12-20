@@ -49,10 +49,23 @@ describe('useAreaMove', () => {
     await waitFor(() => expect(result.current.words).toBe('It moves 30 ft of 30.'));
     expect(moveArea).toHaveBeenLastCalledWith({ mapId: 'm', areaId: 'a1', to: { x: 400, y: 100 }, preview: true });
     expect(result.current.ready).toBe(true);
+    // The map draws the area where the server says it stops (the answer's anchor), not at the raw pick.
+    expect(result.current.landing).toEqual({ x: 0, y: 0 });
 
     await act(async () => { await result.current.go(); });
     expect(moveArea).toHaveBeenLastCalledWith({ mapId: 'm', areaId: 'a1', to: { x: 400, y: 100 } });
     expect(result.current.armed).toBe(false);
+    expect(result.current.landing).toBeNull();
+  });
+
+  it('draws nothing where the area would not move', async () => {
+    const stays = { moveArea: vi.fn(async (): Promise<AreaMoveAck> => answer(0, { stoppedBy: 'wall' })) };
+    const { result } = renderHook(() => useAreaMove({ mapId: 'm', areaId: 'a1', anchor: { x: 1, y: 1 }, socket: stays }));
+    await waitFor(() => expect(result.current.reach).toEqual(REACH));
+    await act(async () => { await result.current.go(); });
+    act(() => { result.current.tool.down?.(at(300, 1)); });
+    await waitFor(() => expect(result.current.words).toBe('It cannot move: a wall is in the way.'));
+    expect(result.current.landing).toBeNull();
   });
 
   it('offers no Move where the server refuses, and shows a refused move', async () => {
