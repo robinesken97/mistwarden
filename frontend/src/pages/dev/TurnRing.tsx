@@ -23,6 +23,8 @@ const CONTRAST = query.get('contrast') === '1';
 const COLS = Math.max(8, Math.floor((window.innerWidth - 32) / CELL_PX));
 const ROWS = Math.max(6, Math.floor((window.innerHeight - 90) / CELL_PX));
 const ACTING_SELECTED = query.get('sel') === 'acting';
+// ?select=<id> selects that token instead of Tamsin (one with an HP bar: odo, goblin, vex), to see the bar clear the lilac ring.
+const SELECT_ID = query.get('select');
 // ?scene=gesinnung: the disposition cue (2 players, 2 allies, 2 indifferent NPCs, 3 enemies, all pictures, art in the rim's own colour on purpose);
 // &edge=1 adds the hard cases (an acting enemy, a hidden name, a hidden and a flying token); &cue=0 draws it without the cue, &names=hover|never hides the names.
 const DISPOSITION_SCENE = query.get('scene') === 'gesinnung';
@@ -191,7 +193,7 @@ export default function TurnRing() {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
         spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
-        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, barsLevel: BARS_LEVEL, selectedTokenId: DISPOSITION_SCENE ? null : ACTING_ID === 'maren' ? 'tamsin' : null, selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
+        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, barsLevel: BARS_LEVEL, selectedTokenId: DISPOSITION_SCENE ? null : SELECT_ID ?? (ACTING_ID === 'maren' ? 'tamsin' : null), selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
         symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
