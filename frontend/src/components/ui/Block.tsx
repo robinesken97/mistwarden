@@ -20,6 +20,7 @@ import { isValidElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Row } from './Row';
+import { INK_LEAD_HEAD, inkRef } from './inkInset';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -55,7 +56,7 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
   const wrap = end !== undefined;
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} style={wrap ? { height: 'auto', minHeight: tone === 'sub' ? 'var(--row-sub)' : undefined } : undefined} className={cn('m-0 flex items-center gap-2 font-body leading-5', wrap && 'flex-wrap gap-y-3', bold ? 'font-bold' : 'font-semibold', box, SIZE[size ?? 16], tone === 'sub' ? 'row-sub text-brand-ink' : 'text-ink', className)}>
-      {Icon ? <Icon className="-my-1 size-5 shrink-0 text-brand-ink" aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
+      {Icon ? <Icon ref={inkRef} className={cn('-my-1 size-5 shrink-0 text-brand-ink', INK_LEAD_HEAD)} aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null}
       <span className={cn('min-w-0', CAP)}>{children}</span>
       {count !== undefined && <span className={cn('font-normal text-ink-muted', wrap && 'whitespace-nowrap', CAP)}>{count}</span>}
       {end !== undefined && <span className={cn('ml-auto whitespace-nowrap text-sm leading-5 font-semibold', CAP)}>{end}</span>}
