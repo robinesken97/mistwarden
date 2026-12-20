@@ -322,7 +322,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
             ) : <Hint>{heal.selfTerms.map((t) => t.label).join(', ')}: you regain {self} HP as well when this heals another creature.</Hint>
           )}
           {shown.damage.map((part) => (
-            <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} at={level !== null ? `at ${levelName(level)}` : undefined}
+            <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)} at={level !== null ? `at ${levelName(level)}` : undefined}
               label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll}>
               <DamageTypeName type={part.type} />
             </RollEntry>
@@ -397,7 +397,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       {damage.map((part) => {
         const added = part.terms.map(spellTermText).join(', ');
         return (
-          <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)}
+          <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
             label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
             onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined), typedPart(part)))} dieAttrs={sheetRoll}>
             <DamageTypeName type={part.type} />{added && <span className="text-ink-muted">{` (${added})`}</span>}

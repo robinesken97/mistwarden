@@ -17,7 +17,6 @@
 //   /dev/choices?picker=tome&state=tomefull        the Tome's picker with all 3 cantrips chosen: the rest of the list off, with its reason
 //   /dev/choices?picker=second                     the Champion's second Fighting Style: Archery, taken by the class's style, is off with "Taken already"
 //   /dev/choices?picker=swap                       the Invocations picker in its Replace one mode (state tome: picks of lower levels)
-//   /dev/choices?picker=...&hint=a|b|c            the hint lines' three looks under review (pickerHints.tsx); without it the app's
 //   A picker that was closed leaves an Open button; what Done saved is there when it opens again.
 //   /dev/choices?picker=levelup                    the level-up's spell step for a Land druid (Bonus Cantrip): the druid's and the wizard's list, cantrips first, a pick answers "Added ...", the same spell again is refused
 // ============================================
@@ -32,14 +31,12 @@ import Button from '@/components/ui/Button';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ChoicePicker, LearnPicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import type { ChoiceView } from '@/utils/rules/effects';
-import { HINT_LOOKS } from './pickerHints';
 import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const PICKER = QUERY.get('picker');
 // The Tome's pickers are the tome sample's.
 const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : PICKER === 'second' ? 'champion' : 'warlock');
-const HINT = HINT_LOOKS[QUERY.get('hint') ?? ''];
 const READER = QUERY.has('reader');
 /** ?stale: the server fills the choice behind the picker's back once, so the first Done is refused as the server words it. */
 const STALE = QUERY.has('stale');
@@ -98,8 +95,8 @@ function Picker({ id, feature }: { id: string; feature: string }) {
     return answer.choice;
   };
   return <Reopen>{(close) => (PICKER === 'tome'
-    ? <LearnPicker choice={choice} option="pact of the tome" campaignId={null} change={change} onClose={close} look={HINT} />
-    : <ChoicePicker choice={choice} campaignId={null} change={change} onClose={close} replacing={PICKER === 'swap'} look={HINT} />)}</Reopen>;
+    ? <LearnPicker choice={choice} option="pact of the tome" campaignId={null} change={change} onClose={close} />
+    : <ChoicePicker choice={choice} campaignId={null} change={change} onClose={close} replacing={PICKER === 'swap'} />)}</Reopen>;
 }
 
 /** The level-up's own answers (LevelUpWizard.tsx): "Added X." once, and a refusal for a spell chosen already. */

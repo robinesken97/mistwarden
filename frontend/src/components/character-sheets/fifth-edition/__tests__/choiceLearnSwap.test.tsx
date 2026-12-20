@@ -67,7 +67,7 @@ describe("Pact of the Tome's cantrips", () => {
     // The Tome offers cantrips only: one level, so the class is the filter and the level filter is not drawn.
     expect(screen.queryByRole('combobox', { name: 'Level' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Class' })).toBeInTheDocument();
-    expect(screen.getByText('1 of 3 chosen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 of 3 chosen' })).toBeDisabled();
     expect(screen.getByRole('heading', { name: 'Pact of the Tome' })).toBeInTheDocument();
   });
 
@@ -76,7 +76,7 @@ describe("Pact of the Tome's cantrips", () => {
     const spy = vi.fn();
     render(<Harness feature={PACT} learn server={server} spy={spy} />);
     fireEvent.click((await screen.findAllByRole('button', { name: /^Choose Fire Bolt/ }))[0]);
-    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 of 3 chosen' })).toBeDisabled();
     // On the Sorcerer's and the Wizard's list: chosen under both.
     expect(screen.getAllByRole('button', { name: /^Take back Fire Bolt/ })).toHaveLength(2);
     fireEvent.click(first('Choose Light'));
@@ -97,7 +97,7 @@ describe("Pact of the Tome's cantrips", () => {
     expect(await screen.findByText('Eldritch Blast is known already.')).toBeInTheDocument();
     // All or nothing: Light is not written either, and the draft stays to be changed.
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance']);
-    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     fireEvent.click(screen.getByRole('button', { name: 'Take back Eldritch Blast' }));
     expect(screen.queryByText('Eldritch Blast is known already.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Sacred Flame' }));
@@ -110,14 +110,14 @@ describe("Pact of the Tome's cantrips", () => {
     const spy = vi.fn();
     render(<Harness feature={PACT} learn server={server} spy={spy} />);
     fireEvent.click((await screen.findAllByRole('button', { name: /^Choose Light/ }))[0]);
-    await screen.findByText('2 of 3 chosen');
+    await screen.findByRole('button', { name: '2 of 3 chosen' });
     fireEvent.click(screen.getAllByRole('button', { name: /^Choose Mage Hand/ })[0]);
-    await screen.findByText('3 of 3 chosen. Remove one to choose another.');
+    await screen.findByText('Remove one to choose another.');
     expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toBeDisabled();
     expect(within(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0].closest('li') as HTMLElement).queryByText('No picks left.')).toBeNull();
-    expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toHaveAccessibleDescription('3 of 3 chosen. Remove one to choose another.');
+    expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toHaveAccessibleDescription('Remove one to choose another.');
     fireEvent.click(screen.getAllByRole('button', { name: /^Take back Guidance/ })[0]);
-    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 of 3 chosen' })).toBeDisabled();
     expect(screen.getAllByRole('button', { name: /^Choose Fire Bolt/ })[0]).toBeEnabled();
     fireEvent.click(first('Choose Fire Bolt'));
     done();
@@ -175,8 +175,11 @@ describe('Replace one (a swap on a class level)', () => {
     render(<Harness feature={INVOCATIONS} server={server} spy={spy} />);
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     expect(screen.getByRole('button', { name: 'Replace one' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Choose one to replace.')).toBeInTheDocument();
+    // The note stands directly under the sub-header of the group it explains; the off button is "Done" (a count on it would read as done).
+    const chosen = screen.getByRole('region', { name: 'Chosen' });
+    expect(within(chosen).getByText('Choose one to replace.').previousElementSibling).toBe(within(chosen).getByRole('heading', { name: /Chosen/ }));
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
+    expect(screen.queryByText(/of 3 chosen/)).toBeNull();
     // One Cancel, the footer's: none beside the hint.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     // The known ones first, each to replace; the others wait for that, with the line as their reason.
@@ -184,7 +187,7 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toHaveAccessibleDescription('Choose one to replace.');
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
-    expect(screen.getByText('Choose its replacement.')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Others' })).getByText('Choose its replacement.')).toBeInTheDocument();
     expect(screen.getByText('Beast Speech')).toHaveClass('line-through');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
@@ -227,7 +230,7 @@ describe('Replace one (a swap on a class level)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Replace one' }));
     expect(screen.getByRole('button', { name: 'Take back Agonizing Blast' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeInTheDocument();
-    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 of 3 chosen' })).toBeDisabled();
   });
 
   it('a swap beside another change of the draft goes in one list, what goes out first', async () => {
