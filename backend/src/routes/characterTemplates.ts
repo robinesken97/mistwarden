@@ -41,6 +41,7 @@ import { holdOwnerCreates } from '../utils/ownerLimit';
 import logger from '../utils/logger';
 import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { escapeLikePattern } from '../utils/likePattern';
+import { droppedForm } from '../services/transform';
 
 const router = Router();
 
@@ -344,7 +345,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
           description: description ?? null,
           gameSystem: gameSystem ?? null,
           tokenImageUrl: image.url,
-          data: toJson(sheet.data),
+          // A template takes no form along (services/transform.ts): only the server writes one, on a character.
+          data: toJson(droppedForm(sheet.data)),
           createdById: userId,
         },
         include: { createdBy: { select: AUTHOR_SELECT } },
@@ -403,7 +405,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           validationErrors: sheet.issues,
         });
       }
-      sheetData = sheetKeepingConversionRecord(existing.gameSystem, sheet.data, existing.data);
+      sheetData = sheetKeepingConversionRecord(existing.gameSystem, droppedForm(sheet.data), existing.data);
     }
 
     let imageUrl: string | null | undefined;

@@ -40,6 +40,7 @@ const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }>
   { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls' },
   { key: 'names', label: 'Area names', hint: 'The labels on the map' },
   { key: 'dots', label: 'Zone dots on tokens', hint: 'Which zone a token stands in.' },
+  { key: 'hits', label: 'Squares that are hit', hint: 'Marks every square an area hits.' },
 ];
 
 /** The choices, each with a line saying what it does. */
@@ -121,7 +122,7 @@ export function DisplaySettings() {
         </SettingsRow>
       </div>
       <div>
-        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Hides the drawing, the effects still apply." className="row-group-ruled">
+        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Changes the drawing, the effects apply either way." className="row-group-ruled">
           {AREA_SWITCHES.map(({ key, label, hint }) => (
             <SettingsRow key={key} label={label} hint={hint} hintId={`${showId}-${key}`}>
               <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />
