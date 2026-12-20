@@ -1,13 +1,14 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
-// /dev/log-neu: the dice log thought through anew (Robin, 19.12.), seven forms of one and the same fight in the real places. A dev-only
+// /dev/log-neu: the dice log thought through anew (Robin, 19.12.), the forms of one and the same fight in the real places. A dev-only
 // route (App.tsx, never in a production build); nothing here is in the app.
-//   ?form=0|K|B|A|N|N1|N2   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired, N2 one row per creature (?ring=24: its small rings)
+//   ?form=0|K|B|A|N|N1|L|F   today, the smallest change, the hit list, the sentence, the turn block; N1 its gaps repaired; one row per creature, parted by lines (L) or lying on surfaces (F)
+//   ?damage=right   L and F: what a creature took right of the outcome (else left) | ?marks=under   what changed it under the amount (else beside) | ?ring=24   small rings
 //   ?viewer=gm|player   the DM, or Tamsin's player, who looks on
 //   ?dice=closed|d20|open   the dice by a tap | the deciding d20 beside its number | every die all the time
 //   ?input=fold         the panel's input area as one line (a separate proposal)
 //   ?at=sheet           the sheet's roll log instead of the Dice tab, its open list as a panel of limited width
-//   ?cut=attacks|fireball   a part of the fight alone; ?applied the Fireball once it is through
+//   ?cut=attacks|fireball|pair   a part of the fight alone; ?applied the Fireball once it is through
 //   ?flow               the Dice tab at its full height, no scroll area
 // The Dice tab is the real DiceRoller (RailDice) and the sheet's log the real PlayRollLog; a form other than 0 is put into their list in
 // place of the live entries. The log opens at its newest entry, at the bottom, as both do today.
@@ -25,6 +26,7 @@ import RailDice, { type RailState } from '../RailDice';
 import { fight, type Viewer } from './data';
 import Fight, { FORMS, type DiceMode, type Form } from './forms';
 import { CAP } from './parts';
+import type { Look } from './TargetLine';
 
 const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 const pick = <T extends string>(key: string, all: readonly T[], other: T): T => all.find((v) => v === params.get(key)) ?? other;
@@ -32,6 +34,7 @@ const FORM: Form = pick('form', FORMS, 'B');
 const VIEWER: Viewer = pick('viewer', ['gm', 'player'] as const, 'gm');
 const DICE: DiceMode = pick('dice', ['closed', 'd20', 'open'] as const, FORM === 'B' ? 'd20' : 'closed');
 const FIGHT = fight(VIEWER, { cut: params.get('cut'), applied: params.has('applied') });
+const LOOK: Look = { damage: pick('damage', ['left', 'right'] as const, 'left'), marks: pick('marks', ['beside', 'under'] as const, 'beside') };
 const RAIL: RailState = {
   role: VIEWER === 'gm' ? 'GM' : 'PLAYER', rolls: FIGHT.rolls, events: FIGHT.events,
   macros: [['Longsword', '1d20+5'], ['Sneak Attack', '3d6'], ['Fireball', '8d6'], ['Hit Die', '1d10+2'], ['Stat roll', '4d6kh3']]
@@ -91,7 +94,7 @@ const SHEET_PANEL = cn(
 
 export default function LogNeu() {
   const [folded, setFolded] = useState(params.get('input') === 'fold');
-  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} ring={params.get('ring') === '24' ? 24 : undefined} /></InLog>;
+  const list = FORM !== '0' && <InLog><Fight {...FIGHT} viewer={VIEWER} form={FORM} dice={DICE} ring={params.get('ring') === '24' ? 24 : undefined} look={LOOK} /></InLog>;
   if (params.get('at') === 'sheet') {
     return (
       <div className={cn(FORM !== '0' && SHEET_PANEL)}>

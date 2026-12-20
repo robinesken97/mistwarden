@@ -1,33 +1,24 @@
 // Added for Mistwarden on 2026-12-20.
 // ============================================
-// The DM's cards (components/campaign/combat/CombatCards.tsx) with the head and the rows of the log's form N2 (?rows=n2 of /dev/target-pick).
-// The card's title already names the spell, so the head says who casts it and at what level, never the spell again.
+// The DM's cards (components/campaign/combat/CombatCards.tsx) with the head and the rows of the log's forms L and F (?rows=l | f of
+// /dev/target-pick), and the log beside them in the same form. The card's title already names the spell, so the head says who casts it and at
+// what level, never the spell again.
 // ============================================
 
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { CardDraft } from '@/components/campaign/combat/CombatCards';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { What, Who } from '@/components/ui/FeedLine';
-import { abilityOf } from '@/components/campaign/combat/EventLog';
-import AbilityWord from '@/components/ui/AbilityWord';
-import DcPart from '@/components/ui/DcPart';
 import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { tokenById } from '../targetPick/data';
-import { LOOKS } from './data';
-import { partsOf, RollVs } from './parts';
-import { DeedHead, lineVars, onSuccessWord, rolledFigure, TargetLine } from './TargetLine';
+import { Token } from './FormN';
+import { RollVs } from './parts';
+import { againstDc, DeedHead, DeedLines, lineVars, rolledAmount, Targets } from './TargetLine';
 
-/** The creature's token as the map has it (in the app: the game store's, by id); none for a trap. The crowd state's ids carry a number. */
-const Ring = ({ creature }: { creature: RowCreature | null }) => {
-  const id = creature?.tokenId?.replace(/-\d+$/, '') ?? '';
-  const found = tokenById(id);
-  const token = found && { ...found, icon: (LOOKS[id] ?? (id === 'maren' ? LOOKS.ilse : LOOKS.skarn)).icon };
-  return <TokenSymbolAvatar token={token} type={token?.type} disposition={token?.disposition} className="size-(--row-ring)" />;
-};
+/** The creature's token as the log draws it; the crowd state's ids carry a number. */
+const Ring = ({ creature }: { creature: RowCreature | null }) => <Token creature={creature ? { ...creature, tokenId: creature.tokenId?.replace(/-\d+$/, '') ?? null } : { name: '', realName: null, tokenId: null, masked: true }} />;
 
 /** The ring 32 px on the card's left line, the words on the title's (its tile is 40 px and 12 px of gap). */
-const cardVars = (event: CombatEventSent) => ({ ...lineVars(combatColumns([event]).amountDigits), '--row-lead-gap': '1.25rem' } as CSSProperties);
+const cardVars = (event: CombatEventSent) => ({ ...lineVars(combatEventRows(event, { viewerIsGm: true }).rows, combatColumns([event]).amountDigits), '--row-lead-gap': '1.25rem' } as CSSProperties);
 
 /** "Maren casts at 3rd level", "Maren attacks with Longsword", "Maren asks for a saving throw". */
 function Doing({ head }: { head: CombatEventHead }) {
@@ -37,32 +28,28 @@ function Doing({ head }: { head: CombatEventHead }) {
   return who ? <>{who}<span className="text-ink-secondary"> asks for a saving throw</span></> : <span className="text-ink-secondary">A saving throw is asked</span>;
 }
 
-export const cardDraft: CardDraft = {
-  head: (event, note) => {
+/** `ruled`: the rows of form L, a hairline between them; else F's, the card being their surface. */
+export const cardDraft = (ruled: boolean): CardDraft => ({
+  head: (event, note): ReactNode => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
-    const { against, damage } = head;
     const ac = event.targets.length === 1 && typeof event.targets[0].ac === 'number' ? event.targets[0].ac : null;
-    const facts = partsOf([
-      against?.kind === 'dc' && <span key="dc" className="whitespace-nowrap">{against.dc !== null && <DcPart dc={against.dc} ability={against.abilities.length === 1 ? abilityOf(against.ability) : undefined} />}{(against.dc === null || against.abilities.length > 1) && against.abilities.map((a) => <AbilityWord key={a} ability={abilityOf(a)} className="ml-2 first:ml-0" />)} save</span>,
-      against?.kind === 'ac' && head.roll && <RollVs key="roll" total={head.roll.total} against={{ label: 'AC', value: ac }} word="to hit" mode={head.roll.mode} />,
-      onSuccessWord(event.onSuccess?.damage, head),
-    ]);
+    const facts = head.against?.kind === 'ac' && head.roll ? <RollVs total={head.roll.total} against={{ label: 'AC', value: ac }} word="to hit" mode={head.roll.mode} /> : againstDc(head);
     return (
       <div style={cardVars(event)}>
-        <DeedHead ring={<Ring creature={head.actor} />} title={<Doing head={head} />} deed={facts} facts={note || undefined} figure={damage && rolledFigure(damage, rows)} />
+        <DeedHead ring={<Ring creature={head.actor} />} title={<Doing head={head} />}>
+          {/* While a save is out every row keeps a slot for its button: the head's sum stands on the same lines. */}
+          <DeedLines facts={facts} rolled={head.damage && rolledAmount(head.damage, rows)} action={event.stage === 'rolled' ? null : undefined} />
+          {note && <div className="row-line text-sm">{note}</div>}
+        </DeedHead>
       </div>
     );
   },
   rows: (event, actionOf) => {
     const { head, rows } = combatEventRows(event, { viewerIsGm: true });
-    const type = head.damage?.parts.length === 1 ? head.damage.parts[0].type ?? null : null;
     return (
-      <div style={cardVars(event)} className="pt-1 [--line-gap:1rem]">
-        {rows.map((row) => (
-          <TargetLine key={row.key} row={row} stage={head.stage} type={type} ring={<Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'}
-            amounts={rows.some((r) => r.damage?.amount != null)} proposal={head.stage === 'resolved' || undefined} action={actionOf && (actionOf(row) || null)} />
-        ))}
+      <div style={cardVars(event)} className={ruled ? 'pt-1' : 'pt-2'}>
+        <Targets rows={rows} ruled={ruled} stage={head.stage} parts={head.damage?.parts ?? []} ringOf={(row) => <Ring creature={row.creature} />} rolls={[]} attack={head.against?.kind === 'ac'} actionOf={actionOf} />
       </div>
     );
   },
-};
+});

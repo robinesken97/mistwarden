@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
-// The fight in one of the seven forms, as a list for the log's scroller: 0 today's entries as the live logs draw them, K, B, A and N.
+// The fight in one of the forms, as a list for the log's scroller: 0 today's entries as the live logs draw them, K, B, A and N.
 // K, B and A stand in the same frame (the round's bar, the turn's head); N's turn is its own block under the same bar, a hairline between two blocks (on the block, which is a row to the checker).
 // ============================================
 
@@ -18,33 +18,35 @@ import { EntryB } from './FormB';
 import { EntryK } from './FormK';
 import { BlocksN } from './FormN';
 import { BlocksN2 } from './FormN2';
-import { lineVars } from './TargetLine';
+import { lineVars, LookContext, type Look } from './TargetLine';
 import { figuresOf, logItems, mostTypes, rounds, toActs } from './model';
 import { figureColumn, RoundBar, TurnHead } from './parts';
 
-export const FORMS = ['0', 'K', 'B', 'A', 'N', 'N1', 'N2'] as const;
+export const FORMS = ['0', 'K', 'B', 'A', 'N', 'N1', 'L', 'F'] as const;
 export type Form = (typeof FORMS)[number];
 /** closed: the dice by a tap. d20: the die that decided stands beside its number. open: every die, always. */
 export type DiceMode = 'closed' | 'd20' | 'open';
 
-export interface FightProps { events: Readonly<Record<string, CombatEventSent>>; rolls: readonly DiceRolledEvent[]; viewer: Viewer; form: Form; dice: DiceMode; /** N2's rings in px: 32, or the named variant 24. */ ring?: number }
+const LOOK: Look = { damage: 'left', marks: 'beside' };
+export interface FightProps { events: Readonly<Record<string, CombatEventSent>>; rolls: readonly DiceRolledEvent[]; viewer: Viewer; form: Form; dice: DiceMode; /** L's and F's rings in px: 32, or the named variant 24. */ ring?: number; /** Their two open choices. */ look?: Look }
 
-export default function Fight({ events, rolls, viewer, form, dice, ring }: FightProps) {
+export default function Fight({ events, rolls, viewer, form, dice, ring, look = LOOK }: FightProps) {
   const acts = useMemo(() => toActs(logItems(events, rolls), viewer), [events, rolls, viewer]);
   const columns = useMemo(() => combatColumns(Object.values(events), rolls.filter((r) => !r.combatEventId || r.kind === 'heal').map((r) => String(r.result))), [events, rolls]);
   const today = { ...rollColumns([], columns.totals), '--roll-result': resultWidth(columns), '--dmg-digits': `${columns.amountDigits}ch`, '--dmg-col': columns.maxMarks > 3 ? '4.75rem' : columns.amountDigits > 2 ? '4.5rem' : '3.875rem' } as CSSProperties;
   if (form === '0') return <div className={cn('row-list @container', LOG_AIR)} style={today}><Today events={events} rolls={rolls} viewer={viewer} /></div>;
+  const rowForm = form === 'L' || form === 'F';
   const groups = rounds(acts);
   const lastRun = groups[groups.length - 1]?.runs.slice(-1)[0];
-  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(form === 'N2' && lineVars(columns.amountDigits, ring)) };
+  const style = { ...today, ...figureColumn(figuresOf(acts), mostTypes(acts)), ...(rowForm && lineVars(acts.flatMap((a) => a.rows), columns.amountDigits, ring)) };
   return (
-    <div className={cn('@container flex flex-col', LOG_AIR, groups[0]?.round == null ? '-mt-4' : '', form === 'N2' || form === 'N1' ? '-mb-6' : '-mb-4')} style={style} data-fight={form}>
+    <div className={cn('@container flex flex-col', LOG_AIR, groups[0]?.round == null ? '-mt-4' : '', rowForm || form === 'N1' ? '-mb-6' : '-mb-4')} style={style} data-fight={form}>
       {groups.map((group, g) => (
         <section key={group.key} aria-label={group.round === null ? undefined : `Round ${group.round}`}>
-          {group.round !== null && <RoundBar round={group.round} first={g === 0 || form === 'N2' || form === 'N1'} />}
+          {group.round !== null && <RoundBar round={group.round} first={g === 0 || rowForm || form === 'N1'} />}
           {group.runs.map((run, r) => (
             <Fragment key={run.key}>
-              {form === 'N2' ? <BlocksN2 run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} /> : form === 'N' || form === 'N1' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} grouped={form === 'N1'} /> : (
+              {rowForm ? <LookContext.Provider value={look}><BlocksN2 run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} surface={form === 'F'} /></LookContext.Provider> : form === 'N' || form === 'N1' ? <BlocksN run={run} dice={dice} now={run === lastRun && run.turn !== null} first={r === 0} grouped={form === 'N1'} /> : (
                 <>
                   {run.turn && <TurnHead turn={run.turn} at={run.acts[0].time} now={run === lastRun} underBar={r === 0} />}
                   {/* The hairline between two entries of one turn; the first stands under the head's own. */}

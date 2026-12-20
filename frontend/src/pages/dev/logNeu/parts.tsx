@@ -161,7 +161,7 @@ export function notes(row: CombatTargetRow, { down = true }: { down?: boolean } 
 }
 
 /** The row's outcome as one plain word and its ink: the same words and colours as the live log's. */
-export function outcomeOf(act: Act, row: CombatTargetRow): { word: string; ink: string } | null {
+export function outcomeOf(act: Pick<Act, 'kind'>, row: CombatTargetRow): { word: string; ink: string } | null {
   if (row.state === 'waiting') return { word: 'Waiting', ink: 'text-ink-muted' };
   if (row.state === 'gmCall') return { word: 'DM\u2019s call', ink: 'text-ink-muted' };
   if (act.kind === 'heal') return { word: 'Healed', ink: 'text-success-ink' };

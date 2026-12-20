@@ -139,7 +139,7 @@ const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
 };
 
 /** ?cut=: a part of the fight alone, for the reading test (every form shows the same entries). */
-const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'] };
+const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'] };
 
 export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string | null; applied?: boolean } = {}): { events: Record<string, CombatEventSent>; rolls: DiceRolledEvent[] } {
   const only = cut ? CUTS[cut] : undefined;
@@ -172,4 +172,8 @@ export const LOOKS: Record<string, { type: 'player' | 'npc'; disposition: 'frien
   fanatic: { type: 'npc', disposition: 'hostile', icon: 'warlock' },
   bandit: { type: 'npc', disposition: 'hostile', icon: 'rogue' },
   imp: { type: 'npc', disposition: 'hostile', icon: 'fiend' },
+  // /dev/target-pick's creatures this fight does not have (its log beside the cards, cardDraft.tsx).
+  maren: { type: 'player', disposition: 'friendly', icon: 'wizard' },
+  goblin: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
+  ogre: { type: 'npc', disposition: 'hostile', icon: 'humanoid' },
 };
