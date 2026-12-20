@@ -130,6 +130,16 @@ describe('the combat event methods', () => {
     expect(said).toEqual(['It has no use of Wild Shape left']);
   });
 
+  it('brings the form\'s page as the server answers it, and nothing to say once the form is gone', async () => {
+    const page = { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert: true } as const;
+    current().answer = page;
+    const ack = await client.viewForm('char-1');
+    expect(ack).toEqual(page);
+    expect(ack.ok && ack.canRevert && ack.picture === null && ack.view?.attacks === undefined).toBe(true);
+    current().answer = { ok: true };
+    expect(await client.revertForm('char-1')).toEqual({ ok: true });
+  });
+
   it('hands combat.event and combat.save.prompt to their listeners', () => {
     const events: unknown[] = [];
     client.onCombatEvent((e) => events.push(e));

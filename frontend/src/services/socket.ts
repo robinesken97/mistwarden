@@ -11,6 +11,7 @@ import type {
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { FormView } from '@/utils/rules/transform';
+import type { FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
   CampaignMap,
@@ -94,16 +95,26 @@ export type CombatRequestAck = { ok: true; eventId: string; groupId: string | nu
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
  * spell (Polymorph), from the Creature Library. `form` is the sheet's stored form (`hp.form`).
- * shortcut: `form` and `creature` (backend utils/creatureState.ts CreatureView) are untyped here, as no client copy of
- * those types exists; type them from a shared copy when a screen reads them.
+ * shortcut: `creature` (backend utils/creatureState.ts CreatureView) is untyped here, as no client copy of that type
+ * exists; type it from a shared copy when a screen reads it.
  */
 export interface FormStartRequest {
   characterId: string;
   creatureId: string;
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
-export type FormStartAck = { ok: true; form: unknown; view: FormView } | { ok: false; error: string };
-export type FormViewAck = { ok: true; form: unknown | null; view: FormView | null; remainingRounds: number | null } | { ok: false; error: string };
+export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+/**
+ * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole. Without a form
+ * every field is null: the sheet's own page. `view` holds the printed stat block (`printed`), its attacks as sheet rows
+ * (`attacks`), `keepsProficiencies` and the Armor Class with the effects on the character; it is null too where the
+ * form's creature is gone from the library and the form kept no copy of it. `remainingRounds`: the rounds left on the
+ * row that times it (null: no clock). `picture`: the creature's picture where the server serves it to this viewer.
+ * `canRevert`: the viewer may end the form (the owner, the GM).
+ */
+export type FormViewAck = {
+  ok: true; form: FifthEditionForm | null; view: FormView | null; remainingRounds: number | null; picture: string | null; canRevert: boolean;
+} | { ok: false; error: string };
 
 /** GM: a stat block creature's legendary actions, Legendary Resistance and recharges by hand (backend validators/creatureCombat.ts). At least one change. */
 export interface CreatureUpdateRequest {

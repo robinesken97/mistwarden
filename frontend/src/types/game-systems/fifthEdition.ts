@@ -131,6 +131,8 @@ export interface FifthEditionForm {
   permanentAfterFull?: boolean;
   permanent?: true;
   spellLevel?: number;
+  /** The creature as the library had it when the form began: what the form reads once it is deleted from the library. */
+  creature?: { challengeRating: string | null; creatureType: string | null; statBlock: unknown; imageUrl: string | null };
   /** Each of the character's tokens as it looked before. */
   looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
