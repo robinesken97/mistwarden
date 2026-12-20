@@ -65,6 +65,9 @@ const BASE_ROLLS = {
   // Round 12: Odo's Flame Tongue on the Bandit, who resists fire: 8 slashing and 7 fire rolled, 8 + 3 = 11 taken.
   edge: roll('r-edge', 4.6, 'Odo', '1d20+5', d20(13), of('ev-edge', 'attack', 'Attack', { userId: 'u-odo', userName: 'Tomas' })),
   edgeDamage: roll('r-edge-damage', 4.6, 'Odo', '1d8+3+2d6', [[5, 8], ...d6(3, 4)], of('ev-edge', 'damage', 'Attack', { userId: 'u-odo', userName: 'Tomas' }), [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }]),
+  // Round 13c: Odo's Dagger on the Bandit, one-digit "4 piercing" right under the two-figure Flame Tongue: the hairline must not move.
+  dagger: roll('r-dagger', 4.3, 'Odo', '1d20+5', d20(14), of('ev-dagger', 'attack', 'Attack', { userId: 'u-odo', userName: 'Tomas' })),
+  daggerDamage: roll('r-dagger-damage', 4.3, 'Odo', '1d4+2', [[2, 4]], of('ev-dagger', 'damage', 'Attack', { userId: 'u-odo', userName: 'Tomas' }), [{ expression: '1d4+2', type: 'piercing' }]),
   crit: roll('r-crit', 4, UNKNOWN_CREATURE, '1d20+4', d20(20), of('ev-crit', 'attack', 'Attack', { realName: 'Skarn' })),
   critDamage: roll('r-crit-damage', 4, UNKNOWN_CREATURE, '2d6+2', d6(5, 3), of('ev-crit', 'damage', 'Attack', { realName: 'Skarn' }), [{ expression: '2d6+2', type: 'slashing' }]),
   stealth: roll('r-stealth', 4, UNKNOWN_CREATURE, '1d20+6', d20(13), { realName: 'Skarn', secret: true, kind: 'check', label: 'Stealth', purpose: 'Stealth Check' }),
@@ -169,6 +172,12 @@ const FLAME: FightEvent = {
   damage: { rollId: 'r-flame-damage', parts: [{ amount: 20, type: 'slashing' }, { amount: 9, type: 'fire' }, { amount: 9, type: 'radiant' }, { amount: 3, type: 'force' }], total: 41 },
   targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 41, applied: true, defenses: [] } }],
 };
+/** Round 13c: a Dagger hit for 4 piercing: a one-digit number with a word that is wide enough to matter. */
+const DAGGER: FightEvent = {
+  ...at('dagger'), id: 'ev-dagger', kind: 'attack', weapon: { name: 'Dagger' }, stage: 'applied', actor: ODO, against: { kind: 'ac' }, round: 2, turn: ODO, roll: d('dagger'),
+  damage: { rollId: 'r-dagger-damage', parts: [{ amount: 4, type: 'piercing' }], total: 4 },
+  targets: [{ creature: BANDIT, ac: 12, outcome: 'hit', damage: { amount: 4, applied: true, defenses: [] } }],
+};
 /** Round 13: a Maul hit, "bludgeoning" is the longest type word. */
 const MAUL: FightEvent = {
   ...at('maul'), id: 'ev-maul', kind: 'attack', weapon: { name: 'Maul' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('maul'),
@@ -212,13 +221,14 @@ const firePlayer = (event: CombatEventSent): CombatEventSent => {
 };
 const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
   const fire = applied ? FIRE_APPLIED : FIRE;
-  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, EDGE, CRIT, CURE, fire, FLAME, METEOR, MAUL];
+  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, EDGE, DAGGER, CRIT, CURE, fire, FLAME, METEOR, MAUL];
   return [
     noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
     noDc(ACID, [{ creature: BANDIT, outcome: 'fail', damage: { applied: true } }, { creature: FANATIC, outcome: 'success' }]),
     { ...HIT, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
     { ...MISS, targets: [{ creature: SKARN, outcome: 'miss' }] },
     { ...EDGE, targets: [{ creature: BANDIT, outcome: 'hit', damage: { applied: true } }] },
+    { ...DAGGER, targets: [{ creature: BANDIT, outcome: 'hit', damage: { applied: true } }] },
     { ...CRIT, actor: SKARN, turn: SKARN, targets: CRIT.targets.map(({ ac: _ac, ...t }) => t) },
     CURE,
     firePlayer(fire),

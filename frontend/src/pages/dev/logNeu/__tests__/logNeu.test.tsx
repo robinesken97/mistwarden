@@ -26,7 +26,7 @@ describe('/dev/log-neu', () => {
     const hit = acts.find((a) => a.key === 'event:ev-hit');
     expect([hit?.who.name, hit?.what, hit?.total, hit?.rows[0].creature.realName, hit?.rows[0].outcome, hit?.rows[0].damage?.amount]).toEqual(['Brann', 'Longsword', 22, 'Skarn', 'hit', 17]);
     expect(acts.filter((a) => a.noTarget).map((a) => [a.what, a.total, a.rolled?.total])).toEqual([['Longbow', 20, 8]]);
-    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Acid Splash', 'Longsword', 'Longsword', 'Flame Tongue', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
+    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Acid Splash', 'Longsword', 'Longsword', 'Flame Tongue', 'Dagger', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
   });
 
   it('form N: every attack is a line of its own with its own roll, against the AC the viewer is sent; the target\'s row carries none of it', () => {

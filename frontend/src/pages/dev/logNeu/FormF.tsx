@@ -112,7 +112,8 @@ const WORD_EDGE = 1.3;
 const LEAD_PAD = 0.5;
 /** px from the right line: the ink of the canonical group, where the common hairline's 12 px start. A word whose ink reaches no further than this plus WORD_SLACK leaves the hairline where it is (8 px of ink to it). */
 const COMMON_INK = (1.25 + 1.6) * 16 - CANON_EDGE;
-const WORD_SLACK = 4;
+/** px: 3.9 gives at least 7.5 px of ink between a word and the common hairline (the word's ink starts 0.6 beyond its reach). */
+const WORD_SLACK = 3.9;
 const edgeOfType = (t: DamageType) => EDGE[t] ?? 1.5;
 /** px: the empty edge left of the first ink of a figure's symbol; null where it has none (healing, a plain roll, one type, a stack of two: 14 px icons right-aligned, a sum). */
 export function symbolEdge(types: readonly DamageType[], heal: boolean, dice: boolean, stackSize = 14): number | null {
@@ -569,7 +570,10 @@ function useWordReach(list: RefObject<HTMLDivElement | null>) {
         figure.style.setProperty('--shift', `${shift}px`);
         // A transform only where a group really moves: a transformed layer sets its text a half pixel off.
         if (shift > 0) figure.style.setProperty('--shift-t', `${-shift}px 0`); else figure.style.removeProperty('--shift-t');
-        const own = middle + shift + width / 2 - WORD_EDGE;
+        // The place of the hairline depends on the WORD alone: a one-digit number counts as a two-digit one (its group's middle is INK_HALF / 2 further left).
+        const digits = figure.querySelector('[data-number]')?.textContent?.length ?? 0;
+        const middle2 = digits === 1 ? middle - INK_HALF / 2 : middle;
+        const own = middle2 + Math.max(0, width / 2 - middle2 - 8) + width / 2 - WORD_EDGE;
         // Two places only: the common hairline, or 12 px of ink from the widest word of the entry.
         if (own > COMMON_INK + WORD_SLACK) wide = true;
         reach = Math.max(reach, own, group.offsetWidth + shift);
