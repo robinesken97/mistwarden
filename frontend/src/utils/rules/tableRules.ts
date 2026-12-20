@@ -2,8 +2,9 @@
 /**
  * What DMs handle differently, as a campaign's table rules (Campaign.rules,
  * flat beside the equipment settings), read with their defaults. The default
- * is always the SRD 5.1 rule, so a campaign that never set one plays as before
- * and no stored row needs a migration. Rules in our own words.
+ * is the SRD 5.1 rule, so no stored row needs a migration; `areaHit` alone
+ * defaults to the table's grid reading (`touch`), and a campaign that never set
+ * it reads areas so. Rules in our own words.
  *
  * - restVariant: how long a short and a long rest take (SRD 5.1 "Resting";
  *   the DMG's gritty and epic variants).
@@ -25,6 +26,11 @@
  *   control without a spell or a shove that grants it (token.push without
  *   eventId, services/forcedMove.ts). Off (SRD): forced movement comes from an
  *   effect, and the GM always may.
+ * - areaHit: who is in a spell's area (utils/areaGeometry.ts areaHitFor).
+ *   `touch`: a square is hit when the area covers any part of it, a creature
+ *   when any square it stands on is (a line counts each square's centre,
+ *   AREA_HIT_BY_SHAPE). `centre`: the centre of the creature's whole footprint,
+ *   the rule before.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -46,6 +52,8 @@ export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const
 export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
 export const ENCUMBRANCES = ['simple', 'variant'] as const;
 export type Encumbrance = (typeof ENCUMBRANCES)[number];
+export const AREA_HITS = ['touch', 'centre'] as const;
+export type AreaHitRule = (typeof AREA_HITS)[number];
 
 export interface TableRules {
   restVariant: RestVariant;
@@ -59,11 +67,13 @@ export interface TableRules {
   unseenKillFeatures: boolean;
   /** True: a player pushes or pulls a creature without a spell's grant (a house rule; off is the SRD). */
   playersPushFreely: boolean;
+  /** Who is in a spell's area: any square touched (`touch`), or the centre of the whole footprint (`centre`). */
+  areaHit: AreaHitRule;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true, playersPushFreely: false,
+  unseenKillFeatures: true, playersPushFreely: false, areaHit: 'touch',
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -80,6 +90,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
+  if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   return out;
 }
 

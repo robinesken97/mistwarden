@@ -115,9 +115,9 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs } from './map/layers/drawAreas';
+import { areasAnimate, drawAreaMoveTarget, drawAreas, overlayTickMs, type DotToken } from './map/layers/drawAreas';
 import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
-import { aimAngle, areaBounds, areaDifficultCells, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
+import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -966,9 +966,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The token card reads them (tokenCard/EffectsSection.tsx): what a zone does to the token.
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
+  // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
+  const areaHit = tableRulesOf(campaign?.rules).areaHit;
   const areaFrame = useMemo<AreaFrame | null>(
-    () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule } : null),
-    [currentMap, coneRule]
+    () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule, areaHit } : null),
+    [currentMap, coneRule, areaHit]
   );
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
@@ -992,8 +994,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
     }
     if (!difficult) return null;
-    const centre = tokenCentre(token, gridFrame(currentMap));
-    const area = mapAreas.areas.find((a) => a.audience === 'ALL' && makesDifficult(a) && pointInArea(areaPath(a, areaFrame).outline, centre));
+    const area = mapAreas.areas.find((a) => a.audience === 'ALL' && makesDifficult(a) && areaHitsToken(areaPath(a, areaFrame).outline, areaFrame, token, areaHitFor(a, areaFrame)));
     return area?.label ? `In ${area.label}, difficult terrain` : 'Difficult terrain';
   };
   const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL' && !a.hiddenFromPlayers)) ?? null;
@@ -3040,12 +3041,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : [];
   useEffect(() => markDirty('overlay'), [areaCovers, areaShow, markDirty]);
   // The tokens drawn, each dotted for the areas it stands in (drawAreas.ts).
-  const areaDotTokensRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
+  const areaDotTokensRef = useRef<DotToken[]>([]);
   // The tokens the area preview's size plate steps aside for: only those this viewer is drawn, so it never hints at a hidden one.
   const aoeAvoidRef = useRef<Token[]>([]);
   aoeAvoidRef.current = drawnTokens;
   areaDotTokensRef.current = currentMap && mapAreas.areas.length > 0
-    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2 }))
+    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size }))
     : [];
   const areaShowRef = useRef(areaShow);
   areaShowRef.current = areaShow;

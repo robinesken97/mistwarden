@@ -31,7 +31,7 @@
  * bottom-left flip is involved.
  */
 
-import { cellAt, cellCentre, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+import { cellAt, cellCentre, cellOnMap, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
 
 export interface Pt {
   x: number;
@@ -168,10 +168,12 @@ export interface AreaSpec {
   exact: boolean;
 }
 
-/** The map's grid, its feet per square and its game system's cone. */
+/** The map's grid, its feet per square, its game system's cone and its campaign's rule for who is in an area. */
 export interface AreaFrame extends GridFrame {
   feetPerSquare: number;
   coneRule: ConeRule;
+  /** The campaign setting (utils/rules/tableRules.ts areaHit); left out, `centre`, the rule before squares counted (areaHitFor). */
+  areaHit?: AreaHit;
 }
 
 export type AreaOutline =
@@ -305,15 +307,15 @@ export function withinTurnEndReach(
   return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
 }
 
-/** The tokens a placed area covers, as its Covers list names them: those within a `turnEnd` area's reach, else those whose centre is inside its outline. */
+/** The tokens a placed area covers, as its Covers list names them: those within a `turnEnd` area's reach, else those it hits (areaHitFor). */
 export function tokensInPlacedArea<T extends CentredToken>(
   tokens: readonly T[],
-  area: AreaSpec & { damageWhen?: string | null; kind?: string },
+  area: AreaSpec & { damageWhen?: string | null; kind?: string; followTokenId?: string | null },
   frame: AreaFrame
 ): T[] {
   return turnEndStand(area, frame)
     ? tokens.filter((t) => withinTurnEndReach(area, t, frame))
-    : tokensInArea(tokens, areaPath(area, frame).outline, frame);
+    : tokensInArea(tokens, areaPath(area, frame).outline, frame, areaHitFor(area, frame));
 }
 
 /**
@@ -398,13 +400,188 @@ export function areaBounds(outline: AreaOutline): { minX: number; minY: number; 
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
+// ── Who is in an area: the squares it touches, and the creatures on them ──
+
 /**
- * The tokens an area covers: those whose centre lies inside it, wherever the
- * token stands, between squares or on a hex. Pass only the tokens this
- * screen draws, so it never names one the viewer cannot see.
+ * How a square (or hex) is hit by an area: `touch` when the area covers any
+ * part of it, an edge or a corner shared alone not counting; `centre` when its
+ * centre lies inside, the edge included.
  */
-export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outline: AreaOutline, frame: GridFrame): T[] {
-  return tokens.filter((t) => pointInArea(outline, tokenCentre(t, frame)));
+export type AreaHit = 'touch' | 'centre';
+
+/**
+ * How a creature is hit: by any square it stands on (`touch` or `centre`, as a
+ * square is), or `footprint`, the centre of its whole footprint, the rule
+ * before squares counted. The campaign setting `centre` reads every area so;
+ * auras ("within N feet of you") always do.
+ */
+export type CreatureHit = AreaHit | 'footprint';
+
+/**
+ * Each shape's rule under the campaign setting `touch`. A line keeps the
+ * centre, square by square. One value per shape: change it here.
+ */
+export const AREA_HIT_BY_SHAPE: Readonly<Record<string, AreaHit>> = {
+  sphere: 'touch',
+  cylinder: 'touch',
+  cube: 'touch',
+  cone: 'touch',
+  line: 'centre',
+};
+
+/**
+ * The rule one area is read by: `footprint` under the campaign setting
+ * `centre` (or none, `frame.areaHit` left out) and for an aura, an area that
+ * follows a creature; otherwise its shape's (AREA_HIT_BY_SHAPE).
+ */
+export function areaHitFor(area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): CreatureHit {
+  if (frame.areaHit !== 'touch' || area.followTokenId) return 'footprint';
+  return AREA_HIT_BY_SHAPE[area.shape] ?? 'touch';
+}
+
+/** Steps along a sector's arc when it is taken as a polygon (areaOverlap.ts takes it so). */
+const ARC_STEPS = 16;
+
+/** A cell's corners, in map pixels: a square's four, a hex's six (its corner radius gridSize/√3, a point at the top on `hexPointy`). */
+function cellPolygon(cell: Pt, frame: GridFrame): Pt[] {
+  const c = cellCentre(cell, frame);
+  const g = frame.gridSize;
+  if (!isHexGrid(frame)) {
+    const h = g / 2;
+    return [{ x: c.x - h, y: c.y - h }, { x: c.x + h, y: c.y - h }, { x: c.x + h, y: c.y + h }, { x: c.x - h, y: c.y + h }];
+  }
+  const r = g / Math.sqrt(3);
+  const start = frame.gridType === 'hexFlat' ? 0 : Math.PI / 6;
+  return Array.from({ length: 6 }, (_, i) => ({ x: c.x + r * Math.cos(start + (i * Math.PI) / 3), y: c.y + r * Math.sin(start + (i * Math.PI) / 3) }));
+}
+
+/** An outline as a convex polygon: a sector as its centre and points along its arc; a circle has none. */
+function outlinePolygon(outline: AreaOutline): Pt[] | null {
+  if (outline.kind === 'circle') return null;
+  if (outline.kind === 'polygon') return outline.points;
+  const { centre, radius, from, to } = outline;
+  const arc = Array.from({ length: ARC_STEPS + 1 }, (_, i) => {
+    const a = from + ((to - from) * i) / ARC_STEPS;
+    return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
+  });
+  return [centre, ...arc];
+}
+
+/** Whether an edge of `a` (a unit normal, so `eps` is pixels) has `b` wholly on its far side or just on it. */
+function edgeSeparates(a: readonly Pt[], b: readonly Pt[], eps: number): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i];
+    const q = a[(i + 1) % a.length];
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len === 0) continue;
+    const nx = (q.y - p.y) / len;
+    const ny = (p.x - q.x) / len;
+    let aMin = Infinity;
+    let aMax = -Infinity;
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (const v of a) { const d = nx * v.x + ny * v.y; aMin = Math.min(aMin, d); aMax = Math.max(aMax, d); }
+    for (const v of b) { const d = nx * v.x + ny * v.y; bMin = Math.min(bMin, d); bMax = Math.max(bMax, d); }
+    if (bMin >= aMax - eps || bMax <= aMin + eps) return true;
+  }
+  return false;
+}
+
+/** The shortest distance from `p` to the segment a–b. */
+function segmentDistance(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * Whether an area hits one cell (a stored position: x from the left, y from
+ * the bottom; a hex as tokenCentre.ts counts it). `touch`: the separating axis
+ * test of the cell against the outline's convex polygon (a cone's arc as a
+ * polygon), a circle by the distance to the cell's nearest point; both strict
+ * by one small epsilon, so an edge on a grid line is no hit. `centre`: the
+ * cell's centre inside, the edge included.
+ */
+export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
+  if (hit === 'centre') return pointInArea(outline, cellCentre(cell, frame));
+  const eps = frame.gridSize * 1e-6;
+  const square = cellPolygon(cell, frame);
+  if (outline.kind === 'circle') {
+    const { centre, radius } = outline;
+    if (pointInArea({ kind: 'polygon', points: square }, centre)) return radius > eps;
+    return square.some((a, i) => segmentDistance(centre, a, square[(i + 1) % square.length]) < radius - eps);
+  }
+  const shape = outlinePolygon(outline)!;
+  return !edgeSeparates(shape, square, eps) && !edgeSeparates(square, shape, eps);
+}
+
+/**
+ * Whether an area hits a creature. `footprint`: the centre of its whole
+ * footprint inside, as before. Otherwise: on a square grid, any square it
+ * stands on, whatever its size; on a hex map, its one hex. A token placed
+ * between squares (a map that does not snap) keeps its footprint's centre.
+ */
+export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): boolean {
+  if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame));
+  if (isHexGrid(frame)) return cellTouched(outline, frame, token.position, hit);
+  const { x, y } = token.position;
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return pointInArea(outline, tokenCentre(token, frame));
+  const w = Math.max(1, Math.ceil(token.size?.width ?? 1));
+  const h = Math.max(1, Math.ceil(token.size?.height ?? 1));
+  for (let dx = 0; dx < w; dx++) {
+    for (let dy = 0; dy < h; dy++) {
+      if (cellTouched(outline, frame, { x: x + dx, y: y + dy }, hit)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The cells an outline hits, as stored positions, on the map only: what a map
+ * marks for an area, an aura or a shape being aimed. `hit` is the campaign
+ * setting: under `touch` the shape's own rule (AREA_HIT_BY_SHAPE), under
+ * `centre` each cell's centre. An aura passes `centre`.
+ */
+export function hitCells(outline: AreaOutline, frame: GridFrame, shape: string, hit: AreaHit): Pt[] {
+  const rule: AreaHit = hit === 'touch' ? AREA_HIT_BY_SHAPE[shape] ?? 'touch' : 'centre';
+  const box = areaBounds(outline);
+  const out: Pt[] = [];
+  if (!isHexGrid(frame)) {
+    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
+    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
+    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
+    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
+      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
+        if (cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+      }
+    }
+    return out;
+  }
+  // A hex whose part lies in the box has its centre within a hex's corner radius of it; stored positions follow pixels to within one.
+  const g = frame.gridSize;
+  const corners = [
+    cellAt({ x: box.minX - g, y: box.minY - g }, frame), cellAt({ x: box.maxX + g, y: box.minY - g }, frame),
+    cellAt({ x: box.minX - g, y: box.maxY + g }, frame), cellAt({ x: box.maxX + g, y: box.maxY + g }, frame),
+  ];
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
+    for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) {
+      if (cellOnMap({ x, y }, frame) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/**
+ * The tokens an area hits by `hit` (areaHitsToken), wherever the token stands,
+ * between squares or on a hex. Pass only the tokens this screen draws, so it
+ * never names one the viewer cannot see.
+ */
+export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outline: AreaOutline, frame: GridFrame, hit: CreatureHit): T[] {
+  return tokens.filter((t) => areaHitsToken(outline, frame, t, hit));
 }
 
 /**
@@ -468,30 +645,28 @@ export function makesDifficult(area: { difficultTerrain?: boolean; effect?: stri
 }
 
 /**
+ * The setting hitCells reads one area by: the campaign's (`frame.areaHit`,
+ * left out `centre`), but `centre` for an aura, an area that follows a
+ * creature (areaHitFor).
+ */
+export const areaCellSetting = (area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): AreaHit =>
+  (areaHitFor(area, frame) === 'footprint' ? 'centre' : 'touch');
+
+/**
  * The squares these areas make difficult terrain, as "x,y" (x from the left,
  * y from the bottom, as token positions count; utils/movementCost.ts cellKey):
- * each square of the map whose centre lies inside one. Only areas every reader
- * is sent (audience ALL), so the server's count and each browser's ruler
- * agree; square grids only, as the painted squares.
+ * each square of the map one hits (hitCells; on a hex map each hex). Only
+ * areas every reader is sent (audience ALL), so the server's count and each
+ * browser's ruler agree.
  */
 export function areaDifficultCells(
-  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null }>,
+  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null; followTokenId?: string | null }>,
   frame: AreaFrame
 ): Set<string> {
   const keys = new Set<string>();
-  if (isHexGrid(frame)) return keys;
   for (const a of areas) {
     if (a.audience !== 'ALL' || !makesDifficult(a)) continue;
-    const { outline } = areaPath(a, frame);
-    const box = areaBounds(outline);
-    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
-    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
-    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
-    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
-      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
-        if (pointInArea(outline, cellCentre({ x, y }, frame))) keys.add(`${x},${y}`);
-      }
-    }
+    for (const c of hitCells(areaPath(a, frame).outline, frame, a.shape, areaCellSetting(a, frame))) keys.add(`${c.x},${c.y}`);
   }
   return keys;
 }
@@ -500,14 +675,13 @@ export function areaDifficultCells(
  * The squares where a foot costs more than difficult terrain's 2, by "x,y" as
  * areaDifficultCells counts them: the feet a foot costs there, the dearest
  * area's (Plant Growth, Wall of Thorns: 4; `movementCost`). Areas every
- * reader is sent only; square grids only; a trigger never.
+ * reader is sent only; a trigger never.
  */
 export function areaMovementCosts(
-  areas: ReadonlyArray<AreaSpec & { audience: string; movementCost?: number | null; kind?: string }>,
+  areas: ReadonlyArray<AreaSpec & { audience: string; movementCost?: number | null; kind?: string; followTokenId?: string | null }>,
   frame: AreaFrame
 ): Map<string, number> {
   const costs = new Map<string, number>();
-  if (isHexGrid(frame)) return costs;
   for (const a of areas) {
     const cost = a.movementCost ?? 0;
     if (a.audience !== 'ALL' || a.kind === 'trigger' || cost <= 2) continue;

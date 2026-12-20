@@ -116,4 +116,5 @@ export interface RuleParams {
   encumbrance?: 'simple' | 'variant';
   unseenKillFeatures?: boolean;
   playersPushFreely?: boolean;
+  areaHit?: 'touch' | 'centre';
 }

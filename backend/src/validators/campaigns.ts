@@ -13,7 +13,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { ENCUMBRANCES, LEVEL_UP_HPS, LONG_REST_HEALINGS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LEVEL_UP_HPS, LONG_REST_HEALINGS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -48,6 +48,7 @@ export const RulesSchema = z.object({
   encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),
   unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
   playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
+  areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 

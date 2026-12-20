@@ -86,28 +86,28 @@ describe('tokensInArea: a token is in when its centre is', () => {
   const tokens = [token('in', 2, 7), token('out', 5, 7), token('between', 3.5, 7), token('large', 1, 6, 2)];
 
   it('in a circle, a token between squares and a large one by their centres', () => {
-    expect(ids(tokensInArea(tokens, areaPath(spec({}), frame()).outline, frame()))).toEqual(['in', 'between', 'large']);
+    expect(ids(tokensInArea(tokens, areaPath(spec({}), frame()).outline, frame(), 'footprint'))).toEqual(['in', 'between', 'large']);
   });
 
   it('in a cone and in a quarter circle, not beside them', () => {
     const cone = [token('ahead', 4, 7), token('above', 4, 9)];
-    expect(ids(tokensInArea(cone, areaPath(spec({ shape: 'cone', sizeFt: 15 }), frame()).outline, frame()))).toEqual(['ahead']);
+    expect(ids(tokensInArea(cone, areaPath(spec({ shape: 'cone', sizeFt: 15 }), frame()).outline, frame(), 'footprint'))).toEqual(['ahead']);
     const sector = areaPath(spec({ shape: 'cone', sizeFt: 15 }), frame({ coneRule: 'quarter-circle' })).outline;
-    expect(ids(tokensInArea(cone, sector, frame()))).toEqual(['ahead']);
+    expect(ids(tokensInArea(cone, sector, frame(), 'footprint'))).toEqual(['ahead']);
     expect(pointInArea(sector, { x: 150, y: 25 })).toBe(false);
   });
 
   it('in a line, not beside it', () => {
     const line = areaPath(spec({ shape: 'line', sizeFt: 30, widthFt: 5, angle: Math.PI / 2 }), frame()).outline;
-    expect(ids(tokensInArea([token('on', 2, 4), token('beside', 3, 4)], line, frame()))).toEqual(['on']);
+    expect(ids(tokensInArea([token('on', 2, 4), token('beside', 3, 4)], line, frame(), 'footprint'))).toEqual(['on']);
   });
 
   it('on an offset grid and on hexes', () => {
-    expect(ids(tokensInArea([token('in', 2, 7)], areaPath(spec({}), frame({ gridOffsetX: 20 })).outline, frame({ gridOffsetX: 20 })))).toEqual(['in']);
+    expect(ids(tokensInArea([token('in', 2, 7)], areaPath(spec({}), frame({ gridOffsetX: 20 })).outline, frame({ gridOffsetX: 20 }), 'footprint'))).toEqual(['in']);
     const hex = frame({ gridType: 'hexPointy' });
     const c = cellCentre({ x: 4, y: 4 }, hex);
     const hexes = [token('here', 4, 4), token('far', 9, 0)];
-    expect(ids(tokensInArea(hexes, areaPath(spec({ anchorX: c.x, anchorY: c.y }), hex).outline, hex))).toEqual(['here']);
+    expect(ids(tokensInArea(hexes, areaPath(spec({ anchorX: c.x, anchorY: c.y }), hex).outline, hex, 'footprint'))).toEqual(['here']);
   });
 
   it('names none the screen does not draw: a token under manual fog is left out', () => {
@@ -119,8 +119,8 @@ describe('tokensInArea: a token is in when its centre is', () => {
     const view = { isGM: false, revealedCells: revealed, isOwnToken: () => false, gmShowSpiritTokens: false, mapWidth: 10, mapHeight: 10, grid: map };
     const drawn = [hidden, shown].filter((t) => isTokenVisibleTo(t, view));
     const outline = areaPath(spec({}), map).outline;
-    expect(ids(tokensInArea([hidden, shown], outline, map))).toEqual(['fogged', 'seen']);
-    expect(ids(tokensInArea(drawn, outline, map))).toEqual(['seen']);
+    expect(ids(tokensInArea([hidden, shown], outline, map, 'footprint'))).toEqual(['fogged', 'seen']);
+    expect(ids(tokensInArea(drawn, outline, map, 'footprint'))).toEqual(['seen']);
   });
 });
 

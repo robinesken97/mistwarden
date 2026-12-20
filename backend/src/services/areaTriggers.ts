@@ -53,8 +53,8 @@ import type { Server } from 'socket.io';
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
-import { areaPath, pointInArea, type AreaFrame, type AreaOutline } from '../utils/areaGeometry';
-import { tokenCentre } from '../utils/tokenCentre';
+import { areaHitFor, areaHitsToken, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaOutline, type CreatureHit, type Pt } from '../utils/areaGeometry';
+import { cellAt, isHexGrid, squareOrigin, tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import type { AbilityKey, DamageType } from '../utils/rules/effects/model';
@@ -167,11 +167,14 @@ export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreature
 }
 
 /**
- * Whether a token moved into the outline: its centre goes from outside to
- * inside somewhere along the way, or where it stopped. The way is the path
- * the move names (the squares it crossed), else the straight line; a move
- * that starts inside counts only where it leaves and comes back in. A
- * teleport only lands.
+ * Whether a token moved into the outline: the area hits it (areaHitsToken by
+ * `hit`) nowhere at first and then somewhere along the way, or where it
+ * stopped. The way is the path the move names (the squares it crossed), else
+ * the straight line; a move that starts inside counts only where it leaves and
+ * comes back in. A teleport only lands. By squares (`touch`, `centre`), the
+ * way is walked a quarter square at a time, each point taken as the square or
+ * hex the token would stand on there; by `footprint`, or on a map whose tokens
+ * stand between squares, as the point its centre passes.
  */
 export function movedInto(
   outline: AreaOutline,
@@ -181,11 +184,23 @@ export function movedInto(
   to: { x: number; y: number },
   teleport: boolean,
   path?: ReadonlyArray<{ x: number; y: number }>,
+  hit: CreatureHit = 'footprint',
 ): boolean {
   const centreAt = (position: { x: number; y: number }) => tokenCentre({ ...token, position }, frame);
+  const whole = (p: { x: number; y: number }) => Number.isInteger(p.x) && Number.isInteger(p.y);
+  const bySquares = hit !== 'footprint' && [from, to, ...(path ?? [])].every(whole);
+  const w = token.size?.width ?? 1;
+  const h = token.size?.height ?? 1;
+  // The square (or hex) a token whose centre is at `c` stands on: its position, rounded to the grid.
+  const standsAt = (c: Pt): { x: number; y: number } => {
+    if (isHexGrid(frame)) return cellAt(c, frame);
+    const o = squareOrigin(frame);
+    return { x: Math.round((c.x - o.x) / frame.gridSize - w / 2), y: Math.round(frame.height - (c.y - o.y) / frame.gridSize - h / 2) };
+  };
+  const insideAt = (c: Pt) => (bySquares ? areaHitsToken(outline, frame, { ...token, position: standsAt(c) }, hit) : pointInArea(outline, c));
   const start = centreAt(from);
-  let inside = pointInArea(outline, start);
-  if (teleport) return !inside && pointInArea(outline, centreAt(to));
+  let inside = bySquares ? areaHitsToken(outline, frame, { ...token, position: from }, hit) : pointInArea(outline, start);
+  if (teleport) return !inside && (bySquares ? areaHitsToken(outline, frame, { ...token, position: to }, hit) : pointInArea(outline, centreAt(to)));
   // shortcut: the straight line between the two centres stands in for the path walked where the move names none (a drag,
   // token.move.end, sends none; only a push does); read the drag's path once it sends one.
   const corners = [start, ...(path ?? []).map(centreAt), centreAt(to)];
@@ -194,7 +209,7 @@ export function movedInto(
     const steps = Math.max(1, Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / frame.gridSize) * 4));
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      const now = pointInArea(outline, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      const now = insideAt({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
       if (now && !inside) return true;
       inside = now;
     }
@@ -206,7 +221,7 @@ export function movedInto(
 
 const MAP_FRAME = {
   tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
-  campaign: { select: { gameSystem: true } },
+  campaign: { select: { gameSystem: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 
 async function toGms(io: Server, campaignId: string, send: (socket: { emit: (event: string, data: unknown) => unknown }) => void): Promise<void> {
@@ -232,11 +247,12 @@ async function hold(tx: Prisma.TransactionClient, campaignId: string, held: Read
   if (past.length) await tx.triggerCard.deleteMany({ where: { id: { in: past.map((p) => p.id) } } });
 }
 
-/** Whom a fired trigger deals to: with a burst, every creature in it; else the creature that set it off. */
+/** Whom a fired trigger deals to: with a burst, every creature in it (a sphere, areaHitFor); else the creature that set it off. */
 export function targetsOf(area: Pick<MapArea, 'burstFt' | 'anchorX' | 'anchorY' | 'exact'>, setter: Token | null, tokens: readonly Token[], frame: AreaFrame): Token[] {
   if (!area.burstFt) return setter ? [setter] : [];
-  const burst = areaPath({ shape: 'sphere', anchorX: area.anchorX, anchorY: area.anchorY, angle: 0, sizeFt: area.burstFt, widthFt: null, exact: area.exact }, frame).outline;
-  return tokens.filter((t) => t.type !== 'object' && onTheGlyphsPlane(t) && pointInArea(burst, tokenCentre(t, frame)));
+  const burst = { shape: 'sphere', anchorX: area.anchorX, anchorY: area.anchorY, angle: 0, sizeFt: area.burstFt, widthFt: null, exact: area.exact };
+  const creatures = tokens.filter((t) => t.type !== 'object' && onTheGlyphsPlane(t));
+  return tokensInArea(creatures, areaPath(burst, frame).outline, frame, areaHitFor(burst, frame));
 }
 
 /** A trigger fired for this creature, as its card says it; for nobody (`null`) when it went off with no creature to deal to. */
@@ -318,7 +334,7 @@ async function setOff(
   const result = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     if (!map) return null;
-    const frame = frameOf(map, map.campaign.gameSystem);
+    const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
     const tokens = readTokens(map.tokens);
     const triggers = await tx.mapArea.findMany({ where: { mapId, kind: 'trigger' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
     const firings = choose(triggers, tokens, frame);
@@ -352,7 +368,7 @@ export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Pro
     const token = tokens.find((t) => t.id === event.tokenId);
     if (!token) return [];
     return triggers
-      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path))
+      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path, areaHitFor(a, frame)))
       .map((area) => ({ area, setter: token }));
   });
 }
