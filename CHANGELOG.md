@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (light themes)
 - On a light theme the map's tips (area names, path costs, line of sight) take the theme's colours, the round symbol discs are light with the symbol in the theme's ink and a ring darkened to show on paper, and the status pills are fuller. A browser without relative colours gets the same, mixed toward the ink.
+- The Medieval font's capitals are no longer cut where a line is trimmed to them: the bundled MedievalSharp files carry corrected cap and x heights, under the internal name "Medieval Cap Fix".
 
 ### Changed (one head for every sheet section)
 - Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
