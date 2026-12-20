@@ -22,6 +22,6 @@ describe('Row pill', () => {
   it('keeps a title that is no plain text whole, the pill after it', () => {
     const { container } = render(<Row title={<><b>Ogre</b> <i>Chief</i></>} pill="spirit" />);
     expect(title(container).querySelector('.inline-block')).toBeNull();
-    expect(title(container)).toHaveTextContent('Ogre Chiefspirit');
+    expect(title(container)).toHaveTextContent('Ogre Chief\u2060spirit');
   });
 });
