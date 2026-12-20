@@ -31,7 +31,7 @@ import PreparingBanner from '@/components/campaign/PreparingBanner';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { api } from '@/services/api';
-import { sampleRolls } from './eventSample';
+import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID } from './panelHarness';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
@@ -171,7 +171,7 @@ const seed = () => {
       })),
     },
   } as never);
-  useCombatEvents.setState({ events: {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+  useCombatEvents.setState({ events: TAB === 'dice' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 function Inner() {
