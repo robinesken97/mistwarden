@@ -35,7 +35,7 @@ const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'O
 const SELECT = 'w-full text-sm';
 
 /** Show on map's switches (p04, mock aura-zone 12), each with its line. */
-const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }> = [
+export const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }> = [
   { key: 'auras', label: 'Auras', hint: 'Areas around a token, like Aura of Protection' },
   { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls' },
   { key: 'names', label: 'Area names', hint: 'The labels on the map' },
