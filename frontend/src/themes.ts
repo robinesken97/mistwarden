@@ -729,6 +729,40 @@ export function applyThemeColors(colors: ThemeColors): void {
   const scheme = relativeLuminance(parseRgb(colors.paper)) < 0.18 ? 'dark' : 'light';
   root.style.colorScheme = scheme;
   root.dataset.scheme = scheme;
+  paintSymbolInk(colors.ink);
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * The filter that paints the white symbol files of the round symbol discs in
+ * the theme's ink on a light theme (index.css, `.symbol-disc img`). Made and
+ * coloured here, with the scheme it serves: a page that is light always has
+ * it, whatever its HTML holds, and it always carries the ink of the theme on
+ * screen. A filter `url()` that names nothing leaves the white symbol white,
+ * which on a light disc cannot be seen.
+ */
+function paintSymbolInk(ink: string): void {
+  let flood = document.querySelector('#ms-symbol-ink feFlood');
+  if (!flood) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.setAttribute('style', 'position:absolute');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const filter = document.createElementNS(SVG_NS, 'filter');
+    filter.setAttribute('id', 'ms-symbol-ink');
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    flood = document.createElementNS(SVG_NS, 'feFlood');
+    const cut = document.createElementNS(SVG_NS, 'feComposite');
+    cut.setAttribute('in2', 'SourceAlpha');
+    cut.setAttribute('operator', 'in');
+    filter.append(flood, cut);
+    svg.append(filter);
+    (document.body ?? document.documentElement).append(svg);
+  }
+  flood.setAttribute('flood-color', `rgb(${ink.split(' ').join(', ')})`);
 }
 
 /**
