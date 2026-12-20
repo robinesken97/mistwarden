@@ -7,7 +7,7 @@
 // own area for the DM tools, a dialog for the party overview and Campaign
 // info. The socket is never connected: buttons that send over it do nothing.
 //
-//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
+//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started; ?open=start: not started and the Start Combat dialog (who is surprised) open;
 //                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
 //                                           die and bin beside the row's end, else one ... menu)
 //   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
@@ -66,7 +66,7 @@ if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LON
 const combat = (): CombatState => {
   const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
   return {
-    active: STATE !== 'empty' && OPEN !== 'prepared', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
+    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'start', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
       tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
@@ -89,7 +89,7 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }], start: [{ name: 'Start Combat' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);

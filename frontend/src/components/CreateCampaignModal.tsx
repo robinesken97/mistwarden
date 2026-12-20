@@ -14,7 +14,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Button, Modal, Field, Input, Textarea, Select } from '@/components/ui';
+import { Button, Modal, SCROLL_TO_EDGE, Field, Input, Textarea, Select } from '@/components/ui';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -114,7 +114,7 @@ export default function CreateCampaignModal({
       }
     >
       {/* The body scrolls between the head and the buttons, and fades where there is more (as Assign to Campaign); 12 px of room each side for a focus ring, 4 above and below. */}
-      <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         {/* Error Alert */}
         {error && (
           <div
