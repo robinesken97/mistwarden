@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (one head for every sheet section)
+- Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
+
 ### Fixed (a form's hit points on the map)
 - A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers, in the DM's party overview, the roster, the phone's sheet line and the token's hit points form, live and after a reload, its temporary hit points after them; once the form ends, its own again. While the form has hit points the character is not down, makes no death save, can still react, and an aura it holds stays on; Survivor counts the form's hit points. Deleting a character in a form ends the form first, so its tokens look as before. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
 

@@ -13,7 +13,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
-import { AlertTriangle, Box, Check, Minus, Pencil, Plus, X } from 'lucide-react';
+import { AlertTriangle, Box, Check, Eye, ListChecks, Minus, Pencil, Plus, X } from 'lucide-react';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDieRoll } from '@/utils/hitDice';
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
@@ -32,6 +32,7 @@ import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
+import { SheetHead } from './components/SheetHead';
 import { HitPointsLine } from './components/HitPointsLine';
 import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
@@ -100,8 +101,6 @@ import {
   LINE_LABEL,
   PIP,
   SHEET_COLUMN,
-  SHEET_TITLE,
-  SHEET_TITLE_TEXT,
   SHEET_CHIP,
   SHEET_PILL,
   SHEET_PILL_OFF,
@@ -866,7 +865,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={SHEET_COLUMN}>
           {skills && (
             <section className="sheet-ends-in-skills">
-              <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>All Skills</span></h3>
+              <SheetHead icon={ListChecks}>All skills</SheetHead>
               <SkillsList skills={skills} customSkills={customSkills} onRoll={onRoll ? rollCheck : undefined} />
             </section>
           )}
@@ -881,13 +880,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             onMakeManual={live?.makeAttackManual} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
-            <h3 className={SHEET_TITLE}>
-              <span className={SHEET_TITLE_TEXT}>Proficiencies &amp; Senses</span>
-              {/* The section's one action sits in its header, at the right. */}
-              {live && (
-                <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
-              )}
-            </h3>
+            {/* The section's one action sits in its header, at the right. */}
+            <SheetHead icon={Eye} end={live && (
+              <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />
+            )}>Proficiencies &amp; senses</SheetHead>
             {proficientSkills.length > 0 && line('Skills', proficientSkills.join(', '))}
             <p className={SHEET_LINE}>
               <span className={LINE_LABEL}>Senses</span>{' '}

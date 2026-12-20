@@ -109,7 +109,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" title="Standard actions" note={`What ${name} still has this turn. Green is ready, yellow is used.`} className="row-group-ruled">
+    <RowGroup data-turn-actions="" as="div" note={`What ${name} still has this turn. Green is ready, yellow is used.`}>
       {/* Three chips without the feet: the last one takes the whole second row. */}
       <div className="grid grid-cols-2 gap-3 [&>:last-child:nth-child(odd)]:col-span-2">
         <SlotChip slot="action" spent={economy.action} onToggle={() => set({ action: !economy.action })} />
