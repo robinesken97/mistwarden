@@ -112,6 +112,9 @@ describe('the DM\'s trigger card', () => {
     const card = screen.getByRole('region', { name: 'Crossed Moonbeam' });
     expect(card).toHaveTextContent('Goblin passed through it. Resolve if its way led through.');
     expect(screen.getByRole('heading', { name: 'Crossed Moonbeam' })).toBeTruthy();
+    // A crossing deals in the zone's own mode (the effects tile), not the glyph's (Attack and damage).
+    expect(card).toHaveTextContent('Automation, Effects');
+    expect(card).not.toHaveTextContent('Attack and damage');
     await send('trigger.resolved', { id: 'x', areaId: 'a1', mapId: 'm1', choice: 'skip' });
     expect(screen.queryByRole('region', { name: 'Crossed Moonbeam' })).toBeNull();
     expect(socket.resolveTrigger).not.toHaveBeenCalled();

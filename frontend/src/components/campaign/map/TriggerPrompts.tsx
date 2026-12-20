@@ -168,7 +168,7 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
         ? <Hint>Nobody to deal it to. Resolve and Skip only close it.</Hint>
         : fired.storedSpell
         ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card.`}</Hint>
-        : fired.dice ? <AutomationHint ruleKey="attackDamage">{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+        : fired.dice ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );
