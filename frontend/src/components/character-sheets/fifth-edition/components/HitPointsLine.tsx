@@ -14,9 +14,10 @@ const REST_PARTY = 'text-xl @max-[9.8rem]/vt:text-base';
  * the temporary points in the info blue and "/ 44" in the secondary ink at the smaller size, all on one baseline, the word "temp" only in the tooltip and the
  * reader's name. Never wraps; where the tile is too narrow the tile's whole line takes the next smaller size (sheetStyle VITAL_VALUE, by the tile's width alone,
  * so it never changes when temporary points come or go; only the rest of a three-digit temporary count takes 14 px in a narrow tile). `compact` is the party overview's tile.
+ * The Hit Dice tile reads the same, "4 / 5" (the owner 20.12.); `restClassName` is its smaller steps beside the die.
  */
-export function HitPointsLine({ current, max, temporary, compact }: { current: number | string; max?: number | string; temporary?: number; compact?: boolean }) {
-  const rest = cn(REST, compact ? REST_PARTY : REST_SHEET);
+export function HitPointsLine({ current, max, temporary, compact, restClassName }: { current: number | string; max?: number | string; temporary?: number; compact?: boolean; restClassName?: string }) {
+  const rest = cn(REST, compact ? REST_PARTY : REST_SHEET, restClassName);
   const wide = compact && temporary !== undefined && temporary >= 100;
   return (
     <span className={cn(CAP, 'whitespace-nowrap')}>

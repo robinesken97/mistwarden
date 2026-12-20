@@ -475,7 +475,7 @@ export default function GmCharacterOverviewModal({
                     label="Hit dice"
                     said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
                   >
-                    <span className={CAP}>{hitDice ? <>{hitDice.remaining}<span className={VITAL_UNIT}>/{hitDice.maximum}</span></> : '—'}</span>
+                    {hitDice ? <HitPointsLine current={hitDice.remaining} max={hitDice.maximum} compact /> : <span className={CAP}>—</span>}
                     {hitDice && hitDice.faces.length > 0 && (
                       // The sheet's die beside the count, hanging out of the line (a 28 px box in a 22.5 px line), so it never makes the tile taller.
                       <span data-hit-die className={cn('-my-1 flex items-center', hitDice.faces.length > 1 && '-space-x-1')}>

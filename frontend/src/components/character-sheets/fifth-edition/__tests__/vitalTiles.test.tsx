@@ -28,7 +28,7 @@ describe('the six tiles in the normal case', () => {
   it('shows the Hit Dice count and, right of it on the same line, the die, spoken in the tile', () => {
     render(<FifthEditionCharacterView character={sheet()} />);
     const value = tile('Hit Dice').querySelector('[data-tile-value]')!;
-    expect(value.textContent).toBe('4/5');
+    expect(value.textContent).toBe('4 / 5');
     expect(value.querySelector('[data-hit-die] svg')).not.toBeNull();
     // Static tile: the symbol names itself (a tooltip and an accessible name).
     expect(within(tile('Hit Dice')).getByRole('img', { name: 'd10' })).toBeTruthy();
@@ -41,7 +41,7 @@ describe('the six tiles in the normal case', () => {
 
   it('puts one symbol per kind of die for a multiclass, and the sum of the pools', () => {
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1), pool('Rogue', 'd8', 1, 1)] })} onRoll={vi.fn()} />);
-    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('4/6');
+    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('4 / 6');
     expect(tile('Hit Dice').querySelectorAll('[data-hit-die] svg')).toHaveLength(3);
     expect(screen.getByRole('button', { name: /d10 and d6 and d8/ })).toBeTruthy();
   });
@@ -51,7 +51,7 @@ describe('the six tiles in the normal case', () => {
     expect(screen.queryByText('Hit Dice', { selector: '[data-tile-label] span' })).toBeNull();
     unmount();
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 5, 0)] })} />);
-    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('0/5');
+    expect(tile('Hit Dice').querySelector('[data-tile-value]')!.textContent).toBe('0 / 5');
   });
 
   it('still spends a die and opens the pools by a tap on the tile', () => {

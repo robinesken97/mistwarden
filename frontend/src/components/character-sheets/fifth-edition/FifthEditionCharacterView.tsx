@@ -122,7 +122,6 @@ import {
   VITAL_LINE,
   VITAL_NOTE,
   VITAL_TILE,
-  VITAL_UNIT,
   VITAL_VALUE,
   VITAL_VALUE_ROW,
   sheetAccentVariables,
@@ -646,15 +645,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       const dice = [...new Set(pools.map((p) => p.die).filter(Boolean))].join(' and ');
       const isButton = pools.length > 1 || pools[0].spendable;
       // Where the symbols go [C]: right of the count on its line for one kind of die or two, under it for three kinds, and for two kinds with a count of
-      // five characters ("10/10") only where the tile is too narrow for both (under 6.4 rem of value row: the 7-column row, where every tile shares the height).
-      // The value row is a container (@container/tile): narrower than 7.2 rem the symbols are 20 px, the gap 4 and the "/10" 14 px, narrower than 5.3 rem the gap 2 and the "/10" 12
-      // (measured: "10/10" with a 20 px die is 84 px at 14 px, 79 at 12 px with the gap 2; a 103 px tile has 87 px inside its padding, 96 px has 80).
+      // two figures ("10 / 10") only where the tile is too narrow for both (under 6.6 rem of value row: the 7-column row, where every tile shares the height).
+      // The count reads as the hit points do, "4 / 5" at their sizes. The value row is a container (@container/tile): narrower than 7.2 rem the symbols are 20 px
+      // and the " / 5" 16; a two-figure count takes 14 px under 7.5 rem, 12 under 5.45 rem, with narrower spaces (measured at 360 to 1920, dev states hd-*).
       const kinds = faces.length;
       const long = `${remaining}/${max ?? ''}`.length >= 5;
       const stack = kinds > 2 ? ['flex-col [&>span:first-child]:h-(--vline)', 'mt-3 gap-0.5']
-        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.4rem]/tile:h-auto! @max-[6.4rem]/tile:flex-col @max-[6.4rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.4rem]/tile:my-0 @max-[6.4rem]/tile:mt-3']
+        : kinds > 1 && long ? [`${VITAL_LINE} @max-[6.6rem]/tile:h-auto! @max-[6.6rem]/tile:flex-col @max-[6.6rem]/tile:[&>span:first-child]:h-(--vline)`, '-my-1 -space-x-1 @max-[6.6rem]/tile:my-0 @max-[6.6rem]/tile:mt-3']
         : [VITAL_LINE, cn('-my-1', kinds > 1 && '-space-x-1')];
       const dieSize = kinds > 2 ? 20 : kinds > 1 ? 24 : 28;
+      const rest = !long ? '@max-[7.2rem]/tile:text-base @max-[5.7rem]/tile:[word-spacing:-2px]'
+        : cn('@max-[7.5rem]/tile:text-sm @max-[5.45rem]/tile:text-xs @max-[8.5rem]/tile:[word-spacing:-2px] @max-[5.45rem]/tile:[word-spacing:-3px] @min-[7.5rem]/tile:@max-[8.5rem]/tile:text-base',
+          kinds === 2 && '@min-[8.5rem]/tile:@max-[9.5rem]/tile:text-base @min-[8.5rem]/tile:@max-[9.5rem]/tile:[word-spacing:-2px]');
       tiles.push({
         key: 'hd',
         said: `Hit Dice ${remaining}${max === null ? '' : ` of ${max}`}${dice ? `, ${dice}` : ''}`,
@@ -662,8 +664,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <VitalLabel {...VITAL_SYMBOLS.hd} label="Hit Dice" className={stacked} fullWords={stackLabels} />
             <div className={cn('@container/tile', VITAL_VALUE_ROW)}>
-              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[7.67rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.3rem]/tile:gap-x-0.5', stack[0])}>
-                <span className={CAP}>{remaining}{max !== null && <span className={cn(VITAL_UNIT, '@max-[7.2rem]/tile:text-sm @max-[5.3rem]/tile:text-xs')}>/{max}</span>}</span>
+              <div data-tile-value className={cn(VITAL_VALUE, kinds > 1 && long && '@min-[7.2rem]/tile:@max-[8.5rem]/tile:text-[2rem]!', 'flex items-center justify-center gap-x-1.5 @max-[7.2rem]/tile:gap-x-1 @max-[5.7rem]/tile:gap-x-0.5', stack[0])}>
+                <HitPointsLine current={remaining} max={max ?? undefined} restClassName={rest} />
                 {faces.length > 0 && (
                   // Beside the count the symbols hang out of the line (-my-1: a 28 px box in a 22 px line), so they never make the tile taller than the figures.
                   <span data-hit-die className={cn('flex items-center @max-[7.2rem]/tile:[&_svg]:size-5!', stack[1])}>
