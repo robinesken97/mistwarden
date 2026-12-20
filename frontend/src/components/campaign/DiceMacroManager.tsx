@@ -17,12 +17,15 @@
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { Dices, Plus, Pencil, Trash2, Loader2, Check, X } from 'lucide-react';
 import { Button, Modal, Input, IconButton } from '@/components/ui';
+import { ModalLead } from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { savedRollDetail } from '@/utils/savedRolls';
+import { dieForExpression } from '@/utils/rollFormula';
+import { DieIcon } from '@/components/ui/DieButton';
 import { MAX_MACRO_CHARACTER_NAME_LENGTH, MAX_MACRO_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { cn } from '@/utils/cn';
 import type { DiceMacro } from '@/types';
@@ -184,12 +187,12 @@ export default function DiceMacroManager({
     <>
       <Modal open={isOpen} onClose={onClose} title="Saved rolls" icon={Dices} size="md">
         <div className="flex flex-col">
-          <p className="mb-3 text-sm leading-5 text-ink-secondary">
+          <ModalLead>
             Rolls you save here become buttons in the dice panel. They are yours alone
             and stay with this campaign. A roll with a character of its own is made as
             that character while the panel's Character box is empty, and a roll goes out
             with its purpose, or its name when it has none.
-          </p>
+          </ModalLead>
 
           {error && (
             <p className="mb-3 text-sm leading-5 text-danger-ink" role="alert">
@@ -258,6 +261,8 @@ export default function DiceMacroManager({
                 <Row
                   key={macro.id}
                   as="li"
+                  // The die the formula is rolled with (the roll entries' die); a flat number has none, its slot stays empty so the names line up.
+                  lead={(() => { const face = dieForExpression(macro.expression); return face ? <DieIcon face={face} size={40} /> : <span aria-hidden="true" />; })()}
                   title={macro.name}
                   line={savedRollDetail(macro) || undefined}
                   trailing={(

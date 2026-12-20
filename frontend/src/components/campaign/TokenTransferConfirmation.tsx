@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
+import CombatantPicture from './CombatantPicture';
 
 export interface TokenTransferProps {
   tokens: Token[];
@@ -71,6 +72,8 @@ export default function TokenTransferConfirmation({
               key={token.id}
               checked={selected.has(token.id)}
               onChange={() => toggleToken(token.id)}
+              // The token's picture, as the combat list and the Add Combatant dialog show it.
+              lead={<CombatantPicture entry={{ ...token, type: token.type ?? 'npc', disposition: token.disposition ?? null, characterId: token.characterId ?? null }} token={token} down={false} slot />}
               title={token.name}
               pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
             />
