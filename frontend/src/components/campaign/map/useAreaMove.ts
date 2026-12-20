@@ -50,6 +50,8 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
   const [armed, setArmed] = useState(false);
   const [dest, setDest] = useState<{ x: number; y: number } | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // Where the server says the area would stop (map pixels), for the map to draw it there.
+  const [landing, setLanding] = useState<{ x: number; y: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pressed = useRef(false);
@@ -59,6 +61,7 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
     setArmed(false);
     setDest(null);
     setPreview(null);
+    setLanding(null);
     setProblem(null);
     pressed.current = false;
   }, []);
@@ -85,6 +88,7 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
     void socket.moveArea({ mapId, areaId, to: dest, preview: true }).then((ack) => {
       if (n !== asked.current) return;
       setPreview(ack.ok ? areaMovePreview(ack.result, ack.reach) : null);
+      setLanding(ack.ok && ack.result.movedFt > 0 ? ack.result.anchor : null);
       setProblem(ack.ok ? null : ack.error);
     }, () => undefined);
   }, [armed, dest, areaId, mapId, socket]);
@@ -130,7 +134,7 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
   /** What the card says under Move. */
   const words = problem ?? (armed ? (dest ? preview ?? 'Checking where it stops.' : 'Tap or drag on the map to where it goes.') : null);
   // `refused`: the server said no (a surprised or off-turn caster, a stopped area), as against the map merely waiting for a pick.
-  return { reach, armed, dest, busy, words, go, stop, tool, refused: problem !== null, ready: !armed || (!!dest && !problem && !!preview) };
+  return { reach, armed, dest, landing, busy, words, go, stop, tool, refused: problem !== null, ready: !armed || (!!dest && !problem && !!preview) };
 }
 
 export type AreaMove = ReturnType<typeof useAreaMove>;
