@@ -156,7 +156,7 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
         problem,
         busy,
         // Off while picks are open; SpellPicker turns it on where the whole library has nothing left to choose.
-        complete: full,
+        complete: full && (chosen.size <= learn.count || !draft.in.size),
         countId,
         ...look({ id: countId, picked: chosen.size, count: learn.count, swapping: false, problem, ...(full && { note: FULL }) }),
       }}
@@ -283,8 +283,9 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
     return { ...row, ...(swap && { group: 'Others' }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (unmet || off)), ...(!chosen.has(id) && off && !unmet && { describedBy: countId }) };
   }).sort((a, b) => Number(known.includes(b.id)) - Number(known.includes(a.id)) || a.name.localeCompare(b.name));
 
+  // A swap ready to go names both options: their rows may be a screen apart.
   const note = swap
-    ? swap.in ? 'Press Done to replace it.' : swap.out ? 'Choose its replacement.' : 'Choose one to replace.'
+    ? swap.in ? `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` : swap.out ? 'Choose its replacement.' : 'Choose one to replace.'
     : full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
   const { summary, ...look2 } = look({
     id: countId, picked: chosen.size, count: choice.count, note, swapping: !!swap, problem,
