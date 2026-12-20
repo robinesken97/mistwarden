@@ -32,7 +32,7 @@ const proposal: EffectView = {
 const SHOWN: Record<string, string> = { 'Armor Class': 'AC', 'Hit Points': 'HP' };
 const tile = (label: string) => screen.getByText(SHOWN[label] ?? label, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement as HTMLElement;
 const character = () => fifthEditionCharacter({ armorClass: 10, acMode: 'computed', speedMode: 'computed', baseSpeed: 30 });
-const list = () => screen.getByText('Active Effects').closest('section')!;
+const list = () => screen.getByText('Active effects').closest('section')!;
 // Dispel Magic prepared, two 3rd-level slots left: this character can cast it.
 const DISPEL = { level: 3, name: 'Dispel Magic', prepared: true };
 const slots3 = (expended: number) => ({ '3': { total: 2, expended } });

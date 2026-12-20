@@ -80,7 +80,8 @@ import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/to
 import { extractCharacterHp } from '../utils/characterHp';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
-import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
+import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
@@ -165,7 +166,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
-      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true,
+      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
@@ -193,13 +194,11 @@ interface Casting {
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
 async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
-  // No cast in a form (Wild Shape, Polymorph): the sheet's spells and Metamagic are not its own then. Wild Shape (the mind
-  // kept, `own`) does not stop "actions that are part of a spell ... already cast" (SRD 5.1, Wild Shape): a later ray of a
-  // cast begun this turn (`rayOfThisTurn`, its group checked by requestCombat), or the action of a spell the character
-  // concentrates on (Call Lightning's bolt). Never a new cast. Polymorph says no such thing: refused.
-  // shortcut: the druid's Beast Spells (18th level) is not modelled; allow it here when it is.
   const form = request.spell && sheet !== null ? formOf(sheet) : null;
-  if (form && !(form.mind === 'own' && (rayOfThisTurn || concentratesOn(sheet, request.spell!)))) return 'A creature in a form cannot cast spells';
+  if (form) {
+    const refused = await castInFormRefusal(campaignId, request.spell!, sheet, form.mind, rayOfThisTurn);
+    if (refused) return refused;
+  }
   const c = request.casting;
   if (!c) return null;
   if (!request.spell) return 'Casting options go with a spell';
@@ -237,6 +236,47 @@ async function castingOf(campaignId: string, request: CombatRequest, sheet: unkn
     overchannel: c.overchannel === true,
     names: [...metamagic, ...(c.sculpt?.length ? [SCULPT_SPELLS] : []), ...(c.overchannel ? [OVERCHANNEL] : [])],
   };
+}
+
+const NO_CAST_IN_FORM = 'A creature in a form cannot cast spells';
+
+/**
+ * Why a creature in a form (Wild Shape, Polymorph) may not cast `spell`, or null where it may. Where the table's rule
+ * `castInForm` is on (utils/rules/tableRules.ts), every cast goes on. Off (SRD 5.1), no new cast: the sheet's spells and
+ * Metamagic are not its own then. Wild Shape (the mind kept, `own`) does not stop "actions that are part of a spell ...
+ * already cast" (SRD 5.1, Wild Shape): a later ray of a cast begun this turn (`rayOfThisTurn`, its group checked by
+ * requestCombat), or the action of a spell the character concentrates on (Call Lightning's bolt). With Beast Spells
+ * (druid, 18th level: "You can perform the somatic and verbal components of a druid spell while in a beast shape, but
+ * you aren't able to provide material components") a spell whose library row names verbal or somatic components and no
+ * material one; a spell the library has no components for is refused. Polymorph says no such thing: refused.
+ * shortcut: Beast Spells allows any spell of the sheet, not only a druid spell; the sheet's spell list does not say which class each is from.
+ */
+async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, mind: 'own' | 'form', rayOfThisTurn: boolean): Promise<string | null> {
+  const { rules } = await campaignSettings(campaignId);
+  if (tableRulesOf(rules).castInForm) return null;
+  if (mind !== 'own') return NO_CAST_IN_FORM;
+  if (rayOfThisTurn || concentratesOn(sheet, spell)) return null;
+  if (!hasBeastSpells(sheet)) return NO_CAST_IN_FORM;
+  const components = componentsOf((await spellRowOf(campaignId, spell))?.components);
+  if (!components) return NO_CAST_IN_FORM;
+  return components.has('M') ? `${NO_CAST_IN_FORM}: Beast Spells provides no material components` : null;
+}
+
+/** The druid's Beast Spells: 18th level in the class, or the feature on the sheet's list. */
+function hasBeastSpells(sheet: unknown): boolean {
+  if (sheetClassLevel(sheet, 'druid') >= 18) return true;
+  const list = (sheet as { featuresAndTraits?: unknown } | null)?.featuresAndTraits;
+  return Array.isArray(list) && list.some((e) => {
+    const name = typeof e === 'string' ? e : e && typeof e === 'object' ? (e as { name?: unknown }).name : null;
+    return typeof name === 'string' && name.trim().toLowerCase() === 'beast spells';
+  });
+}
+
+/** A spell's components as letters ("V, S, M (a seed)" gives V, S, M), or null where the text names none. */
+function componentsOf(text: string | null | undefined): Set<string> | null {
+  if (!text) return null;
+  const letters = text.replace(/\([^)]*\)/g, '').split(/[\s,]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
+  return letters.length > 0 && letters.every((l) => l === 'V' || l === 'S' || l === 'M') ? new Set(letters) : null;
 }
 
 /** Every die at its highest (Overchannel): the dice parser's random at its top. */
@@ -292,11 +332,7 @@ const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campa
 async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
-  const inForm = sheet && formOf(sheet.data);
-  if (inForm) {
-    const form = await formViewOf(sheet.data);
-    return form?.ac == null ? null : npcStatValue({ ac: form.ac }, 'ac', [...formSheetModifiers(sheet.data, inForm.mind), ...collectModifiers({ applied: held })])?.value ?? null;
-  }
+  if (sheet && formOf(sheet.data)) return (await formViewOf(sheet.data, held))?.ac ?? null;
   if (sheet) return fifthEditionArmorClass(sheet.data, collectModifiers({ sheet: sheet.data, applied: held })).value ?? null;
   return npcStatValue(token.statBlock, 'ac', collectModifiers({ applied: held }))?.value ?? null;
 }

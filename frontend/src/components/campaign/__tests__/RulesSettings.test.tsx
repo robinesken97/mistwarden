@@ -432,6 +432,8 @@ describe('the table rules', () => {
     await saved({ rules: { unseenKillFeatures: false } });
     fireEvent.click(screen.getByRole('switch', { name: 'Players may push or pull creatures' }));
     await saved({ rules: { playersPushFreely: true } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Cast spells in a form' }));
+    await saved({ rules: { castInForm: true } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();

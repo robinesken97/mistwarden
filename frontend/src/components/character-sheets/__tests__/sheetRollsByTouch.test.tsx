@@ -151,9 +151,9 @@ describe('away from the stats', () => {
     const onRoll = fifthEdition();
     const finger = contact('touch', 1);
 
-    finger.down(screen.getByText('All Skills'), at(40, 5));
+    finger.down(screen.getByText('All skills'), at(40, 5));
     wait(1000);
-    finger.up(screen.getByText('All Skills'), at(40, 5));
+    finger.up(screen.getByText('All skills'), at(40, 5));
     fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }), { detail: 1 });
 
     expect(menu()).toBeNull();
@@ -162,9 +162,9 @@ describe('away from the stats', () => {
 
   it("leaves Android's own long-press there to the browser", () => {
     fifthEdition();
-    contact('touch', 1).down(screen.getByText('All Skills'), at(40, 5));
+    contact('touch', 1).down(screen.getByText('All skills'), at(40, 5));
 
-    expect(fireEvent.contextMenu(screen.getByText('All Skills'), at(40, 5))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByText('All skills'), at(40, 5))).toBe(true);
     expect(menu()).toBeNull();
   });
 

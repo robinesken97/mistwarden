@@ -305,6 +305,12 @@ export default function RulesSettings() {
               `Lines count squares by ${v === 'centre' ? 'their middle' : v === 'touch' ? 'any part touched' : `a ${v} covered`} now.`)} options={LINE_HIT_OPTIONS} className={SEG} />
           </SettingsSegRow>
           {is5e && (
+            <SettingsRow label="Cast spells in a form" hint="A character in Wild Shape or Polymorph casts as in their own shape. When off, they cannot, but for Beast Spells.">
+              <OnOff label="Cast spells in a form" checked={table.castInForm} onChange={(v) => saveTable({ castInForm: v },
+                v ? 'Characters in a form may cast spells now.' : 'Characters in a form cannot cast spells now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

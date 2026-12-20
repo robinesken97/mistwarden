@@ -27,7 +27,7 @@
  */
 
 import { Fragment, useState } from 'react';
-import { WandSparkles } from 'lucide-react';
+import { Hourglass, WandSparkles } from 'lucide-react';
 import type { FifthEditionActiveEffect } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
@@ -50,7 +50,8 @@ import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-syst
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
-import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS } from '../sheetStyle';
+import { SheetHead } from './SheetHead';
 import type { SheetLive } from '../sheetLive';
 
 const UNTIL: Array<[HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
@@ -171,7 +172,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   ];
   return (
     <section data-active-effects>
-      <h3 className={SHEET_TITLE}><span className={SHEET_TITLE_TEXT}>Active Effects</span></h3>
+      <SheetHead icon={Hourglass}>Active effects</SheetHead>
       {/* A note on the whole list: under its heading, never after the last row, where it reads as that row's third line. Trimmed to
           its capitals and baseline: 12 px of ink under the heading's line, and the first row's own 12 px of air under it. */}
       {move && <Hint className={`my-0 mt-3 ${CAP}`}>Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.</Hint>}
