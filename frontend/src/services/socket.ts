@@ -103,7 +103,7 @@ export interface FormStartRequest {
   creatureId: string;
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
-export type FormStartAck = { ok: true; form: Omit<FifthEditionForm, 'creature'>; view: FormView } | { ok: false; error: string };
+export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
 /**
  * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole; `form` without
  * the copy of its creature, which `view` reads. Without a form
@@ -114,7 +114,7 @@ export type FormStartAck = { ok: true; form: Omit<FifthEditionForm, 'creature'>;
  * `canRevert`: the viewer may end the form (the owner, the GM).
  */
 export type FormViewAck = {
-  ok: true; form: Omit<FifthEditionForm, 'creature'> | null; view: FormView | null; remainingRounds: number | null; picture: string | null; canRevert: boolean;
+  ok: true; form: FifthEditionForm | null; view: FormView | null; remainingRounds: number | null; picture: string | null; canRevert: boolean;
 } | { ok: false; error: string };
 
 /** GM: a stat block creature's legendary actions, Legendary Resistance and recharges by hand (backend validators/creatureCombat.ts). At least one change. */

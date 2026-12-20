@@ -7,7 +7,6 @@
  * backend/src/__tests__/keepInStep.test.ts fails when the two disagree.
  */
 
-import type { FormCreatureCopy } from '@/utils/rules/transform';
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
@@ -118,7 +117,11 @@ export interface FifthEditionHitPoints {
   form?: FifthEditionForm;
 }
 
-/** A creature's shape the character has taken; a whole-sheet save keeps the stored one. */
+/**
+ * A creature's shape the character has taken; a whole-sheet save keeps the stored one. The stored form also holds a copy
+ * of its creature (`creature`, backend services/transform.ts), the server's alone: the schema takes none from a sheet
+ * sent, so this type leaves it out, and the form's page reads `view` (character.form.view) instead.
+ */
 export interface FifthEditionForm {
   creatureId: string;
   name: string;
@@ -132,11 +135,6 @@ export interface FifthEditionForm {
   permanentAfterFull?: boolean;
   permanent?: true;
   spellLevel?: number;
-  /**
-   * The creature as the library had it when the form began, cut to what the form reads (utils/rules/transform.ts
-   * formCreatureCopy): what the form reads once it is deleted from the library. The server's alone to write.
-   */
-  creature?: FormCreatureCopy;
   /** Each of the character's tokens as it looked before. */
   looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
