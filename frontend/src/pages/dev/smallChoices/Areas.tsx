@@ -10,7 +10,7 @@
 // Round 3 (20.12.): ?s=paar (V and Z side by side) | deckung (V in three strengths) | kegel | wuerfel; V = the whole squares of the box round the shape, Z = the squares whose middle lies in it; ?a=0.14 the tint, ?map=light.
 // Round 4 (20.12.): the switch "Squares that are hit": ?s=r4&p=fireball-aus|fireball-an|kegel-aus|kegel-an|linie-aus|linie-an|gross-aus|gross-an&look=a|b&map=light (one picture each), ?s=r4all (all of them),
 // ?s=r4schalter (the real Show on map group with the fifth row). Off = V (round 3); on = H: only the hit squares, one connected outline and an even fill above the effect.
-// Round 5 (20.12.): every square the shape touches is hit (?s=r5&p=fireball|kegel|linie|gross|aura|fireball-aus|kegel-heute|linie-heute|fireball-heute, ?s=r5all, ?s=r5stats); the rule is page-local (cellsBy), the build plan puts it in utils/areaGeometry.ts.
+// Round 5 (20.12.): switch off = the shape alone (owner: no square round it), on = the hit squares; every square the shape touches is hit (?s=r5&p=fireball|kegel|linie|gross|aura|fireball-aus|kegel-heute|linie-heute|fireball-heute, ?s=r5all, ?s=r5stats); the rule is page-local (cellsBy), the build plan puts it in utils/areaGeometry.ts.
 // Query: ?s=all | circle2 | fireball | cone | line | cube | sphere | large | pair | free | hex | stats  ?map=dark|light  ?t=0 (today) | 1 (weak) | 2 (strong)  ?m=fill | edge | both (default both)  ?rule=centre | any
 // ============================================
 
@@ -682,8 +682,10 @@ const R5SCENE: Record<string, () => Scene> = {
   'fireball-heute': () => withTokens5(fireballX(), 'centre'),
   'fireball-aus': () => withTokens5(fireballX(), 'touch'),
   kegel: () => withTokens5(coneScene(), 'touch', true),
+  'kegel-aus': () => withTokens5(coneScene(), 'touch', true),
   'kegel-heute': () => withTokens5(coneScene(), 'centre', true),
   linie: () => withTokens5(lineSlant12(), 'touch'),
+  'linie-aus': () => withTokens5(lineSlant12(), 'touch'),
   'linie-heute': () => withTokens5(lineSlant12(), 'centre'),
   gross: gross5,
 };
@@ -698,7 +700,7 @@ function Round5Pic({ id, light = LIGHT }: { id: string; light?: boolean }) {
     );
   }
   const s = R5SCENE[id]();
-  return <section data-pic={id}><Stage scene={s} variant={id.endsWith('-aus') ? 'V' : 'H'} light={light} maxPx={s.cols * 52} /></section>;
+  return <section data-pic={id}><Stage scene={s} variant={id.endsWith('-aus') ? undefined : 'H'} tint={false} light={light} maxPx={s.cols * 52} /></section>;
 }
 
 /** The numbers of the legend: the squares each rule hits, per shape. */
