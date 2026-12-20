@@ -9,6 +9,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The sheet's head has one button group with Notes in it: the last row fills the width, and one or two buttons alone stand at the right edge.
 - The switch between form and character stands over the head and never moves; both heads name the form's source and time left with Revert beside it. The form's page lists all skills, names the spell held, and shows its initiative. On the character's own page the numbers the form replaces are greyed; own attacks and casting say they are out of use, and where the campaign's Equipment slots rule is on Auto their buttons are off (Beast Spells keeps casting in a Wild Shape).
 - An attack's roll to hit and its damage stand side by side on the 5E sheet.
+- Running text on the 5E sheet and in the form's stat block runs to the edge of its column again (the lines were broken 80 px early by `text-wrap: pretty`).
+- The form's page names the scores that stay the character's (Wild Shape), shows the character's conditions and active effects in the sheet's own blocks, and counts the effects on the character in its Armor Class (Shield of Faith). Senses and Type under the tile row start where a tile does.
+- On the character's own page the sentence under the abilities says what rests until Revert, and the skills of the form's abilities rest with them (grey, not rollable where the Equipment slots rule is Auto). Casting has a rule of its own, `castInForm` (default refused, SRD 5.1; Beast Spells casts anyway), apart from the Equipment slots rule: the sheet takes it as a prop until the server sends it.
 
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.
