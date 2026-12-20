@@ -10,7 +10,7 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { Check, Clock, Hand, Heart, ShieldAlert, ShieldCheck, ShieldX, Sparkle, X, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Hand, ShieldAlert, ShieldCheck, ShieldX, Sparkle, X, type LucideIcon } from 'lucide-react';
 import Tooltip from '@/components/ui/Tooltip';
 import { cn } from '@/utils/cn';
 import type { CombatTargetRow } from '@/utils/combatEventRows';
@@ -31,7 +31,8 @@ export function outcomeFor(row: CombatTargetRow): Out | null {
   const good = row.outcome === 'hit' || row.outcome === 'success';
   if (row.state === 'waiting') return { ...w, short: 'Wait', icon: Clock, crit: false };
   if (row.state === 'gmCall') return { ...w, short: 'DM', icon: Hand, crit: false };
-  if (row.heal) return { ...w, short: 'Heal', icon: Heart, crit: false };
+  // Healed says nothing the amount (a heart, the number, "healing") does not say: no outcome.
+  if (row.heal) return null;
   const crit = row.critical === true;
   const short = crit ? (good ? 'Crit' : `Crit ${save ? 'fail' : 'miss'}`) : save ? (good ? 'Pass' : 'Fail') : good ? 'Hit' : 'Miss';
   const icon = save && !savesPlain() ? (good ? ShieldCheck : ShieldX) : good ? Check : X;
@@ -56,7 +57,7 @@ export const TAP_AREA = 'after:absolute after:top-1/2 after:left-1/2 after:h-11 
 /** One symbol of the S look: its name for the screen reader and the tooltip. */
 export function OutcomeSymbol({ icon: Icon, name, ink, crit = false }: { icon: LucideIcon; name: string; ink: string; crit?: boolean }) {
   return (
-    <Tooltip content={`${name}.`} tap className={TAP_AREA}>
+    <Tooltip content={`${name}.`} tap pointer className={TAP_AREA}>
       <span role="img" aria-label={name} data-outcome="" data-look="S" className={cn('relative inline-grid size-5 place-items-center', ink)}>
         <Icon aria-hidden="true" strokeWidth={1.6} className="size-5" />
         {crit && <Sparkle aria-hidden="true" strokeWidth={0} className="absolute -top-1 -right-1 size-3 fill-current" />}

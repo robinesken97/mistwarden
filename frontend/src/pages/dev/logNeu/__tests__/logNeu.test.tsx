@@ -179,11 +179,18 @@ describe('/dev/log-neu', () => {
         expect(container.querySelector('[data-outcome-cell]')?.textContent).toBe('');
       });
 
-      it('the damage column has one hairline in every row of a deed that has an entry in it (a hit or a miss may), none in a deed without', () => {
+      it('the damage column has one hairline in every row of a deed that has an entry in it (a waiting row too), none in a deed without: a miss has none, but keeps its slot, and a heal says no outcome', () => {
         const { container } = list();
         expect(act(container, 'event:ev-fire').querySelectorAll('[data-column-line]')).toHaveLength(6);
         expect(act(container, 'event:ev-hold').querySelectorAll('[data-column-line]')).toHaveLength(0);
-        for (const key of ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure']) expect(act(container, `event:${key}`).querySelectorAll('[data-column-line]')).toHaveLength(1);
+        for (const key of ['ev-hit', 'ev-crit', 'ev-cure']) expect(act(container, `event:${key}`).querySelectorAll('[data-column-line]')).toHaveLength(1);
+        // A miss: no hairline in front of nothing, the slot (the empty figure) stays so its outcome stands on the column of the hit.
+        const miss = act(container, 'event:ev-miss');
+        expect(miss.querySelectorAll('[data-column-line]')).toHaveLength(0);
+        expect(miss.querySelectorAll('[data-target] [data-figure]')).toHaveLength(1);
+        expect(miss.querySelector('[data-figure] [data-number]')).toBeNull();
+        // Healing is said by the heart, the number and its word: the outcome cell stays empty (no second heart).
+        expect(act(container, 'event:ev-cure').querySelector('[data-outcome]')).toBeNull();
         // Without a column the outcome moves to the right edge: no empty cell is drawn.
         expect(act(container, 'event:ev-hold').querySelectorAll('[data-figure]')).toHaveLength(0);
       });
@@ -255,7 +262,13 @@ describe('/dev/log-neu', () => {
       expect(words({ word: 'rows' })).toEqual(['fire', 'fire', 'fire', 'fire', 'fire']);
     });
 
-    it('a row\'s number is bold once the hit points are changed, regular before; the head\'s is the roll, bold but where it stands for a lone target not changed yet', () => {
+    it('every number of a row or card row is bold, before and after the hit points are changed; the head\'s is the roll, one step heavier', () => {
+      const weights = (container: HTMLElement) => [...act(container, 'event:ev-fire').querySelectorAll<HTMLElement>('[data-number]')].map((n) => (n.className.includes('font-extrabold') ? 'head' : n.className.includes('font-bold') ? 'bold' : 'other'));
+      expect(weights(list().container)).toEqual(['head', 'bold', 'bold', 'bold', 'bold']);
+      expect(weights(list({}, { applied: true }).container)).toEqual(['head', ...Array(6).fill('bold')]);
+    });
+
+    it('a row\'s number keeps its applied state (data-applied) once the hit points are changed; the head\'s is the roll, but where it stands for a lone target not changed yet', () => {
       const bold = (container: HTMLElement, key = 'event:ev-fire') => [...act(container, key).querySelectorAll('[data-number]')].map((n) => n.hasAttribute('data-applied'));
       expect(bold(list().container)).toEqual([true, false, false, false, false]);
       expect(bold(list({}, { applied: true }).container)).toEqual(Array(7).fill(true));

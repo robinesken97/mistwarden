@@ -30,12 +30,14 @@ export interface TooltipProps {
   tap?: boolean;
   /** ms: on a touch screen a tap on a control inside shows the label at once and keeps it this long (a gem's count), instead of hiding it. A click only, so a scroll never opens it. */
   flash?: number;
+  /** A small pointer on the bubble's edge, on the middle of the wrapped element, so a bubble that reaches over a hairline or a neighbour still says what it names. */
+  pointer?: boolean;
   /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
   className?: string;
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, className, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, pointer = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -116,12 +118,14 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
           style={shift ? { translate: `calc(-50% + ${shift}px) 0` } : undefined}
           className={cn(
             'pointer-events-none absolute left-1/2 -translate-x-1/2 z-70',
-            side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+            side === 'top' ? (pointer ? 'bottom-full mb-2' : 'bottom-full mb-1.5') : (pointer ? 'top-full mt-2' : 'top-full mt-1.5'),
             'w-max max-w-[16.25rem] whitespace-pre-line rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink',
             'shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in'
           )}
         >
           {content}
+          {/* The bubble may be pulled back inside the window or a scroll area (shift); the pointer stays on the element's middle. */}
+          {pointer && <span aria-hidden="true" style={{ left: `calc(50% - ${shift}px)` }} className={cn('absolute size-2 -translate-x-1/2 rotate-45 bg-fill', side === 'top' ? '-bottom-1 border-r border-b border-ink/20' : '-top-1 border-t border-l border-ink/20')} />}
         </span>
       )}
     </span>

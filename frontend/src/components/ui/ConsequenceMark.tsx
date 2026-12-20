@@ -19,10 +19,10 @@ export const CONSEQUENCE_MARKS: Record<MarkKind, { word: string; icon: ElementIc
 };
 
 /** `className`: on the tooltip's wrapper (a log's marks give it a 44 px tap area that never moves them). */
-export default function ConsequenceMark({ kind, className }: { kind: MarkKind; className?: string }) {
+export default function ConsequenceMark({ kind, className, pointer }: { kind: MarkKind; className?: string; /** Tooltip's pointer on the bubble. */ pointer?: boolean }) {
   const { word, icon } = CONSEQUENCE_MARKS[kind];
   return (
-    <Tooltip content={`${word}.`} tap className={className}>
+    <Tooltip content={`${word}.`} tap pointer={pointer} className={className}>
       <span role="img" aria-label={word} data-mark={kind} className="inline-grid size-4 shrink-0 place-items-center text-ink-secondary">
         <ElementIcon name={icon} size={16} />
       </span>

@@ -9,12 +9,13 @@ import type { ReactNode } from 'react';
 import type { CardDraft } from '@/components/campaign/combat/CombatCards';
 import { What, Who } from '@/components/ui/FeedLine';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
+import Tooltip from '@/components/ui/Tooltip';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
 import { combatColumns, combatEventRows, type CombatEventHead, type RowCreature } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows } from './FormF';
+import { ActionHead, attackFacts, DeedDice, figureVars, saveFacts, TargetRows, typeWord } from './FormF';
 import { Token } from './FormN';
 import { outcomeLook, YourSave } from './outcome';
 import { RollVs } from './parts';
@@ -61,13 +62,18 @@ const formL: CardDraft = {
   },
 };
 
-/** The measures of a card in form F, the longest number of its head and rows. */
-const varsF = (event: CombatEventSent, own = false) => figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), combatEventRows(event, { viewerIsGm: true }).rows, own);
+/** The measures of a card in form F, the longest number of its head and rows and what stands under the head's number. */
+const varsF = (event: CombatEventSent, own = false) => {
+  const { head, rows } = combatEventRows(event, { viewerIsGm: true });
+  const parts = head.damage?.parts ?? [];
+  const types = parts.filter((p) => p.type).length;
+  return figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), rows, own, true, typeWord(parts, false) ?? '', types > 1 ? types : 0);
+};
 
 /** "Maren casts | 3rd level": the log's first line with who acts in place of the spell; `named`: the title does not name the spell, so the line does. */
 function deedF({ actor, spell, against, weapon }: CombatEventHead, named: boolean): ReactNode[] {
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
-  if (spell) return [<span key="what">{who}<span className="text-ink-secondary">{who ? ' casts' : 'Cast'}</span>{named && <>{' '}<CastSymbol name={spell.name} className={cn('mr-1.5 ml-0.5 inline-block size-4 text-brand-ink', ICON_ON_CAPS_16)} /><What>{spell.name}</What></>}</span>, spell.level];
+  if (spell) return [<span key="what">{who}<span className="text-ink-secondary">{who ? ' casts' : 'Cast'}</span>{' '}<Tooltip content={`${spell.name}.`} tap pointer className={cn('mr-1.5 ml-0.5', ICON_ON_CAPS_16)}><CastSymbol name={spell.name} className="block size-4 text-brand-ink" /></Tooltip>{named && <What>{spell.name}</What>}</span>, spell.level];
   if (against?.kind === 'ac') return [<span key="what">{who}<span className="text-ink-secondary"> attacks</span></span>, weapon && <span className="text-base text-ink"><What>{weapon.name}</What></span>];
   return [<span key="what">{who}<span className="text-ink-secondary">{who ? ' asks for a saving throw' : 'A saving throw is asked'}</span></span>];
 }
@@ -83,6 +89,8 @@ const formF = (rolls: readonly DiceRolledEvent[]): CardDraft => {
     return (
       <div style={varsF(event)} className={WORDS_LINE} data-rows={rows.length}>
         {damage?.roll ? <Press label={`${head.actor?.name ?? ''}, the damage`} always={false} /* Room for the hover fill, as a log's entry has it; the head stays where it is. */ className="-my-3 py-3">{(open) => <>{line(open)}{open && <div className="pt-4 pl-[calc(var(--row-ring)+var(--row-lead-gap))]"><DeedDice roll={null} rollKind="damage" rolled={damage} event={{ event, rolls }} /></div>}</>}</Press> : line()}
+        {/* The head's hairline, as in every entry of the log: 16 px of ink above and below (the card's own gaps below it are taken off again). */}
+        {rows.length > 0 && <div data-head-rule="" className="mt-4 -mb-2 border-t border-ink/12" />}
       </div>
     );
   };
