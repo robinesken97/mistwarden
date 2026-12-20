@@ -34,6 +34,7 @@ import {
 } from '@/utils/rules/effects';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import TogglePill from '@/components/ui/TogglePill';
+import Tooltip from '@/components/ui/Tooltip';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -74,6 +75,8 @@ interface SpellcastingBlockProps {
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
+  /** r14h variants of a level's head, set only by the dev harness: `slots` puts the gems close together without text (a styled tooltip says what is left), as one group at the head's right end or right after the level's name; `line: 'none'` drops the accent line under the head for the group break (16 / hairline / 16). */
+  levelHead?: { slots?: 'group' | 'after'; line?: 'none'; /** r14h-2: with `slots`, each gem's tap target 32 px wide (touch) instead of 23. */ gems?: 'wide' };
 }
 
 /**
@@ -524,7 +527,8 @@ interface CastBlock { reason: string; mode: SlotAutomation; id: string }
 
 interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
-const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
+/** `groupEnd` (r14h-2, ?line=none): the last row of a level's list brings the whole 16 px of air to the group hairline in every state, so the block carries no margin of its own. */
+const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boolean }> = ({ groupEnd, noLine, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
@@ -660,7 +664,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
     </>
   );
   return (
-    <li className="group/spell">
+    <li className={cn('group/spell', groupEnd && !open && 'pb-1')}>
       {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       <div className={cn('grid items-center gap-x-3 border-t border-ink/8 py-3 [--chev:2.75rem] group-first/spell:border-t-0',
         // The Cast slot: 96 px on a phone, 118 px from 40 rem. Slots are set apart by space only (heal-chip mock: no dividers).
@@ -669,7 +673,7 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
         <SymbolDisc {...spellSymbol({ ...spell, ...linked, school: linked?.school ?? spell.school })} className="size-10" />
         {/* On touch the slots close up to 6 px, the ring keeps the rows' 12 (--row-lead-gap, §2): 6 of gap + 6 here (Robin 18.12., 01). */}
         <span className={cn('spell-row-text min-w-0', live && 'pointer-coarse:ml-1.5')}>
-          <span className={cn(ROW_NAME, 'block', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
+          <span className={cn(ROW_NAME, 'block spell-row-name', spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}>{spell.name}</span>
           {(castingTime || rest.length > 0) && (
             <span className={cn(ROW_META, 'library-row-parts')}>
               {castingTime && <span>{spellCost(castingTime)?.label ?? castingTime}</span>}
@@ -696,7 +700,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
           aria-expanded={open}
           aria-label={`Details of ${spell.name}`}
           onClick={() => setOpen(!open)}
-          className={cn(SPELL_EXPAND, open && 'bg-ink/10')}
+          // Prepare mode (pill under 44 px), ?line=none: the ghost chevron's box overhangs by 2 px, so the 40 px ring sets the row's height and the ring is the first and last ink, as the Cast box (44 px) is when not preparing: 16 under the head, 16 above the hairline.
+          className={cn(SPELL_EXPAND, open && 'bg-ink/10', noLine && live && preparing && spell.level > 0 && index >= 0 && '-my-0.5')}
         >
           <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
         </button>
@@ -712,7 +717,8 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setPicking(false)} />}
       {open && (
         // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-        <div className="mt-1 mb-2.5 ml-13 space-y-3 text-sm text-ink empty:hidden">
+        // groupEnd: 16 from the last line's baseline (text-box trim) to the group hairline; the margin collapses through the row.
+        <div className={cn('mt-1', groupEnd ? 'mb-4 [text-box:trim-end_cap_alphabetic]' : 'mb-2.5', 'ml-13 space-y-3 text-sm text-ink empty:hidden')}>
           {kind && <p className="text-ink-secondary">{kind}</p>}
           {hasTags && <div className="flex items-center gap-2 @min-[40rem]:hidden"><Tags spell={spell} /></div>}
           {innate?.uses && (
@@ -734,31 +740,44 @@ const SpellRow: React.FC<Row & RowContext> = ({ spell, linked, index, innate, pr
 /** A slot: the mockup's gem, filled in the accent with its facets while it is left, an outline once used. */
 const GEM_PATH = 'M7 1 13 5.5 7 15 1 5.5Z';
 const GEM_EDGE = 'stroke-[color-mix(in_srgb,var(--sheet-accent),white_35%)]';
-export function SlotGem({ left, slotMark = false }: { left: boolean; slotMark?: boolean }) {
+/** `strong` (r14h-2, the close-gems variants, which have no text beside them): the used gem's outline is 3.6:1 on the card surface (65 %, was 2.7:1 at 50 %), the 3:1 a graphic needs. */
+export function SlotGem({ left, slotMark = false, strong = false }: { left: boolean; slotMark?: boolean; strong?: boolean }) {
   return (
     <svg viewBox="0 0 14 16" aria-hidden="true" data-slot={slotMark ? (left ? 'left' : 'used') : undefined} className="h-4.5 w-4 shrink-0">
       <path d={GEM_PATH} strokeLinejoin="round"
-        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : 'fill-none stroke-(--sheet-accent)/50'} strokeWidth={left ? 1 : 1.3} />
+        className={left ? `fill-(--sheet-accent) ${GEM_EDGE}` : cn('fill-none', strong ? 'stroke-(--sheet-accent)/65' : 'stroke-(--sheet-accent)/50')} strokeWidth={left ? 1 : 1.3} />
       {left && <path d="M1 5.5H13M4.3 5.5 7 1 9.7 5.5 7 15 4.3 5.5Z" className="fill-none stroke-[#1c1c20]/35" strokeWidth="1" />}
     </svg>
   );
 }
 
 /** One gem per slot up to the most a sheet saves; a total above that, stored before the limit, as a count alone. */
-const gems = (total: number, left: number, slotMark = false, onTap?: (use: boolean) => void, name?: string) =>
+const gems = (total: number, left: number, slotMark = false, onTap?: (use: boolean) => void, name?: string, tight: false | 'close' | 'wide' = false) =>
   total <= SPELL_SLOTS_MAX ? Array.from({ length: total }, (_, i) => (onTap ? (
     // A gem to tap: a slot left is marked used, a used one is free again. 28 px with a mouse, 44 px on a touch screen.
     <button key={i} type="button" onClick={() => onTap(i < left)} aria-label={`${name} slot ${i + 1} of ${total}, ${i < left ? 'left: mark it used' : 'used: free it'}`}
-      className="grid size-7 place-items-center rounded-lg hover:bg-(--sheet-accent-bg) pointer-coarse:size-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)">
-      <SlotGem left={i < left} slotMark={slotMark} />
+      className={cn('grid h-7 place-items-center rounded-lg hover:bg-(--sheet-accent-bg) pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)', tight === 'wide' ? 'w-8' : tight ? 'w-5.75' : 'w-7 pointer-coarse:w-11')}>
+      <SlotGem left={i < left} slotMark={slotMark} strong={!!tight} />
     </button>
-  ) : <SlotGem key={i} left={i < left} slotMark={slotMark} />)) : null;
+  ) : <SlotGem key={i} left={i < left} slotMark={slotMark} strong={!!tight} />)) : null;
 
-function Slots({ slot, pool, live }: { slot: SpellSlot; pool: SlotPool; live?: SheetLive }) {
+function Slots({ slot, pool, live, look, wide = false }: { slot: SpellSlot; pool: SlotPool; live?: SheetLive; look?: 'group' | 'after'; wide?: boolean }) {
   const { total, left } = slotCount(slot);
+  const name = pool === 'pact' ? 'Pact' : `Level ${pool}`;
+  if (look && total <= SPELL_SLOTS_MAX) {
+    // r14h: the gems close together (their ink 8 px apart), no words; what is left is a styled tooltip on the group.
+    const note = `${left} of ${total}${pool === 'pact' ? ' pact' : ''} slots left.`;
+    return (
+      <Tooltip content={note} side="bottom" tap={!live} flash={1500}>
+        <span role={live ? 'group' : 'img'} aria-label={`${name} slots: ${note}`} className={cn('inline-flex items-center', !live && (wide ? 'gap-[17.5px]' : 'gap-1.75'))}>
+          {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), name, wide ? 'wide' : 'close')}
+        </span>
+      </Tooltip>
+    );
+  }
   return (
     <span className={cn('inline-flex flex-wrap items-center justify-end', live ? 'gap-0' : 'gap-1')}>
-      {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), pool === 'pact' ? 'Pact' : `Level ${pool}`)}
+      {gems(total, left, true, live && ((use) => live.markSlot(pool, use)), name)}
       {/* The head's quiet count, on its cap band beside the gems (Robin round 7: text beside icons centres its cap band). */}
       <span className={cn(HEAD_NOTE, CAP, 'ml-1.5 tabular-nums')}>{left} of {total}{pool === 'pact' ? ' pact' : ''} left</span>
     </span>
@@ -885,6 +904,8 @@ const STEP_SLOT = 'grid size-11 shrink-0 place-items-center rounded-[10px] borde
 const HEAD_ROW = 'flex font-body items-center justify-between gap-x-3 border-b border-(--sheet-accent)/45 pb-3';
 /** The right side of a head: BlockHeader's quiet count (16 px regular, muted), its words cap-trimmed, so both share one baseline and cap top. */
 const HEAD_NOTE = 'text-base leading-5 font-normal text-ink-muted';
+/** r14h `line: 'none'`: HEAD_ROW without its accent line and the margin above, 4 px under it for the group break (the first row brings 12). Overrides, so the head stays `cn(HEAD_ROW, ...)` for the rowPrimitive guard. */
+const HEAD_NO_LINE = 'mt-0! mb-1 border-b-0! pb-0!';
 
 /** Arcane Recovery's (or Natural Recovery's) picker: slots chosen one tap at a time from the spent ones of 5th level and below, within half the class level; Recover gives them back. */
 function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<ReturnType<typeof arcaneRecovery>>; live: SheetLive; onClose: () => void }) {
@@ -920,7 +941,7 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -993,6 +1014,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
     }] : []),
   ];
   const castBlockId = useId();
+  const noLine = levelHead?.line === 'none';
+  let drawn = 0;
   const noCasting = sheet ? unproficientArmor(sheet) : [];
   const castBlock: CastBlock | null = noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
   const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
@@ -1073,17 +1096,22 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         const shown = rows.filter((row) => groupOf(row) === level && shows(row));
         const pools = slots.get(level);
         if (shown.length === 0 && (filter !== 'all' || !pools)) return null;
+        const first = drawn++ === 0;
+        const slotsLook = levelHead?.slots;
+        const wideGems = !!slotsLook && levelHead?.gems === 'wide';
         return (
-          <div key={level}>
-            <h4 className={cn(HEAD_ROW, 'mt-5')}>
+          // line 'none' (r14h): the group break of ROWS instead of the accent line: 16 of ink above the hairline (under the filter, or the last row's own 16: groupEnd), 16 under it to the head's caps.
+          <div key={level} className={noLine ? cn('border-t border-ink/12 pt-4', first && 'mt-4') : undefined}>
+            {/* The overrides (!) keep HEAD_ROW's own classes literal here: no line and 4 px under it for the group break; the gems right behind the words. */}
+            <h4 className={cn(HEAD_ROW, 'mt-5', noLine && HEAD_NO_LINE, slotsLook === 'after' && 'justify-start!')}>
               <BlockHeader tone="sub" as="div">{level === 0 ? 'Cantrips' : ordinal(level)}</BlockHeader>
-              {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools && (
+              {level === 0 ? <span className={cn(HEAD_NOTE, CAP, 'ml-auto')}>at will</span> : pools && (
                 // The gems' buttons (28 px, 44 on a touch screen) overhang the head, as any head button.
-                <span className="-my-2 inline-flex flex-wrap items-center justify-end gap-x-3 pointer-coarse:-my-4">{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}</span>
+                <span className={cn('-my-2 inline-flex flex-wrap items-center justify-end gap-x-3 pointer-coarse:-my-4', slotsLook === 'after' ? (wideGems ? '-ml-[9.5px]' : '-ml-1.25') : slotsLook && (wideGems ? '-mr-[8.5px]' : '-mr-1'))}>{pools.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} look={slotsLook} wide={wideGems} />)}</span>
               )}
             </h4>
             <ul>
-              {shown.map((entry, index) => <SpellRow key={index} {...entry} {...ctx} />)}
+              {shown.map((entry, index) => <SpellRow key={index} {...entry} {...ctx} noLine={noLine} groupEnd={noLine && index === shown.length - 1} />)}
             </ul>
           </div>
         );

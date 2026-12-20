@@ -38,12 +38,32 @@ it('names the person running the game as the DM', () => {
   expect(screen.getByText(/^DM$/)).toBeTruthy();
 });
 
-it('draws no pill for roleLook plain, and a pill lowered by its x-height offset for x', () => {
+it('draws no pill for roleLook plain, and a capital-trimmed pill otherwise', () => {
   context.userRole = CampaignRole.GM;
   const { rerender } = render(<CampaignInfo onLeft={vi.fn()} roleLook="plain" />);
   expect(screen.getByText('Dungeon Master').closest('.rounded-full')).toBeNull();
-  rerender(<CampaignInfo onLeft={vi.fn()} roleLook="x" />);
-  const pill = screen.getByText('Dungeon Master').parentElement as HTMLElement;
-  expect(pill.className).toContain('-mb-[calc(1cap-1ex)]');
-  expect(screen.getByText('Dungeon Master').className).toContain('ex_alphabetic');
+  rerender(<CampaignInfo onLeft={vi.fn()} />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')).not.toBeNull();
+  expect(screen.getByText('Dungeon Master').className).toContain('cap_alphabetic');
+});
+
+it('gives the plain role the same full ink as the values above, and lowers only the pill-baseline pill', () => {
+  context.userRole = CampaignRole.GM;
+  const { rerender } = render(<CampaignInfo onLeft={vi.fn()} roleLook="plain" />);
+  expect(screen.getByText('Dungeon Master').className).toContain('text-ink');
+  expect(screen.getByText('Dungeon Master').className).not.toContain('text-ink-muted');
+  rerender(<CampaignInfo onLeft={vi.fn()} roleLook="pill-baseline" />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')?.className).toContain('translate-y-');
+  rerender(<CampaignInfo onLeft={vi.fn()} />);
+  expect(screen.getByText('Dungeon Master').closest('.rounded-full')?.className).not.toContain('translate-y-');
+});
+
+it('raises the pill by its top margin for pill-up1 and pill-up2 and leaves the transform alone', () => {
+  context.userRole = CampaignRole.GM;
+  const { rerender } = render(<CampaignInfo onLeft={vi.fn()} roleLook="pill-up1" />);
+  const pill = () => screen.getByText('Dungeon Master').closest('.rounded-full')?.className ?? '';
+  expect(pill()).toContain('-mt-0.5');
+  rerender(<CampaignInfo onLeft={vi.fn()} roleLook="pill-up2" />);
+  expect(pill()).toContain('-mt-1');
+  expect(pill()).not.toContain('translate-y-');
 });

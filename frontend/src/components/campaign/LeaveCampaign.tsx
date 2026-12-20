@@ -13,6 +13,7 @@ import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { isCampaignOwner } from '@/utils/campaignRoles';
 import ConfirmDialog from '../common/ConfirmDialog';
+import { Hint } from '@/components/ui/Block';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 
@@ -26,8 +27,6 @@ interface LeaveCampaignProps {
   onLeft: (revoked: AccessRevoked) => void;
 }
 
-const hint = 'text-xs text-warm-gray';
-
 export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampaignProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -39,19 +38,19 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
   // about owning it, since handing the seat over would not let them leave.
   if (isCampaignOwner(campaign, user?.id)) {
     return (
-      <p className={hint}>
+      <Hint>
         You own this campaign, so you cannot leave it. If you no longer want it, delete it from{' '}
         <strong>{userRole === CampaignRole.GM ? 'Campaign Settings' : 'Owner Settings'}</strong>, on the{' '}
         <strong>Danger Zone</strong> tab.
-      </p>
+      </Hint>
     );
   }
   if (userRole === CampaignRole.GM) {
     return (
-      <p className={hint}>
+      <Hint>
         To leave, hand the DM seat to another member first: in <strong>Campaign Settings</strong>, on the{' '}
         <strong>Members</strong> tab, click the crown beside them.
-      </p>
+      </Hint>
     );
   }
   if (left) return null;
