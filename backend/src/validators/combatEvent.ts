@@ -44,6 +44,9 @@ const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 /** At most rules/effects/damageParts.ts MAX_PARTS; the dice service drops parts that do not fit the expression. */
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
+/** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
+// Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
+const weapon = z.object({ name: z.string().trim().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH) }).strict();
 const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
 const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
 /** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */
@@ -73,7 +76,9 @@ const CombatAttackRequestSchema = z.object({
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
   knockOut: z.boolean().optional(),
-  weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional() }).strict().optional(),
+  weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict().optional(),
+  weapon: weapon.optional(),
+  reaction: z.literal(true).optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -215,6 +220,7 @@ export const CombatEventSchema = z.object({
     traits: traits.optional(),
   }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
+  weapon: weapon.optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),

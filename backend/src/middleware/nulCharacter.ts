@@ -16,7 +16,7 @@
 
 import { promises as fs } from 'fs';
 import type { NextFunction, Request, Response } from 'express';
-import { holdsNulCharacter, NUL_REFUSAL } from '../validators/nulCharacter';
+import { NUL_REFUSAL, unstorableTextRefusal } from '../validators/nulCharacter';
 import logger from '../utils/logger';
 
 /**
@@ -60,14 +60,14 @@ function bodyToCheck(req: Request): unknown {
 }
 
 export async function refuseNulCharacters(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const held =
-    req.originalUrl.includes('%00') || holdsNulCharacter(bodyToCheck(req)) || holdsNulCharacter(req.file?.originalname);
-  if (!held) {
+  // A lone surrogate (validators/nulCharacter.ts) is refused as U+0000 is; an address cannot carry one (percent-decoding gives U+FFFD).
+  const refusal = req.originalUrl.includes('%00') ? NUL_REFUSAL : unstorableTextRefusal(bodyToCheck(req)) ?? unstorableTextRefusal(req.file?.originalname);
+  if (!refusal) {
     next();
     return;
   }
   if (req.file?.path) {
     await fs.rm(req.file.path, { force: true }).catch((err: unknown) => logger.warn('Could not remove a refused upload', { err }));
   }
-  res.status(400).json({ error: 'Validation Error', message: NUL_REFUSAL });
+  res.status(400).json({ error: 'Validation Error', message: refusal });
 }
