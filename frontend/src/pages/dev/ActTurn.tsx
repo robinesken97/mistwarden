@@ -50,7 +50,8 @@ const SHEET = {
   level: 5, proficiencyBonus: 3, speed: 30,
   stats: { strength: { score: 16 }, dexterity: { score: 12 } },
   skills: { athletics: { proficient: true } },
-  attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }],
+  // ?flat: a fixed damage too (Unarmed Strike), ?flat=plain: with its type's symbol left out of the second line, the picture to choose with.
+  attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }, ...(new URLSearchParams(window.location.search).has('flat') ? [{ name: 'Unarmed Strike', attackBonus: 5, range: 5, damageRoll: '5', damageType: 'bludgeoning' }] : [])],
 } as unknown as FifthEditionCharacterData;
 
 const effect = (id: string, name: string, extra: Partial<EffectView>): EffectView => ({
@@ -113,6 +114,7 @@ export default function ActTurn() {
         <div className="grid items-start gap-6 min-[820px]:grid-cols-2 min-[1440px]:grid-cols-3">
           {/* The sheet's column (SHEET_COLUMN) */}
           <div className={`${card} ${SHEET_COLUMN}`} data-act="turn">
+            {new URLSearchParams(window.location.search).get('flat') === 'plain' && <style>{'[data-act="turn"] [data-attack-entry]:last-of-type .text-ink-secondary svg { display: none; }'}</style>}
             <AttacksList attacks={SHEET.attacks ?? []} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />
           </div>
           <div className="flex flex-col gap-6">

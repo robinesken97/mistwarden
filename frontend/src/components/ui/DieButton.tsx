@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import type { StateIconGlyph } from '@/components/campaign/map/stateIconData';
 import { cn } from '@/utils/cn';
 import { dieForExpression, formatFormula, type DieFace } from '@/utils/rollFormula';
@@ -36,6 +36,8 @@ interface DieButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, '
   mode?: 'adv' | 'dis';
   /** A die with no solid (d100): its words in the same square, centred on their capitals, instead of the glyph. */
   text?: string;
+  /** A fixed damage rolls no die: this symbol (its damage type's) in the same square, instead of a die. */
+  symbol?: ReactNode;
 }
 
 const MODE_WORDS = { adv: 'with advantage', dis: 'with disadvantage' } as const;
@@ -45,9 +47,9 @@ const MODE_WORDS = { adv: 'with advantage', dis: 'with disadvantage' } as const;
  * in outline, 44 px, left of the formula. Pressing it rolls, as the entry's own roll control does. Draws nothing for a
  * formula without dice. Anything else a roll control carries (role, the sheet's roll attributes) is passed on.
  */
-export function DieButton({ expression, mode, text, className, ...props }: DieButtonProps) {
+export function DieButton({ expression, mode, text, symbol, className, ...props }: DieButtonProps) {
   const face = dieForExpression(expression);
-  if (face === null && text === undefined) return null;
+  if (face === null && text === undefined && symbol === undefined) return null;
   const two = text === undefined && mode !== undefined && face === 20;
   return (
     <button
@@ -63,6 +65,8 @@ export function DieButton({ expression, mode, text, className, ...props }: DieBu
     >
       {text !== undefined
         ? <span className="[text-box:trim-both_cap_alphabetic]">{text}</span>
+        : face === null
+        ? symbol
         : two
         ? <><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /></>
         : <GlyphIcon glyph={DIE_GLYPHS[face as DieFace]} size={28} strokeWidth={1.5} />}
