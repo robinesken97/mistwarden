@@ -17,7 +17,7 @@
  */
 
 import { useState } from 'react';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import api from '@/services/api';
@@ -162,10 +162,10 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         </>
       }
     >
+      <ModalLead>Markdown files from the book. Creatures, spells, items and options are found in them.</ModalLead>
       <div className="flex flex-col gap-4">
-        <p className="-mt-2 text-sm text-ink-muted">Markdown files from the book. Creatures, spells, items and options are found in them.</p>
-        <label className="flex flex-col gap-1.5 text-sm text-ink-muted">
-          Files
+        <label className="flex flex-col gap-u12 text-sm text-ink-muted">
+          <span className="[text-box:trim-both_cap_alphabetic]">Files</span>
           <span className="relative flex min-h-11 items-center justify-between gap-3 rounded-ui border border-ink-muted/30 bg-canvas px-3 text-ink focus-within:ring-2 focus-within:ring-brand">
             <span className="truncate">{files.length === 0 ? 'No files chosen' : files.length === 1 ? files[0].name : `${files.length} files chosen`}</span>
             <span className="shrink-0 text-brand-ink">Choose</span>
