@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a form's hit points on the map)
+- A character in a form (Wild Shape, Polymorph) shows the form's hit points on its token's bar, in the bar's numbers and in the DM's party overview, live and after a reload, its temporary hit points after them; once the form ends, its own again. A player who is sent the character's hit points is sent the form's two numbers beside them, nothing of what the form is.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 
