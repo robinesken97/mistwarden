@@ -131,7 +131,7 @@ describe('typing damage or healing into the field of a row', () => {
   const type = (input: HTMLInputElement, text: string, key = 'Enter') => {
     fireEvent.change(input, { target: { value: text } });
     if (key) fireEvent.keyDown(input, { key });
-    if (key === 'Enter' || key === 'Escape') fireEvent.blur(input);
+    if (key === 'Escape') fireEvent.blur(input);
   };
 
   it('says what it takes in its name and its tooltip', async () => {
@@ -153,35 +153,33 @@ describe('typing damage or healing into the field of a row', () => {
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta });
   });
 
-  it.each([['−', -8], ['+', 8]] as const)('applies a number typed without a sign and then %s as that amount, and empties the field', async (sign, delta) => {
-    const input = await field();
-    fireEvent.change(input, { target: { value: '8' } });
-    const button = screen.getByTitle(sign === '−' ? '−1 HP' : '+1 HP');
-    // The press keeps the focus in the field (its default is prevented), so no blur commits the 8 as the new hit points first.
-    expect(fireEvent.mouseDown(button)).toBe(false);
-    fireEvent.click(button);
+  const applyButton = () => screen.getByRole('button', { name: /^(Apply to|(Set|Damage|Heal) \d+ for) Aria$/ });
 
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledTimes(1);
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta });
-    expect(input.value).toBe('');
+  it.each([['20', 'Set', { current: 20 }], ['-8', 'Damage', { delta: -8 }], ['+5', 'Heal', { delta: 5 }]])('says what %s will do on the button (%s) and does it only on its press', async (typed, word, sent) => {
+    const input = await field();
+    expect(applyButton()).toBeDisabled();
+    expect(applyButton()).toHaveTextContent('Apply');
+    type(input, typed, '');
+    fireEvent.blur(input);
+    expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
+    expect(input.value).toBe(typed);
+
+    expect(applyButton()).toHaveTextContent(word);
+    fireEvent.click(applyButton());
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', ...sent });
+    expect(applyButton()).toBeDisabled();
   });
 
-  it('still commits after a press let go off the button', async () => {
+  it.each([['−1 HP', '-8', -8], ['+1 HP', '+8', 8]])('gives a typed number its sign by the press on %s, and applies nothing yet', async (title, text, delta) => {
     const input = await field();
-    fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.pointerDown(screen.getByTitle('+1 HP'));
-    fireEvent.mouseDown(screen.getByTitle('+1 HP'));
-    type(input, '-8');
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -8 });
-  });
-
-  it('commits what is typed when the chevron closes the row (an iPad sends no blur for the tap)', async () => {
-    const input = await field();
-    input.focus();
-    fireEvent.change(input, { target: { value: '-8' } });
-    fireEvent.click(screen.getByRole('button', { name: /close hit points of Aria/i }));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -8 });
-    expect(screen.queryByLabelText(/^Hit points of Aria/)).toBeNull();
+    type(input, '8', '');
+    // The press keeps the focus, and a finger's keyboard, in the field.
+    expect(fireEvent.mouseDown(screen.getByTitle(title))).toBe(false);
+    fireEvent.click(screen.getByTitle(title));
+    expect(input.value).toBe(text);
+    expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
+    fireEvent.click(applyButton());
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta });
   });
 
   it('steps one point with nothing typed', async () => {

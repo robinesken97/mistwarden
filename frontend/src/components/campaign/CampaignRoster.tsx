@@ -658,12 +658,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   // The figure's column: one x and one width in every row of the card, for all figures and the crit pill alike (a row's bar and stepper never give way to it).
   const toggle = {
     ...OWN_EVENTS,
-    onClick: (e: SyntheticEvent) => {
-      e.stopPropagation();
-      // Safari on an iPad leaves the focus in the field when a button is tapped, and a field that goes sends no blur: commit what is typed first.
-      if (open && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
-      env.onToggleOpened(character.id);
-    },
+    onClick: (e: SyntheticEvent) => { e.stopPropagation(); env.onToggleOpened(character.id); },
     'aria-expanded': open,
     'aria-controls': panelId,
   };

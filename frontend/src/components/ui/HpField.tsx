@@ -4,6 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { hpBarSpans } from '@/utils/hpBar';
 import { TEMP_HP_FILL } from '@/utils/tokenColours';
@@ -20,8 +21,9 @@ interface HpStepperProps {
   onStep: (delta: -1 | 1) => void;
   /**
    * Any amount, signed: −8 is 8 damage, +5 is 5 healing (the server takes temporary points first and stops healing at the maximum).
-   * Given, the field takes a sign ("-8", "−8", "+5"), and a number typed without one, then − or +, is that amount of damage or healing
-   * instead of one step. Not given, the field is digits only and − and + step one point, as they do for a token, whose damage
+   * Given, the field takes a sign ("-8", "−8", "+5") and a button right of + applies what is typed and says what that is: Set, Damage
+   * or Heal. Only that button or Enter changes anything; − and + give a typed number its sign, and step one point with nothing typed.
+   * Not given, the field is digits only and commits on leaving it, as for a token, whose damage
    * has a type and its resistances in `HitPointsControl` right under it.
    */
   onAmount?: (amount: number) => void;
@@ -33,7 +35,7 @@ const STEP =
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
 /**
- * Enter or leaving the field sets the typed number (0 to the maximum),
+ * Without `onAmount`: Enter or leaving the field sets the typed number (0 to the maximum),
  * Escape keeps the hit points. Only a whole number: a phone's number pad has
  * no minus key, so − and + beside it do the steps. While the field has the
  * focus, an update from the table does not overwrite what is typed.
@@ -45,39 +47,35 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
   const typed = draft ?? '';
   // With `onAmount`, typed text stands alone in the field: a typed "+5" would read as the temporary points beside it.
   const alone = Boolean(onAmount) && typed !== '';
-  const signed = /^[+\-−]\d+$/.test(typed);
-  /** The typed text as an amount (−8 damage, +5 healing), or null when it is no amount. */
-  const amountOf = (sign: 1 | -1): number | null => {
-    if (!onAmount || !/^[+\-−]?\d+$/.test(typed)) return null;
-    const magnitude = Number.parseInt(typed.replace(/^[+\-−]/, ''), 10);
-    const amount = signed ? (typed[0] === '+' ? magnitude : -magnitude) : sign * magnitude;
-    return amount === 0 ? null : amount;
+  const sign = /^[+\-−]/.exec(typed)?.[0];
+  const magnitude = Number.parseInt(typed.replace(/^[+\-−]/, ''), 10);
+  // What the button would do with the typed text; nothing for an empty field, a lone sign, ±0 and the hit points as they are.
+  const action = !Number.isFinite(magnitude) ? null
+    : !sign ? (Math.min(max, magnitude) === current ? null : 'Set')
+    : magnitude === 0 ? null : sign === '+' ? 'Heal' : 'Damage';
+  const run = (what: typeof action) => {
+    if (what === 'Set') onSet(Math.min(max, magnitude));
+    else if (what) onAmount?.(what === 'Heal' ? magnitude : -magnitude);
   };
-  const commit = () => {
+  const leave = () => {
+    // With the button, a number waits in the field until it is applied: leaving it changes nothing.
+    if (onAmount && !keep.current) { if (typed === '') setDraft(null); return; }
     setDraft(null);
-    if (keep.current || draft === null || draft === '') { keep.current = false; return; }
-    if (signed) {
-      const amount = amountOf(1);
-      if (amount !== null) onAmount?.(amount);
-      return;
-    }
-    const value = Math.min(max, Math.max(0, Number.parseInt(draft, 10)));
-    if (Number.isFinite(value) && value !== current) onSet(value);
+    if (!keep.current) run(action);
+    keep.current = false;
   };
-  const press = (sign: 1 | -1) => {
-    if (!onAmount || typed === '') { onStep(sign === 1 ? 1 : -1); return; }
-    // A number is typed: it is the amount, in the button's direction when it has no sign of its own. A lone sign or a 0 does nothing.
-    setDraft(document.activeElement === field.current ? '' : null);
-    const amount = amountOf(sign);
-    if (amount !== null) onAmount(amount);
+  const apply = () => { run(action); setDraft(document.activeElement === field.current ? '' : null); };
+  const press = (step: 1 | -1) => {
+    if (!onAmount || typed === '') { onStep(step); return; }
+    setDraft(`${step === 1 ? '+' : '-'}${typed.replace(/^[+\-−]/, '')}`);
   };
-  // With `onAmount` a press on − or + keeps the field's focus: no blur commits the typed number before the press applies it.
+  // With `onAmount` a press on a button beside the field leaves the focus, and a finger's keyboard, where it is.
   const hold = onAmount ? { onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } : {};
   const shown = draft ?? String(current);
-  return (
+  const stepper = (
     <div
       className={cn(
-        'flex h-9 pointer-coarse:h-11 w-full items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
+        'flex h-9 pointer-coarse:h-11 w-full min-w-0 items-stretch overflow-hidden rounded-[10px] border border-ink/15 bg-ink/5',
         'transition-colors focus-within:border-brand',
         className,
       )}
@@ -97,14 +95,14 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
           value={shown}
           // Empty on focus, the current value as placeholder: WebKit puts a tap's caret inside a selected value.
           placeholder={String(current)}
-          onFocus={() => setDraft('')}
+          onFocus={() => setDraft((held) => (onAmount ? held : null) ?? '')}
           onChange={(e) => {
             const sign = onAmount ? (/^\s*([+\-−])/.exec(e.target.value)?.[1] ?? '') : '';
             setDraft(sign + e.target.value.replace(/[^0-9]/g, '').slice(0, 5));
           }}
-          onBlur={commit}
+          onBlur={leave}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Enter') { if (onAmount) apply(); else e.currentTarget.blur(); }
             if (e.key === 'Escape') { keep.current = true; e.currentTarget.blur(); }
           }}
           style={{ width: `${Math.max(1, (shown || String(current)).length) + 0.5}ch` }}
@@ -118,6 +116,16 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
         className={cn(STEP, 'w-11 border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
+    </div>
+  );
+  if (!onAmount) return stepper;
+  return (
+    <div className="flex items-center gap-2">
+      {stepper}
+      <Button type="button" variant={action ? 'soft-accent' : 'soft'} disabled={!action} className="w-20 shrink-0 px-0" onClick={apply} {...hold}
+        aria-label={action ? `${action} ${magnitude} for ${label}` : `Apply to ${label}`}>
+        {action ?? 'Apply'}
+      </Button>
     </div>
   );
 }
