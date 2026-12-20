@@ -23,6 +23,7 @@ import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
 import { PanelHeader } from './PanelHeader';
+import { CLOSE_BUTTON } from './Modal';
 
 export interface SlideOverProps {
   open: boolean;
@@ -231,30 +232,21 @@ export function SlideOverTitle({ children, ...rest }: HTMLAttributes<HTMLHeading
 }
 
 export interface SlideOverCloseProps {
-  /** The button's look; each panel keeps the one it had. */
+  /** Placing the X in the head (a margin); its look is the dialogs' X (CLOSE_BUTTON). */
   className?: string;
-  /** The X icon's size and colour. Default 'w-5 h-5'. */
-  iconClassName?: string;
   /** Hover text. */
   title?: string;
 }
 
 /**
- * The panel's X button, named "Close". On a touch screen it is at least 44 by
- * 44 px with its icon centred, as <Button iconOnly> is; with a mouse it keeps
- * the size the panel's own look gives it.
+ * The panel's X button, named "Close": the dialogs' X (ui/Modal CLOSE_BUTTON), a 44 px box on the head's right padding edge
+ * whose small hover fill and keyboard ring stay at least 8 px from the panel's edge. The head must have 16 px of right padding.
  */
-export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: SlideOverCloseProps) {
+export function SlideOverClose({ className, title }: SlideOverCloseProps) {
   const { close } = useSlideOver('SlideOverClose');
   return (
-    <button
-      type="button"
-      onClick={close}
-      className={cn('touch-target pointer-coarse:[&>svg]:mx-auto', className)}
-      title={title}
-      aria-label="Close"
-    >
-      <X className={iconClassName} aria-hidden="true" />
+    <button type="button" onClick={close} className={cn(CLOSE_BUTTON, className)} title={title} aria-label="Close">
+      <X className="size-[1.125rem]" aria-hidden="true" />
     </button>
   );
 }
@@ -291,15 +283,18 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
  * 21 px over a line about it, the count 10 px beside the title, and the X
  * framed (PanelHeader's tall header). The Scenes and Documents panels draw
- * the same header.
+ * the same header. Outside the tab, `icon` gives the panel the same tile before
+ * its title, the X as before.
  */
-export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
+export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
     return (
       <CollapsibleHeader>
         <PanelHeader
+          // The tab strip under it carries the head's line.
+          rule={false}
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}
@@ -321,6 +316,8 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
     <PanelHeader
       title={title}
       titleId={titleId}
+      // The panel's own icon in the TitleTile before the title, as the tabbed head's (Robin 18.12.).
+      icon={icon}
       count={count}
       countLabel={countLabel}
       actions={

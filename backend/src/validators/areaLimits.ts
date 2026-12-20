@@ -46,8 +46,9 @@ export type AreaKind = (typeof AREA_KINDS)[number];
  * When an area's dice are dealt (services/areaZones.ts):
  * - `enter`: on entering it and at the start of a turn inside (Cloudkill, Spirit Guardians);
  * - `moved`: for every 5 feet a creature travels inside it, counted along its path (Spike Growth);
- * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square, and to one it is rammed
- *   into as it is moved (Flaming Sphere).
+ * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square (the one its anchor lies in: the area
+ *   stands in a square, drawn as the square's sphere with its reach round it, utils/areaGeometry.ts turnEndStand), and to one it is
+ *   rammed into as it is moved (Flaming Sphere).
  */
 export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd'] as const;
 export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];

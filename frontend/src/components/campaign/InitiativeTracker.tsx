@@ -32,6 +32,7 @@ import {
   ArrowDown,
   Ellipsis,
   ScrollText,
+  UserPlus,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
 import { HitPointsControl } from './tokenCard/HitPointsForm';
@@ -39,6 +40,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { TURN_CARDS_OPEN, type TurnPassAnswer } from '@/services/socket';
 import { useToast } from '@/contexts/ToastContext';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -47,7 +49,7 @@ import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
@@ -72,6 +74,7 @@ import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { playedGameSystem } from '@/constants/game-systems';
 import FramedPicture from '@/components/assets/FramedPicture';
+import CombatantPicture, { combatantDown } from './CombatantPicture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -114,7 +117,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
   const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
 
   return (
-    <Modal open={open} onClose={onClose} title="Add Combatant" size="sm">
+    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add Combatant" size="sm">
       <div className="row-list -mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
@@ -169,9 +172,6 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
 const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 [.finger-controls_&]:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
-
-/** Whose turn it is: the picture's own 2 px border turns the map's turn gold (Robin 19.12.), one ring the size of every row's, drawn over the picture so a downed fighter's dimmed picture leaves it at full strength. */
-const TURN_RING = 'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:border-2 after:border-warning-ink';
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down' | 'menu';
@@ -294,7 +294,7 @@ function CombatantRow({
   const name = tokenDisplayName(entry);
   const scrollInPadding = /(^|\s)\S{1,9}$/.test(name);
   // From the hit points this viewer sees, else from what the server says in their place.
-  const down = entry.hp ? entry.hp.current <= 0 : entry.down === true;
+  const down = combatantDown(entry);
   // A finger held on the row opens its menu, as a right-click does; the grip
   // and an input being typed in never long-press.
   const longPress = useLongPress((at) => onOpenMenu(entry.tokenId, at.clientX, at.clientY, false));
@@ -452,24 +452,7 @@ function CombatantRow({
         {grip}
         {/* Token image. */}
         <div className="relative shrink-0">
-          {entry.imageUrl ? (
-            // A flex box, so the picture (an inline <img>) leaves no line-height gap under it: the ring is a circle round the picture.
-            <span className={cn('flex rounded-full', isActive && TURN_RING)}>
-              <FramedPicture
-                src={entry.imageUrl}
-                alt={entry.name}
-                // A picture is a drag of its own to a browser: on a touch screen
-                // only the grip drags.
-                draggable={coarsePointer ? false : undefined}
-                className={`w-8 h-8 rounded-full object-cover shrink-0 border-2 border-moss-green/20${down ? ' opacity-50' : ''}`}
-              />
-            </span>
-          ) : (
-            // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is the box's border.
-            <div className={cn('rounded-full border-2 border-transparent', isActive && TURN_RING)}>
-              <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={down ? 'w-7 h-7 opacity-50' : 'w-7 h-7'} />
-            </div>
-          )}
+          <CombatantPicture entry={entry} token={token} active={isActive} down={down} coarsePointer={coarsePointer} />
           {/* With a mouse, the GM's Up and Down buttons cover the picture while
               a button in the row has the keyboard's focus, so they take no room
               and nothing moves when they show. A mouse click gives a button no
@@ -499,7 +482,7 @@ function CombatantRow({
           data-combatant-name={entry.tokenId}
           title="Open the stat block"
           onClick={onOpenStatBlock}
-          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
               take the next line instead, as the padding would break that word in a narrow rail. */}
@@ -522,7 +505,7 @@ function CombatantRow({
             const rect = e.currentTarget.getBoundingClientRect();
             onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
           }}
-          className={`block max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
+          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
         >
           {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
           <span className={`block ${NAME_TRIM}`}>{name}</span>
@@ -631,6 +614,9 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   // or no answer in time, gives the button back.
   const [endingTurnId, setEndingTurnId] = useState<string | null>(null);
   const [showNextRoundConfirm, setShowNextRoundConfirm] = useState(false);
+  // A pass the server refused while a reaction card of the turn is open (TURN_CARDS_OPEN): which one, and the turn it named, to
+  // send again with skipCards once the GM confirms. The refused turn, so a turn that passed meanwhile is not the one ended.
+  const [skipCardsFor, setSkipCardsFor] = useState<{ pass: 'next' | 'nextRound'; turnId?: string } | null>(null);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -837,10 +823,15 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     setSurprisePick(null);
   }, [socket, surprisePick]);
 
+  /** Ask the GM to skip the turn's open reaction cards where the server refused the pass for them. */
+  const askToSkipCards = useCallback((pass: 'next' | 'nextRound', turnId: string | undefined) => (answer: TurnPassAnswer | undefined) => {
+    if (answer && !answer.ok && answer.error === TURN_CARDS_OPEN) setSkipCardsFor({ pass, turnId });
+  }, []);
+
   const handleNext = useCallback(() => {
     if (!socket) return;
-    socket.emitInitiativeNext(combatState.turnId);
-  }, [socket, combatState.turnId]);
+    void socket.emitInitiativeNext(combatState.turnId)?.then(askToSkipCards('next', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
 
   // Next round passes the turns left in this round (their hooks and clocks run): how many, for the confirmation.
   const currentIndex = combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId);
@@ -849,14 +840,22 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const handleNextRound = useCallback(() => {
     if (!socket) return;
     if (turnsLeft > 0) { setShowNextRoundConfirm(true); return; }
-    socket.emitInitiativeNextRound(combatState.turnId);
-  }, [socket, combatState.turnId, turnsLeft]);
+    void socket.emitInitiativeNextRound(combatState.turnId)?.then(askToSkipCards('nextRound', combatState.turnId));
+  }, [socket, combatState.turnId, turnsLeft, askToSkipCards]);
 
   const handleNextRoundConfirmed = useCallback(() => {
     setShowNextRoundConfirm(false);
     if (!socket) return;
-    socket.emitInitiativeNextRound(combatState.turnId);
-  }, [socket, combatState.turnId]);
+    void socket.emitInitiativeNextRound(combatState.turnId)?.then(askToSkipCards('nextRound', combatState.turnId));
+  }, [socket, combatState.turnId, askToSkipCards]);
+
+  const handleSkipCardsConfirmed = useCallback(() => {
+    const refused = skipCardsFor;
+    setSkipCardsFor(null);
+    if (!socket || !refused) return;
+    if (refused.pass === 'next') void socket.emitInitiativeNext(refused.turnId, true);
+    else void socket.emitInitiativeNextRound(refused.turnId, true);
+  }, [socket, skipCardsFor]);
 
   const handleEnd = useCallback(() => {
     if (!socket) return;
@@ -1223,6 +1222,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         open={surprisePick !== null}
         onClose={() => setSurprisePick(null)}
         title="Start Combat"
+        icon={Swords}
         size="sm"
         footer={(
           <>
@@ -1231,12 +1231,17 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
           </>
         )}
       >
-        <Hint>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</Hint>
+        <ModalLead>A surprised creature cannot move or act on its first turn, and cannot take reactions until that turn ends.</ModalLead>
         <RowGroup as="div">
           {combatState.combatants.map((c) => (
             <Row
               key={c.tokenId}
-              title={tokenDisplayName(c)}
+              // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
+              lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
+              title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
+              pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
+              // The dimmed picture says why, as the list's second line does.
+              line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
               trailing={(
                 <OnOff
                   label={`${tokenDisplayName(c)} surprised`}
@@ -1263,6 +1268,17 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         variant="warning"
         onConfirm={handleNextRoundConfirmed}
         onCancel={() => setShowNextRoundConfirm(false)}
+      />
+
+      {/* A reaction card of the turn is open: the reaction would land in the next turn, so the GM skips it to pass (GM only: the server asks only the GM, and honours skipCards only from the GM) */}
+      <ConfirmDialog
+        isOpen={skipCardsFor !== null}
+        title="Reactions open"
+        message="Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on."
+        confirmLabel="Skip and pass"
+        variant="warning"
+        onConfirm={handleSkipCardsConfirmed}
+        onCancel={() => setSkipCardsFor(null)}
       />
 
       {/* End combat confirmation */}

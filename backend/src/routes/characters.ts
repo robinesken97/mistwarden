@@ -7,7 +7,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { ChoiceChangeSchema, ChoicesQuerySchema } from '../validators/characterChoices';
+import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
@@ -1007,15 +1007,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
 
     // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts). One
-    // that moved to another spell or was cast again ends those of the spell it held before. The effects of the new cast are applied
-    // after the sheet is saved (a script that applies them first loses them).
+    // that moved to another spell or was cast again ends those of the spell it held before. The effects of a cast made through a combat
+    // event are on before the sheet is saved (the client sends the request first): effectsOfConcentration leaves those of the cast this
+    // save belongs to. A script that applies an effect first by hand loses it, as before.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
       const campaignId = updatedCharacter.campaignId;
       const concentrating = (sheet: unknown) => !!(sheet as { concentration?: unknown } | null)?.concentration;
       const moved = concentrationChange(character.data, sheetData);
       if (concentrating(character.data) && (!concentrating(sheetData) || moved)) {
         const ended: EndedRow[] = [];
-        const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data) } } : { campaignId, concentrationOf: id };
+        const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data, sheetData) } } : { campaignId, concentrationOf: id };
         await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
         await clearEffectConditions(ended);
       }
@@ -1189,12 +1190,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    // A death save counted by hand on the pips, on the character's own turn, is that turn's save: the prompt goes.
+    // A death save counted by hand on the pips, on the character's own turn, is that turn's save (or the one owed from a turn Next Round passed over): the prompt goes.
     if (data !== undefined && updatedCharacter.campaignId && updatedCharacter.gameSystem === 'FIFTH_EDITION') {
       const counts = (sheet: unknown) => (sheet as { deathSaves?: DeathSaves } | null)?.deathSaves;
       const [was, now] = [counts(character.data), counts(updatedCharacter.data)];
       const added = (now?.successes ?? 0) > (was?.successes ?? 0) || (now?.failures ?? 0) > (was?.failures ?? 0);
-      if (added && markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) === 'marked') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
+      const marked = added ? markDeathSaveRolled(updatedCharacter.campaignId, updatedCharacter.id) : 'notTurn';
+      if (marked === 'marked' || marked === 'owed') campaignsWithChangedTokens.add(updatedCharacter.campaignId);
     }
 
     // A combatant bound to this character shows the token's picture, which
@@ -1481,18 +1483,20 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 
 /**
  * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
- *   | { action: 'swap', feature, out, option, detail? }
+ *   | { action: 'swap', feature, out, option, detail? } | { action: 'learn', feature, option, spellId } | { action: 'forget', feature, option, spell }
+ *   | { changes: [...] }: a picker's whole draft, these changes of one choice made in order and written as one, or (one refused) none.
  * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
  * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
  * is written as a feature entry the effect engine reads. Answers the character, the choice as it now stands, and for a
- * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it).
+ * pick the spells the option lets the character learn (`learn`, as the level-up's spell step reads it). `learn` writes one
+ * such spell (a library spell the campaign shows, by id) into the sheet's spells and onto the pick; `forget` takes one back.
  * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
-    const parsed = ChoiceChangeSchema.safeParse(req.body ?? {});
-    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick' or 'swap'), feature and option are required; a swap names out too" });
+    const parsed = ChoiceRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const outcome = await changeChoice(req.params.id, parsed.data);

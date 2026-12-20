@@ -85,11 +85,12 @@ function parts(entry: HTMLElement) {
   const [ring, left, right] = [...entry.children] as HTMLElement[];
   const line = (n: string) => left.querySelector(`[data-dice-line="${n}"]`) as HTMLElement;
   const [name, what, expr] = [line('name'), line('what'), line('expr')];
-  // The dice row's chips (the row holds the formula as well in layout b).
-  const dice = left.querySelector(':scope > div:not([data-dice-line]):not([data-dice-terms]) > div') as HTMLElement;
+  // The dice row (DieBox's DieRow, the last two boxes kept together in a span of their own) and its boxes.
+  const dice = left.querySelector('[data-die-row]') as HTMLElement;
+  const boxes = [...(dice?.querySelectorAll<HTMLElement>('.h-5') ?? [])];
   const chips = left.querySelector('[data-dice-terms]') as HTMLElement | null;
   const total = right.firstElementChild as HTMLElement;
-  return { ring, name, what, expr, dice, chips, crit: chips?.firstElementChild as HTMLElement | undefined, right, total };
+  return { ring, name, what, expr, dice, boxes, chips, crit: chips?.firstElementChild as HTMLElement | undefined, right, total };
 }
 
 it('names the kind in its colour, then the label, and the time after the name, with no box or edge', () => {
@@ -117,11 +118,15 @@ it('reads an old row\'s kind and label off its purpose', () => {
   expect(what).toHaveTextContent('Save Dexterity');
 });
 
-it('shows both d20s of an advantage roll, the dropped one struck, with the mode pill and 1d20 as the expression', () => {
+it('shows both d20s of an advantage roll, the dropped one struck, with the mode mark and 1d20 as the expression', () => {
   const entry = renderDense(advantage([17, 6], 17));
-  const { what, expr, dice } = parts(entry);
-  expect(within(what).getByText('Advantage').className).toContain('text-success-ink');
-  const [kept, dropped] = [...dice.children] as HTMLElement[];
+  const { what, expr, boxes } = parts(entry);
+  // The mode is the big arrow alone in the success ink (Robin 19.12., B21 "B"), its name for a screen reader and in a tooltip; no pill, no word.
+  const mark = what.querySelector('[data-dice-mode="advantage"]')!;
+  expect(mark.className).toContain('text-success-ink');
+  expect(mark).toHaveTextContent('');
+  expect(mark.querySelector('svg[aria-label="Advantage"]')).not.toBeNull();
+  const [kept, dropped] = boxes;
   expect(kept).toHaveTextContent('17');
   expect(kept.className).toContain('border-success');
   expect(dropped).toHaveTextContent('6 dropped');
@@ -145,7 +150,7 @@ it('puts a critical\'s word in a chip under the dice, by kind', () => {
 it('marks a secret roll with the Secret pill, yours or one the DM is shown', () => {
   const mine = renderDense(roll({ secret: true, characterName: null, purpose: 'Stealth' }));
   const badge = within(parts(mine).name).getByText('Secret').closest('[title]') as HTMLElement;
-  expect(badge).toHaveAttribute('title', 'Hidden from the other players — your DM can still see it');
+  expect(badge).toHaveAttribute('title', 'Hidden from the other players — your DM can still see it.');
   const theirs = renderDense(roll({ secret: true }), false, false);
   expect(within(parts(theirs).name).getByText('Secret').closest('[title]')).toHaveTextContent('Secret (DM view)');
 });
@@ -164,7 +169,7 @@ it("shows the placeholder where the roll has no real name, as a player's copy ne
 });
 
 it('writes the formula on its own line, then each die as a chip, the bonus in the formula only', () => {
-  const { expr, dice } = parts(renderDense(roll({
+  const { expr, boxes } = parts(renderDense(roll({
     expression: '1d8+1d6-2', result: 7, kind: 'damage', label: 'Longsword',
     breakdown: {
       expression: '1d8+1d6-2', formula: '5 + 4 - 2', total: 7,
@@ -176,13 +181,13 @@ it('writes the formula on its own line, then each die as a chip, the bonus in th
     },
   })));
   expect(expr).toHaveTextContent('1d8 + 1d6 - 2');
-  expect([...dice.children].map((c) => c.textContent)).toEqual(['5', '4']);
+  expect(boxes.map((c) => c.textContent)).toEqual(['5', '4']);
 });
 
 it('has the same formula on every layout, a phone included, and no bonus beside the dice', () => {
   for (const compact of [false, true]) {
     const entry = renderDense(roll(), true, false, compact);
-    expect((parts(entry).dice.firstElementChild as HTMLElement).className).toContain('h-6');
+    expect(parts(entry).boxes).toHaveLength(1);
     expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
     expect(parts(entry).dice).not.toHaveTextContent('+');
   }

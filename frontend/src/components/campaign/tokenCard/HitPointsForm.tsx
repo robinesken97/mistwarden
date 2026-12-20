@@ -373,7 +373,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             // The weapon's type, where it names one; the user may still change it.
             if (hit.type) pickType(hit.type);
             setPicking(false);
-            return `Using ${item.name}`;
+            return `Using ${item.name}.`;
           }}
         />
       )}

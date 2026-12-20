@@ -21,23 +21,24 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
-import OptionIcon from '@/components/campaign/OptionIcon';
+import OptionIcon, { choiceDisc } from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import Button from '@/components/ui/Button';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
-import { mappingName, type ChoiceView } from '@/utils/rules/effects';
+import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
 import { classPicture } from '@/utils/libraryRowContent';
+import { optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_ROWS, SHEET_TITLE, SHEET_TITLE_TEXT } from '../sheetStyle';
 import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
 import { ForetoldRolls, type SheetForetold } from './ForetoldRolls';
 import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
-import { ChoicePicker } from './ChoicePicker';
+import { ChoicePicker, LearnPicker } from './ChoicePicker';
 import { useLibraryReadable } from './LibraryLink';
 
 /** The ring of each origin (the character builder's origin colours): class and subclass blue, species green, background red, feat yellow, typed by hand grey. */
@@ -117,19 +118,28 @@ interface RowProps {
   onSetUses?: (index: number, name: string, used: number) => void;
   /** The choice this feature offers (a Fighting Style, the Invocations), with its Choose button. */
   choice?: ChoiceView;
-  onChoose?: (feature: string) => void;
+  /** The spells this feature, a picked option, lets the character pick (Pact of the Tome's cantrips), with its Choose button. */
+  learning?: FeatureLearning;
+  /** The row is a picked option with a symbol of its own (an invocation, a fighting style): the ring shows it in place of the class's. */
+  symbol?: DiscSymbol;
+  onChoose?: (feature: string, option?: string) => void;
 }
 
-/** "1 of 2 chosen": the line 2 part of a feature that offers a choice. */
+/** A picked option whose mapping lets the character pick spells: the choice it is a pick of, its id, and the server's count of them. */
+export interface FeatureLearning { choice: ChoiceView; option: string; name: string; learn: ChoiceLearnView }
+
+/** "1 of 2 chosen": the line 2 part of a feature that offers a choice, or of the spells a picked option lets the character pick. */
 const chosenPart = (c: ChoiceView) => `${c.picked.length} of ${c.count} chosen`;
+const learnedPart = (l: ChoiceLearnView) => `${l.spells.length} of ${l.count} chosen`;
 
 /** The Choose button of a choice that has picks to make; Change where all are made (a pick can be taken back). The soft button of the sheet's other row slots (Active Effects' End and Dispel): the row grows around its 44 px frame (rules §2). */
-function ChooseButton({ choice, onChoose }: { choice: ChoiceView; onChoose: (feature: string) => void }) {
-  const word = choice.open > 0 ? 'Choose' : 'Change';
-  return <Button type="button" variant="soft" className="w-full px-0!" aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}>{word}</Button>;
+function ChooseButton({ name, open, onClick }: { name: string; open: boolean; onClick: () => void }) {
+  const word = open ? 'Choose' : 'Change';
+  return <Button type="button" variant="soft" className="w-full px-0!" aria-label={`${word} ${name}`} onClick={onClick}>{word}</Button>;
 }
+const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <ChooseButton name={c.name} open={c.open > 0} onClick={() => onChoose(c.feature)} />;
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const pointer = parseFeaturePointer(feature.description);
@@ -151,15 +161,18 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
     </button>
   ) : <span aria-hidden="true" className="-my-2 h-11 w-8" />;
   // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
+  const chooser = !onChoose ? undefined
+    : choice ? { node: choiceButton(choice, onChoose), part: chosenPart(choice) }
+      : learning && { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) };
   const slots: RowSlot[] = [
-    ...(choice && onChoose ? [{ width: CHOOSE_SLOT, node: <ChooseButton choice={choice} onChoose={onChoose} /> }] : []),
+    ...(chooser ? [{ width: CHOOSE_SLOT, node: chooser.node }] : []),
     ...(pill ? [{ width: USES_SLOT, node: pill }] : []),
     { width: CHEVRON_SLOT, node: chevron },
   ];
   const level = feature.origin?.level;
-  const parts = [...(level ? [`Level ${level}`] : []), ...(choice && onChoose ? [chosenPart(choice)] : [])];
+  const parts = [...(level ? [`Level ${level}`] : []), ...(chooser ? [chooser.part] : [])];
   return (
-    <StaticLibraryRow symbol={<FeatureSymbol group={group} />} name={feature.name} parts={parts} slots={slots}
+    <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
         <BlockStack id={panelId} className={BODY}>
@@ -212,7 +225,7 @@ interface GroupsProps {
   onSetUses?: (index: number, name: string, used: number) => void;
   /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
   choices?: SheetChoices;
-  onChoose?: (feature: string) => void;
+  onChoose?: (feature: string, option?: string) => void;
 }
 
 /**
@@ -225,6 +238,36 @@ export function choiceOfFeature(list: readonly ChoiceView[], feature: FeatureEnt
   return same.find((c) => c.className === owner) ?? same[0];
 }
 
+/**
+ * The spells a feature row lets the character pick: the row is a picked option (its base name the option's: "Pact of the Tome")
+ * whose mapping has a `learn` the server counts.
+ */
+export function learningOfFeature(list: readonly ChoiceView[], feature: FeatureEntry): FeatureLearning | undefined {
+  const base = mappingName(feature.name);
+  for (const choice of list) {
+    const pick = choice.picked.find((p) => p.learn && mappingName(p.name) === base);
+    if (pick?.learn) return { choice, option: pick.option, name: pick.name, learn: pick.learn };
+  }
+  return undefined;
+}
+
+/**
+ * The own symbol of the option a feature row is: the row's base name is a pick's ("Fighting Style: Archery", "Agonizing Blast") of a choice
+ * the row is not itself; or the row is the choice of one with its one pick in its name ("Draconic Ancestry (Red)"). Needs the sheet's
+ * choices, so a reader without them sees the class's symbol.
+ */
+export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: FeatureEntry): DiscSymbol | undefined {
+  const base = mappingName(feature.name);
+  for (const choice of list) {
+    if (mappingName(choice.name) === base) continue;
+    const pick = choice.picked.find((p) => mappingName(p.name) === base);
+    if (pick) return optionSymbol(choice.feature, pick.option);
+  }
+  const named = /\(([^)]*)\)\s*$/.exec(feature.name)?.[1].trim().toLowerCase();
+  const own = named ? choiceOfFeature(list, feature) : undefined;
+  return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
+}
+
 export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, choices, onChoose }: GroupsProps) {
   return (
     <div>
@@ -235,7 +278,9 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
               <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses}
-                choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />
+                choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined}
+                learning={choices && onChoose ? learningOfFeature(choices.list, feature) : undefined}
+                symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />
             ))}
           </ul>
         </div>
@@ -249,8 +294,10 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
  * ghost pen (HeadButton) at the right for whoever may edit, a hairline under it, then the groups.
  */
 export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<GroupsProps, 'onChoose'> & { onEdit?: () => void }) {
-  const [picking, setPicking] = useState<string | null>(null);
-  const picked = choices?.list.find((c) => c.feature === picking);
+  // The choice being picked from; with `option`, the spells that picked option lets the character pick.
+  const [picking, setPicking] = useState<{ feature: string; option?: string } | null>(null);
+  const picked = choices?.list.find((c) => c.feature === picking?.feature);
+  const choose = (feature: string, option?: string) => setPicking({ feature, ...(option && { option }) });
   // A choice, with picks to make or made, that no feature row of the sheet carries (the class feature was never listed): its own row under the section's line, so it stays reachable.
   const orphans = useMemo(() => (choices?.list ?? []).filter((c) => (c.open > 0 || c.picked.length > 0) && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c))), [choices, groups]);
   return (
@@ -268,16 +315,18 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
           </div>
           <ul>
             {orphans.map((c) => (
-              <StaticLibraryRow key={c.feature} symbol={<OptionIcon kind="feat" name={c.name} ring={RING.Other} icon={Feather} />} name={c.name} parts={[chosenPart(c)]}
-                slots={[{ width: CHOOSE_SLOT, node: <ChooseButton choice={c} onChoose={setPicking} /> }, { width: CHEVRON_SLOT, node: <span aria-hidden="true" className="-my-2 h-11 w-8" /> }]} />
+              <StaticLibraryRow key={c.feature} symbol={<SymbolDisc {...choiceDisc(c.className, c.feature)} className="size-10" />} name={c.name} parts={[chosenPart(c)]}
+                slots={[{ width: CHOOSE_SLOT, node: choiceButton(c, choose) }, { width: CHEVRON_SLOT, node: <span aria-hidden="true" className="-my-2 h-11 w-8" /> }]} />
             ))}
           </ul>
         </div>
       )}
       {groups.length > 0
-        ? <FeatureGroups groups={groups} choices={choices} onChoose={choices ? setPicking : undefined} {...props} />
+        ? <FeatureGroups groups={groups} choices={choices} onChoose={choices ? choose : undefined} {...props} />
         : orphans.length === 0 && <p className="text-ink-muted">None recorded</p>}
-      {picked && choices && <ChoicePicker choice={picked} change={choices.change} onClose={() => setPicking(null)} />}
+      {picked && choices && (picking?.option
+        ? <LearnPicker choice={picked} option={picking.option} campaignId={props.campaignId} change={choices.change} onClose={() => setPicking(null)} />
+        : <ChoicePicker choice={picked} change={choices.change} campaignId={props.campaignId} onClose={() => setPicking(null)} />)}
     </section>
   );
 }

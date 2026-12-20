@@ -195,12 +195,14 @@ export function spellAoE(
   const { shape, sizeFt, widthFt } = area;
   const [hit] = damageParts(spell.damage);
   const type = hit?.type.toLowerCase();
+  // An instantaneous spell's dice are dealt by the cast: its area is a template and deals none to what walks in later or starts a turn there.
+  const instant = durationInBrief(spell.duration) === 'Instant';
   // A preset's dice replace the spell's first roll; a preset's null means the area deals none.
-  const dice = preset?.damage !== undefined
+  const dice = instant ? null : preset?.damage !== undefined
     ? preset.damage && { expression: preset.damage.dice, type: preset.damage.type as string }
     : hit && { expression: hit.expression, type: type ?? '' };
   // The library's "wisdom" is the rules' "wis".
-  const save = preset?.damage !== undefined ? preset.damage?.save ?? null : spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null;
+  const save = instant ? null : preset?.damage !== undefined ? preset.damage?.save ?? null : spell.saveAbility ? spell.saveAbility.slice(0, 3) as AbilityKey : null;
   return {
     config: shape === 'line' ? { shape, sizeFt, widthFt: widthFt ?? 5 } : { shape, sizeFt },
     element: spell.element !== 'none' ? spell.element : preset?.element ?? 'none',
@@ -249,6 +251,63 @@ export function withoutHigherLevels(description: string): string {
   return (at ? description.slice(0, at.index) : description).trimEnd();
 }
 
+/** The higher-level paragraph of a description (withoutHigherLevels' other half), without its heading and Markdown marks; null where it has none. */
+export function higherLevelsText(description: string | null | undefined): string | null {
+  const text = description ?? '';
+  const at = /[*_]*\s*(?:At Higher Levels|Using a Higher-Level Spell Slot|Cantrip Upgrade)\.?\s*[*_]*/.exec(text);
+  if (!at) return null;
+  const rest = text.slice(at.index + at[0].length).replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim();
+  return rest || null;
+}
+
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+
+/**
+ * Whether a sheet's own higher-levels line (the Upcast line, a cantrip's growth line) says everything the description's higher-level
+ * `paragraph` does, so the description may leave the paragraph out. It does when the line is the paragraph's own words, or when the
+ * paragraph states one change only (one sentence, nothing joined with "and", "or" or ";" after the SRD 5.1 lead-in "When you cast this
+ * spell using a spell slot of 4th level or higher,") and names the `amount` the line was parsed from ("1d6", "10", 1 dart: "one").
+ * Anything more (Hold Person's "within 30 feet of each other", Armor of Agathys' hit points and damage) keeps the paragraph.
+ */
+export function lineCoversHigherLevels(paragraph: string, line: string, amount: string | number | null): boolean {
+  const words = (text: string) => text.replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const said = words(paragraph);
+  if (!said) return true;
+  if (words(line).endsWith(said)) return true;
+  if (amount === null || amount === '') return false;
+  const change = said.replace(/^when you cast this spell using an? (?:spell )?slot of \w+ level or higher,\s*/, '');
+  const sentences = change.split(/[.!?](?:\s|$)/).filter((part) => part.trim());
+  // A cantrip's "levels 5 (2d10), 11 (3d10), and 17 (4d10)" is one change: its list and asides join nothing.
+  const joins = change.replace(/\([^)]*\)/g, '').replace(/\b\d+(?:st|nd|rd|th)?(?:\s*,\s*(?:and\s+)?\d+(?:st|nd|rd|th)?)+/g, 'n');
+  if (sentences.length !== 1 || /\b(?:and|or|also)\b|;/.test(joins)) return false;
+  const named = String(amount).toLowerCase();
+  const word = Object.entries(COUNT_WORDS).find(([, n]) => String(n) === named)?.[0];
+  return [named, word].some((form) => !!form && new RegExp(String.raw`(?<!\w)${form}(?!\w)`).test(change));
+}
+
+/**
+ * More creatures per slot level, read from a higher-level paragraph ("you can target one additional humanoid for each slot level above 2nd").
+ * The server's spell parser (spellMechanics.ts) has no field for it; this reads the words the SRD uses.
+ * shortcut: read from the text on the client; a parsed field replaces it once the server's parser has one.
+ */
+export function readTargetScaling(text: string | null | undefined): { per: number; kind: string } | null {
+  const match = /\b(one|two|three|\d+)\s+(?:additional|more)\s+([a-z]+?)s?\s+for\s+each\s+(?:spell\s+)?slot\s+levels?\s+above/i.exec(text ?? '');
+  if (!match) return null;
+  const per = COUNT_WORDS[match[1].toLowerCase()] ?? Number(match[1]);
+  return per > 0 ? { per, kind: match[2].toLowerCase() } : null;
+}
+
 /** Whether the spell is on this class's spell list ("Wizard", any case). A spell with no list recorded is on none: the lists come from the SRD seed and an import's Classes field. */
 export const spellOnClassList = (spell: Pick<SpellSummary, 'classes'>, className: string): boolean =>
   (spell.classes ?? []).some((c) => c.toLowerCase() === className.trim().toLowerCase());
+
+/**
+ * How many of `kind` a spell's own text (without its higher-level paragraph) starts with: "up to three creatures" (Bless) is 3, "a humanoid"
+ * (Hold Person) 1; null where the text says neither, so a count is never guessed.
+ */
+export function readTargetBase(text: string | null | undefined, kind: string): number | null {
+  if (!/^[a-z]+$/i.test(kind)) return null;
+  const upTo = new RegExp(String.raw`\bup\s+to\s+(one|two|three|four|five|six|\d+)\s+${kind}s?\b`, 'i').exec(text ?? '');
+  if (upTo) return COUNT_WORDS[upTo[1].toLowerCase()] ?? Number(upTo[1]);
+  return new RegExp(String.raw`\ban?\s+${kind}\b`, 'i').test(text ?? '') ? 1 : null;
+}

@@ -1148,7 +1148,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
     const tokenOnMap = { mapId: mapIdArg, tokenIds: z.array(z.string().min(1).max(100)).min(1).max(50).describe('Token ids (from list_tokens).') };
     table('start_combat', 'Begin combat with the combatants in the order: round 1, the first one acting.', {}, async (a) => (await post(`${c(a)}/initiative/start`)).state);
-    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins.', {}, async (a) => (await post(`${c(a)}/initiative/next`)).state);
+    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins. Refused while a reaction card of the turn is open, unless skipCards.', {
+      skipCards: z.boolean().optional().describe('Pass anyway: the open reaction cards of the turn close as Skip.'),
+    }, async (a) => (await post(`${c(a)}/initiative/next`, a.skipCards ? { skipCards: true } : undefined)).state);
     table('end_combat', 'End combat and clear the order.', {}, async (a) => (await post(`${c(a)}/initiative/end`)).state);
     table('add_to_initiative', 'Add tokens of one map to the order, unrolled, at the bottom.', tokenOnMap, async (a) => {
       let state: unknown;

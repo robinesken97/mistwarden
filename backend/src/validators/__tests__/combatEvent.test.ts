@@ -64,6 +64,19 @@ describe('CombatRequestSchema', () => {
     }).success).toBe(true);
   });
 
+  it('takes the weapon\'s name, an opportunity attack taken by hand and the two-handed grip; nothing else in their place', () => {
+    const longsword = { ...attackRequest, weapon: { name: 'Longsword' }, reaction: true, weaponAttack: { range: 5, properties: ['versatile (1d10)'], ability: 'str', twoHanded: true } };
+    expect(CombatRequestSchema.safeParse(longsword).success).toBe(true);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: '' } }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: ' \t ' } }).success).toBe(false);
+    const padded = CombatRequestSchema.parse({ ...attackRequest, weapon: { name: '  Longsword ' } });
+    expect(padded.kind === 'attack' && padded.weapon).toEqual({ name: 'Longsword' });
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: 'Longsword', damage: '1d8' } }).success).toBe(false);
+    // Only `true`: a request never says it is no reaction.
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, reaction: false }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, weaponAttack: { range: 5, twoHanded: 'yes' } }).success).toBe(false);
+  });
+
   it('bounds the display-only breakdown', () => {
     expect(CombatRequestSchema.safeParse({ ...attackRequest, breakdown: [{ kind: 'toHit', total: '+5', terms: [] }] }).success).toBe(true);
     expect(CombatRequestSchema.safeParse({ ...attackRequest, breakdown: [{ text: 'x'.repeat(9000) }] }).success).toBe(false);
@@ -86,6 +99,17 @@ describe('CombatEventSchema', () => {
     const parsed = CombatEventSchema.parse(event);
     expect(parsed.targets[0].critical).toBe(true);
     expect(parsed.targets[0].damage?.amount).toBe(14);
+  });
+
+  it('reads the weapon an attack was made with, and an event stored before events named one', () => {
+    const event = {
+      ...base, kind: 'attack', actor: fighter, against: { kind: 'ac' }, roll: { rollId: 'r1', total: 12, face: 7 },
+      targets: [{ creature: goblin, ac: 15, outcome: 'miss' }],
+    };
+    expect(CombatEventSchema.parse({ ...event, weapon: { name: 'Longsword' } }).weapon).toEqual({ name: 'Longsword' });
+    const old = CombatEventSchema.safeParse(event);
+    expect(old.success && old.data.weapon).toBeUndefined();
+    expect(CombatEventSchema.safeParse({ ...event, weapon: { name: 'Longsword', bonus: 1 } }).success).toBe(false);
   });
 
   it('reads a save for half that a resistance halves again, and a condition on a fail', () => {

@@ -21,12 +21,17 @@ export interface GlyphIconProps extends Omit<SVGProps<SVGSVGElement>, 'children'
   size?: number;
   /** The symbol's name when it stands alone: a tooltip and its accessible name. */
   label?: string;
+  /** The box as wide as the ink (the glyph's `ink`, if it has one): beside a word the pair then centres by ink, not by a box with air in it. */
+  trim?: boolean;
 }
 
-export default function GlyphIcon({ glyph, size = 16, label, strokeWidth = 1.6, className, ...rest }: GlyphIconProps) {
+export default function GlyphIcon({ glyph, size = 16, label, trim = false, strokeWidth = 1.6, className, ...rest }: GlyphIconProps) {
+  const ink = trim ? glyph.ink : undefined;
+  const left = ink ? ink[0] : glyph.x;
+  const width = ink ? ink[1] - ink[0] : 24;
   const svg = (
     <svg
-      viewBox={`${glyph.x} ${glyph.y} 24 24`}
+      viewBox={`${left} ${glyph.y} ${width} 24`}
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -36,15 +41,15 @@ export default function GlyphIcon({ glyph, size = 16, label, strokeWidth = 1.6, 
       className={cn('block shrink-0', className)}
       {...rest}
       // In rem, so a symbol grows with the text on a wide screen (the root font is 125 % from 1920 px).
-      style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, ...rest.style }}
+      style={{ width: `${(size * width) / 24 / 16}rem`, height: `${size / 16}rem`, ...rest.style }}
     >
       {glyph.parts.map((part, i) => (
         <path
           key={i}
           d={part.d}
           vectorEffect={part.w ? undefined : 'non-scaling-stroke'}
-          strokeWidth={part.w}
-          stroke={part.solid ? 'none' : undefined}
+          strokeWidth={part.w ?? part.edge}
+          stroke={part.solid && !part.edge ? 'none' : undefined}
           fillRule={part.solid ? 'evenodd' : undefined}
           fill={part.fill || part.solid ? 'currentColor' : undefined}
           // Non-scaling strokes dash in screen px: the 24-unit dash scaled to the size.

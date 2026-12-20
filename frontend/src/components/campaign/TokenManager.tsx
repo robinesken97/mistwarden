@@ -45,6 +45,7 @@ import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block } from '@/components/ui/Block';
+import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
 // Constants
@@ -390,7 +391,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       onClose={onClose}
       className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
     >
-      <SlideOverHeader title="Token Manager" />
+      <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
 
       {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
       <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">

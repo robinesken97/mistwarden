@@ -89,9 +89,9 @@ describe('the item picker', () => {
     expect(within(dialog).queryByRole('button', { name: 'Add Moth Lamp' })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Added Ironwood Staff');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^Added Ironwood Staff\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('One more Ironwood Staff');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/^One more Ironwood Staff\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
     const saved = await save();
@@ -100,6 +100,19 @@ describe('the item picker', () => {
       quantity: 2, weight: 4, value: 2.5, equippable: true, notes: '1d6 bludgeoning',
       libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     });
+  });
+
+  it('Cancel takes back every item added since it opened, and nothing else of the form', async () => {
+    const save = open();
+    tab(/Inventory/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Moth Lamp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Ironwood Staff' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Moth Lamp' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect((await save()).inventory.map((r) => [r.name, r.quantity])).toEqual([['Rope', expect.any(Number)], ['Moth Lamp', 1]]);
   });
 
   it('is not offered for a character in no campaign; free-text rows stay', () => {
@@ -115,6 +128,16 @@ describe('the item picker', () => {
 });
 
 describe('the spell picker', () => {
+  it('Cancel takes back every spell added since it opened', async () => {
+    const save = open();
+    tab(/Spells/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add spell from library' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect((await save()).spellcasting.spells).toEqual([]);
+  });
+
   it('adds an unprepared row with level, ritual and concentration, linked to the spell', async () => {
     const save = open();
     tab(/Spells/);
@@ -123,7 +146,7 @@ describe('the spell picker', () => {
     chooseOption(within(dialog).getByLabelText('Level'), '1');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Hush Bell' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Hush Bell is on the sheet already');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/^Hush Bell is on the sheet already\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
     expect((await save()).spellcasting.spells).toEqual([{
@@ -206,7 +229,9 @@ describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
       </QueryClientProvider>
     );
     await screen.findByRole('button', { name: 'Add Hush Bell' });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 1', 'Level 2']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Level 1', 'Level 2']);
+    // The group's count stands beside its head.
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Level 11', 'Level 21']);
     expect(within(screen.getByRole('region', { name: 'Level 2' })).getByRole('button', { name: 'Add Sleet Lance' })).toBeInTheDocument();
     expect(screen.getByText('2 spells')).toBeInTheDocument();
   });
@@ -214,7 +239,7 @@ describe('the spell picker groups (Mistwarden, 2026-12-14)', () => {
 
 describe('the spell picker description toggle', () => {
   it('shows a spell\'s description only after its toggle, without picking the spell', async () => {
-    const onPick = vi.fn().mockReturnValue('Added Sleet Lance');
+    const onPick = vi.fn().mockReturnValue('Added Sleet Lance.');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={onPick} />

@@ -105,12 +105,23 @@ describe('what an area keeps of its spell', () => {
       .toEqual({ rounds: 100, damage: '3d8', damageType: 'radiant', saveAbility: 'wis', effect: 'slowed' });
     expect(spellAoE(spell({ id: 'f', name: 'Fog Cloud', area: { shape: 'sphere', sizeFt: 20 }, duration: 'Concentration, up to 1 hour' }))?.zone)
       .toEqual({ rounds: 600, damage: null, damageType: null, saveAbility: null, effect: 'heavilyObscured' });
+    // Lasting: Moonbeam keeps its dice and save for the turns spent inside.
+    expect(spellAoE(spell({ id: 'mb', name: 'Moonbeam', area: { shape: 'cylinder', sizeFt: 5 }, duration: 'Concentration, up to 1 minute', damage: '2d10 radiant', saveAbility: 'constitution' }))?.zone)
+      .toMatchObject({ rounds: 10, damage: '2d10', damageType: 'radiant', saveAbility: 'con' });
     expect(durationRounds('Instantaneous')).toBeNull();
     expect(durationInBrief('Until dispelled or triggered')).toBe('Until used');
     expect(durationInBrief('8 hours')).toBe('8 hours');
     expect(roundsInWords(90)).toBe('9 min');
     expect(roundsInWords(8)).toBe('8 rounds');
     expect(roundsInWords(1200)).toBe('2 hours');
+  });
+});
+
+describe('an instantaneous spell\'s area', () => {
+  it('keeps no dice or save: the cast dealt them, a creature walking in later takes nothing', () => {
+    const aoe = spellAoE(spell({ id: 'fb', name: 'Fireball', area: { shape: 'sphere', sizeFt: 20 }, element: 'fire', duration: 'Instantaneous', damage: '8d6 fire', saveAbility: 'dexterity' }));
+    expect(aoe?.zone).toEqual({ rounds: null, damage: null, damageType: null, saveAbility: null });
+    expect(aoe?.config).toEqual({ shape: 'sphere', sizeFt: 20 });
   });
 });
 

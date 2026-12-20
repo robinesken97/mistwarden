@@ -88,7 +88,10 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
  */
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting) acting.economy = freshEconomy();
+  if (acting) {
+    acting.economy = freshEconomy();
+    state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
+  }
   state.turnId = randomUUID();
   return state;
 }
@@ -102,11 +105,20 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** Only on a projected copy: the acting combatant's death save is made this turn (deathSaveRolledNow). */
   deathSaveRolled?: boolean;
+  /** Only on a projected copy: the characters whose death save is still owed from a turn Next Round passed (deathSavesOwed), each to the GM and its owner. */
+  deathSavesOwed?: string[];
   /**
    * The turn now: a new id each time the turn passes (startTurn), absent outside a fight. `initiative.endTurn` and
    * `initiative.next` name it, so a request sent twice, or after the turn has passed, ends nothing (services/initiative.ts).
    */
   turnId?: string;
+  /**
+   * How many turns of its own each combatant has begun in this fight (`startTurn`): whether a reaction card is from before
+   * its reactor's latest turn (services/reactions.ts cardLate). Server only: projectCombatState names its fields one by
+   * one and leaves it out, so no player is told when a hidden creature's turn began. Stored with the fight; an older
+   * stored fight without it reads as 0.
+   */
+  turnsBegun?: Record<string, number>;
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -192,25 +204,70 @@ const deathSaveTurns = new Map<string, string>();
 const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
 /**
+ * The characters of each campaign whose death save is owed from a turn the GM's Next Round passed over (services/initiative.ts
+ * nextRound): that turn began and ended at once, so its save is made after it, off the character's turn. Taken by the save
+ * (markDeathSaveRolled 'owed'), and lapsed as the character's next turn begins (that turn asks its own), as it is healed,
+ * stable or dead (services/deathSavePrompt.ts registerDeathSaveHooks), or the fight ends.
+ */
+const deathSavesOwed = new Map<string, Set<string>>();
+
+/** A death save is owed from a passed turn (services/deathSavePrompt.ts). */
+export function oweDeathSave(campaignId: string, characterId: string): void {
+  const owed = deathSavesOwed.get(campaignId) ?? new Set<string>();
+  if (owed.has(characterId)) return;
+  deathSavesOwed.set(campaignId, owed.add(characterId));
+  bump(campaignId);
+  scheduleWrite(campaignId);
+}
+
+/** A save owed from an earlier turn lapses: the character's own turn has begun and asks its own, or it makes no death saves any more. */
+export function dropDeathSaveOwed(campaignId: string, characterId: string | null | undefined): void {
+  if (!characterId || !deathSavesOwed.get(campaignId)?.delete(characterId)) return;
+  bump(campaignId);
+  scheduleWrite(campaignId);
+}
+
+/** The characters whose death save is owed now, while the fight runs. */
+export function deathSavesOwedNow(campaignId: string): string[] {
+  return campaignStates.get(campaignId)?.active ? [...(deathSavesOwed.get(campaignId) ?? [])] : [];
+}
+
+/**
  * Marks the death save of the acting combatant's character as made this
  * turn: 'marked'; 'already' where it was made this turn (a second tab, the
- * sheet's prompt and the table's); 'notTurn' where it is not that
- * character's turn. Synchronous, so of two requests only one is 'marked'.
+ * sheet's prompt and the table's); 'owed' where it is not its turn but a
+ * save is owed from one Next Round passed (taken now); 'notTurn' where it is
+ * neither. Synchronous, so of two requests only one is 'marked' or 'owed'.
  */
-export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'already' | 'notTurn' {
+export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'owed' | 'already' | 'notTurn' {
   const state = campaignStates.get(campaignId);
   if (!state?.active) return 'notTurn';
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting?.characterId !== characterId) return 'notTurn';
+  if (acting?.characterId !== characterId) {
+    if (!deathSavesOwed.get(campaignId)?.delete(characterId)) return 'notTurn';
+    bump(campaignId);
+    scheduleWrite(campaignId);
+    return 'owed';
+  }
   if (deathSaveRolledNow(campaignId)) return 'already';
+  // A save owed from a passed turn is taken by this one too (the turn may have come without passTurn: its combatant removed).
+  deathSavesOwed.get(campaignId)?.delete(characterId);
   deathSaveTurns.set(campaignId, turnKey(state));
   bump(campaignId);
   scheduleWrite(campaignId);
   return 'marked';
 }
 
-/** Undoes a mark whose roll was refused, so the turn's save can still be made. */
-export function unmarkDeathSaveRolled(campaignId: string): void {
+/**
+ * Undoes a mark whose roll was refused, so the turn's save (or the one owed, `owedBy`'s) can still be made. An owed one
+ * only while the fight still runs and that character's own turn has not begun meanwhile (that turn asks its own).
+ */
+export function unmarkDeathSaveRolled(campaignId: string, owedBy?: string): void {
+  if (owedBy) {
+    const state = campaignStates.get(campaignId);
+    if (state?.active && state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId !== owedBy) oweDeathSave(campaignId, owedBy);
+    return;
+  }
   if (!deathSaveTurns.delete(campaignId)) return;
   bump(campaignId);
   scheduleWrite(campaignId);
@@ -235,12 +292,14 @@ export function clearAllState(): void {
   campaignStates.clear();
   playerRolls.clear();
   deathSaveTurns.clear();
+  deathSavesOwed.clear();
 }
 
 export function clearState(campaignId: string): void {
   campaignStates.delete(campaignId);
   playerRolls.delete(campaignId);
   deathSaveTurns.delete(campaignId);
+  deathSavesOwed.delete(campaignId);
   bump(campaignId);
   scheduleWrite(campaignId);
 }
@@ -289,6 +348,8 @@ interface StoredCombat extends CombatState {
   playerRolls: string[];
   /** deathSaveTurns' key, where the turn's death save is made. */
   deathSaveTurn?: string;
+  /** deathSavesOwed's characters. */
+  deathSavesOwed?: string[];
 }
 
 function stored(campaignId: string): StoredCombat | null {
@@ -296,7 +357,8 @@ function stored(campaignId: string): StoredCombat | null {
   const rolls = [...(playerRolls.get(campaignId) ?? [])];
   if (!state && rolls.length === 0) return null;
   const turn = deathSaveTurns.get(campaignId);
-  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turn && { deathSaveTurn: turn }) };
+  const owed = [...(deathSavesOwed.get(campaignId) ?? [])];
+  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turn && { deathSaveTurn: turn }), ...(owed.length > 0 && { deathSavesOwed: owed }) };
 }
 
 /** Write the campaign's state as it is now, after the writes before it. A campaign deleted meanwhile is skipped. */
@@ -344,6 +406,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
     && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')))
     && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
+    && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
     && (v.turnId === undefined || typeof v.turnId === 'string');
 }
 
@@ -377,9 +440,11 @@ export async function loadCombatStates(): Promise<number> {
         logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
         continue;
       }
-      const { playerRolls: rolls = [], deathSaveTurn, ...stored } = value;
+      const { playerRolls: rolls = [], deathSaveTurn, deathSavesOwed: owed = [], ...stored } = value;
       if (deathSaveTurn) deathSaveTurns.set(row.id, deathSaveTurn);
       else deathSaveTurns.delete(row.id);
+      if (owed.length) deathSavesOwed.set(row.id, new Set(owed));
+      else deathSavesOwed.delete(row.id);
       // A combatant whose token or map is gone (deleted, or a restore of an
       // older backup) is left out, and the turn passes on as a removal does.
       const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
@@ -491,7 +556,9 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, number | null>
+  budgets?: ReadonlyMap<string, number | null>,
+  /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
+  deathSavesOwed: readonly string[] = []
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
@@ -519,6 +586,7 @@ export function projectCombatState(
   return {
     active: state.active, round: state.round, currentTokenId, combatants,
     ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
+    ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
     ...(state.active && state.turnId && { turnId: state.turnId }),
   };
 }

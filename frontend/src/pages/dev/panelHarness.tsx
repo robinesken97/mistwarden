@@ -16,6 +16,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
 import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Campaign, type CampaignMap, type Token } from '@/types';
 import { api } from '@/services/api';
+import { TURN_CARDS_OPEN } from '@/services/socket';
 import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -135,7 +136,8 @@ const character = (id: string, name: string, userId: string, owner: string, klas
 });
 const OVERVIEW = () => STATE === 'empty' ? [] : [
   character('char-aria', 'Aria', 'p1', 'Ilse', 'Wizard', 5, 27, 31, { spellcasting: { slots: { '1': { total: 4, expended: 1 }, '2': { total: 3, expended: 3 }, '3': { total: 2, expended: 0 } } }, inspiration: true }),
-  character('char-borin', 'Borin', 'p2', 'Tomas', 'Fighter', 5, 38, 44, { exhaustion: 2 }),
+  // Exhaustion and temporary hit points, and a level-up already approved.
+  { ...character('char-borin', 'Borin', 'p2', 'Tomas', 'Fighter', 5, 38, 44, { exhaustionLevel: 2, hp: { maximum: 44, current: 38, temporary: 5 } }), levelUpApproved: true },
   character('char-cael', 'Cael Ashwick-Thornbury of the Seven Lanterns', 'p3', 'Mara', 'Cleric', 4, 0, 22, { conditions: ['Unconscious', 'Prone', 'Poisoned'] }),
   ...(STATE === 'long' ? Array.from({ length: 12 }, (_, i) => character(`char-x${i}`, `Wanderer ${i + 1}`, 'p1', 'Ilse', 'Rogue', 3, 20, 20)) : []),
 ];
@@ -143,7 +145,10 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
 // ── The table ────────────────────────────────────────────
 
 /** A socket that is never connected: it answers every call and sends nothing. */
-const SOCKET = new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : () => undefined) });
+const SOCKET = new Proxy({}, {
+  // ?open=skip: the server refuses every pass because a reaction card of the turn is open, which opens the GM's Skip and pass dialog.
+  get: (_t, key) => (key === 'then' ? undefined : key === 'emitInitiativeNext' && OPEN === 'skip' ? () => Promise.resolve({ ok: false, error: TURN_CARDS_OPEN }) : () => undefined),
+});
 
 export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, activeSession = null, tokens = TOKENS, mapOverrides = {} }: {
   children: ReactNode; gm?: boolean; status?: CampaignStatus; activeSession?: { id: string; sessionNumber: number; startedAt: string } | null; tokens?: Token[]; mapOverrides?: Partial<CampaignMap>;

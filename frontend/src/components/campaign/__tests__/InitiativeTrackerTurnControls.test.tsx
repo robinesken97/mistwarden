@@ -11,12 +11,13 @@ import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
+import { TURN_CARDS_OPEN } from '@/services/socket';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', surprise: undefined as string | undefined }));
 const emits = vi.hoisted(() => ({
   emitInitiativeStart: vi.fn(),
-  emitInitiativeNext: vi.fn(),
-  emitInitiativeNextRound: vi.fn(),
+  emitInitiativeNext: vi.fn(() => Promise.resolve({ ok: true })),
+  emitInitiativeNextRound: vi.fn(() => Promise.resolve({ ok: true })),
   emitInitiativeEndTurn: vi.fn(),
 }));
 
@@ -126,6 +127,20 @@ describe("the GM's turn controls", () => {
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-7');
   });
 
+  it('asks to skip a reaction card the turn still has open, then passes with skipCards', async () => {
+    seat.role = 'GM';
+    fight('h', 'turn-7');
+    emits.emitInitiativeNext.mockResolvedValueOnce({ ok: false, error: TURN_CARDS_OPEN } as never);
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on.')).toBeInTheDocument();
+    // The turn passes while the dialog is open: the skip still names the refused turn, so the server passes nothing.
+    act(() => { fight('g', 'turn-8'); });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Skip and pass' }));
+    expect(emits.emitInitiativeNext).toHaveBeenLastCalledWith('turn-7', true);
+  });
+
   it('Next round on the last turn passes no other turn and asks nothing', () => {
     seat.role = 'GM';
     fight('g', 'turn-8');
@@ -170,6 +185,36 @@ describe('starting combat', () => {
     fireEvent.click(hero);
     fireEvent.click(within(dialog).getByRole('button', { name: /Start Combat/ }));
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['g', 'h'] });
+  });
+
+  it("gives each row the combat list's picture in its leading slot, the lead text the shared lead class", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('h', 'Hero', 18, { imageUrl: 'https://example.test/hero.png', type: 'player' }), entry('g', 'Goblin', 12)],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const dialog = screen.getByRole('dialog');
+    const rows = dialog.querySelectorAll('.row.row-lead');
+    expect(rows).toHaveLength(2);
+    // A token with a picture shows it; one without shows its symbol, both in the 40 px slot.
+    expect(rows[0].querySelector('.row-ring img')).toHaveAttribute('alt', 'Hero');
+    expect(rows[1].querySelector('.row-ring img')).not.toBeNull();
+    expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
+  });
+
+  it("says why a picture is dimmed: a downed creature has the combat list's Down line, the others none", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12, { down: true })],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const [hero, goblin] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
+    expect(hero.querySelector('.row-line')).toBeNull();
+    expect(goblin.querySelector('.row-line')).toHaveTextContent('Down');
   });
 
   it('starts at once under the 2024 surprise rule', () => {

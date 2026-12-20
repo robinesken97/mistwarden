@@ -190,7 +190,7 @@ export default function ItemVariants() {
       ) : STATE.has('spells') ? (
         <main className="min-h-page bg-canvas"><SpellLibrary isOpen onClose={noop} /></main>
       ) : STATE.has('additem') ? (
-        <main className="min-h-page bg-canvas"><ItemPicker campaignId={CAMPAIGN} onClose={noop} onPick={() => ''} /></main>
+        <main className="min-h-page bg-canvas"><ItemPicker campaignId={CAMPAIGN} onClose={noop} onDone={noop} onPick={() => ''} /></main>
       ) : STATE.has('rules') ? (
         <main className="min-h-page bg-canvas px-4 py-6 text-ink"><div className="mx-auto max-w-[60rem]"><RulesSettings /></div></main>
       ) : (

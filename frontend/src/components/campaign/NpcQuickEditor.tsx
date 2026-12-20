@@ -725,7 +725,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         </span>
 
         {/* Close */}
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
+        <SlideOverClose title="Close" />
       </div>
 
       {/* ── Body ── */}

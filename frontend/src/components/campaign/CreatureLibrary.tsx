@@ -477,7 +477,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* ── Header ── */}
-      <SlideOverHeader title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
+      <SlideOverHeader icon={Skull} title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
 
       {/* ── The list, with its search and filters: out of sight while the
           form is a step of its own, and kept mounted, so the control that
@@ -532,7 +532,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         <div className="border-b border-(--row-rule)">
           <button
             onClick={() => setShowFavorites(!showFavorites)}
-            className="touch-target w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
+            className="touch-target min-h-11 w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
           >
             <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length}>Favorites</BlockHeader>
             {showFavorites ? (
@@ -544,7 +544,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           {showFavorites && (
             <div className="bg-warning/2 pb-1">
               {/* The note explains the whole group, so it stands under the sub-header. */}
-              <div className="px-4 pb-3"><Hint>Favorites are per campaign.</Hint></div>
+              <div className="-mt-1 px-4 pb-4"><Hint>Favorites are per campaign.</Hint></div>
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />

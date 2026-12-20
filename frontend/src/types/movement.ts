@@ -65,6 +65,8 @@ export interface ForcedMoveRequest {
   direction: 'away' | 'toward';
   /** What moves it, for the chat's line ("Thunderwave", "Shove"). */
   source?: string;
+  /** The resolved combat event that grants the push (backend services/pushGrants.ts): the server checks feet, direction and origin against it. */
+  eventId?: string;
   /** Only walk it: nothing moves. */
   preview?: boolean;
 }
@@ -78,9 +80,10 @@ export interface PushResult {
   stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | 'early' | null;
 }
 
-export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string };
+/** `local`: no answer from the server (not connected, or none in time), as socket.ts askFor says; the request may be tried again. Without it the server itself refused. */
+export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string; local?: true };
 
-/** `area.move` (backend services/areaMove.ts): its caster moves an area that moves (Flaming Sphere) toward a point in map pixels. */
+/** `area.move` (backend services/areaMove.ts): its caster moves an area that moves (Flaming Sphere, Moonbeam) toward a point in map pixels. */
 export interface AreaMoveRequest {
   mapId: string;
   areaId: string;
@@ -98,4 +101,10 @@ export interface AreaMoveResult {
   stoppedBy: 'wall' | 'edge' | 'creature' | 'early' | null;
 }
 
-export type AreaMoveAck = { ok: true; result: AreaMoveResult; moved: boolean } | { ok: false; error: string };
+/** How far one move of an area goes, and what it costs its caster in a fight. */
+export interface AreaReach {
+  feet: number;
+  cost: 'bonus' | 'action';
+}
+
+export type AreaMoveAck = { ok: true; result: AreaMoveResult; moved: boolean; reach: AreaReach } | { ok: false; error: string };

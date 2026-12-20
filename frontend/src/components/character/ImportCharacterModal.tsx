@@ -12,6 +12,7 @@ import { readJSONFile, validateImportedCharacter } from '@/utils/character-expor
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
 import { Block, Button, Hint, Modal } from '@/components/ui';
+import { ModalLead } from '@/components/ui/Modal';
 import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -193,11 +194,11 @@ export default function ImportCharacterModal({
       )}
     >
         {isTemplate && !previewData && (
-          <Hint className="mb-4">
+          <ModalLead>
             Any character JSON works here, including one exported from another Mistwarden
             instance. Publishing it as a template makes it available for everyone here to
-            copy — the original character is not affected.
-          </Hint>
+            copy. The original character is not affected.
+          </ModalLead>
         )}
         {/* File Upload Area */}
         {!previewData && (
