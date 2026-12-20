@@ -29,10 +29,7 @@ import Button from '@/components/ui/Button';
 import TurnFields from '@/components/ui/TurnFields';
 import { Input } from '@/components/ui/Input';
 import ActionIcon from '@/components/ui/ActionIcon';
-import ElementIcon from '@/components/ui/ElementIcon';
 import Tooltip from '@/components/ui/Tooltip';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
-import { CirclePlus, Sword } from 'lucide-react';
 import { PART_ICON } from './FactList';
 import { movementRule } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
@@ -70,15 +67,8 @@ export function StandardActionParts() {
   );
 }
 
-/** "(action, bonus, reaction)" in a sentence: each word with the turn card's symbol before it. */
-export function TurnSlotWords() {
-  const icon = cn('mr-1 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
-  return (
-    <>
-      <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={icon} />action</span>, <span className="whitespace-nowrap"><CirclePlus aria-hidden="true" strokeWidth={1.6} className={icon} />bonus</span>, <span className="whitespace-nowrap"><ElementIcon name="reaction" size={14} className={icon} />reaction</span>
-    </>
-  );
-}
+/** "(action, bonus, reaction)" in a sentence: the turn fields' symbols (ui/TurnFields) before the words. */
+export { TurnSlotWords } from '@/components/ui/TurnFields';
 
 export default function StandardActions({ fallback, ...props }: StandardActionsProps) {
   const { characterId } = props;

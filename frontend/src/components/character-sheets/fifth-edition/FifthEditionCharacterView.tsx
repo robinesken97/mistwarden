@@ -170,8 +170,6 @@ interface FifthEditionCharacterViewProps {
    * beside it (sheetForm.ts). Without it the sheet is the character's own.
    */
   form?: SheetForm;
-  /** Dev variant (set only by the harness, ?mark=): how the form's page marks the abilities it takes over from the form. `field`, the default: the cells on a quiet tint; `text`: only symbol, short name and score in the colour. */
-  markTaken?: 'field' | 'text';
   /**
    * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
    * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
@@ -307,7 +305,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, markTaken = 'field', castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -886,7 +884,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderAbilities = () => data.stats && (
     <div>
       <div className="@container rounded-xl border border-(--sheet-accent)/25 bg-(--sheet-accent-bg) p-3">
-        <div className={cn('grid grid-cols-3 gap-y-3 @min-[34rem]:grid-cols-6', form && markTaken === 'field' ? 'gap-x-1' : 'gap-x-2')}>
+        <div className={'grid grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-6'}>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
@@ -907,16 +905,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${proficient ? ' (proficient)' : ''}` : '';
             // On the form's page the scores the form gives (all six in a Polymorph, STR, DEX and CON in a Wild Shape) are marked in the palette's teal (`check`):
-            // the cell on a quiet tint, or (`markTaken` text) only the symbol, the short name and the score.
+            // only the symbol, the short name and the score.
             const taken = !!form && (form.mind === 'form' || (BODY_SCORES as readonly string[]).includes(key));
-            const textMark = taken && markTaken === 'text';
             const ability = (
               <>
                 {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
-                <b className={cn('flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em]', textMark ? 'text-check-ink' : 'text-(--sheet-accent)')} title={fullName}>
+                <b className={cn('flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em]', taken ? 'text-check-ink' : 'text-(--sheet-accent)')} title={fullName}>
                   <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
                 </b>
-                <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', textMark ? 'text-check-ink' : 'text-ink')}>{stat.score} <span className={textMark ? undefined : 'text-ink-secondary'}>({formatModifier(stat.modifier)})</span></span>
+                <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', taken ? 'text-check-ink' : 'text-ink')}>{stat.score} <span className={taken ? undefined : 'text-ink-secondary'}>({formatModifier(stat.modifier)})</span></span>
               </>
             );
             const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
@@ -931,7 +928,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </>
             );
             return (
-              <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE, form && markTaken === 'field' && cn('rounded-xl p-1.5', taken && 'bg-check-ink/10 ring-1 ring-inset ring-check-ink/35'))}>
+              <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE,)}>
                 {rolls ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
                     onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, checkWorked.terms.length > 1 ? workingsOf(checkWorked, { kind: 'check', ability: abilityKey }) : undefined)}>

@@ -209,28 +209,20 @@ describe('the sheet of a character in a form', () => {
   });
 
   const cells = () => Array.from(document.querySelectorAll<HTMLElement>('[data-taken]'));
-  const tinted = () => cells().filter((c) => /bg-check-ink/.test(c.className)).map((c) => c.textContent!.slice(0, 3));
   const coloured = () => Array.from(document.querySelectorAll('[data-sheet-root] .text-check-ink')).map((e) => e.textContent!.slice(0, 3));
 
-  it('Wild Shape: the abilities the form gives are marked on a tint of their cells, the character\'s own are not', () => {
+  it('Wild Shape: only symbol, short name and score of the abilities the form gives are in the colour, the character\'s own are not', () => {
     render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} />);
     expect(cells().map((c) => c.dataset.taken)).toEqual(['form', 'form', 'form', 'own', 'own', 'own']);
-    expect(tinted()).toEqual(['STR', 'DEX', 'CON']);
-    expect(coloured()).toEqual([]);
+    expect(cells().some((c) => /bg-check-ink/.test(c.className))).toBe(false);
+    expect(coloured()).toEqual(['STR', '15 ', 'DEX', '10 ', 'CON', '14 ']);
   });
 
   it('Polymorph: all six abilities are marked', () => {
     const poly = druid();
     poly.hp!.form!.mind = 'form';
     render(<FifthEditionCharacterView character={character(poly)} form={viewOf('form')} onRoll={vi.fn()} />);
-    expect(tinted()).toEqual(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']);
-  });
-
-  it('markTaken text: only the symbol, short name and score of the taken abilities are in the colour, no tint', () => {
-    render(<FifthEditionCharacterView character={character()} form={viewOf()} markTaken="text" onRoll={vi.fn()} />);
-    expect(tinted()).toEqual([]);
-    // Short name and score of each of the three.
-    expect(coloured()).toEqual(['STR', '15 ', 'DEX', '10 ', 'CON', '14 ']);
+    expect(coloured().filter((t) => /^[A-Z]{3}$/.test(t))).toEqual(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA']);
   });
 
   it('the own page and a sheet without a form mark nothing', async () => {
