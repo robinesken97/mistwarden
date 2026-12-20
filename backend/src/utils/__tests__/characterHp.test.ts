@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { extractCharacterHp, sameCharacterHp } from '../characterHp';
+import { extractCharacterHp, hpInPlay, sameCharacterHp } from '../characterHp';
 import { RETIRED_GAME_SYSTEM } from '../../__tests__/helpers/retiredGameSystem';
 
 const OLD_HORROR_D100_SHEET: unknown = JSON.parse(
@@ -99,6 +99,37 @@ describe('sameCharacterHp', () => {
   it('is false when one side is absent', () => {
     expect(sameCharacterHp(hp, null)).toBe(false);
     expect(sameCharacterHp(null, hp)).toBe(false);
+  });
+});
+
+describe('a form (Wild Shape, Polymorph)', () => {
+  const inForm = { hp: { maximum: 40, current: 30, temporary: 3, form: { creatureId: 'c-1', name: 'Wolf', current: 7, maximum: 11, looks: [] } } };
+
+  it('reads the form\'s hit points beside the character\'s own, and nothing else of it', () => {
+    expect(extractCharacterHp('FIFTH_EDITION', inForm)).toEqual({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } });
+  });
+
+  it('takes a form with no current as full, and ignores one with no positive maximum', () => {
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { maximum: 11 } } })?.form).toEqual({ current: 11, max: 11 });
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { current: 5, maximum: 0 } } })).toEqual({ current: 30, max: 40, temp: 0 });
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: 'Wolf' } })).toEqual({ current: 30, max: 40, temp: 0 });
+  });
+
+  it('is no Horror d100 sheet\'s', () => {
+    expect(extractCharacterHp('HORROR_D100', { hitPoints: { maximum: 12, current: 9, form: { current: 3, maximum: 4 } } })).toEqual({ current: 9, max: 12, temp: 0 });
+  });
+
+  it('puts the form\'s hit points in play, temporary hit points as they are; without one the own', () => {
+    expect(hpInPlay({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } })).toEqual({ current: 7, max: 11, temp: 3 });
+    expect(hpInPlay({ current: 30, max: 40, temp: 3 })).toEqual({ current: 30, max: 40, temp: 3 });
+  });
+
+  it('counts a form taken, changed or ended as a change of hit points', () => {
+    const own = { current: 30, max: 40, temp: 0 };
+    expect(sameCharacterHp(own, { ...own, form: { current: 11, max: 11 } })).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 11, max: 11 } }, own)).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 11, max: 11 } }, { ...own, form: { current: 7, max: 11 } })).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 7, max: 11 } }, { ...own, form: { current: 7, max: 11 } })).toBe(true);
   });
 });
 

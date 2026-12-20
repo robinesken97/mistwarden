@@ -346,6 +346,44 @@ describe('who is told', () => {
   });
 });
 
+/**
+ * What the token bars, the name plates and the party overview read (`character.hp.updated`, utils/characterHp.ts): while a
+ * form lasts its hit points beside the character's own, from its start, through temporary hit points, until it ends.
+ */
+describe('the hit points the bars read', () => {
+  beforeEach(() => reset());
+  type HpSent = { characterId: string; hp: Record<string, unknown> };
+  const nextHp = (socket: ClientSocket) => waitForEvent<HpSent>(socket, 'character.hp.updated');
+
+  it('are sent with the form\'s as it starts, to every member who reads them', async () => {
+    const toOwner = nextHp(owner);
+    const toOther = nextHp(other);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    for (const sent of [await toOwner, await toOther]) {
+      expect(sent).toEqual({ characterId: druid, hp: { current: 20, max: 27, temp: 0, form: { current: 11, max: 11 } } });
+    }
+  });
+
+  it('keep the form\'s when temporary hit points are taken in it', async () => {
+    // The start's own send first, so the next one is the grant's.
+    const started = nextHp(gm);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    await started;
+    const granted = nextHp(gm);
+    owner.emit('character.hp.temporary', { characterId: druid, temporary: 5 });
+    expect((await granted).hp).toEqual({ current: 20, max: 27, temp: 5, form: { current: 11, max: 11 } });
+  });
+
+  it('are the own ones again once it ends', async () => {
+    const started = nextHp(other);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    await started;
+    const back = nextHp(other);
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    expect((await back).hp).toEqual({ current: 20, max: 27, temp: 0 });
+  });
+});
+
 describe('the initiative order', () => {
   afterEach(() => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [] }));
 

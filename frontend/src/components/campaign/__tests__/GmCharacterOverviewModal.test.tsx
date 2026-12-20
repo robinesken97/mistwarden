@@ -205,6 +205,26 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(strip).queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('shows a character in a form with the form\'s hit points, from the sheet and live, and its own again after', async () => {
+    const base = makeCharacter();
+    const druid: GmOverviewCharacter = {
+      ...base,
+      data: { ...(base.data as Record<string, unknown>), hp: { current: 36, maximum: 44, temporary: 5, form: { creatureId: 'c-1', name: 'Wolf', current: 9, maximum: 11, looks: [] } } },
+    };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [druid] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" requireLevelUpApproval={false} onClose={() => undefined} />);
+
+    const card = await screen.findByTestId('overview-card-char-1');
+    const tile = (name: string) => within(card).getByRole('group', { name });
+    // From the sheet: the form's, the character's temporary hit points as they are.
+    expect(tile('Hit points 9 of 11, 5 temporary')).toHaveTextContent('HP9 / 11+5 temp');
+    // Live, as `character.hp.updated` fills the cache.
+    act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5, form: { current: 4, max: 11 } }));
+    expect(tile('Hit points 4 of 11, 5 temporary')).toHaveTextContent('HP4 / 11+5 temp');
+    act(() => useGameStore.getState().setCharacterHp('char-1', { current: 36, max: 44, temp: 5 }));
+    expect(tile('Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 / 44+5 temp');
+  });
+
   it('shows a condition listed twice, and a class line the same as the player name, without a duplicate React key', async () => {
     const base = makeCharacter({ id: 'char-4', name: 'Twin' });
     const twin: GmOverviewCharacter = {
