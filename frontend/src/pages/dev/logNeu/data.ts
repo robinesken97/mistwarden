@@ -62,6 +62,9 @@ const BASE_ROLLS = {
   hit: roll('r-hit', 5, 'Brann', '2d20kh1+5', d20(17, 9), of('ev-hit', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
   hitDamage: roll('r-hit-damage', 5, 'Brann', '1d8+3+2d6', [[5, 8], ...d6(4, 5)], of('ev-hit', 'damage', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' }), [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'radiant' }]),
   miss: roll('r-miss', 5, 'Brann', '1d20+5', d20(6), of('ev-miss', 'attack', 'Attack', { userId: 'u-brann', userName: 'Wilhelma' })),
+  // Round 12: Odo's Flame Tongue on the Bandit, who resists fire: 8 slashing and 7 fire rolled, 8 + 3 = 11 taken.
+  edge: roll('r-edge', 4.6, 'Odo', '1d20+5', d20(13), of('ev-edge', 'attack', 'Attack', { userId: 'u-odo', userName: 'Tomas' })),
+  edgeDamage: roll('r-edge-damage', 4.6, 'Odo', '1d8+3+2d6', [[5, 8], ...d6(3, 4)], of('ev-edge', 'damage', 'Attack', { userId: 'u-odo', userName: 'Tomas' }), [{ expression: '1d8+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }]),
   crit: roll('r-crit', 4, UNKNOWN_CREATURE, '1d20+4', d20(20), of('ev-crit', 'attack', 'Attack', { realName: 'Skarn' })),
   critDamage: roll('r-crit-damage', 4, UNKNOWN_CREATURE, '2d6+2', d6(5, 3), of('ev-crit', 'damage', 'Attack', { realName: 'Skarn' }), [{ expression: '2d6+2', type: 'slashing' }]),
   stealth: roll('r-stealth', 4, UNKNOWN_CREATURE, '1d20+6', d20(13), { realName: 'Skarn', secret: true, kind: 'check', label: 'Stealth', purpose: 'Stealth Check' }),
@@ -108,6 +111,12 @@ const HIT: FightEvent = {
   ...at('hit'), id: 'ev-hit', kind: 'attack', weapon: { name: 'Longsword' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('hit'),
   damage: { rollId: 'r-hit-damage', parts: [{ amount: 8, type: 'slashing' }, { amount: 9, type: 'radiant' }], total: 17 },
   targets: [{ creature: SKARN_GM, ac: 15, outcome: 'hit', damage: { amount: 17, applied: true, defenses: [] } }],
+};
+/** Round 12: two types on one target that resists one of them: its sign stands alone at the height of that type's symbol. */
+const EDGE: FightEvent = {
+  ...at('edge'), id: 'ev-edge', kind: 'attack', weapon: { name: 'Flame Tongue' }, stage: 'applied', actor: ODO, against: { kind: 'ac' }, round: 2, turn: ODO, roll: d('edge'),
+  damage: { rollId: 'r-edge-damage', parts: [{ amount: 8, type: 'slashing' }, { amount: 7, type: 'fire' }], total: 15 },
+  targets: [{ creature: BANDIT, ac: 12, outcome: 'hit', damage: { amount: 11, applied: true, defenses: ['resistance'] } }],
 };
 const MISS: FightEvent = { ...at('miss'), id: 'ev-miss', kind: 'attack', weapon: { name: 'Longsword' }, stage: 'applied', actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, roll: d('miss'), targets: [{ creature: SKARN_GM, ac: 15, outcome: 'miss' }] };
 /** Round 11b: Ilse's Acid Splash (a cantrip) on two creatures: the Bandit fails and takes 5, the Cult Fanatic saves and takes none. */
@@ -178,6 +187,7 @@ export const SPLITS: Record<string, Record<string, readonly TypeTook[]>> = {
     imp: [{ type: 'fire', amount: 0, marks: ['immunity'] }, { type: 'bludgeoning', amount: BLUDGEON_SUM, marks: [] }],
     brann: [{ type: 'fire', amount: Math.floor(FIRE_SUM / 2), marks: ['resistance'] }, { type: 'bludgeoning', amount: BLUDGEON_SUM, marks: [] }],
   },
+  'ev-edge': { bandit: [{ type: 'slashing', amount: 8, marks: [] }, { type: 'fire', amount: 3, marks: ['resistance'] }] },
 };
 /** The entries only ?cut=types shows. */
 const EXTRAS: readonly string[] = ['ev-flame', 'ev-meteor'];
@@ -193,12 +203,13 @@ const firePlayer = (event: CombatEventSent): CombatEventSent => {
 };
 const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
   const fire = applied ? FIRE_APPLIED : FIRE;
-  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, CRIT, CURE, fire, FLAME, METEOR];
+  if (viewer === 'gm') return [HOLD, ACID, HIT, MISS, EDGE, CRIT, CURE, fire, FLAME, METEOR];
   return [
     noDc(HOLD, [{ creature: SCOUT, outcome: 'fail', consequences: HOLD.targets[0].consequences }, { creature: FANATIC, outcome: 'success' }]),
     noDc(ACID, [{ creature: BANDIT, outcome: 'fail', damage: { applied: true } }, { creature: FANATIC, outcome: 'success' }]),
     { ...HIT, targets: [{ creature: SKARN, outcome: 'hit', damage: { applied: true } }] },
     { ...MISS, targets: [{ creature: SKARN, outcome: 'miss' }] },
+    { ...EDGE, targets: [{ creature: BANDIT, outcome: 'hit', damage: { applied: true } }] },
     { ...CRIT, actor: SKARN, turn: SKARN, targets: CRIT.targets.map(({ ac: _ac, ...t }) => t) },
     CURE,
     firePlayer(fire),
@@ -208,7 +219,7 @@ const EVENTS = (viewer: Viewer, applied: boolean): CombatEventSent[] => {
 };
 
 /** ?cut=: a part of the fight alone, for the reading test (every form shows the same entries). */
-const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'], types: ['ev-hit', 'ev-flame', 'ev-meteor'], single: ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure'] };
+const CUTS: Record<string, readonly string[]> = { attacks: ['ev-hit', 'ev-miss', 'ev-crit'], fireball: ['ev-fire'], pair: ['ev-hit', 'ev-miss', 'ev-fire'], types: ['ev-hit', 'ev-edge', 'ev-flame', 'ev-meteor'], single: ['ev-hit', 'ev-miss', 'ev-crit', 'ev-cure'] };
 
 export function fight(viewer: Viewer, { cut, applied = false }: { cut?: string | null; applied?: boolean } = {}): { events: Record<string, CombatEventSent>; rolls: DiceRolledEvent[] } {
   const only = cut ? CUTS[cut] : undefined;

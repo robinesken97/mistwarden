@@ -26,7 +26,7 @@ describe('/dev/log-neu', () => {
     const hit = acts.find((a) => a.key === 'event:ev-hit');
     expect([hit?.who.name, hit?.what, hit?.total, hit?.rows[0].creature.realName, hit?.rows[0].outcome, hit?.rows[0].damage?.amount]).toEqual(['Brann', 'Longsword', 22, 'Skarn', 'hit', 17]);
     expect(acts.filter((a) => a.noTarget).map((a) => [a.what, a.total, a.rolled?.total])).toEqual([['Longbow', 20, 8]]);
-    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Acid Splash', 'Longsword', 'Longsword', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
+    expect(acts.map((a) => a.what)).toEqual(['Perception', 'Longbow', 'Hold Person', 'Acid Splash', 'Longsword', 'Longsword', 'Flame Tongue', 'Scimitar', 'Stealth', 'Cure Wounds', 'Fireball']);
   });
 
   it('form N: every attack is a line of its own with its own roll, against the AC the viewer is sent; the target\'s row carries none of it', () => {
@@ -235,18 +235,41 @@ describe('/dev/log-neu', () => {
       expect(act(player, 'event:ev-hit').querySelector('[data-target] [data-number]')?.hasAttribute('data-applied')).toBe(false);
     });
 
-    it('several types: the sum alone in the head and the types\' symbols under it, one type: its word', () => {
+    it('two types: their symbols stand one above the other left of the number, one type: its word; three or more: one symbol for the sum, whose tooltip names every type', () => {
       const { container } = list();
       const sum = act(container, 'event:ev-hit').querySelector('[data-target] [data-figure]')!;
-      expect(sum.querySelector('[data-type-symbols]')?.querySelectorAll('[role=img]')).toHaveLength(2);
+      expect(sum.querySelectorAll('[data-symbols] [role=img]')).toHaveLength(2);
+      expect(sum.querySelector('[data-type-symbols]')).toBeNull();
       expect(sum.querySelector('[data-type-word]')).toBeNull();
-      expect(sum.querySelector('[data-symbols] [role=img]')).toBeNull();
       expect(act(container, 'event:ev-crit').querySelector('[data-type-word]')?.textContent).toBe('slashing');
+      const types = list({}, { cut: 'types' }).container;
+      // Meteor Swarm: the head's number has the stack, the targets' bare numbers have none.
+      const meteor = act(types, 'event:ev-meteor');
+      expect(meteor.querySelectorAll('[data-head-figure] [data-symbols] [role=img]')).toHaveLength(2);
+      expect(meteor.querySelectorAll('[data-target] [data-symbols] [role=img]')).toHaveLength(0);
+      // Flame Tongue (four types): one muted symbol, no types beside or under the number.
+      const flame = act(types, 'event:ev-flame').querySelector('[data-target] [data-figure]')!;
+      const symbol = flame.querySelectorAll('[data-symbols] [role=img]');
+      expect(symbol).toHaveLength(1);
+      expect(symbol[0].getAttribute('aria-label')).toBe('Slashing, fire, radiant and force damage.');
+      expect(flame.querySelector('[data-type-symbols]')).toBeNull();
       window.history.pushState({}, '', '/dev/log-neu?target=head');
       const other = list().container;
       window.history.pushState({}, '', '/dev/log-neu');
-      expect(head(other, 'event:ev-hit')?.querySelector('[data-type-symbols]')).not.toBeNull();
+      expect(head(other, 'event:ev-hit')?.querySelectorAll('[data-symbols] [role=img]')).toHaveLength(2);
       expect(rowsOf(other, 'event:ev-hit').join()).not.toMatch(/\d/);
+    });
+
+    it('a sign beside two stacked types stands alone at the height of its type\'s symbol; the totals add up', () => {
+      const { container } = list();
+      const row = act(container, 'event:ev-edge').querySelector('[data-target]')!;
+      expect(row.querySelectorAll('[data-figure] [data-symbols] [role=img]')).toHaveLength(2);
+      const marks = row.querySelectorAll('[data-stack-signs] [data-mark]');
+      expect([...marks].map((m) => m.getAttribute('aria-label'))).toEqual(['Resistant to fire']);
+      expect(row.querySelectorAll('[data-pairs] svg')).toHaveLength(0);
+      // The fire slot is the second: the sign stands in it.
+      expect(row.querySelectorAll('[data-stack-signs] > span')[1].querySelector('[data-mark]')).not.toBeNull();
+      expect(row.querySelector('[data-number]')?.textContent).toBe('11');
     });
 
     it('opened, several types are one line each, then the sum; a creature whose types were treated differently says its split', () => {

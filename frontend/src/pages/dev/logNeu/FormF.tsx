@@ -13,7 +13,7 @@
 // ============================================
 
 import type { CSSProperties, ReactNode } from 'react';
-import { ChevronDown, Dices, Heart, Minus, Sword } from 'lucide-react';
+import { Blend, ChevronDown, Combine, Dices, Heart, Minus, SquareStack, Sword } from 'lucide-react';
 import { abilityOf, d20Parts } from '@/components/campaign/combat/EventLog';
 import { Formula, ModeMark, RolledBoxes } from '@/components/campaign/DiceResult';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
@@ -69,24 +69,40 @@ const defenseOf = (marks: readonly string[]): MarkPair['mark'] | null => (marks.
 /** "Immune to fire." for a sign that stands by the symbol of its type. */
 const markTip = (kind: MarkKind, type: DamageType | undefined) => (type && kind !== 'half' ? `${{ resistance: 'Resistant to', immunity: 'Immune to', vulnerability: 'Vulnerable to' }[kind]} ${type}.` : undefined);
 
-/** A number of the column has its symbol left of it: one type, healing, a plain roll. Several types stand under the number instead. */
-export const leftSymbol = (parts: readonly HitPart[] = [], heal = false, dice = false) => heal || dice || parts.filter((p) => p.type).length === 1;
+/** The damage types of a figure's parts, in order. */
+const typesOf = (parts: readonly HitPart[]): DamageType[] => parts.flatMap((p) => (p.type ? [p.type] : []));
+/** A number of the column has a symbol left of it: its type (two: one above the other), healing, a plain roll, and for three types or more one symbol for the sum. */
+export const leftSymbol = (parts: readonly HitPart[] = [], heal = false, dice = false) => heal || dice || typesOf(parts).length > 0;
+/** Two damage types: their symbols stand one above the other (round 12). */
+const stackOf = (parts: readonly HitPart[] = [], heal = false) => (!heal && typesOf(parts).length === 2 ? typesOf(parts) : null);
+/** ?sum=blend|stack|combine: the one symbol that stands for the sum of three types or more. */
+const SUM_ICONS = { blend: Blend, stack: SquareStack, combine: Combine } as const;
+const sumLook = (): keyof typeof SUM_ICONS => {
+  const v = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sum');
+  return v === 'stack' || v === 'combine' ? v : 'blend';
+};
+const sumLabel = (types: readonly DamageType[]) => `${sentenceOf(`${types.slice(0, -1).join(', ')} and ${types[types.length - 1]}`)} damage.`;
+const sentenceOf = (w: string) => w[0].toUpperCase() + w.slice(1);
+/** The sum of three types or more as one muted symbol; its tooltip and its name list every type. Not a control. */
+const SumSymbol = ({ types, look = sumLook() }: { types: readonly DamageType[]; look?: keyof typeof SUM_ICONS }) => {
+  const Icon = SUM_ICONS[look];
+  const label = sumLabel(types);
+  return <Tooltip content={label} tap><Icon role="img" aria-label={label} data-sum={look} strokeWidth={1.6} className="block size-4.5 shrink-0 text-ink-muted" /></Tooltip>;
+};
 
 /**
  * The measures of ONE entry (an action or a card). The log has ONE number line: the centre of every number, counted from the content's right line, is the
  * centre of a box two digits wide at the head's 20 px (1.6 rem), so a two-digit figure of the head ends on the right line. A wider number keeps its centre and
- * hangs out on both sides, but at most 8 px past the line, else its box (and with it the entry's whole column) moves left (`--num-mr`). The types' symbols under a
- * number are centred on that centre; a word under a number is centred on symbol and number as ONE group (Figure). A longer one moves left until it ends 8 px past the line.
- * Left of the number: its symbol (`--sym`, if any number of the entry has one). Left of the hairline, between the outcome and it: the signs' column (`--signs-w`, only where
- * a target of the entry has a sign; none, no room). `--fig-min`: what the symbols under a number need to the LEFT of the line; with the word's sizer it makes the column (and so
- * the hairline) as wide as the entry's widest content, which stands 12 px from the hairline. Nothing is reserved list-wide.
+ * hangs out on both sides, but at most 8 px past the line, else its box (and with it the entry's whole column) moves left (`--num-mr`). A word under a number is centred
+ * on symbol and number as ONE group (Figure). A longer one moves left until it ends 8 px past the line.
+ * Left of the number: its symbol (`--sym`, if any number of the entry has one; two types one above the other, three or more one symbol for the sum). Left of the hairline, between the outcome and it: the signs' column (`--signs-w`, only where
+ * a target of the entry has a sign; none, no room). The word's sizer makes the column (and so the hairline) as wide as the entry's widest content, which stands 12 px from the
+ * hairline. Nothing is reserved list-wide.
  */
-export const entryVars = (digits: number, marks: number, sym: boolean, word = '', types = 0, pairs = 0, lead?: number, lineMarks = 0): CSSProperties => {
+export const entryVars = (digits: number, marks: number, sym: boolean, word = '', pairs = 0, lead?: number, lineMarks = 0): CSSProperties => {
   const num = Math.max(1.6, digits * 0.8);
   const over = Math.min(0.5, (num - 1.6) / 2);
   const centre = num / 2 - over;
-  const wide = types * 1.25 - 0.25;
-  const under = types > 0 ? (wide <= 2 * centre + 1 ? centre + wide / 2 : wide - 0.5) : 0;
   // The signs' column (left of the hairline): marks 16 px with 2 px between, pairs (sign, 4 px, symbol) 36 px with 8 px between; stacked (--signs-w1) in a narrow list.
   const markW = marks > 0 ? marks * 1.125 - 0.125 : 0;
   const gap = marks > 0 && pairs > 0 ? 0.5 : 0;
@@ -94,15 +110,15 @@ export const entryVars = (digits: number, marks: number, sym: boolean, word = ''
     '--num': `${num}rem`, '--num-mr': `${-over}rem`, '--num-c': `${centre}rem`, '--sym': sym ? '1.25rem' : '0rem',
     '--signs-w': `${markW + gap + (pairs > 0 ? pairs * 2.25 + (pairs - 1) * 0.5 : 0)}rem`, '--signs-w1': `${pairs > 0 ? 2.25 : markW}rem`,
     '--marks': `${Math.max(marks, lineMarks) > 0 ? Math.max(marks, lineMarks) * 1.125 + 0.125 : 0}rem`,
-    // 12 px of ink from the hairline to the widest group: the grid's 8 px and this, less the empty edge of the group's first glyph (`lead`, px: a damage symbol 2.6, a heart 0.6, the types under a number 2; a bare number: the box is wider than its digits).
-    '--fig-pl': `${0.25 - (lead ?? (!sym && !word && types === 0 ? (num * 16 - digits * 9.6) / 2 : 0)) / 16}rem`,
-    '--fig-min': `${under}rem`, '--word-widest': `"${word}"`,
+    // 12 px of ink from the hairline to the widest group: the grid's 8 px and this, less the empty edge of the group's first glyph (`lead`, px: a damage symbol 2.6, a heart 0.6, a bare number: the box is wider than its digits).
+    '--fig-pl': `${0.25 - (lead ?? (!sym && !word ? (num * 16 - digits * 9.6) / 2 : 0)) / 16}rem`,
+    '--word-widest': `"${word}"`,
   } as CSSProperties;
 };
-/** The list's measures. `digits`: the entry's longest number. `rows`: its rows, for the signs' room and the outcome column (as wide as the longest word of the look chosen, list-wide). `own`: the player's card, whose rows also say "Your save". `word`/`types`: the longest word under a number and the most type symbols under one. */
-export const figureVars = (digits: number, rows: readonly CombatTargetRow[] = [], own = false, sym = true, word = '', types = 0): CSSProperties => ({
+/** The list's measures. `digits`: the entry's longest number. `rows`: its rows, for the signs' room and the outcome column (as wide as the longest word of the look chosen, list-wide). `own`: the player's card, whose rows also say "Your save". `word`: the longest word under a number. */
+export const figureVars = (digits: number, rows: readonly CombatTargetRow[] = [], own = false, sym = true, word = ''): CSSProperties => ({
   '--row-ring': '2rem', '--row-tb': '2rem', '--row-l2': '.75rem', '--row-lead-gap': '.5rem',
-  ...entryVars(digits, Math.max(0, ...rows.map((r) => shownMarks(r).length)), sym, word, types),
+  ...entryVars(digits, Math.max(0, ...rows.map((r) => shownMarks(r).length)), sym, word),
   '--outcome-widest': `"${widestOutcome(outcomeLook(), rows, own)}"`,
 } as CSSProperties);
 
@@ -110,6 +126,8 @@ const SMALL = cn('text-sm leading-5 whitespace-nowrap', CAP);
 /** A mark's tap area: 44 px high, as wide as its own pitch (16 and the 2 px gap), so two marks side by side split the room at the middle. */
 /** The same for a sign stacked over another one (a narrow list): 16 px, the pitch of the pair, so the two never share a tap; side by side it is 44 again. */
 const PAIR_AREA = 'after:absolute after:top-1/2 after:left-1/2 after:h-4 after:w-[calc(100%+2px)] after:-translate-1/2 after:content-[""] @min-[28rem]:after:h-11';
+/** The same for a sign beside one of two stacked symbols: 16 px, so the two never share a tap. */
+const STACK_AREA = 'after:absolute after:top-1/2 after:left-1/2 after:h-4 after:w-[calc(100%+2px)] after:-translate-1/2 after:content-[""]';
 const MARK_AREA = 'after:absolute after:top-1/2 after:left-1/2 after:h-11 after:w-[calc(100%+2px)] after:-translate-1/2 after:content-[""]';
 
 /** What a target's row says of its number: the figure's props, and the signs that stand left of the hairline. */
@@ -137,6 +155,8 @@ export interface FigureProps {
   word?: string | null;
   /** In the number's place: a card's "Roll the save". */
   children?: ReactNode;
+  /** Two types: the size of the two symbols standing one above the other (px). 14 in a row (two of them and the 4 px between fit the ring's 32), 16 in a head (two lines tall). */
+  stackSize?: number;
 }
 /** Number and what stands under it: 12 px of ink between the number's baseline line (the 16 px line of symbol and number) and the capitals of the word. It stands in a box as wide as the number's, so it is centred on the NUMBER. */
 const UNDER = 'col-start-1 row-start-2 mt-u12 mr-(--num-mr) flex justify-center';
@@ -147,13 +167,14 @@ const SHIFT_GROUP = { translate: 'calc(-1 * max(0px, 50% - (var(--sym, 0rem) + v
 /**
  * One number of the damage column, ONE group with what stands under it. Left to right: the room for the entry's marks, the symbol, the number. The number stands in the log's one
  * number line (entryVars) in every figure of every entry, so heads, rows, sums, healing and checks all have their numbers on one x. One type: its symbol left of the number and its word
- * under the NUMBER (equal centres). Several: the sum alone and the types' symbols under it, no words. The column is as wide as its widest content; marks (left of the symbol) share one
- * x inside an entry, symbols one x. The group is as high as its lines, so a row grows with it.
+ * under the NUMBER (equal centres). Two: their symbols one above the other, 4 px apart, centred on the number, no word. Three or more: one symbol for the sum, no word. The column is as wide
+ * as its widest content; marks (left of the symbol) share one x inside an entry, symbols one x. Only a word under the number makes the group taller than the number.
  */
-export function Figure({ value, big = false, parts = [], heal = false, dice = false, marks = [], room = false, applied = true, tip, word, inNumber, wordOn = 'group', children }: FigureProps) {
-  const types = parts.flatMap((p) => (p.type ? [p.type] : []));
-  const many = value !== null && types.length > 1;
-  const left = !many && (heal || dice || (value !== null && types.length > 0));
+export function Figure({ value, big = false, parts = [], heal = false, dice = false, marks = [], room = false, applied = true, tip, word, inNumber, wordOn = 'group', children, stackSize = 14 }: FigureProps) {
+  const types = typesOf(parts);
+  const many = value !== null && !heal && types.length > 1;
+  const stack = value !== null ? stackOf(parts, heal) : null;
+  const left = heal || dice || (value !== null && types.length > 0);
   const number = value !== null && <span data-number="" data-applied={applied ? '' : undefined} className={cn(big ? 'text-xl leading-6 font-extrabold' : 'text-base leading-5 font-bold', 'lining-nums', CAP, heal ? 'text-success-ink' : 'text-ink')}>{value}</span>;
   return (
     <span data-figure="" className="relative grid shrink-0 grid-cols-[minmax(var(--fig-min,0px),auto)] grid-rows-[1rem] justify-items-end">
@@ -162,22 +183,23 @@ export function Figure({ value, big = false, parts = [], heal = false, dice = fa
       <span data-group="" className="col-start-1 row-start-1 flex items-center">
         {(room || marks.length > 0) && <span data-marks="" className="flex w-(--marks,0rem) shrink-0 items-center gap-0.5">{marks.map((m) => <ConsequenceMark key={m} kind={m} tip={markTip(m, !many && !heal && types.length === 1 ? types[0] : undefined)} className={MARK_AREA} pointer />)}</span>}
         <span data-symbols="" className={cn('flex w-(--sym,1.25rem) shrink-0 items-center', !left && 'invisible')}>
-          <span className="mr-u4 flex w-4 justify-end">
+          <span className={cn('mr-u4 flex w-4 justify-end', stack && 'flex-col items-end gap-u4')}>
             {heal && <Heart aria-hidden="true" className="size-4 text-success-ink" strokeWidth={2} />}
             {dice && <Dices aria-hidden="true" className="size-4 text-ink-muted" strokeWidth={1.8} />}
             {value !== null && !many && types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}
+            {stack?.map((t) => <DamageTypeIcon key={t} type={t} size={stackSize} named />)}
+            {many && !stack && <SumSymbol types={types} />}
           </span>
         </span>
         <span data-number-box="" className="mr-(--num-mr) flex w-(--num) shrink-0 justify-center">{tip && number ? <Tooltip content={tip} side="bottom" tap pointer>{number}</Tooltip> : number || inNumber}</span>
         {/* A card's control (Roll the save) stands centred on the whole column (the figure: at least as wide as the control, TargetRows) and ends on the line. */}
         {children && <span data-column-control="" className="absolute inset-0 flex items-center justify-center">{children}</span>}
       </span>
-      {many && <span data-type-symbols="" className={cn(UNDER, UNDER_WIDTH.number)}><span style={SHIFT} className="flex h-4 shrink-0 items-center gap-u4">{types.map((t) => <DamageTypeIcon key={t} type={t} size={16} named />)}</span></span>}
       {!many && (value !== null || inNumber) && word && <span className={cn(UNDER, UNDER_WIDTH[wordOn])}><span data-type-word="" style={wordOn === 'number' ? SHIFT : SHIFT_GROUP} className={cn(SMALL, 'shrink-0 text-ink-muted')}>{word}</span></span>}
     </span>
   );
 }
-/** "fire" for one type, "healing"; null for several (their symbols stand under the number) or none. */
+/** "fire" for one type, "healing"; null for several (their symbols stand left of the number) or none. */
 export const typeWord = (parts: readonly HitPart[], heal: boolean) => {
   if (heal) return 'healing';
   const types = parts.flatMap((p) => (p.type ? [p.type] : []));
@@ -209,7 +231,7 @@ export function ActionHead({ deed, facts, rolled, open, glued = false, ring, not
           {facts && <div data-facts="" className={cn('min-w-0 text-sm leading-5 text-ink-muted lining-nums', CAP)}>{facts}</div>}
           {note && <div className={cn('text-sm leading-5 text-ink-muted', CAP)}>{note}</div>}
         </div>
-        {rolled && <div data-head-figure="" className="shrink-0"><Figure big value={rolled.total} parts={rolled.parts} heal={rolled.heal} dice={rolled.dice} applied={rolled.applied} word={typeWord(rolled.parts, rolled.heal === true)} /></div>}
+        {rolled && <div data-head-figure="" className="shrink-0"><Figure big stackSize={16} value={rolled.total} parts={rolled.parts} heal={rolled.heal} dice={rolled.dice} applied={rolled.applied} word={typeWord(rolled.parts, rolled.heal === true)} /></div>}
       </div>
     </div>
   );
@@ -400,12 +422,15 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
   const empty = took === null && !acting ? cellOf(row, look, cell, own) : null;
   const states = own ? [own.line] : statesOf(row, stage, empty?.word != null);
   const word = (took && (wordIn === 'rows' || lone) ? typeWord(took.parts ?? [], took.heal === true) : null) ?? empty?.word ?? null;
-  // A number with its word (or the types' symbols) under it is a group taller than the ring: the row grows with it.
-  const under = word !== null || (took !== null && took.value !== null && (took.parts ?? []).filter((p) => p.type).length > 1);
+  // A number with its word under it is a group taller than the ring: the row grows with it.
+  const under = word !== null;
   const hasRoll = !attack && row.roll !== null;
   const trail = leftCol || hasRoll;
   const marks = took?.marks ?? [];
-  const pairs = took?.pairs ?? [];
+  // Two types stand one above the other left of the number: a sign of a type then stands alone at the height of its symbol, across the hairline; else it keeps its symbol beside it.
+  const stack = took && took.value !== null ? stackOf(took.parts, took.heal === true) : null;
+  const pairs = stack ? [] : took?.pairs ?? [];
+  const stackSigns = stack ? took?.pairs ?? [] : [];
   const type = (took?.parts ?? []).filter((p) => p.type).length === 1 && !took?.heal ? took?.parts?.find((p) => p.type)?.type ?? undefined : undefined;
   const line = (
     <div data-target={row.key} className={cn('row row-lead row-flush', COLS[2 + Number(trail) + Number(signs)])}>
@@ -441,6 +466,11 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
           <span data-pairs="" className="flex flex-col justify-center @min-[28rem]:flex-row @min-[28rem]:items-center @min-[28rem]:gap-2">
             {pairs.map((x) => <span key={x.type} className="flex items-center gap-u4"><ConsequenceMark kind={x.mark} tip={markTip(x.mark, x.type)} className={PAIR_AREA} pointer /><DamageTypeIcon type={x.type} size={16} named /></span>)}
           </span>
+          {stack && stackSigns.length > 0 && (
+            <span data-stack-signs="" className="flex flex-col gap-u4">
+              {stack.map((t) => { const x = stackSigns.find((p) => p.type === t); return <span key={t} className="flex h-3.5 w-4 items-center justify-center">{x && <ConsequenceMark kind={x.mark} tip={markTip(x.mark, x.type)} className={STACK_AREA} pointer />}</span>; })}
+            </span>
+          )}
         </span>
       )}
       {/* The damage column's own hairline, as tall as the row (the ring's height, the text block's), in every row of every entry with creatures: the cell right of it always says something (a number, a control, a dash, the outcome, the effect). */}
@@ -511,7 +541,14 @@ export const TargetRows = ({ rows, ...rest }: RowsProps) => {
  */
 /** The empty edge left of a damage symbol's ink at 16 px (measured at 2x); the others stand at 1.5. */
 const EDGE: Record<string, number> = { fire: 2.6, acid: 1.1, slashing: 1.1 };
-function measures(act: Act, lone: boolean, headFigure: boolean, wordIn: WordIn, splitOf: (row: CombatTargetRow) => readonly TypeTook[] | undefined): { digits: number; marks: number; pairs: number; sym: boolean; word: string; types: number; lead: number | undefined; lineMarks: number } {
+/** The same for a figure's first glyph: one type, the stacked pair (14 px icons right-aligned in the 16 px slot: 2 px more) or the sum symbol (18 px in the 16 px slot). */
+const edgeOf = (f: { parts: readonly HitPart[] }) => {
+  const types = typesOf(f.parts);
+  const edge = (t: DamageType) => EDGE[t] ?? 1.5;
+  return types.length === 2 ? 2 + Math.min(...types.map(edge)) * 14 / 16 : types.length > 2 ? SUM_EDGE : edge(types[0]);
+};
+const SUM_EDGE = -0.9;
+function measures(act: Act, lone: boolean, headFigure: boolean, wordIn: WordIn, splitOf: (row: CombatTargetRow) => readonly TypeTook[] | undefined): { digits: number; marks: number; pairs: number; sym: boolean; word: string; lead: number | undefined; lineMarks: number } {
   const { rows } = act;
   const alone = rows.length === 1;
   const took = rows.map((r) => tookOf(r, act.rolled?.parts ?? [], lone || alone ? act.rolled?.total ?? null : null, lone, splitOf(r)));
@@ -522,17 +559,18 @@ function measures(act: Act, lone: boolean, headFigure: boolean, wordIn: WordIn, 
   // Look E: a condition's word stands under its symbol in the cell of a row without a number.
   const conditions = cellLook() === 'E' ? rows.flatMap((r, i) => { const c = took[i] === null && !isWaiting(r) ? conditionOf(r) : undefined; return c?.kind === 'condition' ? [c.condition[0].toUpperCase() + c.condition.slice(1)] : []; }) : [];
   const words = [...figures.flatMap((f) => (f.word ? [typeWord(f.parts, f.heal)] : [])).filter((w): w is string => w !== null), ...conditions];
-  const typeCount = Math.max(0, ...figures.map((f) => { const n = f.parts.filter((p) => p.type).length; return n > 1 && !f.heal ? n : 0; }));
   const symbol = (f: { parts: readonly HitPart[]; heal: boolean; dice: boolean }) => leftSymbol(f.parts, f.heal, f.dice);
   const rowSymbols = figures.filter((f) => symbol(f));
   const damage = rowSymbols.filter((f) => !f.heal);
   const digits = Math.max(1, ...numbers.map((n) => String(n).length));
   return {
-    digits, marks: Math.max(0, ...took.map((t) => t?.marks?.length ?? 0)), lineMarks: Math.max(0, ...rows.flatMap((r) => splitOf(r)?.map((l) => l.marks.length) ?? [])), pairs: Math.max(0, ...took.map((t) => t?.pairs?.length ?? 0)),
-    sym: [...head, ...figures].some(symbol), word: words.reduce((a, b) => (b.length > a.length ? b : a), ''), types: typeCount,
+    // A sign of a stacked row stands in a column of one sign (their symbols stand right of the hairline); the others keep their symbol beside them.
+    digits, marks: Math.max(0, ...took.map((t) => (t?.marks?.length ?? 0) + (t && stackOf(t.parts, t.heal === true) && (t.pairs?.length ?? 0) > 0 ? 1 : 0))), lineMarks: Math.max(0, ...rows.flatMap((r) => splitOf(r)?.map((l) => l.marks.length) ?? [])),
+    pairs: Math.max(0, ...took.map((t) => (t && stackOf(t.parts, t.heal === true) ? 0 : t?.pairs?.length ?? 0))),
+    sym: [...head, ...figures].some(symbol), word: words.reduce((a, b) => (b.length > a.length ? b : a), ''),
     // The empty edge of the first glyph of the widest group (px, measured): a damage symbol, the heart, the symbols under a number, the outcome's symbol of an entry without numbers (inside its 25.6 px box).
-    lead: rowSymbols.length > 0 ? (damage.length > 0 ? Math.min(...damage.map((f) => EDGE[f.parts.find((q) => q.type)?.type ?? ''] ?? 1.5)) : 0.6)
-      : typeCount > 0 ? 2 : words.some((w) => w.length * 6.6 - 8 > 26) ? 0.5 : took.every((t) => t === null) ? (cellLook() === 'E' && rows.every((r) => !isWaiting(r)) ? 7.1 : rows.some((r) => r.outcome === 'success' || r.outcome === 'fail') ? 5.1 : 6.6) : (Math.max(1.6, digits * 0.8) * 16 - Math.max(...took.map((t) => String(t?.value ?? 0).length)) * 9.6) / 2,
+    lead: rowSymbols.length > 0 ? (damage.length > 0 ? Math.min(...damage.map(edgeOf)) : 0.6)
+      : words.some((w) => w.length * 6.6 - 8 > 26) ? 0.5 : took.every((t) => t === null) ? (cellLook() === 'E' && rows.every((r) => !isWaiting(r)) ? 7.1 : rows.some((r) => r.outcome === 'success' || r.outcome === 'fail') ? 5.1 : 6.6) : (Math.max(1.6, digits * 0.8) * 16 - Math.max(...took.map((t) => String(t?.value ?? 0).length)) * 9.6) / 2,
   };
 }
 
@@ -559,7 +597,7 @@ function Surface({ act, dice, wordIn }: { act: Act; dice: DiceMode; wordIn: Word
   const splitOf = (row: CombatTargetRow) => (event ? SPLITS[event.event.id]?.[row.creature.tokenId ?? ''] : undefined);
   const m = measures(act, lone, rolled !== null, wordIn, splitOf);
   return (
-    <div data-act={act.key} style={entryVars(m.digits, m.marks, m.sym, m.word, m.types, m.pairs, m.lead, m.lineMarks)} className="group/entry rounded-xl bg-surface px-4 py-1">
+    <div data-act={act.key} style={entryVars(m.digits, m.marks, m.sym, m.word, m.pairs, m.lead, m.lineMarks)} className="group/entry rounded-xl bg-surface px-4 py-1">
       {opens ? (
         <Press label={`${act.who.realName ?? act.who.name}, ${act.what}`} always={always} /* The hairline under the dice lies outside the hover fill. */ className="py-3 has-[[data-dice-line]]:mb-3">
           {(open) => <>{head(open)}{open && <div {...(rows.length > 0 && { 'data-dice-line': '' })} className={cn('pt-4', rows.length > 0 && 'pb-1 after:absolute after:inset-x-0 after:-bottom-3 after:border-b after:border-ink/12')}><DeedDice roll={act.roll} rollKind={attack ? 'attack' : 'check'} rolled={act.rolled && { ...act.rolled, heal: act.kind === 'heal' }} event={event} /></div>}</>}

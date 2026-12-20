@@ -66,8 +66,7 @@ const formL: CardDraft = {
 const varsF = (event: CombatEventSent, own = false) => {
   const { head, rows } = combatEventRows(event, { viewerIsGm: true });
   const parts = head.damage?.parts ?? [];
-  const types = parts.filter((p) => p.type).length;
-  return figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), rows, own, true, typeWord(parts, false) ?? '', types > 1 ? types : 0);
+  return figureVars(Math.max(2, ...[event.damage?.total ?? 0, ...event.targets.map((t) => t.damage?.amount ?? 0)].map((n) => String(n).length)), rows, own, true, typeWord(parts, false) ?? '');
 };
 
 /** "Maren casts | 3rd level": the log's first line with who acts in place of the spell; `named`: the title does not name the spell, so the line does. */
