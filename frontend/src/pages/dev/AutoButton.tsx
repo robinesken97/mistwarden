@@ -1,50 +1,52 @@
-// DRAFT (pictures only, 20.12., round 3): /dev/auto-button, what a worked-out value is made of, shown as parts with symbols.
+// DRAFT (pictures only, 20.12., round 5): /dev/auto-button, what a worked-out value is made of, shown as parts with symbols.
 //   ?s=<state>   one picture state (default: all of them, each under its name)
-// States: a (the roll menu of an attack: to hit and damage), b (the Actions rows, the name line opens), angriff-neu (the same with the
-//   shapeshift branch's attack row, copied), ac (Armor Class panel), dc (spell save DC tile), skill (a skill's roll menu), heute (today's
-//   look of the same case), uebung (Proficiency and Expertise where the parts draw them).
-// The blocks are the real AttacksList, RollPanel, StatPanel and SpellcastingBlock; `autoLook`, `parts`, `termsLook` are props that are off in the app.
+// States: a (the Actions rows with no button, the roll menus of the attack under them: where the calculation stands in place A), b / b-zu
+//   (the same rows, the name line opens: place B), ac (the Armor Class box of the sheet), dc (the spell tiles), skill (a skill's roll menu).
+// The sheet data is real: the derived attacks, breakdowns and notes come from the app's own code over one sheet. Not real here: the Bless
+// dice on the to-hit (a running effect, faked) and the Hunter's Mark rider that is off. `autoLook` and `parts` are props that are off in the app.
+// The parts of Armor Class, the spell tiles and the skill menu are the app's own now (term-parts); only the attack's place is a draft.
 import type { ReactNode } from 'react';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { StatPanel } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
-import { Parts, damageGroup, damageNotes, hitNotes, toHitGroup } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { Parts, damageGroup, damageNotes, hitNotes, menuRiders, toHitGroup } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { RollPanel } from '@/components/character-sheets/SheetRollPopup';
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import TermParts, { TermName } from '@/components/ui/TermParts';
-import { Hint } from '@/components/ui/Block';
-import { termsText } from '@/utils/breakdownText';
-import { breakdown, fifthEditionArmorClassBreakdown, fifthEditionSkillBreakdown, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { TermName } from '@/components/ui/TermParts';
+import { fifthEditionArmorClassBreakdown, fifthEditionSkillBreakdown, srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import { rollNoteParts, sheetModifiers, type DerivedAttack } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
-import type { DerivedAttack } from '@/utils/rules/effects';
+import type { ItemSummary } from '@/types/items';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const SHEET = {
-  level: 5, proficiencyBonus: 3, speed: 30, class: 'Rogue', characterName: 'Ilse',
+  level: 11, proficiencyBonus: 4, baseSpeed: 30, class: 'Rogue', classes: [{ name: 'Rogue', level: 11 }], characterName: 'Ilse',
   stats: { strength: stat(16), dexterity: stat(16), constitution: stat(12), intelligence: stat(10), wisdom: stat(12), charisma: stat(8) },
+  proficiencies: { armor: 'Light armor, medium armor, shields', weapons: 'Simple weapons, hand crossbows, rapiers, shortswords', tools: '', languages: '' },
   inventory: [
     { name: 'Quarterstaff', quantity: 1, equipped: true },
     { name: 'Longsword +1', quantity: 1, equipped: true },
     { name: 'Scale mail', quantity: 1, equipped: true, armor: { kind: 'medium', base: 14 } },
     { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } },
+    { name: 'Stone of Good Luck', quantity: 1, equipped: true },
   ],
+  featuresAndTraits: [{ name: 'Sneak Attack', description: '', ...srdFeatureBlocks('Sneak Attack') }, { name: 'Reliable Talent', description: '' }, { name: 'Expertise', description: '' }],
   skills: { stealth: { proficient: true, expertise: true } },
   spellcasting: { ability: 'Intelligence', slots: { 1: { total: 4, expended: 0 } }, spells: [] },
   attacks: [],
 } as unknown as FifthEditionCharacterData;
+const SHEET_ROOT = SHEET as never;
+// The library's own entry for the sword: a martial weapon, so this rogue is not proficient with it.
+const SWORD = { kind: 'weapon', subtype: 'Martial weapon', damage: '1d8 slashing', properties: ['Versatile (1d10)'], bonus: 1, name: 'Longsword +1' } as unknown as ItemSummary;
 
-/** The two attacks of the pictures: a plain Quarterstaff, and a Longsword +1 that shows every case (not proficient, Bless, a rider, one off). */
+/** The two attacks of the pictures, as the app works them out. The sword shows every case: not proficient, Bless on the roll, Hunter's Mark off. */
 function attacks(): DerivedAttack[] {
-  const all = sheetDerivedAttacks(SHEET, [null, null, null, null]);
+  const all = sheetDerivedAttacks(SHEET, [null, SWORD, null, null, null]);
   const staff = all.find((a) => a.name === 'Quarterstaff')!;
   const sword = all.find((a) => a.name.startsWith('Longsword'))!;
-  const withoutProficiency = breakdown(sword.toHit.terms.filter((t) => t.kind !== 'proficiency'));
-  const rider = (name: string, expression: string, on: boolean) => ({ name, effectName: name, on, type: null, damage: { expression, dice: 2, sides: 6, bonus: 0, label: name } });
-  return [staff, {
-    ...sword, proficient: false, toHit: withoutProficiency, attackBonus: withoutProficiency.total, toHitDice: [{ label: 'Bless', dice: '1d4' }],
-    riders: [rider('Sneak Attack', '+2d6', true), rider("Hunter's Mark", '+1d6', false)],
-  }];
+  const hunters = { name: "Hunter's Mark", effectName: "Hunter's Mark", on: false, type: null, damage: { expression: '+1d6', dice: 1, sides: 6, bonus: 0, label: "Hunter's Mark" } };
+  return [staff, { ...sword, toHitDice: [{ label: 'Bless', dice: '1d4' }], riders: [hunters] }];
 }
 
 const params = new URLSearchParams(window.location.search);
@@ -52,52 +54,43 @@ const one = params.get('s');
 const noop = () => {};
 
 const MENU = 'w-[min(25rem,100%)] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl';
-
-function Menu({ expression, purpose, parts, breakdown: sentence }: { expression: string; purpose: string; parts?: ReactNode; breakdown?: string }) {
-  return <div className={MENU}><RollPanel expression={expression} purpose={purpose} gameSystem="FIFTH_EDITION" onRoll={noop} onDone={noop} parts={parts} breakdown={sentence} /></div>;
-}
-
-/** A: the roll menu of the Longsword's attack and damage: the parts in the roll's second line, the notes under them. The head names the roll, the figure says the total. */
-function RollMenus() {
-  const sword = attacks()[1];
-  const hit = toHitGroup(sword);
-  const dmg = damageGroup(sword);
-  const damageType = <TermName term={{ label: 'Slashing', amount: 0, kind: 'damage', key: 'slashing' }} />;
-  return (
-    <div className="flex flex-col items-start gap-6">
-      <Menu expression={`1d20${hit.total}`} purpose={`Attack, ${sword.name}`} parts={<Parts group={hit} lead="To hit" notes={hitNotes(sword)} />} />
-      <Menu expression={dmg.total} purpose={`Damage, ${sword.name}`} parts={<Parts group={dmg} lead={damageType} notes={damageNotes(sword)} />} />
-    </div>
-  );
+function Menu({ expression, purpose, parts, workings }: { expression: string; purpose: string; parts?: ReactNode; workings?: Parameters<typeof RollPanel>[0]['workings'] }) {
+  return <div className={MENU}><RollPanel expression={expression} purpose={purpose} gameSystem="FIFTH_EDITION" onRoll={noop} onDone={noop} parts={parts} workings={workings} /></div>;
 }
 
 const CARD = 'rounded-xl border border-ink/12 bg-surface p-4';
 
-function Attacks({ look, open = true }: { look?: 'a' | 'b' | 'd'; open?: boolean }) {
+function Attacks({ look, open = true }: { look: 'a' | 'b'; open?: boolean }) {
   return (
     <div className={`${CARD} ${SHEET_COLUMN}`}>
-      <AttacksList attacks={[]} derived={attacks()} onRollAttack={noop} onRollDamage={noop} onMakeManual={noop} autoLook={look} autoOpen={open} />
+      <AttacksList attacks={[]} derived={attacks()} onRollAttack={noop} onRollDamage={noop} turn={{ data: SHEET }} autoLook={look} autoOpen={open} />
     </div>
   );
 }
 
-/** Place A as the sheet shows it: the attacks with no button, the open roll menu under them. */
+/** Place A as the sheet shows it: the same rows with no button, and what a press-and-hold on the d20 (the damage die: see the legend) opens. */
 function PlaceA() {
   const sword = attacks()[1];
   const hit = toHitGroup(sword);
+  const dmg = damageGroup(sword);
+  // The roll menu adds a feature's dice (Sneak Attack) to the damage: shown as the extra it is, apart from the sum.
+  dmg.dice = [...dmg.dice, ...menuRiders(SHEET).map((o) => ({ label: o.name, dice: ('expression' in o.damage ? o.damage.expression : ''), when: 'once per turn' }))];
+  const type = <TermName term={{ label: 'Slashing', amount: 0, kind: 'damage', key: 'slashing' }} />;
   return (
     <div className="flex flex-col items-start gap-6">
       <Attacks look="a" open={false} />
       <Menu expression={`1d20${hit.total}`} purpose={`Attack, ${sword.name}`} parts={<Parts group={hit} lead="To hit" notes={hitNotes(sword)} />} />
+      <Menu expression={dmg.total} purpose={`Damage, ${sword.name}`} parts={<Parts group={dmg} lead={type} notes={damageNotes(sword, SHEET).filter((n) => n.term.label !== 'Sneak Attack')} />} />
     </div>
   );
 }
 
+/** The sheet's Armor Class box as a tap on the tile opens it today: its frame and Done button, the parts inside. */
 function ArmorClass() {
-  const computed = fifthEditionArmorClassBreakdown(SHEET);
+  const computed = fifthEditionArmorClassBreakdown(SHEET_ROOT);
   return (
     <div className={CARD}>
-      <StatPanel label="Armor Class" statKey="armorClass" stat={{ value: computed.total, mode: 'computed', computed, incomplete: false }} onClose={noop} termsLook />
+      <StatPanel label="Armor Class" statKey="armorClass" stat={{ value: computed.total, mode: 'computed', computed, incomplete: false }} onClose={noop} />
     </div>
   );
 }
@@ -106,61 +99,25 @@ function SpellTiles() {
   const sheet = SHEET as unknown as { spellcasting: Parameters<typeof SpellcastingBlock>[0]['spellcasting'] };
   return (
     <div className={`${CARD} ${SHEET_COLUMN}`}>
-      <SpellcastingBlock spellcasting={sheet.spellcasting} character={SHEET} termsLook />
+      <SpellcastingBlock spellcasting={sheet.spellcasting} character={SHEET} />
     </div>
   );
 }
 
-/** Stealth with Expertise and a Stone of Good Luck: the head names the roll, the figure says the total. */
-function SkillMenu({ today }: { today?: boolean }) {
-  const b = fifthEditionSkillBreakdown(SHEET, 'stealth');
-  const extra: BreakdownTerm[] = [{ label: 'Stone of Good Luck', amount: 1, kind: 'item' }];
-  const terms = [...b.terms, ...extra];
-  const total = b.total + 1;
-  if (today) return <Menu expression={`1d20+${total}`} purpose="Stealth check" breakdown={`${termsText(terms)} = +${total}`} />;
-  return (
-    <Menu expression={`1d20+${total}`} purpose="Stealth check"
-      parts={<div className="flex flex-col gap-3"><TermParts terms={terms} before={<TermName term={{ label: 'Stealth', amount: 0, kind: 'skill', key: 'stealth' }} />} /><Hint>A d20 counts as at least 10: Reliable Talent.</Hint></div>} />
-  );
-}
-
-/** Today's look of the same case: the sentence above the attack, the calculator under its rolls, the numbers as a sentence in a framed box; the roll menus carry no breakdown of an attack. */
-function Today() {
-  const sword = attacks()[1];
-  return (
-    <div className="flex flex-col items-start gap-6">
-      <div className={`${CARD} ${SHEET_COLUMN} w-full`}>
-        <AttacksList attacks={[]} derived={attacks()} onRollAttack={noop} onRollDamage={noop} onMakeManual={noop} autoOpen />
-      </div>
-      <Menu expression={`1d20+${sword.attackBonus}`} purpose={`${sword.name} Attack`} />
-      <SkillMenu today />
-    </div>
-  );
-}
-
-/** Proficiency and Expertise where the parts draw them: the spell tiles and a skill's roll menu, and the vital tile, which has read circle-check-big all along. */
-function Proficiency() {
-  return (
-    <div className="flex flex-col items-start gap-6">
-      <div className={`${CARD} ${SHEET_COLUMN} w-full`}>
-        <SpellcastingBlock spellcasting={(SHEET as unknown as { spellcasting: Parameters<typeof SpellcastingBlock>[0]['spellcasting'] }).spellcasting} character={SHEET} termsLook />
-      </div>
-      <SkillMenu />
-    </div>
-  );
+/** Stealth with Expertise and a Stone of Good Luck, the notes of Reliable Talent: the same data the sheet's skill row hands its menu. */
+function SkillMenu() {
+  const b = fifthEditionSkillBreakdown(SHEET_ROOT, 'stealth');
+  const notes = rollNoteParts(SHEET_ROOT, { kind: 'check', ability: 'dex', skill: 'stealth' } as never, sheetModifiers(SHEET_ROOT));
+  return <Menu expression={`1d20+${b.total}`} purpose="Stealth check" workings={{ lead: { label: 'Stealth', amount: 0, kind: 'skill', key: 'stealth' }, terms: b.terms, notes, hints: [] }} />;
 }
 
 const STATES: Array<[string, string, () => ReactNode]> = [
-  ['a', 'A: no button, the roll menu under the attacks', () => <PlaceA />],
-  ['a-menus', 'A: the roll menus of attack and damage', () => <RollMenus />],
-  ['b', 'B: name line opens', () => <Attacks look="b" />],
+  ['a', 'A: the rows with no button, the roll menus under them', () => <PlaceA />],
+  ['b', 'B: the name line opens', () => <Attacks look="b" />],
   ['b-zu', 'B: closed', () => <Attacks look="b" open={false} />],
-  ['angriff-neu', 'The shapeshift branch\'s attack row, opened', () => <Attacks look="d" />],
-  ['ac', 'Armor Class panel', () => <ArmorClass />],
-  ['dc', 'Spell save DC tile', () => <SpellTiles />],
+  ['ac', 'Armor Class box', () => <ArmorClass />],
+  ['dc', 'Spell tiles', () => <SpellTiles />],
   ['skill', 'A skill\'s roll menu', () => <SkillMenu />],
-  ['heute', 'Today', () => <Today />],
-  ['uebung', 'Proficiency and Expertise', () => <Proficiency />],
 ];
 
 export default function AutoButton() {

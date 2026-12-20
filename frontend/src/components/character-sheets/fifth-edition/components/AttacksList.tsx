@@ -279,8 +279,9 @@ const AttackEntry: React.FC<{
   });
 
   // DRAFT (looks b and d): the name line opens, and what the numbers are made of stands in the rolls' own second lines.
-  const sheetLook = (autoLook === 'b' || autoLook === 'd') && !!derived;
-  const parts = sheetLook && open;
+  const sheetLook = !!autoLook && !!derived;
+  // Look a: the same rows, the calculation stands in the roll's menu (no button, no parts here).
+  const parts = sheetLook && autoLook !== 'a' && open;
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
     const typed = readDamageType(type) ?? readDamageType(label) ?? readDamageType(attack.damageType);
@@ -321,7 +322,7 @@ const AttackEntry: React.FC<{
         onRoll={onRollDamage ? rollIt : undefined}
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
-        {parts ? <Parts group={damageGroup(derived!, roll, label ?? 'Damage')} lead={typesLine} notes={damageNotes(derived!)} /> : typesLine}
+        {parts ? <Parts group={damageGroup(derived!, roll, label ?? 'Damage')} lead={typesLine} notes={label === undefined ? damageNotes(derived!, sheet as FifthEditionCharacterData | undefined) : []} /> : typesLine}
       </RollEntry>
     );
     return entry;
@@ -353,7 +354,7 @@ const AttackEntry: React.FC<{
     </RollEntry>
   );
   const damageEntries = [
-    ...(attack.damageRoll ? [damageLine(attack.damageRoll, undefined, attack.damageType)] : []),
+    ...(attack.damageRoll ? [damageLine(attack.damageRoll, undefined, attack.damageType, -1)] : []),
     ...extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index)),
   ];
   // Rows ruled by a hairline with 12 px of ink on both sides (rules 2).
@@ -400,10 +401,10 @@ const AttackEntry: React.FC<{
             ]} />
             {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
           </div>
-          <button type="button" aria-expanded={open} aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={() => setOpen(!open)} data-attack-auto
+          {autoLook !== 'a' && <button type="button" aria-expanded={open} aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={() => setOpen(!open)} data-attack-auto
             className="-mt-4 -mr-3 grid size-11 shrink-0 place-items-center rounded-xl text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
             <ChevronDown aria-hidden="true" className={cn('size-5 transition-transform', open && 'rotate-180')} />
-          </button>
+          </button>}
         </div>
       ) : (
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>{sentence}</p>
