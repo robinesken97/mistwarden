@@ -13,7 +13,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import type { VibePeriod, VibeSettings } from '@/types';
-import { Block, BlockHeader, BlockStack, Button, Hint, Input, Modal } from '@/components/ui';
+import { Block, BlockHeader, BlockStack, Button, Hint, Input, Modal, SCROLL_TO_EDGE } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -366,7 +366,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
           <Hint>Define the time-of-day periods and their visual effects.</Hint>
         </div>
         {/* The room round the list (-m-1 p-1) is for the focus rings, which the scrolling box would cut; it fades where there is more. */}
-        <div ref={bodyRef} className={cn('flex-1 min-h-0 scroll-py-12 overflow-y-auto -m-1 p-1', scrollFade(more, { axis: 'y' }))}>
+        <div ref={bodyRef} className={cn('flex-1 min-h-0 scroll-py-12 overflow-y-auto -my-1 -ml-1 py-1 pl-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
           <BlockStack>
             {/* Period Editors */}
             {periods.map((period, index) => (
