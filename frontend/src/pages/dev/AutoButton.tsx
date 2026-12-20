@@ -100,8 +100,11 @@ function ArmorClass() {
   return <FifthEditionCharacterView character={character as never} onRoll={noop} />;
 }
 
-function SpellTiles() {
+/** `many`: two spells with casting times, so the filter has six words (Action, Bonus action, Reaction too). */
+function SpellTiles({ many }: { many?: boolean }) {
   const sheet = SHEET as unknown as { spellcasting: Parameters<typeof SpellcastingBlock>[0]['spellcasting'] };
+  const spells = many ? [{ name: 'Shield', level: 1, castingTime: '1 reaction', prepared: true }, { name: 'Bless', level: 1, castingTime: '1 action', concentration: true, prepared: true }] : [];
+  sheet.spellcasting = { ...sheet.spellcasting, spells } as typeof sheet.spellcasting;
   return (
     <div className={`${CARD} ${SHEET_COLUMN}`}>
       <SpellcastingBlock spellcasting={sheet.spellcasting} character={SHEET} />
@@ -122,6 +125,7 @@ const STATES: Array<[string, string, () => ReactNode]> = [
   ['b-zu', 'B: closed', () => <Attacks look="b" open={false} />],
   ['ac', 'Armor Class box', () => <ArmorClass />],
   ['dc', 'Spell tiles', () => <SpellTiles />],
+  ['dc-6', 'Spell tiles, six filters', () => <SpellTiles many />],
   ['skill', 'A skill\'s roll menu', () => <SkillMenu />],
 ];
 
