@@ -106,7 +106,7 @@ export function ConditionParts({ conditions, exhaustion }: { conditions: readonl
     ...conditions.map((name, index) => ({ ...conditionState(name), key: `${index}:${name}`, name })),
     ...(exhaustion > 0 ? [{ ...conditionState('Exhaustion'), key: 'exhaustion', name: `Exhaustion ${exhaustion}` }] : []),
   ];
-  if (states.length === 0) return <NoFact />;
+  if (states.length === 0) return <p className={TRIM}><NoFact /></p>;
   return (
     <p className="parts-line">
       <span className="library-row-parts">
