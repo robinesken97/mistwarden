@@ -56,6 +56,7 @@ import { readEffects, type AbilityKey, type DamageType, type DiceFormula, type E
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
+import { currentHpInPlay } from '../utils/characterHp';
 import type { TimePass } from '../validators/effects';
 import { heavyLoad, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { getState as getCombatState, type CombatantEntry } from '../websocket/initiativeState';
@@ -196,8 +197,9 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
 async function atZeroHp(campaignId: string, who: { characterId: string | null; tokenId: string | null }): Promise<boolean> {
   if (who.characterId) {
     const c = await prisma.character.findFirst({ where: { id: who.characterId, campaignId }, select: { data: true, gameSystem: true } });
-    const hp = c ? (sheetAsRead(c.gameSystem, c.data) as { hp?: { current?: unknown } } | null)?.hp : undefined;
-    return typeof hp?.current === 'number' && hp.current <= 0;
+    // In a form its hit points are the ones in play (utils/characterHp.ts).
+    const current = c ? currentHpInPlay((sheetAsRead(c.gameSystem, c.data) as { hp?: unknown } | null)?.hp) : null;
+    return current !== null && current <= 0;
   }
   if (!who.tokenId) return false;
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } });

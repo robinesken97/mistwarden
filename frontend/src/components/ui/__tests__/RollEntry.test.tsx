@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import RollEntry from '../RollEntry';
 
 describe('RollEntry', () => {
@@ -18,5 +18,28 @@ describe('RollEntry', () => {
     const line = screen.getByText('Slashing');
     expect(line).toHaveClass('mt-3');
     expect(line.className).toContain('text-box:trim-both_cap_alphabetic');
+  });
+  describe('a fixed damage ("5 Bludgeoning")', () => {
+    it('gets the die button\'s square with the damage type\'s symbol, and pressing it rolls', () => {
+      const onRoll = vi.fn();
+      render(<RollEntry expression="5" headline="5" label="Damage 5" damageType="bludgeoning" onRoll={onRoll} />);
+      const button = screen.getByRole('button', { name: 'Damage 5' });
+      expect(button).toHaveClass('size-11', 'rounded-xl');
+      expect(button.querySelector('svg')).not.toBeNull();
+      fireEvent.click(button);
+      expect(onRoll).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('5').closest('.grid')!.children).toHaveLength(2);
+    });
+    it('shows the square disabled where nothing can roll it, as a die is', () => {
+      render(<RollEntry expression="5" headline="5" label="Damage 5" damageType="fire" />);
+      expect(screen.getByRole('button', { name: 'Damage 5' })).toBeDisabled();
+    });
+    it('keeps the die for a formula with dice, and the empty slot for a flat number with no type', () => {
+      const { unmount } = render(<RollEntry expression="1d8+2" headline="1d8 +2" label="Damage" damageType="fire" onRoll={vi.fn()} />);
+      expect(screen.getByRole('button', { name: 'Damage' }).querySelector('svg')).not.toBeNull();
+      unmount();
+      render(<RollEntry expression="5" headline="5" label="Damage 5" onRoll={vi.fn()} />);
+      expect(screen.queryByRole('button')).toBeNull();
+    });
   });
 });

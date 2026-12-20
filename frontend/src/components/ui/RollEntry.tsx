@@ -4,13 +4,16 @@
 // `.rhero`, SheetRollPopup): the die that rolls it (DieButton, 44 px) left of
 // the formula in 20/24 bold, a muted word after it ("at 2nd level"), a 14/20
 // line under it, 12 px of ink below the formula's baseline. A formula without dice (a flat heal, "70") has no die: its slot
-// stays empty and the text keeps its column. Without `onRoll` the die only shows.
+// stays empty and the text keeps its column. A fixed damage ("5") of a known type
+// takes the same square with its damage symbol in place of the die. Without `onRoll` the die only shows.
 // ============================================
 
 import type { ReactNode } from 'react';
 import { dieForExpression } from '@/utils/rollFormula';
 import { cn } from '@/utils/cn';
+import type { DamageType } from '@/utils/rules/effects/model';
 import { DieButton } from './DieButton';
+import DamageTypeIcon from './DamageTypeIcon';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
@@ -32,9 +35,11 @@ export interface RollEntryProps {
   mode?: 'adv' | 'dis';
   /** Not a roll (a spell's target count): this symbol in the die's 44 px frame, shown only, instead of the die. */
   symbol?: ReactNode;
+  /** The damage type of a fixed damage ("5"): its symbol fills the square where a die would stand, so the flat number rolls too. */
+  damageType?: DamageType | null;
 }
 
-export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol }: RollEntryProps) {
+export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol, damageType }: RollEntryProps) {
   const text = (
     <div className="min-w-0">
       {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps, so the line is as tall as the capitals. */}
@@ -56,7 +61,9 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
   const hasDie = dieForExpression(expression) !== null;
   return (
     <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3">
-      {hasDie ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" {...dieAttrs} /> : <span aria-hidden />}
+      {hasDie || damageType
+        ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" symbol={damageType ? <DamageTypeIcon type={damageType} size={24} /> : undefined} {...dieAttrs} />
+        : <span aria-hidden />}
       {text}
     </div>
   );

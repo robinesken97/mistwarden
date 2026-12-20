@@ -8,7 +8,7 @@
  */
 
 import type { ActiveEffect } from '@prisma/client';
-import { featureAuraAreas, featureAuraId, tokenHolderConscious, zoneEffect, zoneTargets, type AuraArea } from '../areaZones';
+import { featureAuraAreas, featureAuraId, tokenHolderConscious, zoneEffect, zoneTargets, type AuraArea, auraHolderConscious } from '../areaZones';
 import { projectEffects, type Seen } from '../effects';
 import type { Effect } from '../../utils/rules/effects/model';
 import type { AreaFrame } from '../../utils/areaGeometry';
@@ -64,6 +64,11 @@ describe('a generic aura on its holder\'s token', () => {
     const sheet = { hp: { current: 10, maximum: 10 } };
     expect(featureAuraAreas('m', [hero, near], new Map([['c1', sheet]]), frame, new Map([['c1', []], ['c:c1', [spell('allies')]]]))).toHaveLength(1);
     expect(featureAuraAreas('m', [hero, near], new Map([['c1', { hp: { current: 0, maximum: 10 } }]]), frame, new Map([['c:c1', [spell('allies')]]]))).toEqual([]);
+  });
+
+  it('holds while a form stands over its holder\'s own hit points at 0: the form\'s are the ones in play', () => {
+    expect(auraHolderConscious({ hp: { current: 0, maximum: 10, form: { current: 9, maximum: 11 } } })).toBe(true);
+    expect(auraHolderConscious({ hp: { current: 0, maximum: 10 } })).toBe(false);
   });
 });
 

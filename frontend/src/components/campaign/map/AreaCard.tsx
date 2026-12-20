@@ -29,7 +29,7 @@ import Button from '@/components/ui/Button';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import TitleTile from '@/components/ui/TitleTile';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
-import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import { Hint } from '@/components/ui/Block';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -125,7 +125,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
             : covers.length <= LIST_ROWS
               ? <div className="row-list" data-area-covers="">{rows}</div>
               // A scroller of its own, about three rows and a cut fourth: the sub-header gives back the first row's 12 px of air (index.css --sub-has), the box ends on its cut row, 16 px from the next block.
-              : <div ref={listRef} data-area-covers="" className={cn('flex max-h-56 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>{rows}</div>}
+              : <div ref={listRef} data-area-covers="" className={cn('flex max-h-56 flex-col overflow-y-auto overscroll-contain', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))}>{rows}</div>}
         </RowGroup>
       </div>}
       <AreaMoveControls move={move} />

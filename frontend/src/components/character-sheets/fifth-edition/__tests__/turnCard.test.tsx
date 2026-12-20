@@ -64,15 +64,16 @@ describe('the turn card', () => {
     expect(screen.queryByRole('list', { name: 'Standard actions' })).toBeNull();
   });
 
-  it('offers the ten actions in a fight, takes one, and sets a chip by hand', async () => {
+  it('offers the ten actions in a fight, takes one, and sets a field by hand', async () => {
     fight({ action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 });
     wrap(sheetList());
     const rows = screen.getByRole('list', { name: 'Standard actions' });
     expect(within(rows).getAllByRole('listitem')).toHaveLength(10);
-    expect(screen.getByText('Move 20 ft')).toBeTruthy();
+    expect(screen.getByText('10 / 30 ft')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'This turn' })).toHaveTextContent(/ActionReady.*Bonus.*Used.*ReactionReady.*Mov/);
     await userEvent.click(screen.getByRole('button', { name: 'Use Dash' }));
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash' });
-    await userEvent.click(screen.getByRole('button', { name: 'Bonus action used. Mark it ready' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bonus action', pressed: true }));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
   });
 
@@ -84,8 +85,8 @@ describe('the turn card', () => {
     table.automation = { movement: 'manual' };
     wrap(sheetList());
     table.automation = {};
-    expect(screen.queryByText(/^Moved? \d+ ft$/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Reaction ready. Mark it used' })).toBeTruthy();
+    expect(screen.queryByText(/^Moved \d+ ft$|^\d+ \/ \d+ ft$/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reaction', pressed: false })).toBeTruthy();
   });
 
   it('asks Ready for its trigger and Shove for prone or push, against the selected creature', async () => {

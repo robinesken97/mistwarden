@@ -7,11 +7,12 @@
 // ============================================
 
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
 import type { CampaignMap, Token } from '@/types';
 import Button from '@/components/ui/Button';
-import { Block } from '@/components/ui/Block';
-import { Row } from '@/components/ui/Row';
+import { Block, BlockHeader } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { groupCreatures } from '@/utils/creatureGroups';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
 
@@ -47,8 +48,41 @@ export default function TokenTransferConfirmation({
     });
   };
 
+  // Party first, then Friendly, Indifferent and Hostile (one group alone has no head); the GM's list, so the dispositions are the GM's to see.
+  const groups = groupCreatures(tokens, (t) => ({ type: t.type, disposition: t.disposition, name: t.name }));
+  const groupChosen = (ids: string[]) => ids.every((id) => selected.has(id));
+  // A group's head checks the whole group, or clears it while the whole group is checked.
+  const toggleGroup = (ids: string[]) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const all = ids.every((id) => prev.has(id));
+      for (const id of ids) {
+        if (all) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
   const selectAll = () => setSelected(new Set(tokens.map((t) => t.id)));
   const selectNone = () => setSelected(new Set());
+
+  const tokenRow = (token: Token) => {
+    const down = token.hp ? token.hp.current <= 0 : false;
+    return (
+      <CheckRow
+        key={token.id}
+        checked={selected.has(token.id)}
+        onChange={() => toggleToken(token.id)}
+        // The token's picture and its name in the accent ink, as the combat list and the Start Combat dialog show them.
+        lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={down} slot />}
+        title={<span className="text-brand-ink">{token.name}</span>}
+        pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
+        // As the Start Combat dialog: the dimmed picture says why.
+        line={down ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
+      />
+    );
+  };
 
   return (
     <div className={plain ? undefined : 'rounded-lg border border-warm-amber/30 bg-surface p-4'}>
@@ -69,23 +103,25 @@ export default function TokenTransferConfirmation({
         </div>
 
         {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 27.25rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too; 25.25 without the frame's 2 rem) and fades where it scrolls. */}
-        <CheckList label="Tokens to bring" scrolls={plain ? 'max-h-[max(12rem,calc(100dvh-25.25rem))]' : 'max-h-[max(12rem,calc(100dvh-27.25rem))]'}>
-          {tokens.map((token) => {
-            const down = token.hp ? token.hp.current <= 0 : false;
+        <CheckList label="Tokens to bring" groups={groups.length > 1} scrolls={plain ? 'max-h-[max(12rem,calc(100dvh-25.25rem))]' : 'max-h-[max(12rem,calc(100dvh-27.25rem))]'}>
+          {groups.length > 1 ? groups.map((group, g) => {
+            const ids = group.items.map((t) => t.id);
+            const chosen = groupChosen(ids);
             return (
-            <CheckRow
-              key={token.id}
-              checked={selected.has(token.id)}
-              onChange={() => toggleToken(token.id)}
-              // The token's picture and its name in the accent ink, as the combat list and the Start Combat dialog show them.
-              lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={down} slot />}
-              title={<span className="text-brand-ink">{token.name}</span>}
-              pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
-              // As the Start Combat dialog: the dimmed picture says why.
-              line={down ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
-            />
+              <RowGroup key={group.key} as="div" className={g === 0 ? 'mt-3' : undefined}>
+                {/* The head is a row of its own that stands for its group: a label over a real checkbox, as the rows are, its mark in the rows' column. Its fill stops where the first row's own begins (4 px past the words); the checkbox itself reaches 16 px past them, the touch target (the first row, painted later, takes the overlap). */}
+                <BlockHeader as="h3" tone="sub" size={16} count={group.items.length} className="relative isolate cursor-pointer before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand">
+                  {group.label}
+                  <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)}
+                    className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
+                  <span aria-hidden="true" className="absolute top-1/2 right-0 -translate-y-1/2">
+                    {chosen ? <span className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span className="block size-5 rounded-md border border-ink/40" />}
+                  </span>
+                </BlockHeader>
+                <CheckList>{group.items.map(tokenRow)}</CheckList>
+              </RowGroup>
             );
-          })}
+          }) : tokens.length > 0 && groups[0].items.map(tokenRow)}
         </CheckList>
 
         {/* One two-column grid at every width and in every state, as on dev. */}

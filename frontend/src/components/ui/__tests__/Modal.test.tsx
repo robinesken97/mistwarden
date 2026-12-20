@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import Modal from '../Modal';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import Modal, { OVER_FOOTER } from '../Modal';
 import { Sparkles } from 'lucide-react';
 
 function renderModal(onClose = vi.fn(), closeDisabled = false) {
@@ -99,6 +99,21 @@ describe('Modal on a phone', () => {
     ]));
   });
 
+  it('has as much air over the footer buttons as the card has under them: 16 px, 24 from sm up (a panel of its own pads 16 on every side)', () => {
+    const { dialog, footer } = show();
+    // One variable on the panel: the footer's padding and OVER_FOOTER's margin both read it, so they cannot drift apart.
+    expect(classes(footer)).toContain('pt-(--foot-air)');
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['[--foot-air:var(--spacing-u16)]', 'sm:[--foot-air:var(--spacing-u24)]']));
+    // The card's bottom padding is the same pair.
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
+    expect(OVER_FOOTER).toContain('var(--foot-air)');
+    cleanup();
+    const custom = show({ panelClassName: 'p-u16 border-ink/10 bg-surface' });
+    expect(classes(custom.footer)).toContain('pt-(--foot-air)');
+    expect(classes(custom.dialog)).toContain('[--foot-air:var(--spacing-u16)]');
+    expect(classes(custom.dialog)).not.toContain('sm:[--foot-air:var(--spacing-u24)]');
+  });
+
   it('marks the narrow sizes (sm, md), whose footer buttons fill the row at every screen size, and no wide one', () => {
     const marked = (props: Partial<Parameters<typeof Modal>[0]>) => {
       const { unmount } = render(<Modal open onClose={vi.fn()} title="Sized" {...props}><p>Body</p></Modal>);
@@ -119,10 +134,10 @@ describe('Modal on a phone', () => {
     show();
     const close = screen.getByRole('button', { name: 'Close dialog' });
     const c = classes(close);
-    // The box is the hit area at every pointer, so no separate touch area. The fill (hover, press) and the ring belong to the icon, a 26 px square
+    // The box is the hit area at every pointer, so no separate touch area. The fill (hover, press) and the ring belong to the icon, a 32 px square
     // centred on the glyph (Robin 19.12.), not to the box, which reaches the card's edge on a phone.
     expect(c).toEqual(expect.arrayContaining([
-      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:p-1', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
+      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:p-[0.4375rem]', '[&>svg]:-mr-[0.1875rem]', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
     ]));
     expect(c).not.toContain('bg-fill');
     expect(c).not.toContain('hover:bg-fill');

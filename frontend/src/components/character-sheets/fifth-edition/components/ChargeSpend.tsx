@@ -78,6 +78,7 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
     <RollEntry
       expression={expression}
       headline={formatFormula(expression)}
+      damageType={type}
       label={`Use ${item.name} with ${plural(n, 'charge')}, rolls ${expression}${type ? ` ${type}` : ''}`}
       onRoll={left > 0 ? roll : undefined}
       dieAttrs={sheetRoll}

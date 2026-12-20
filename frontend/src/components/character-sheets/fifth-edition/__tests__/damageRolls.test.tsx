@@ -31,6 +31,15 @@ describe("an attack's damage on the sheet", () => {
     expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage (slashing)', [{ expression: '1d8+3', type: 'slashing' }]);
   });
 
+  it('rolls a fixed damage from the square with its damage symbol, as a damage roll', () => {
+    const onRollDamage = vi.fn();
+    render(<AttacksList attacks={[{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '5', damageType: 'bludgeoning' }]} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    const button = screen.getByRole('button', { name: 'Damage 5' });
+    expect(button.querySelector('svg')).not.toBeNull();
+    fireEvent.click(button);
+    expect(onRollDamage).toHaveBeenCalledWith('5', 'Unarmed Strike Damage (bludgeoning)', [{ expression: '5', type: 'bludgeoning' }]);
+  });
+
   it('shows damage the dice cannot roll as no roll, and hands a click on it to the table to say why', () => {
     const onRollAttack = vi.fn();
     const onRollDamage = vi.fn();
