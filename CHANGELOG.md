@@ -4,6 +4,73 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (advantage mark)
+- The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
+
+### Fixed (crossing cards do not pile up)
+- A creature dragged across a zone with dice (a drag names no path, so only the straight line shows it) gets one card for the DM per zone, creature and turn: a second crossing in the same turn refreshes that card and sends nothing, where each drag used to add one.
+- The turn's open crossing cards drop when the turn passes and when the fight ends, and a card whose zone is gone or whose creature has left the map drops with it, silently: no log line, no message, nothing to a player. Each DM page closes the card as a Skip does. A reload keeps the cards of the present turn. Resolve on a card whose zone or creature is gone deals nothing, and a card of a turn gone by never deals.
+- Resolve on a crossing card of a turn that has just passed is refused as "no longer waiting" (it used to answer ok and deal nothing). Deleting a token or a map whose combatant hands the turn on drops the other creatures' crossing cards of the turn before.
+- The card says it is a crossing: "Crossed Moonbeam", "Goblin passed through it. Resolve if its way led through.", and "crossed" in place of "set off" once resolved. Dev page `/dev/trig-item` shows both states.
+
+### Added (the table answers and applies a combat event)
+- A save the server asks of a player's creature comes up as a card, on the table page and on the character's play page: who casts what, the DC where the campaign shows it, the own bonus, "Roll save" and "Let it fail". Where the campaign rolls its dice at the table the d20 can be typed in. A save with a choice of ability starts on the best bonus. Several creatures are asked one after the other.
+- The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said once, "not set" beside it in its row.
+- The rows of the GM's cards are the combat log's own. After a reload or a lost connection the open cards are back, answered ones are not. Nothing in the app sends a combat event yet.
+- The Rules tab says that the result of a player's attack or spell always waits for the DM's Apply, also with "Effects on others" on Auto.
+- A result row shows the d20 box and what is added to it ("[9] + 3"), the total at the right without a second die; a row whose face is its total has the box alone. "Apply 189 damage to 12" names how many creatures it lands on, and a long list ends in a cut row under a fade. An attack's note names only the Armor Class. "Later" beside "Resolve now" is plain words, and a row's roll button is a bordered button. The reopen bar after "Later" carries a chevron.
+- A refusal for good (the save was answered already, or is not that member's) closes its card, so the next one comes up without a reload; any other refusal leaves it open.
+- A card taller than the open panel, or than a screen under 640 px high, scrolls. A card's two buttons stand one over the other on a phone where the main one's words are long.
+- Dev pages: `/dev/target-pick` steps 3 to 5 show the table's own cards (`?card=` for their states), `/dev/act?choice=a` and `b` a draft of a reaction card with several reactions.
+- An attack's card names the weapon where the server sent it ("Maren attacks Goblin Boss with Longsword"), and its row shows the d20 box and the bonus like a save's, with the advantage or disadvantage arrow. A roll with advantage or disadvantage now carries that mode on the combat event (`roll.mode`), to everyone who is sent the roll. The player's save card has 24 px of ink from its lead to the first row. In the compact Dice sheet the log fades at its top edge where a row is cut.
+
+### Changed (the last heads with their own X)
+- The map's rail cards (DM tools, Draw, Measure, Spell area, Spirit Layer, Active effects), the stat block cards, the Scene copy dialog, the AI writing help card, the AI help panel, the table tour's card and the three side panels that used `SlideOverClose` (NPC editor, Atmosphere, asset details) draw the dialogs' X (`CLOSE_BUTTON`): a small hover fill and keyboard ring on the icon, at least 8 px from the card's edge, with a 44 px hit area. A card with a control before its X (stat cards' Pin, the tour's fold) uses `CLOSE_BUTTON_IN_ROW`, which pulls the box out by a margin so the control moves with it.
+- Rail cards, the Scene copy dialog and the AI writing help card carry a title tile (icons of the rail's own buttons: Draw pencil, Measure ruler, Spell area bolt, DM tools layers; the copy icon of the Duplicate item; the wand of the AI button); the rail card's body starts 24 px under its head. Teleport has no tile yet (no icon in the app). The Scene copy dialog's panel uses the card surface, so the tile shows. Atmosphere's head is the shared tall panel head (`PanelHeader`), its line for a DM reads "Moods, music and weather".
+- `SlideOverClose` is the dialogs' X for every panel and no longer takes an icon class or a look of its own (`className` only places it).
+- Dev page `/dev/heads-x?c=rail|aiwrite|aihelp|tour|atmo` (dev builds only).
+
+### Changed (the pickers: Cancel and Done, nothing saved before Done)
+- Every picker has two buttons below: Cancel and Done, in halves in a narrow dialog. Cancel, the X and Escape are the same way out and take back everything since the picker opened, without a question. A picker that closes on its first press (a spell, a weapon, a base, a feat) has Cancel alone.
+- A feature's choice (Invocations, Metamagic, Pact Boon and the like) saved every press at once; now a press changes a draft and Done sends it as one request. The server checks it with the same rules as before and writes all of it or none. A refusal is shown and the draft stays; a list that changed on another device meanwhile is read again under it, and what is there already is not sent twice. With a target number Done stays off until the choice is complete, so a partly made choice is no longer kept.
+- Replace one: the known options stand first, the one going out is struck through (Keep takes that back), its replacement is checked in the same list, and Done sends the swap. Replace one pressed again leaves it. The Cancel beside the hint is gone.
+- Pact of the Tome picked anew asks for its cantrips after Done, as a second step of the same draft: one Cancel, one request. The text of an option (Favored Enemy's humanoids) is a field under the count, without buttons of its own.
+- In the sheet editor, the level-up, the creator and Apply effect's targets, Cancel gives back the list as it was when the picker opened.
+- A picker with few rows is as tall as its list, not 90 % of the screen; a search or a filter does not change its height.
+- Two footer buttons share the row at 360 px as long as both labels fit a half with 8 px beside them ("Leave Campaign", "Discard changes" stood stacked).
+- Draconic Ancestry's picker and choice row carry the dragonborn symbol of the Species tab instead of crossed swords; another species' choice its species' symbol.
+- API: `POST /api/characters/:id/choices` also takes `{ changes: [...] }`, changes of one choice made in order as one; the single actions stay. An option in the list says which spells it would let the character pick (`learn`).
+- A picker's list ends on a whole row, so the footer's hairline stands right under it (no row cut through, no second line 4 px above); a refusal stands 16 px under that line and 16 over the buttons. Under a hint line the filter's words stand 12 px from it; the first group head is 16 under the filter row's hairline. Favored Enemy says "Name the humanoids to finish." while Done is off for the missing text.
+- A dialog head whose title wraps keeps its icon tile on the first line, level with the X.
+- "Add from library" in Documents and "Add to the queue" in Music have Cancel and Done: nothing is added or queued before Done, Cancel and the X drop the choice.
+- Dev page: `/dev/choices?picker=...&hint=a|b|c`, three looks of the hint lines under review (dev builds only).
+
+### Changed (creature rows: one look, and the dialogs' second round of air)
+- A row that names a creature or token carries its ring through `CombatantPicture` and its name in the accent ink, bold: Start Combat, "Bring everyone here" and Covers on the spell area's card (a masked name never reaches the picture's alt text). Start Combat says why a ring is dimmed: a downed creature has the combat list's red "Down" line.
+- A pill after a row's name ("spirit", a controller) follows the name's last word in the same line, also when the name wraps, never at the row's end in one row and at the name in another. "Bring everyone here" in a dialog has no frame of its own, so names have 32 px more at 360 and wrap to two lines.
+- The mark of a radio or checkbox row ends on the row's right line.
+- New Character Template and Import book: a field's last ink is 24 px from the next label and the last note 24 px from the buttons; Import book's labels are 14/600 in full ink (the shared field label and note), its "Replace entries" setting is a row.
+- Keyboard shortcuts: one table for both groups (one key column, descriptions on one x), key caps 12 px from each hairline, no hairline under a sub-header. Saved rolls: a flat number shows a plus in its slot and its row is as tall as the others, values centred on their column, the placeholder is no longer cut, and Add fills the bar.
+- Lead texts of New Character Template, Import Template and Keyboard shortcuts are short sentences without semicolons or dashes.
+
+### Fixed (the Flaming Sphere stands in a square, and is drawn as what it hits)
+- A Flaming Sphere (any `turnEnd` area) stands in one square: it is placed, previewed (Alt or Snap off too) and moved to the middle of the square, never on a grid line or part-way in. It used to be drawn as a 10 ft circle (round the point it was dropped on with Alt or Snap off, else round the middle of its square), while its dice went to everyone within 5 ft of the square that point lay in (3 x 3 squares), so creatures outside the circle were hit, lopsided where it lay on a grid line.
+- The map draws it as the sphere in its square (5 ft across) with its reach, the 3 x 3 squares the dice meet, as a quiet outline round it; the same for the placing preview and the square Move would stop in. Tapping it picks it anywhere in its reach, and the **Covers** list names the creatures the dice meet (a large one by its nearest square), as the server counts them.
+- This replaces, for the Flaming Sphere, the entry below that says a moved area keeps its place in its square (Moonbeam still does).
+- Areas stored earlier on a grid line or mid-square keep working: the square the anchor lies in stays the truth, drawn there; Move puts them into the middle of the square they stop in. Moonbeam keeps its place in its square as it moves (as before). Hex maps are as they were.
+- Dev page `/dev/sphere-square` (dev builds only) shows the five states.
+
+### Added (combat events: the weapon, an opportunity attack by hand, the grip)
+- An attack request may name its weapon (`weapon.name`): the event stores it and its attack and damage rolls carry it ("Longsword Attack"), so the log can say what the attack is made with. The name is trimmed; an empty one is refused. It goes where the actor's name goes: a secret event's weapon to the GMs and the actor's controller only, and none to a reader not sent the actor by name: the event leaves it out, and its rolls read "Unknown creature" in its place by the rule a roll names its creature by, live, in the history and after a reload. A name under three characters, which that rule leaves in a roll's text, is on the event alone; its rolls say "Attack".
+- An opportunity attack taken by hand (`reaction: true`, where the campaign's opportunity attacks are manual and no card is offered) spends the actor's reaction on the server. Refused outside a fight, where the card would spend it, and once the reaction is spent (by a card's `reaction.resolve` too); given back on every exit where nothing was rolled (the attack cannot be rolled, or the event cannot be stored).
+
+### Fixed (combat events: critical dice, Great Weapon Fighting, upcast, Clear history)
+- A one-handed melee weapon's critical hit lost Brutal Critical's and Savage Attacks' dice on the event path: `damage.weapon` now marks any melee weapon, and the two-handed grip has its own field (`weaponAttack.twoHanded`, the sheet's hand use). Great Weapon Fighting rerolls the weapon's own dice only, never a rider's (Divine Smite).
+- A thrown Spear or Trident held in both hands no longer counts as a melee weapon attack: the request names the throw's range.
+- Flame Strike and Ice Storm at a higher slot: the request no longer says their extra dice are missing where the library row has them (they were added), and a row whose entries would grow the wrong part is refused.
+- An event made before "Clear history" and applied after it is sent again at the next reload, while its round lasts.
+- Text holding half of a surrogate pair alone (U+D800 to U+DFFF), which the database cannot store, is refused with a plain 400 (and through a live-table event's acknowledgement) where U+0000 is, with its own message; it failed at the write before.
+
 ### Fixed (spell zones on the map follow SRD 5.1)
 - In a fight, a zone with dice on entering (Moonbeam, Spirit Guardians) meets a creature that moves through it and stops behind it, once (it was met not at all). A push is judged along its path; a drag names no path, so a crossing judged on the straight line is a card to the DM (Resolve or Skip, as a trigger's): nothing is rolled or applied until the DM resolves it, also under the automatic setting, and a skipped one leaves that turn's entry unused. Outside a fight, and when the DM places a token over the API, only where it lands counts, as before.
 - Such a zone meets a creature on entering at most once per turn: going in, out and in again on one turn deals once (it dealt twice). A new fight is a new turn. Starting a turn inside stays its own hit, and the first entry later that turn deals as before; a creature pushed in on another creature's turn is met once, and again on its own turn.

@@ -8,6 +8,16 @@ import { WandSparkles } from 'lucide-react';
 import { What } from './FeedLine';
 import { ICON_ON_CAPS_16 } from './DcPart';
 import { cn } from '@/utils/cn';
+import { spellOwnSymbol } from '@/utils/libraryRowContent';
+
+/** A cast's spell as the line shows it: its own glyph in the text colour (a mask, so the light scheme keeps it), the wand for a spell with none by name (the line has only the name). */
+export function CastSymbol({ name, className }: { name: string; className: string }) {
+  const own = spellOwnSymbol(name);
+  if (!own) return <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(className, 'text-ink')} />;
+  const mask = { maskImage: `url("${own.src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
+  return <span aria-hidden="true" className={cn(className, 'bg-ink')} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
+}
+const SYMBOL_CLASS = cn('mr-1 inline-block size-4', ICON_ON_CAPS_16);
 
 /** The level as a part after the short hairline of .library-row-parts (index.css): 16 px in, the 14 px line 7.5 px in, on the capitals (the dice log's ROLLER). */
 const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-ink/18 before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
@@ -20,7 +30,7 @@ function GluedSpellAndLevel({ name, level }: { name: string; level: string }) {
   const words = name.split(' ');
   const first = words.shift();
   const last = words.pop();
-  const symbol = <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />;
+  const symbol = <CastSymbol name={name} className={SYMBOL_CLASS} />;
   const levelPart = <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
   return (
     <span>
@@ -38,7 +48,7 @@ export default function SpellAndLevel({ name, level, glueVerb = false }: { name:
   const last = words.pop();
   return (
     <span>
-      casts <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} />
+      casts <CastSymbol name={name} className={SYMBOL_CLASS} />
       {words.length > 0 && <What>{words.join(' ')} </What>}
       <span className="whitespace-nowrap">
         <What>{last}</What><span className="sr-only"> </span>

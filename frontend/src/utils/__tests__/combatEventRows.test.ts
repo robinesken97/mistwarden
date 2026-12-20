@@ -204,6 +204,12 @@ describe('the GM\'s copy and a player\'s', () => {
     expect(targetRow(event('x', { kind: 'attack', against: { kind: 'ac' } }), target('a', { outcome: 'hit' }), 0).ability).toBeNull();
   });
 
+  it('names the weapon an attack is made with on the head, and none for an event stored before events named one', () => {
+    const swing = event('w', { kind: 'attack', against: { kind: 'ac' }, weapon: { name: 'Longsword' } });
+    expect(eventHead(swing).weapon).toEqual({ name: 'Longsword' });
+    expect(eventHead(event('o', { kind: 'attack', against: { kind: 'ac' } })).weapon).toBeNull();
+  });
+
   it('says once on the head that a resolved event is not applied yet', () => {
     expect(eventHead(event('r', { stage: 'resolved' })).notApplied).toBe(true);
     expect(eventHead(event('r', { stage: 'rolled' })).notApplied).toBe(false);

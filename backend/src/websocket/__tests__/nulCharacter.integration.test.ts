@@ -106,3 +106,20 @@ describe('an event holding U+0000', () => {
     client.disconnect();
   });
 });
+
+describe('an event holding a lone surrogate (half of a UTF-16 pair), which the database cannot store either', () => {
+  const SURROGATE = 'Text cannot contain half of a surrogate pair (U+D800 to U+DFFF alone).';
+
+  it('is refused through its acknowledgement and stores nothing; a whole pair is stored', async () => {
+    const client = await server.connectAndAuth(gmCookie, campaignId);
+
+    const refused: unknown = await client.timeout(3000).emitWithAck('chat.message', { content: 'Hello\ud800there' });
+    expect(refused).toEqual({ ok: false, error: SURROGATE });
+    expect(await stored()).toEqual([]);
+
+    const answer: unknown = await client.timeout(3000).emitWithAck('chat.message', { content: 'Blade \ud83d\udde1' });
+    expect(answer).toMatchObject({ ok: true });
+    expect((await stored()).map((m) => m.content)).toEqual(['Blade \u{1F5E1}']);
+    client.disconnect();
+  });
+});

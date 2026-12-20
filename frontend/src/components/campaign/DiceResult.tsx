@@ -88,8 +88,8 @@ export function FigureSymbol({ type }: { type?: DamageType | null }) {
  * A total of the right column on the column's own line (Robin 18.12., 05ck, round 13b): the figure centred in the list's one box
  * (WIDEST: proportional figures keep their ink on the middle, tabular ones shift a "1" 1.5 px), the symbol in the slot left of it.
  */
-export function TotalOnLine({ type, centre = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; className?: string; children: ReactNode }) {
-  return <OnLine slot={SLOT_FIGURE} end={!centre} symbol={<FigureSymbol type={type} />} className={className} widest={[WIDEST]}><span className={TOTAL}>{children}</span></OnLine>;
+export function TotalOnLine({ type, centre = false, bare = false, className, children }: { type?: DamageType | null; /** Centred on a column shared with words (the target-pick log's result column): the slot mirrored on the right. */ centre?: boolean; /** No symbol: the row's ring already says it is a roll (the GM's cards). The slot stays, so the figure keeps its place. */ bare?: boolean; className?: string; children: ReactNode }) {
+  return <OnLine slot={SLOT_FIGURE} end={!centre} symbol={bare ? undefined : <FigureSymbol type={type} />} className={className} widest={[WIDEST]}><span className={TOTAL}>{children}</span></OnLine>;
 }
 
 /**
@@ -616,13 +616,13 @@ export function RolledBoxes({ roll: { breakdown }, kind }: { roll: Pick<DiceRoll
           const isCrit = crit !== null && kept[i] && face === crit.face;
           // cn does not merge classes, so the plain border colour is left
           // off a marked die: the stylesheet order would decide otherwise.
-          const marked = isCrit || (mode !== null && kept[i]);
+          const marked = isCrit || (mode !== null && group.sides === 20 && kept[i]);
           return (
             <DieBox
               key={`${g}-${i}`}
               className={cn(
                 !marked && 'border border-ink/20',
-                mode && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
+                mode && group.sides === 20 && kept[i] && !isCrit && cn('border-2 font-extrabold', mode === 'advantage' ? 'border-success' : 'border-danger'),
                 !kept[i] && 'text-ink-muted line-through',
                 isCrit && crit.face === 20 && 'border-2 border-warning-ink font-extrabold text-warning-ink',
                 isCrit && crit.face === 1 && 'border-2 border-ink-muted font-extrabold'

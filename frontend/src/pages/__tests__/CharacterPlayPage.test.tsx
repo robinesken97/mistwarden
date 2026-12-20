@@ -221,6 +221,20 @@ describe('a character in a campaign', () => {
     act(() => useCombatEvents.getState().reset());
   });
 
+  it('asks for a save of a combat event and sends the answer', async () => {
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const sock = { ...socket(), answerSave: vi.fn().mockResolvedValue({ ok: true }) };
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 't1', mapId: 'm1', name: 'Aldra', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Saving throw' })).getByRole('button', { name: 'Roll save' }));
+    expect(sock.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 't1', choice: 'roll' });
+    expect(screen.queryByRole('region', { name: 'Saving throw' })).toBeNull();
+    act(() => useCombatEvents.getState().reset());
+  });
+
   it('rolls at the table and says a cast in its chat, as well as in the log', async () => {
     server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });

@@ -14,6 +14,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -232,14 +233,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
           >
             {folded ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
           </button>
-          <button
-            type="button"
-            onClick={end}
-            aria-label="End tour"
-            title="End tour"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-muted hover:bg-ink/10 hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
+          <button type="button" onClick={end} aria-label="End tour" title="End tour" className={CLOSE_BUTTON_IN_ROW}>
+            <X className="size-[1.125rem]" aria-hidden="true" />
           </button>
         </div>
         <h2 id={titleId} className={folded ? 'sr-only' : 'font-heading text-lg font-bold text-brand-ink'}>{step.title}</h2>

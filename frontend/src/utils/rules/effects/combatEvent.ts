@@ -65,6 +65,8 @@ export interface CombatRoll {
   rollId: string | null;
   total: number;
   face: number | null;
+  /** An attack made with advantage or disadvantage (2d20 keeping one): the log's mode arrow; absent for a plain roll and on events stored before. */
+  mode?: 'advantage' | 'disadvantage';
   /** The roll was stored as secret (the GM's own list hides it). Sent to GMs only, never to a player. */
   secret?: true;
 }
@@ -217,6 +219,8 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
+  /** The weapon an attack is made with, by the name the sheet gives it (the log: "attacks with Longsword"). Sent as the spell's name is: a secret event's to its actor's controller and the GMs only. */
+  weapon?: { name: string };
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -278,7 +282,10 @@ export interface CombatAttackRequest {
   targetTokenId: string;
   /** The to-hit roll as dice.roll takes it: the modifiers are the sheet's, the server rolls (and reads the character off the actor's token). */
   roll: { expression: string };
-  /** The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. */
+  /**
+   * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
+   * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).
+   */
   damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
@@ -294,9 +301,19 @@ export interface CombatAttackRequest {
   /**
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
-   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice.
+   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice. A
+   * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
+   * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
-  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey };
+  weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
+  /** The weapon's name, for the log; stored on the event as `weapon`. */
+  weapon?: { name: string };
+  /**
+   * The attack is the actor's reaction (an opportunity attack), taken by hand: only where the campaign's
+   * `automation.opportunityAttacks` is `manual` (otherwise the card's `reaction.resolve` spends it), in a fight, with the
+   * reaction not spent this round. The server marks it spent, and gives it back where the attack cannot be rolled.
+   */
+  reaction?: true;
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */

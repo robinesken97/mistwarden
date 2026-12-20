@@ -15,6 +15,17 @@ describe('rollMode', () => {
     expect(rollMode(d('3d20kh1', 20, [3, 9, 12], [12]))).toBeNull();
     expect(rollMode(d('1d20', 20, [12]))).toBeNull();
   });
+  it('reads the d20 term among others (Bless) and 2d20dl1 / dh1 as the same modes', () => {
+    const bless = (notation: string): DiceRollBreakdown => ({
+      expression: `${notation}+1d4`, total: 0, formula: '',
+      rolls: [{ type: 'dice', notation, sides: 20, count: 2, results: [17, 6] }, { type: 'dice', notation: '1d4', sides: 4, count: 1, results: [3] }],
+    });
+    expect(rollMode(bless('2d20kh1'))).toBe('advantage');
+    expect(rollMode(bless('2d20kl1'))).toBe('disadvantage');
+    expect(rollMode(bless('2d20dl1'))).toBe('advantage');
+    expect(rollMode(bless('2d20dh1'))).toBe('disadvantage');
+    expect(displayExpression('2d20dl1+1d4', bless('2d20dl1'))).toBe('1d20 + 1d4');
+  });
   it('prints an advantage roll as 1d20', () => {
     expect(displayExpression('2d20kh1+5', d('2d20kh1', 20, [17, 6], [17]))).toBe('1d20 + 5');
     expect(displayExpression('4d6kh3', d('4d6kh3', 6, [6, 5, 4, 1], [6, 5, 4]))).toBe('4d6kh3');

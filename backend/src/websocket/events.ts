@@ -7,7 +7,7 @@ import { databaseBeingReplaced, RESTORING_MESSAGE } from '../services/restoreSta
 import { broadcastPresence, getOnlineUserIds, clearCampaignFromLiveSockets, applyRoleToLiveSockets, tellJoinRefused } from './utils';
 import { whyNotAMember } from './memberDepartures';
 import logger from '../utils/logger';
-import { holdsNulCharacter, NUL_REFUSAL } from '../validators/nulCharacter';
+import { unstorableTextRefusal } from '../validators/nulCharacter';
 import { ackFrom } from './ack';
 import {
   stateRequestAllowed, withinCeiling, refuseOncePerNotice, MAX_SOCKETS_PER_USER, TOO_MANY_SOCKETS,
@@ -127,11 +127,13 @@ export function registerEventHandlers(io: Server): void {
         refuseOncePerNotice(socket, null, 'events', TOO_MANY_SOCKET_EVENTS);
         return;
       }
-      if (event === 'error' || !holdsNulCharacter(args)) {
+      // U+0000 and a lone surrogate: text the database cannot store (validators/nulCharacter.ts).
+      const refusal = event === 'error' ? null : unstorableTextRefusal(args);
+      if (!refusal) {
         next();
         return;
       }
-      refuseOncePerNotice(socket, ackFrom(args[args.length - 1]), 'nul', NUL_REFUSAL);
+      refuseOncePerNotice(socket, ackFrom(args[args.length - 1]), 'nul', refusal);
     });
 
     // Send connection acknowledgment

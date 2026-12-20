@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import OptionIcon, { optionIcon } from '../OptionIcon';
-import { SRD_SPECIES_NAMES } from '@/utils/optionIcons';
+import OptionIcon, { choiceDisc, optionIcon } from '../OptionIcon';
+import { OPTION_RING, SRD_SPECIES_NAMES, choiceSymbol } from '@/utils/optionIcons';
 
 describe('optionIcon', () => {
   it('gives each SRD species an icon of its own, none the generic one', () => {
@@ -35,5 +35,18 @@ describe('OptionIcon', () => {
     const { container } = render(<OptionIcon kind="class" name="Wizard" picture="/axe.svg" />);
     expect(container.querySelector('img')).toHaveAttribute('src', '/axe.svg');
     expect(container.querySelector('svg')).toBeNull();
+  });
+});
+
+describe('choiceDisc', () => {
+  it("a species' choice has the species' icon in the Species ring, an unknown species the generic one; its dragons stay dragons", () => {
+    const key = 'species:dragonborn:draconic ancestry';
+    expect(choiceDisc(undefined, key)).toMatchObject({ icon: optionIcon('species', 'Dragonborn'), ring: OPTION_RING.species });
+    expect(choiceDisc(undefined, 'species:moss folk:testing bloom').icon).toBe(optionIcon('species', 'Unknown'));
+    expect(choiceDisc(undefined, key, 'Red')).toEqual(choiceSymbol(undefined, key, 'Red'));
+  });
+
+  it("a class's choice keeps its class's symbol", () => {
+    expect(choiceDisc('warlock', 'class:warlock:pact boon')).toEqual(choiceSymbol('warlock', 'class:warlock:pact boon'));
   });
 });

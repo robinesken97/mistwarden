@@ -204,6 +204,19 @@ describe('starting combat', () => {
     expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
   });
 
+  it("says why a picture is dimmed: a downed creature has the combat list's Down line, the others none", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: false, round: 0, currentTokenId: null,
+      combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12, { down: true })],
+    });
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    const [hero, goblin] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
+    expect(hero.querySelector('.row-line')).toBeNull();
+    expect(goblin.querySelector('.row-line')).toHaveTextContent('Down');
+  });
+
   it('starts at once under the 2024 surprise rule', () => {
     seat.role = 'GM';
     seat.surprise = '2024-disadvantage-initiative';

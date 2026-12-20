@@ -2,7 +2,7 @@
 /** The requests of /api/characters/:id/choices (services/characterChoices.ts). */
 
 import { z } from 'zod';
-import { CHOICE_TEXT_MAX } from '../utils/rules/effects/choices';
+import { CHOICE_PICKS_MAX, CHOICE_TEXT_MAX } from '../utils/rules/effects/choices';
 
 const feature = z.string().trim().min(1).max(220);
 const option = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
@@ -18,6 +18,15 @@ export const ChoiceChangeSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('forget'), feature, option, spell: option }).strict(),
 ]);
 export type ChoiceChange = z.infer<typeof ChoiceChangeSchema>;
+
+/** POST: one change, or a picker's whole draft (`changes`, all of one choice), made in order as one or not at all. */
+export const ChoiceRequestSchema = z.union([
+  z.object({
+    changes: z.array(ChoiceChangeSchema).min(1).max(CHOICE_PICKS_MAX)
+      .refine((all) => all.every((c) => c.feature.toLowerCase() === all[0].feature.toLowerCase()), { message: 'changes are of one choice' }),
+  }).strict().transform((r) => r.changes as [ChoiceChange, ...ChoiceChange[]]),
+  ChoiceChangeSchema.transform((c): [ChoiceChange, ...ChoiceChange[]] => [c]),
+]);
 
 /** GET: with a class and a level together, what taking the class to that level opens (the level-up's choice step). */
 export const ChoicesQuerySchema = z.object({

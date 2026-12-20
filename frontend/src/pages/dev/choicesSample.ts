@@ -3,7 +3,7 @@
 // (utils/rules/effects/choices.ts is the one file in both projects), so the list a page shows is the list the server would send.
 // Used by the dev page (/dev/choices) and the picker's tests. Names are SRD 5.1 or invented.
 
-import { forgetChoiceSpell, learnChoiceSpell, pickChoice, sheetChoices, swapChoice, unpickChoice, type ChoiceResult, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
+import { changeChoices, sheetChoices, type ChoiceStep, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
 import type { SpellSummary } from '@/types/spells';
 
@@ -124,24 +124,22 @@ export const SAMPLE_SPELLS: SpellSummary[] = [
   spell('Magic Missile', 1, 'Evocation', ['Sorcerer', 'Wizard'], '1 action', '120 feet', 'V, S', 'Instantaneous'),
 ];
 
-/** The server's route from memory: the list for a sheet and each change as POST /choices answers it. A refusal throws what an API error carries. */
+/** The server's route from memory: the list for a sheet and a picker's changes as POST /choices answers them, all or none. A refusal throws what an API error carries. */
 export function choiceServer(initial: Record<string, unknown>, rows: readonly MappingRow[] = [], library: readonly SpellSummary[] = SAMPLE_SPELLS) {
   let sheet = initial;
   const refused = (message: string) => Object.assign(new Error(message), { response: { status: 400, data: { message } } });
   return {
     sheet: () => sheet,
     list: (): ChoiceView[] => sheetChoices(sheet, rows),
-    change(change: ChoiceChange): { sheet: Record<string, unknown>; choice: ChoiceView } {
-      const result = ((): ChoiceResult => {
-        if (change.action === 'pick') return pickChoice(sheet, rows, change);
-        if (change.action === 'unpick') return unpickChoice(sheet, rows, change);
-        if (change.action === 'swap') return swapChoice(sheet, rows, change);
-        if (change.action === 'forget') return forgetChoiceSpell(sheet, rows, change);
+    change(changes: readonly ChoiceChange[]): { sheet: Record<string, unknown>; choice: ChoiceView } {
+      const steps = changes.map((c): ChoiceStep => {
+        if (c.action !== 'learn') return c;
         // The route reads the spell from the campaign's library by its id.
-        const found = library.find((s) => s.id === change.spellId);
-        if (!found) return { ok: false, error: 'That spell is not in the library.' };
-        return learnChoiceSpell(sheet, rows, { feature: change.feature, option: change.option, spell: { name: found.name, level: found.level, classes: found.classes, librarySpellId: found.id } });
-      })();
+        const found = library.find((s) => s.id === c.spellId);
+        if (!found) throw refused('That spell is not in the library.');
+        return { action: 'learn', feature: c.feature, option: c.option, spell: { name: found.name, level: found.level, classes: found.classes, librarySpellId: found.id } };
+      });
+      const result = changeChoices(sheet, rows, steps as [ChoiceStep, ...ChoiceStep[]]);
       if (!result.ok) throw refused(result.error);
       sheet = result.sheet;
       return { sheet, choice: result.view };

@@ -9,6 +9,7 @@
 // (choiceSymbol, 19.12.).
 // ============================================
 
+import type { ComponentType } from 'react';
 import { CopyPlus, type LucideIcon } from 'lucide-react';
 import { classSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import type { DamageType } from '@/utils/rules/effects/model';
@@ -35,7 +36,7 @@ export const CHOICE_RING = 'var(--color-info-ink)';
 export interface DiscSymbol {
   src?: string;
   ring: string;
-  icon?: LucideIcon;
+  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
   damage?: DamageType;
   tint?: { centre: string; edge: string; ink: string };
 }

@@ -93,6 +93,14 @@ describe('DiceMacroManager', () => {
     expect(screen.getByText('Table rule')).toBeInTheDocument();
   });
 
+  it('gives every value the width of the longest one in the list', async () => {
+    listDiceMacros.mockResolvedValue({ macros: [macro('m1', 'Stat roll', '4d6'), macro('m2', 'Big', '8d6+12'), macro('m3', 'Flat', '+5')] });
+    renderManager();
+    await screen.findByText('Stat roll');
+    for (const v of ['4d6', '8d6+12', '+5']) expect(screen.getByText(v).style.width).toBe(screen.getByText('8d6+12').style.width);
+    expect(parseFloat(screen.getByText('+5').style.width)).toBe(6);
+  });
+
   it('says so plainly when nothing is saved yet', async () => {
     renderManager();
     expect(await screen.findByText(/nothing saved yet/i)).toBeInTheDocument();
@@ -114,7 +122,7 @@ describe('DiceMacroManager', () => {
     const { onMacrosChanged } = renderManager();
     await waitFor(() => expect(listDiceMacros).toHaveBeenCalled());
 
-    expect(screen.getByLabelText('Macro name')).toHaveAttribute('placeholder', 'Name, e.g. Random weather');
+    expect(screen.getByLabelText('Macro name')).toHaveAttribute('placeholder', 'Name, e.g. Sneak attack');
     fireEvent.change(screen.getByLabelText('Macro name'), { target: { value: 'Random weather' } });
     fireEvent.change(screen.getByLabelText('Macro expression'), { target: { value: '1d100' } });
     fireEvent.click(screen.getByRole('button', { name: /add/i }));

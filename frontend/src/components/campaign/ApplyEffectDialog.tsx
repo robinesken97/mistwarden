@@ -193,6 +193,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [controlTime, setControlTime] = useState<Span>({ unit: 'none', count: 3 });
   const [endsOnDamage, setEndsOnDamage] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
   const [picking, setPicking] = useState<'spell' | 'targets' | null>(null);
+  /** The targets as their picker opened, which its Cancel gives back. */
+  const [targetsBefore, setTargetsBefore] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -282,7 +284,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             aria-describedby={ids.hint}
             placeholder="Choose a spell"
             name={spell?.name}
-            symbol={spell && <SymbolDisc {...spellSymbol(spell.school)} className="size-10" />}
+            symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
             parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
             onClick={() => setPicking('spell')}
           />
@@ -329,7 +331,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             ))}
             {targets.length < TARGETS_MAX && (
               <li>
-                <button type="button" onClick={() => setPicking('targets')} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
+                <button type="button" onClick={() => { setTargetsBefore(targetIds); setPicking('targets'); }} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
                   <Plus className="size-3.5 text-ink-muted" aria-hidden="true" />
                   <span className={CAP}>Add target</span>
                 </button>
@@ -432,7 +434,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             setTargetIds((list) => [...list, id]);
             return `Added ${name}.`;
           }}
-          onClose={() => { setPicking(null); setSearch(''); }}
+          onClose={() => { setTargetIds(targetsBefore); setPicking(null); setSearch(''); }}
+          onDone={() => { setPicking(null); setSearch(''); }}
         />
       )}
     </Modal>
