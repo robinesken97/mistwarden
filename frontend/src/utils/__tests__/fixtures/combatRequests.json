@@ -113,6 +113,9 @@
           "type": "fire"
         }
       ]
+    },
+    "weapon": {
+      "name": "Bite"
     }
   },
   "weaponAttackTwoHanded": {
@@ -192,6 +195,9 @@
           "type": "piercing"
         }
       ]
+    },
+    "weapon": {
+      "name": "Bite"
     }
   },
   "creatureBreath": {

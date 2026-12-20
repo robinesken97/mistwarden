@@ -109,6 +109,8 @@ export interface WeaponAttackInput {
    */
   hands?: 1 | 2;
   additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
+  /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
+  oneHandedDamageRoll?: string;
   riders?: AttackRider[];
   /** Dice an effect adds to the roll (Bless): the sheet shows them, a request cannot carry them. */
   toHitDice?: Array<{ label: string; dice: string }>;
@@ -130,11 +132,23 @@ export interface WeaponAttackOptions {
   reaction?: boolean;
 }
 
-/** The first damage line a roll can use, as AttacksList picks the one the Attack and damage rule rolls after a hit. */
-function firstLine(attack: WeaponAttackInput): { roll: string; label: string | undefined; type: string | undefined } | undefined {
+/** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
+const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
+
+/**
+ * The damage line the roll uses, by the sheet's hand use: a versatile weapon held in both hands for a melee attack rolls
+ * its "Two-handed" line where the row has one (a stored row keeps the one-handed dice first; a worked-out row in both
+ * hands already rolls the two-handed dice and has none). Otherwise the first line, as AttacksList picks the one the
+ * Attack and damage rule rolls after a hit, never the two-handed one. The grip is `hands` alone, never a property.
+ */
+function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: string; label: string | undefined; type: string | undefined } | undefined {
+  const extras = (attack.additionalDamage ?? []).flatMap((e) => (e.damageRoll?.trim() ? [{ roll: e.damageRoll.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType }] : []))
+    .filter((e) => diceExpressionProblem(e.roll) === null);
+  const bothHands = attack.hands === 2 && s.thrownRange === undefined;
+  const twoHanded = extras.find((e) => TWO_HANDED_LINE.test(e.label));
+  if (bothHands && twoHanded) return twoHanded;
   if (attack.damageRoll && diceExpressionProblem(attack.damageRoll) === null) return { roll: attack.damageRoll, label: undefined, type: attack.damageType };
-  return (attack.additionalDamage ?? []).flatMap((e) => (e.damageRoll?.trim() ? [{ roll: e.damageRoll.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType }] : []))
-    .find((e) => diceExpressionProblem(e.roll) === null);
+  return extras.find((e) => !TWO_HANDED_LINE.test(e.label));
 }
 
 /**
@@ -160,6 +174,8 @@ const EXPRESSION_MAX = 200;
 export type WeaponBuilt = { ok: true; request: CombatAttackRequest; notCarried: string[]; spent: AttackRider[] } | { ok: false; reason: string };
 
 export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, attack: WeaponAttackInput, o: WeaponAttackOptions = {}): WeaponBuilt {
+  // A versatile weapon thrown from both hands rolls its one-handed dice (SRD 5.1, Versatile: the larger die is a melee attack's).
+  if (o.situation?.thrownRange !== undefined && attack.oneHandedDamageRoll) return weaponAttackRequest(ctx, targetTokenId, { ...attack, damageRoll: attack.oneHandedDamageRoll, oneHandedDamageRoll: undefined }, o);
   const situation = o.situation ?? {};
   const onOptions = o.options ?? [];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
@@ -169,7 +185,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
 
   const riders = (attack.riders ?? []).filter((r) => r.effectId);
   const optionRiders = onOptions.filter((offer) => offer.damage > 0).map(optionRider);
-  const line = firstLine(attack);
+  const line = damageLine(attack, situation);
   let damage: CombatAttackRequest['damage'];
   let spent: AttackRider[] = [];
   if (line) {
@@ -277,7 +293,8 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  *   much damage on a successful one" (half) or "or take damage" (none); a save with no damage at all.
  * Refused: several saves or attacks in one text, damage anywhere else, "or" damage types or alternatives, a second damage
  * part that is not plainly "plus", per-turn damage, any other word for half.
- * A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control.
+ * A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control. An attack names the action
+ * (`weapon.name`) as a weapon attack names its row.
  */
 export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
   const text = action.description ?? '';
@@ -304,6 +321,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     const rider = hitText.slice(sentence.length);
     const rest = withoutParts(text.replace(TWO_HANDS, ''), read);
     const riderSave = [...rider.matchAll(SAVE_DC)][0];
+    const name = (action.name ?? '').trim();
     const notCarried = [
       ...(twoHands ? ['The alternative damage (two hands) is not carried'] : []),
       ...(riderSave ? [`A saving throw after the hit (${riderSave[0]}) is not carried`] : []),
@@ -316,7 +334,10 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
       request: {
         kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll: { expression: roll.expression },
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
-        ...cover, ...situationFields(situation), ...secretOf(ctx),
+        ...cover, ...situationFields(situation),
+        // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
+        ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+        ...secretOf(ctx),
       },
     };
   }

@@ -600,11 +600,10 @@ Some of those deserve a note:
   Mistwarden's own words: `scripts/tests/test_product_names.py` fails on a tracked
   file that names another company's drawing program, an animation studio or
   another tabletop program, and keep such names out of commit messages too.
-- **The campaign's game master is the GM.** `scripts/tests/test_gm_wording.py`
-  reads the prose of every tracked Markdown file and fails on `DM` for
-  the role. The stored role is `GM` too; where a
-  page must name the value older versions stored, it goes in a code span,
-  and code spans and fenced blocks are not read.
+- **The role that runs a campaign is the DM in the user guides.**
+  `scripts/tests/test_gm_wording.py` reads the prose of `README.md` and the
+  user guides and fails on "GM" there. The stored value is `GM`, so code and
+  the pages for developers use that. Code spans and fenced blocks are not read.
 - **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
