@@ -56,10 +56,18 @@ export function unnamedTo(roll: { userId: string | null; breakdown: unknown }, v
   return !!named && !isGM && (!viewerId || (viewerId !== roll.userId && !named.includes(viewerId)));
 }
 
-/** A roll's words with these names taken out: the creature as "Unknown creature", and the names out of purpose and label. */
+/** A letter, digit or underscore in any script: what a name must not touch on either side to count as a whole word. */
+const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}_]';
+const asPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A roll's words with these names taken out: the creature as "Unknown creature", and each name out of purpose and label
+ * as a whole word, in any case, the longest first. A name under three letters is left in: it would take out ordinary words.
+ */
 export function withoutNames<T extends { characterName: string | null; purpose: string | null; label: string | null }>(roll: T, names: ReadonlyArray<string | null | undefined>): T {
-  const kept = [...new Set(names.filter((n): n is string => !!n && n.trim() !== '' && n !== UNKNOWN_CREATURE))].sort((a, b) => b.length - a.length);
-  const out = (text: string | null) => (text ? kept.reduce((t, n) => t.split(n).join(UNKNOWN_CREATURE), text) : text);
+  const kept = [...new Set(names.flatMap((n) => (n && [...n.trim()].length >= 3 && n !== UNKNOWN_CREATURE ? [n.trim()] : [])))].sort((a, b) => b.length - a.length);
+  const patterns = kept.map((n) => new RegExp(`(?<!${WORD_CHAR})${asPattern(n)}(?!${WORD_CHAR})`, 'giu'));
+  const out = (text: string | null) => (text ? patterns.reduce((t, p) => t.replace(p, UNKNOWN_CREATURE), text) : text);
   return { ...roll, characterName: UNKNOWN_CREATURE, purpose: out(roll.purpose), label: out(roll.label) };
 }
 
