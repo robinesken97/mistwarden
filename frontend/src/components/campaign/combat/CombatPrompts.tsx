@@ -9,6 +9,7 @@
 // ============================================
 
 import { useState } from 'react';
+import { ChevronUp } from 'lucide-react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard } from '@/components/campaign/combat/CombatCards';
 import Button from '@/components/ui/Button';
@@ -58,7 +59,11 @@ function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSave
     const done = await socket.answerSave(a);
     setBusy(false);
     if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
-    else onRefused?.(done.error);
+    else {
+      onRefused?.(done.error);
+      // Refused for good (the creature is gone, or the save was answered elsewhere): no event comes to close it, and it would stay in front of the next prompt.
+      if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+    }
   };
   return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={bonusOf} atTable={atTable} busy={busy} onAnswer={(a) => void answer(a)} />;
 }
@@ -85,7 +90,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const slice = { events, prompts: {}, offers: {} };
   const results = eventsAwaitingApply(slice);
   const refused = allEvents(slice).filter((e) => e.stage === 'applied' && !closed.includes(e.id) && notSet(e).size > 0);
-  // shortcut: an attack whose reaction cards a server restart dropped has no card here (it would flash before each reaction card); the GM's Next skips it.
+  // shortcut: an attack whose reaction cards a server restart dropped has no card here (it would flash before each reaction card), and nothing else resolves it: the GM's Next does not skip it either (it only sees the cards in memory). Resolving such an event on the GM's reload is not built.
   const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
   const cards = [...results, ...refused, ...saving];
   if (cards.length === 0) return null;
@@ -101,7 +106,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   if (!event) {
     const toApply = results.length;
     const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : 'saves'}` : `${cards.length} results and saves wait`;
-    return <TableNotice data-combat-waiting><Button variant="soft" className="w-full" onClick={() => setLater(new Set())}>{words}</Button></TableNotice>;
+    return <TableNotice data-combat-waiting><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
   }
   const putAway = () => setLater(new Set(later).add(keyOf(event)));
   const close = () => {

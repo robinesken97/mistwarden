@@ -369,6 +369,8 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
   const dice = d20 && (roll || d20.face !== null) ? (
     <div className="flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)">
       {roll ? <RolledBoxes roll={roll} kind={kind} /> : <DieBox className="border border-ink/20 shrink-0">{d20.face}</DieBox>}
+      {/* No roll to read the formula from (a card): the box and what is added to it, "[9] + 3"; a face that is the total adds nothing. */}
+      {!roll && d20.face !== null && d20.total !== d20.face && <span data-bonus="" className={cn('text-base leading-(--row-l2-lh) text-ink-muted lining-nums', CAP)}>{d20.total > d20.face ? '+' : '-'} {Math.abs(d20.total - d20.face)}</span>}
       {/* The formula as the ordinary rows write it (DiceResult): "[d20] 1d20 + 3". */}
       {roll && <span className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(roll.expression, roll.breakdown)} /></span>}
     </div>
@@ -430,7 +432,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
       {/* The damage column: one fixed width per list (--dmg-col), its whole content centred on the row (Robin 18.12., 06b). */}
       {amount ? <div className="flex w-(--dmg-col) flex-col items-center justify-center self-stretch" data-damage-column=""><DamageOnLine damage={amount} type={type} bold={proposal} /></div> : EMPTY}
       {/* The total over the outcome word, both on the result column's own line (the damage column leaves no room beside it). */}
-      {!inHead && <span className="row-trail"><span className={RESULT_COLUMN}>{d20 && <TotalOnLine centre>{d20.total}</TotalOnLine>}<Outcome row={row} /></span></span>}
+      {!inHead && <span className="row-trail"><span className={RESULT_COLUMN}>{d20 && <TotalOnLine centre bare={loose}>{d20.total}</TotalOnLine>}<Outcome row={row} /></span></span>}
       {/* The 44 px hit area overhangs the column on both sides. */}
       {action !== undefined && <span className="-mx-1.5 flex justify-center">{action}</span>}
     </div>

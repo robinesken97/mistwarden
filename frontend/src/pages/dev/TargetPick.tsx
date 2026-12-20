@@ -20,10 +20,10 @@
 // Names: SRD 5.1 or invented.
 // ============================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, ScrollText, UserRound } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
-import { buildEvent, candidates, DRAG_ORIGIN, SPELLS, type SpellKey, type Viewer } from './targetPick/data';
+import { buildEvent, candidates, CELL, COLS, DRAG_ORIGIN, SPELLS, TOKENS, type SpellKey, type Viewer } from './targetPick/data';
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard } from './targetPick/Panels';
 import StateCard from './targetPick/StateCard';
@@ -45,6 +45,9 @@ const BEFORE = query.has('before');
 const OPENED = query.has('open');
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
+/** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
+const COVER_B = query.get('cover') === 'b';
+type Corner = 'br' | 'bl' | 'tr' | 'tl';
 const CARDS = STEP >= 3 && STEP <= 5;
 const VIEWER: Viewer = query.get('viewer') === 'tamsin' ? 'tamsin' : 'gm';
 const VIEW: 'sheet' | 'dice' = query.get('view') === 'dice' ? 'dice' : 'sheet';
@@ -107,6 +110,33 @@ export default function TargetPick() {
   const [picked, setPicked] = useState<string[]>(() => (spell === 'hold' ? candidates(spell).filter((c) => c.chosen).map((c) => c.token.id) : PLACE === 'arcana' ? ['scout'] : []));
   useEffect(() => { document.title = `Target pick, step ${STEP}`; }, []);
   const waiting = WAITING[spell];
+  const column = useRef<HTMLDivElement>(null);
+  const cardBox = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  // Draft: the corner of the map area whose card rectangle (16 px from the map's edges) touches the fewest token discs of the drawn map; ties keep the foot, right.
+  useEffect(() => {
+    if (!COVER_B || !column.current || !cardBox.current) return;
+    const measure = () => {
+      const col = column.current!.getBoundingClientRect();
+      const area = column.current!.querySelector('canvas')?.parentElement?.getBoundingClientRect();
+      const card = cardBox.current!.getBoundingClientRect();
+      const map = column.current!.querySelector('canvas')?.getBoundingClientRect();
+      if (!map || !area || window.innerWidth < 820) return;
+      const zoom = map.width / (COLS * CELL);
+      const rects: Record<Corner, [number, number]> = { br: [area.right - 16 - card.width, area.bottom - 16 - card.height], bl: [area.left + 16, area.bottom - 16 - card.height], tr: [area.right - 16 - card.width, area.top + 16], tl: [area.left + 16, area.top + 16] };
+      const covered = (c: Corner) => TOKENS.filter((t) => {
+        const cx = map.left + (t.position.x + 0.5) * CELL * zoom;
+        const cy = map.top + (t.position.y + 0.5) * CELL * zoom;
+        const [x, y] = rects[c];
+        return cx + (CELL / 2) * zoom > x && cx - (CELL / 2) * zoom < x + card.width && cy + (CELL / 2) * zoom > y && cy - (CELL / 2) * zoom < y + card.height;
+      }).length;
+      const best = (['br', 'bl', 'tr', 'tl'] as const).reduce((a, c) => (covered(c) < covered(a) ? c : a), 'br' as Corner);
+      setAt({ x: rects[best][0] - col.left, y: rects[best][1] - col.top });
+    };
+    const t = window.setTimeout(measure, 400);
+    window.addEventListener('resize', measure);
+    return () => { window.clearTimeout(t); window.removeEventListener('resize', measure); };
+  }, []);
 
   // Z3: the log shows amounts only once the result is applied, so the player's log after the result (03b) is after Apply.
   const stage = STEP === 3 && AFTER ? 'applied' : STEP <= 4 ? 'rolled' : STEP === 5 ? (CARD === 'notset' ? 'applied' : 'resolved') : BEFORE ? 'resolved' : 'applied';
@@ -171,7 +201,7 @@ export default function TargetPick() {
   return (
     // A phone has no room for map, save prompt and rail in one screen: in steps 3 to 5 the page scrolls, so the card stands whole above the rail (r14a2, B5).
     <main className={cn('relative flex h-dvh min-h-0 flex-col bg-canvas text-ink min-[820px]:flex-row', CARDS && 'max-[819px]:h-auto max-[819px]:min-h-page')}>
-      <div className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
+      <div ref={column} className="relative flex min-h-[18rem] min-w-0 flex-1 flex-col">
         <Header title="The Lantern Road, Cellar" sub={when} note={note} />
         {map}
         {STEP === 2 && PLACE === 'arcana' && (
@@ -180,8 +210,8 @@ export default function TargetPick() {
           </div>
         )}
         {CARDS && !AFTER && (
-          <div className="flex shrink-0 justify-end px-4 pb-4 min-[820px]:absolute min-[820px]:inset-x-0 min-[820px]:bottom-0 min-[820px]:z-10">
-            <div className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} /></div>
+          <div style={at ? { '--cx': `${at.x}px`, '--cy': `${at.y}px` } as React.CSSProperties : undefined} className={cn('flex shrink-0 justify-end px-4 pb-4 min-[820px]:absolute min-[820px]:z-10', COVER_B ? 'min-[820px]:left-(--cx) min-[820px]:top-(--cy) min-[820px]:w-[min(36rem,calc(100%-2rem))] min-[820px]:p-0' : 'min-[820px]:inset-x-0 min-[820px]:bottom-0')}>
+            <div ref={cardBox} className="relative w-full"><Marker n={2} className="-left-3 -top-3" /><StateCard step={STEP} spell={spell} event={event} card={CARD} folded={COVER_B} /></div>
           </div>
         )}
       </div>

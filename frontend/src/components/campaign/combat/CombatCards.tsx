@@ -9,13 +9,14 @@
 // countdown, a save's advantage and its parts, Edit amounts, Undo.
 // ============================================
 
-import { useState, type ReactNode } from 'react';
-import { Dices, ShieldCheck, Sword, WandSparkles } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Dices, ShieldCheck, Sword, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
+import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
@@ -166,7 +167,8 @@ interface GmCardProps {
   onLater?: () => void;
 }
 
-export function SavesCard({ event, busy = false, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void }) {
+export function SavesCard({ event, busy = false, folded = false, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
+  const [open, setOpen] = useState(!folded);
   const waiting = event.targets.filter((t) => t.pending).map((t) => gmName(t.creature));
   return (
     <PromptCard
@@ -174,16 +176,18 @@ export function SavesCard({ event, busy = false, onLater, onRoll, onResolve }: G
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
       note={`${event.targets.length - waiting.length} of ${event.targets.length} saves are in. Waiting for ${listed(waiting)}.`}
-      row={(
+      row={!open ? (
+        <li className="list-none"><Button variant="soft-ghost" className="w-full justify-between" onClick={() => setOpen(true)}>Show the saves<ChevronDown aria-hidden="true" className="size-5 shrink-0" /></Button></li>
+      ) : (
         <TargetList>
           <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (
-            <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} ghost size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
+            <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
           )} />
         </TargetList>
       )}
       ruled
       primary={{ label: 'Resolve now', onClick: onResolve, disabled: busy, soft: true }}
-      secondary={onLater && { label: 'Later', onClick: onLater }}
+      secondary={onLater && { label: 'Later', onClick: onLater, ghost: true }}
       aria-label={`${eventTitle(event)}, saves`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
@@ -194,7 +198,24 @@ export function SavesCard({ event, busy = false, onLater, onRoll, onResolve }: G
 
 /** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
 function TargetList({ children }: { children: ReactNode }) {
-  const { ref, more } = useScrollMore<HTMLLIElement>(undefined, 'y');
+  const own = useRef<HTMLLIElement | null>(null);
+  const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
+  // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = own.current;
+      if (!el || el.scrollTop > 0) return;
+      el.style.maxHeight = '';
+      if (el.scrollHeight <= el.clientHeight + 1) return;
+      const top = el.getBoundingClientRect().top;
+      const rows = [...el.querySelectorAll('[data-log-entry]')].map((r) => r.getBoundingClientRect());
+      const cut = rows.findIndex((r) => r.bottom - top > el.clientHeight);
+      if (cut > 0) el.style.maxHeight = `${rows[cut].top - top + rows[cut].height * 0.4}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
   return <li ref={ref} className={cn('-mx-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain px-2 max-sm:max-h-[38dvh]', scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
 
@@ -242,14 +263,13 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   // An effect that is no condition has no row of its own: it is said here.
   const named = [...effectsOn(event, (c) => c.kind === 'effect' && c.status === 'proposed')];
   const put = event.targets.filter((t) => t.consequences?.some((c) => c.status === 'proposed' && effectName(c))).length;
-  const verb = total > 0 ? `Apply ${total} damage` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const hit = decided.filter((t) => t.damage).length;
+  const verb = total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
   const ac = event.targets[0]?.ac;
-  const note = applied ? (
-    <>{[...notSet(event)].map(([name, who]) => `${name} was not set on ${listed(who)}.`).join(' ')}</>
-  ) : (
+  // Applied: the rows say "not set" and the hint below says why. An attack's numbers stand in its row, so the note only names the AC.
+  const note = applied ? null : (
     <>
-      {attack && event.roll && <>{event.roll.total} to hit{typeof ac === 'number' && ` against AC ${ac}`}. </>}
-      {damageRolled(event)}
+      {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
       {!event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
       {named.map(([name, who]) => `${name} goes on ${listed(who)}. `).join('')}
       {open.length > 0 && `${listed(open)} ${open.length === 1 ? 'is' : 'are'} yours to decide: Apply changes nothing there.`}
@@ -268,7 +288,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       aria-label={`${title}, ${applied ? 'not all set' : 'result'}`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
-      {applied ? <Hint>The creature takes no more effects, or the caster no longer concentrates on the spell. Apply effect sets it by hand.</Hint>
+      {applied ? <Hint>The creature takes no more effects, or the caster no longer concentrates on the spell.</Hint>
         // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
         : verb === 'Done' ? (event.spell && decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit') ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
           : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>

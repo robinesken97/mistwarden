@@ -125,6 +125,24 @@ describe('the player\'s save prompt', () => {
     expect(button('Roll save')).toBeEnabled();
   });
 
+  it('a refusal for good (answered already, not yours) closes the card so the next one comes up; any other refusal keeps it', async () => {
+    store().promptArrived(PROMPT);
+    store().promptArrived({ ...PROMPT, tokenId: 'imp', name: 'Imp' });
+    player();
+    socket.answerSave.mockResolvedValueOnce({ ok: false, error: 'This campaign rolls its dice in the app' });
+    await userEvent.click(button('Roll save'));
+    expect(screen.getByRole('region')).toHaveTextContent('Grak');
+    socket.answerSave.mockResolvedValueOnce({ ok: false, error: 'Not connected to server' });
+    await userEvent.click(button('Roll save'));
+    expect(screen.getByRole('region')).toHaveTextContent('Grak');
+    socket.answerSave.mockResolvedValueOnce({ ok: false, error: 'That save is not yours to answer' });
+    await userEvent.click(button('Roll save'));
+    expect(screen.getByRole('region')).toHaveTextContent('Imp');
+    socket.answerSave.mockResolvedValueOnce({ ok: false, error: 'That save is answered already' });
+    await userEvent.click(button('Roll save'));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
   it('shows one at a time, the next after the first is answered', async () => {
     store().promptArrived(PROMPT);
     store().promptArrived({ ...PROMPT, tokenId: 'imp', name: 'Imp' });
@@ -157,7 +175,7 @@ describe('the GM\'s cards', () => {
     expect(screen.getByRole('region', { name: 'Fireball, result' })).toHaveTextContent(/28 fire damage rolled, half on a passed save/);
     let done: (a: typeof ok) => void = () => {};
     socket.applyCombatEvent.mockImplementationOnce(() => new Promise((r) => { done = r; }));
-    await userEvent.dblClick(button('Apply 42 damage'));
+    await userEvent.dblClick(button('Apply 42 damage to 2'));
     expect(socket.applyCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
     await act(async () => done(ok));
     act(() => store().eventArrived(resolved({ stage: 'applied' })));
@@ -185,7 +203,8 @@ describe('the GM\'s cards', () => {
     store().eventArrived(held('applied', 'proposed'));
     const { unmount } = gm();
     const card = screen.getByRole('region', { name: 'Hold Person, not all set' });
-    expect(card).toHaveTextContent('Paralyzed was not set on Imp.');
+    expect(card).not.toHaveTextContent('was not set');
+    expect(card).not.toHaveTextContent('Apply effect');
     expect(within(card).getByText('not set')).toBeInTheDocument();
     await userEvent.click(button('Done'));
     expect(screen.queryByRole('region')).toBeNull();
@@ -202,6 +221,27 @@ describe('the GM\'s cards', () => {
     gm({ effects: 'manual' });
     expect(button('Done')).toBeInTheDocument();
     expect(screen.getByRole('region')).toHaveTextContent('The app sets nothing here. Apply effect sets it by hand.');
+  });
+
+  it('a row shows the d20 box and what is added to it, none where the face is the total', () => {
+    store().eventArrived(resolved({ targets: [
+      { creature: creature('orc', 'Grak'), roll: { rollId: null, total: 15, face: 15 }, outcome: 'success', damage: { amount: 14, applied: false } },
+      { creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', damage: { amount: 28, applied: false } },
+    ] as CombatTargetSent[] }));
+    gm();
+    const bonus = document.querySelectorAll('[data-bonus]');
+    expect(bonus).toHaveLength(1);
+    expect(bonus[0]).toHaveTextContent('+ 3');
+  });
+
+  it('names how many targets the damage lands on and keeps an attack\'s numbers out of its note', () => {
+    const r = resolved();
+    store().eventArrived({ ...r, kind: 'attack', against: { kind: 'ac' }, roll: { rollId: null, total: 19, face: 14 }, targets: [{ ...r.targets[0], ac: 15, outcome: 'hit' }] } as unknown as CombatEventSent);
+    gm();
+    const card = screen.getByRole('region', { name: 'Fireball, result' });
+    expect(card).toHaveTextContent('Against AC 15.');
+    expect(card).not.toHaveTextContent('to hit');
+    expect(button('Apply 14 damage')).toBeInTheDocument();
   });
 
   it('leaves a target the server could not decide to the GM', () => {

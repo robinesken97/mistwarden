@@ -6,9 +6,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (the table answers and applies a combat event)
 - A save the server asks of a player's creature comes up as a card, on the table page and on the character's play page: who casts what, the DC where the campaign shows it, the own bonus, "Roll save" and "Let it fail". Where the campaign rolls its dice at the table the d20 can be typed in. A save with a choice of ability starts on the best bonus. Several creatures are asked one after the other.
-- The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said ("Paralyzed was not set on Cult Fanatic.").
+- The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said once, "not set" beside it in its row.
 - The rows of the GM's cards are the combat log's own. After a reload or a lost connection the open cards are back, answered ones are not. Nothing in the app sends a combat event yet.
 - The Rules tab says that the result of a player's attack or spell always waits for the DM's Apply, also with "Effects on others" on Auto.
+- A result row shows the d20 box and what is added to it ("[9] + 3"), the total at the right without a second die; a row whose face is its total has the box alone. "Apply 189 damage to 12" names how many creatures it lands on, and a long list ends in a cut row under a fade. An attack's note names only the Armor Class. "Later" beside "Resolve now" is plain words, and a row's roll button is a bordered button. The reopen bar after "Later" carries a chevron.
+- A refusal for good (the save was answered already, or is not that member's) closes its card, so the next one comes up without a reload; any other refusal leaves it open.
 - A card taller than the open panel, or than a screen under 640 px high, scrolls. A card's two buttons stand one over the other on a phone where the main one's words are long.
 - Dev pages: `/dev/target-pick` steps 3 to 5 show the table's own cards (`?card=` for their states), `/dev/act?choice=a` and `b` a draft of a reaction card with several reactions.
 

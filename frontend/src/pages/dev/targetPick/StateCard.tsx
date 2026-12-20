@@ -29,7 +29,7 @@ function stateOf(event: CombatEvent, card: string | null): CombatEvent {
   }
 }
 
-export default function StateCard({ step, spell, event, card }: { step: number; spell: SpellKey; event: CombatEvent; card: string | null }) {
+export default function StateCard({ step, spell, event, card, folded = false }: { step: number; spell: SpellKey; event: CombatEvent; card: string | null; folded?: boolean }) {
   if (step === 3) {
     const s = SPELLS[spell];
     const prompt: CombatSavePrompt = {
@@ -46,6 +46,6 @@ export default function StateCard({ step, spell, event, card }: { step: number; 
     );
   }
   const shown = asSent(stateOf(event, card));
-  if (step === 4) return <SavesCard event={shown} onRoll={none} onResolve={none} onLater={none} />;
+  if (step === 4) return <SavesCard event={shown} folded={folded} onRoll={none} onResolve={none} onLater={none} />;
   return <ResultCard event={shown} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onLater={none} />;
 }
