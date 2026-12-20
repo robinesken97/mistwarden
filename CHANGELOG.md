@@ -7,6 +7,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 
+### Fixed (crossing cards do not pile up)
+- A creature dragged across a zone with dice (a drag names no path, so only the straight line shows it) gets one card for the DM per zone, creature and turn: a second crossing in the same turn refreshes that card and sends nothing, where each drag used to add one.
+- The turn's open crossing cards drop when the turn passes and when the fight ends, and a card whose zone is gone or whose creature has left the map drops with it, silently: no log line, no message, nothing to a player. Each DM page closes the card as a Skip does. A reload keeps the cards of the present turn. Resolve on a card whose zone or creature is gone deals nothing, and a card of a turn gone by never deals.
+- Resolve on a crossing card of a turn that has just passed is refused as "no longer waiting" (it used to answer ok and deal nothing). Deleting a token or a map whose combatant hands the turn on drops the other creatures' crossing cards of the turn before.
+- The card says it is a crossing: "Crossed Moonbeam", "Goblin passed through it. Resolve if its way led through.", and "crossed" in place of "set off" once resolved. Dev page `/dev/trig-item` shows both states.
+
 ### Added (the table answers and applies a combat event)
 - A save the server asks of a player's creature comes up as a card, on the table page and on the character's play page: who casts what, the DC where the campaign shows it, the own bonus, "Roll save" and "Let it fail". Where the campaign rolls its dice at the table the d20 can be typed in. A save with a choice of ability starts on the best bonus. Several creatures are asked one after the other.
 - The GM has a card while the saves come in (who waits, roll for one, "Resolve now") and one for the result: what each creature takes, which effect goes on it, Apply. "Later" folds a card into one button. An effect the server did not put on is said once, "not set" beside it in its row.
