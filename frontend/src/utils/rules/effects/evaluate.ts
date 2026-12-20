@@ -14,8 +14,8 @@
 
 import {
   ABILITY_KEYS,
-  ABILITY_LABELS,
   FIFTH_EDITION_ABILITY_NAMES,
+  abilityTermOf,
   armorDrawbacks,
   fifthEditionWornArmor,
   readLevelFormula,
@@ -28,6 +28,7 @@ import {
   type RollModeReason,
   handsFilled,
 } from '../fifthEdition';
+import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
@@ -202,6 +203,19 @@ export function holds(when: When | undefined, tags: Record<SheetTag, boolean>): 
   return (when ?? []).every((tag) => tags[tag as SheetTag] === true);
 }
 
+/** What the source of a term is for its symbol: an item with its library kind, a feature with its class (a name the SRD tables do not know stays a plain effect). */
+export const sourceElement = (source: EffectSource): Pick<BreakdownTerm, 'kind' | 'key'> => {
+  if (source.kind === 'item') return { kind: 'item', key: itemKindOf(source.name) };
+  if (source.kind === 'feature') {
+    const from = featureSourceOf(source.name);
+    return from ? { kind: 'feature', key: from } : { kind: 'effect' };
+  }
+  return { kind: source.kind === 'spell' || source.kind === 'condition' ? source.kind : 'effect' };
+};
+
+/** A term named after what gives it (a spell, an item, a condition, a feature or table effect), its kind from the source's. */
+export const sourceTerm = (source: EffectSource, amount: number): BreakdownTerm => ({ label: source.name, amount, ...sourceElement(source) });
+
 /**
  * The terms the given targets get from `bonus` modifiers, in the order the
  * modifiers come. A bonus of dice only (Bless) is a roll, not a number: it is
@@ -212,7 +226,7 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'bonus' || !targets.includes(m.target) || m.amount === undefined || !holds(m.when, tags)) return [];
     const amount = formulaValue(m.amount, data);
-    return amount ? [{ label: source.name, amount }] : [];
+    return amount ? [sourceTerm(source, amount)] : [];
   });
 }
 
@@ -233,12 +247,12 @@ export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly Sou
 export const rollDiceExpression = (terms: ReadonlyArray<{ dice: string }>): string => terms.map((t) => (t.dice.startsWith('-') ? t.dice : `+${t.dice}`)).join('');
 
 /** The highest Armor Class floor (Barkskin: 16) and its source, or undefined for none. */
-export function acFloor(mods: readonly SourcedModifier[], data: unknown): { label: string; value: number } | undefined {
-  let best: { label: string; value: number } | undefined;
+export function acFloor(mods: readonly SourcedModifier[], data: unknown): { label: string; value: number; kind: BreakdownTerm['kind'] } | undefined {
+  let best: { label: string; value: number; kind: BreakdownTerm['kind'] } | undefined;
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'acFloor') continue;
     const value = formulaValue(m.value, data);
-    if (!best || value > best.value) best = { label: source.name, value };
+    if (!best || value > best.value) best = { label: source.name, value, kind: sourceElement(source).kind };
   }
   return best;
 }
@@ -283,7 +297,7 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   return mods.flatMap(({ source, modifier: m }) => {
     if (m.kind !== 'set' || m.target !== target || !holds(m.when, tags)) return [];
     const terms = formulaTerms(m.value, data, source.name);
-    if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, { label: ABILITY_LABELS[m.plusAbility], amount: abilityKeyModifier(data, m.plusAbility) });
+    if (isAbilityKey(m.plusAbility)) terms.splice(1, 0, abilityTermOf(m.plusAbility, abilityKeyModifier(data, m.plusAbility)));
     return [{ terms, ifHigher: m.ifHigher === true, label: source.name, ...(m.asWalk === true && { asWalk: true as const }) }];
   });
 }
@@ -329,17 +343,22 @@ const scoreOf = (data: unknown, key: AbilityKey): number | undefined => {
  * hold drops the reason.
  */
 export function rollReasons(sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>>, data?: unknown): RollModeReason[] {
-  return mods.flatMap(({ source, modifier: m }): RollModeReason[] => {
+  return sourcedReasons(sel, mods, ctx, data).map(({ reason }) => reason);
+}
+
+/** `rollReasons` with the source of each, for a note that draws its feature's symbol (rollNoteParts). */
+function sourcedReasons(sel: RollSelector, mods: readonly SourcedModifier[], ctx: Partial<Record<SheetTag | ContextTag, boolean>>, data?: unknown): Array<{ reason: RollModeReason; source: EffectSource }> {
+  return mods.flatMap(({ source, modifier: m }): Array<{ reason: RollModeReason; source: EffectSource }> => {
     if ((m.kind !== 'roll' && m.kind !== 'minRoll') || !matches(sel, m.on)) return [];
     const when = m.when ?? [];
     if (when.some((tag) => ctx[tag] === false)) return [];
     const unknown = when.filter((tag) => ctx[tag] === undefined);
     const conditional = unknown.map((tag) => CONTEXT_WORDS[tag as ContextTag] ?? tag).join(' and ');
     const note = { label: source.name, ...(conditional && { conditional }) };
-    if (m.kind === 'roll') return [{ ...note, effect: m.mode }];
-    if (typeof m.value === 'number') return [{ ...note, effect: 'min', amount: m.value }];
+    if (m.kind === 'roll') return [{ source, reason: { ...note, effect: m.mode } }];
+    if (typeof m.value === 'number') return [{ source, reason: { ...note, effect: 'min', amount: m.value } }];
     const score = m.ofScore ? scoreOf(data, m.ofScore) : undefined;
-    return score === undefined ? [] : [{ ...note, effect: 'minTotal', amount: score }];
+    return score === undefined ? [] : [{ source, reason: { ...note, effect: 'minTotal', amount: score } }];
   });
 }
 
@@ -377,6 +396,22 @@ export function rollNotes(data: unknown, sel: RollSelector, mods: readonly Sourc
   });
 }
 
+/**
+ * `rollNotes` as parts: the feature or item that says it (a term, so it carries its symbol), then what it says ("at least 10" on a d20,
+ * "Advantage against magic"). The same notes, in the same order; the sentence stays the roll's accessible text.
+ */
+export interface RollNote { term: BreakdownTerm; text: string; /** The die the text is about (a floor on the d20). */ die?: 20 }
+export function rollNoteParts(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): RollNote[] {
+  const reasons = sourcedReasons(sel, mods, sheetRollContext(data, sel), data);
+  return reasons.flatMap(({ reason: r, source }): RollNote[] => {
+    const term = sourceTerm(source, 0);
+    if (r.conditional) return [{ term, text: `${{ adv: 'Advantage', dis: 'Disadvantage', fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage', min: `At least ${r.amount} on the d20`, minTotal: `Total at least ${r.amount}`, modifier: '' }[r.effect]} ${r.conditional}` }];
+    if (r.effect === 'min') return [{ term, text: `at least ${r.amount}`, die: 20 }];
+    if (r.effect === 'minTotal') return [{ term, text: `total at least ${r.amount}` }];
+    return r.effect === 'noAdv' ? [{ term, text: 'no advantage' }] : [];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Proficiency, ability checks, hit points and ability scores
 // ---------------------------------------------------------------------------
@@ -404,7 +439,7 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
     const key = m.key.trim().toLowerCase();
     const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
-    if (gain > 0 && (!best || gain > best.amount)) best = { label: source.name, amount: gain };
+    if (gain > 0 && (!best || gain > best.amount)) best = sourceTerm(source, gain);
   }
   return best ? [best] : [];
 }

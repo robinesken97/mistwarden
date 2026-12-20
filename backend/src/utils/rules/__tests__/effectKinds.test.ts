@@ -45,7 +45,7 @@ describe('Barkskin: the Armor Class is at least 16', () => {
     const data = sheet();
     const ac = fifthEditionArmorClassBreakdown(data, mods(data, spell('Barkskin')));
     expect(ac.total).toBe(16);
-    expect(ac.terms).toContainEqual({ label: 'Barkskin (at least 16)', amount: 4 });
+    expect(ac.terms).toContainEqual({ label: 'Barkskin (at least 16)', amount: 4, kind: 'spell' });
   });
 
   it('leaves a higher one as it is', () => {

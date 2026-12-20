@@ -24,12 +24,16 @@ import { useToast } from '@/contexts/ToastContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
 import { RowGroup } from '@/components/ui/Row';
-import AutomationHint from '@/components/ui/AutomationHint';
+import { AutomationLink } from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import TurnFields from '@/components/ui/TurnFields';
 import { Input } from '@/components/ui/Input';
+import ActionIcon from '@/components/ui/ActionIcon';
+import Tooltip from '@/components/ui/Tooltip';
+import { PART_ICON } from './FactList';
 import { movementRule } from '@/utils/movementCost';
 import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
+import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { cn } from '@/utils/cn';
 
 /** The Use slot: as wide as "Active" in the soft button. */
@@ -44,6 +48,27 @@ export interface StandardActionsProps {
   /** What the section shows out of a fight. */
   fallback: ReactNode;
 }
+
+/** The actions the sheet names out of a fight (the turn card's rows, without Grapple and Shove). */
+const OUT_OF_FIGHT: readonly TurnRowKey[] = ['dash', 'disengage', 'dodge', 'help', 'hide', 'ready', 'search', 'useObject'];
+
+/** Out of a fight: each action as an inline part, its symbol (the one its row in a fight has) and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+export function StandardActionParts() {
+  return (
+    <p className="parts-line text-sm">
+      <span className="library-row-parts">
+        {TURN_ROWS.filter((row) => OUT_OF_FIGHT.includes(row.key)).map(({ key, name, meta }) => (
+          <Tooltip key={key} content={meta} tap className="whitespace-nowrap text-ink">
+            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary')} />{name}
+          </Tooltip>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+/** "(action, bonus, reaction)" in a sentence: the turn fields' symbols (ui/TurnFields) before the words. */
+export { TurnSlotWords } from '@/components/ui/TurnFields';
 
 export default function StandardActions({ fallback, ...props }: StandardActionsProps) {
   const { characterId } = props;
@@ -92,7 +117,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" note={`What ${name} still has this turn. Tap a field to mark it by hand.`}>
+    <RowGroup data-turn-actions="" as="div" note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to undo or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => set({ [slot]: !economy[slot] })} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
@@ -138,9 +163,6 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
           );
         })}
       </ul>
-      <AutomationHint ruleKey="standardActions">
-        {mode === 'manual' ? 'Use does not mark the action. Tap a field to mark it by hand.' : 'Use marks the action as used above. Tap a used field to undo it by hand.'}
-      </AutomationHint>
     </RowGroup>
   );
 }

@@ -49,12 +49,14 @@ export interface ChoiceSegmentsProps<T extends string> {
   suggested?: T | null;
   /** Each segment as wide as its words, the free width shared out (mock `.seg.fit`): long words in a narrow track (Disadvantage at 360 px). */
   fit?: boolean;
+  /** A label too long for its segment takes a second line (names of creatures), and every segment grows with it. */
+  wraps?: boolean;
   /** A chosen segment's own look by its value, where the choice has a colour of its meaning (a disposition, the Spirit Realm). */
   chosenClass?: Partial<Record<T, string>>;
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, fit, chosenClass, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, fit, wraps, chosenClass, className }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -94,14 +96,14 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               disabled={disabled || disabledValues?.includes(v)}
               onClick={() => onChange(v)}
               className={cn(
-                'flex min-w-0 items-center justify-center rounded-lg whitespace-nowrap transition-[color,background-color,box-shadow]', SEGMENT_SIZE.control,
+                'flex min-w-0 items-center justify-center rounded-lg whitespace-nowrap transition-[color,background-color,box-shadow]', SEGMENT_SIZE.control, wraps && 'h-auto! min-h-9 py-1.5 leading-5 pointer-coarse:min-h-11',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
                 fit ? 'px-2' : 'px-3',
                 on ? (chosenClass?.[v] ?? SEGMENT_ON) : SEGMENT_OFF,
                 !on && v === suggested && 'border border-dashed border-brand text-ink',
               )}
             >
-              <span className={SEGMENT_LABEL}>{text}</span>
+              <span className={cn(SEGMENT_LABEL, wraps && 'whitespace-normal!')}>{text}</span>
             </button>
           );
         })}

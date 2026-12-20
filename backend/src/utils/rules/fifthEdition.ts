@@ -357,10 +357,29 @@ export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra
 // Breakdowns
 // ---------------------------------------------------------------------------
 
-/** One part of a computed value: where it comes from and what it adds. */
+/** What a term is, so a screen can draw its symbol (ui/TermParts.tsx); a term without one is shown by its name alone. */
+export type TermKind =
+  | 'ability' | 'proficiency' | 'expertise' | 'skill' | 'save' | 'die' | 'damage'
+  | 'ac' | 'hp' | 'speed' | 'distance' | 'spell' | 'item' | 'feature' | 'effect' | 'condition';
+
+/**
+ * One part of a computed value: where it comes from and what it adds. `kind` and `key` are for display only (the ability's
+ * lower-case name, a skill's key, a damage type, a die's sides, an item's library symbol, a feature's `class:rogue` ...): the label
+ * stays the words the sentence is made of. `base`: the value the others add to (Scale mail 14, Base 8), written without a plus.
+ */
 export interface BreakdownTerm {
   label: string;
   amount: number;
+  kind?: TermKind;
+  key?: string;
+  base?: true;
+}
+
+/** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */
+export function abilityTermOf(ability: string, amount: number): BreakdownTerm {
+  const key = ability.slice(0, 3).toLowerCase();
+  const label = (ABILITY_LABELS as Record<string, string>)[key];
+  return label ? { label, amount, kind: 'ability', key: label.toLowerCase() } : { label: ability, amount };
 }
 
 /**
@@ -388,16 +407,10 @@ export function breakdown(terms: readonly BreakdownTerm[]): Breakdown {
     const amount = Number.isFinite(term.amount) ? term.amount : 0;
     const same = term.label === 'Other' ? kept.find((k) => k.label === 'Other') : undefined;
     if (same) same.amount += amount;
-    else kept.push({ label: term.label, amount });
+    else kept.push({ ...term, amount });
   }
   const shown = kept.filter((term) => !(term.label === 'Other' && term.amount === 0));
   return { total: sum(kept), terms: shown };
-}
-
-/** "dexterity" or "dex" → "Dexterity"; anything else as it is. */
-function abilityName(ability: string): string {
-  const key = ability.slice(0, 3).toLowerCase();
-  return (ABILITY_LABELS as Record<string, string>)[key] ?? ability;
 }
 
 // ---------------------------------------------------------------------------
@@ -529,8 +542,8 @@ function spellcastingTerms(data: unknown): BreakdownTerm[] {
   const spellcasting = (data as Record<string, unknown> | null | undefined)?.spellcasting as Record<string, unknown> | undefined;
   const key = spellcastingAbilityKey(spellcasting?.ability);
   return [
-    { label: 'Proficiency', amount: sheetProficiencyBonus(data) },
-    { label: key ? abilityName(key) : 'Spellcasting ability', amount: spellcastingAbilityModifier(data) },
+    { label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' },
+    key ? abilityTermOf(key, spellcastingAbilityModifier(data)) : { label: 'Spellcasting ability', amount: spellcastingAbilityModifier(data) },
   ];
 }
 
@@ -1020,7 +1033,7 @@ function derivedSkillTerms(data: unknown, skillKey: string): BreakdownTerm[] {
   const entry = sheetEntry(data, 'skills', skillKey);
   const level = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
   return [
-    { label: ability ? abilityName(ability) : 'Ability', amount: ability ? sheetAbilityModifier(data, ability) : 0 },
+    ability ? abilityTermOf(ability, sheetAbilityModifier(data, ability)) : { label: 'Ability', amount: 0 },
     ...proficiencyTerms(data, level),
   ];
 }
@@ -1036,14 +1049,14 @@ export function fifthEditionDerivedSaveBonus(data: unknown, ability: string): nu
 
 function derivedSaveTerms(data: unknown, ability: string): BreakdownTerm[] {
   const proficient = sheetEntry(data, 'savingThrows', ability)?.proficient === true;
-  return [{ label: abilityName(ability), amount: sheetAbilityModifier(data, ability) }, ...proficiencyTerms(data, proficient ? 'proficient' : 'none')];
+  return [abilityTermOf(ability, sheetAbilityModifier(data, ability)), ...proficiencyTerms(data, proficient ? 'proficient' : 'none')];
 }
 
 /** The proficiency term: none, the bonus once, or twice as expertise. */
 function proficiencyTerms(data: unknown, level: Exclude<ProficiencyLevel, 'custom'>): BreakdownTerm[] {
   if (level === 'none') return [];
   const bonus = sheetProficiencyBonus(data) * PROFICIENCY_MULTIPLIER[level];
-  return [{ label: level === 'expertise' ? 'Expertise' : 'Proficiency', amount: bonus }];
+  return [{ label: level === 'expertise' ? 'Expertise' : 'Proficiency', amount: bonus, kind: level === 'expertise' ? 'expertise' : 'proficiency' }];
 }
 
 /**
@@ -1698,6 +1711,9 @@ function levelIn(data: unknown, className: string): number {
   return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
 }
 
+/** A magic item's name without the bonus ("Chain Mail +1", "Shield, +1" → "Chain Mail", "Shield"): the bonus is a term of its own. */
+const withoutBonus = (name: string): string => itemDisplayName(name).replace(/,?\s+\+[1-3]$/, '');
+
 /**
  * The Armor Class the sheet works out from what it holds, with its terms.
  *
@@ -1734,23 +1750,25 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const terms: BreakdownTerm[] = [];
   if (body) {
     // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
-    terms.push({ label: itemDisplayName(body.name), amount: body.value });
-    if (body.magic) terms.push({ label: `${itemDisplayName(body.name)} (magic)`, amount: body.magic });
-    if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
-    else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
+    terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
+    if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
+    if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
+    else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
   } else {
     // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
     const candidates = baseCandidates('ac', mods, data);
     const forced = candidates.filter((c) => !c.ifHigher).map((c) => c.terms);
-    const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex }];
+    const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, abilityTermOf('dexterity', dex)];
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: itemDisplayName(shield.name), amount: shield.value }, ...(shield.magic ? [{ label: `${itemDisplayName(shield.name)} (magic)`, amount: shield.magic }] : []));
+  if (shield) terms.push({ label: shield.magic ? withoutBonus(shield.name) : itemDisplayName(shield.name), amount: shield.value, kind: 'item', key: 'shield' }, ...(shield.magic ? [{ label: 'Magic shield', amount: shield.magic, kind: 'item' as const, key: 'shield' }] : []));
+  // What the others add to: the armor, or the base that stands in its place.
+  if (terms[0] && terms[0].label !== 'Base') terms[0] = { ...terms[0], base: true };
   terms.push(...statTerms(['ac'], mods, data));
   // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
   const floor = acFloor(mods, data);
-  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms), kind: floor.kind });
   return breakdown(terms);
 }
 
@@ -1969,7 +1987,7 @@ function preparedByClass(data: unknown, className: string, level: number): Break
   const rule = PREPARED_CASTERS[className.toLowerCase()];
   const terms: BreakdownTerm[] = [
     { label: `${rule.half ? 'Half ' : ''}${rule.name} level`, amount: rule.half ? Math.floor(level / 2) : level },
-    { label: rule.ability[0].toUpperCase() + rule.ability.slice(1), amount: sheetAbilityModifier(data, rule.ability) },
+    abilityTermOf(rule.ability, sheetAbilityModifier(data, rule.ability)),
   ];
   const total = sum(terms);
   return total < 1 ? [...terms, { label: `Minimum of one (${rule.name})`, amount: 1 - total }] : terms;

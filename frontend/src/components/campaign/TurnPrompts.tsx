@@ -27,6 +27,7 @@
  * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
+import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
 import { Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
@@ -276,7 +277,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           </>
         )}
         <div className={side === 'target' ? 'mt-1' : undefined}>
-          <RollEntry expression={checkExpression(b)} headline={`1d20 ${formatModifier(b)}`} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
+          <RollEntry expression={checkExpression(b)} headline={formatFormula(`1d20${formatModifier(b)}`)} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
             onRoll={busy || known === null ? undefined : () => void roll(side, of)}>
             {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>

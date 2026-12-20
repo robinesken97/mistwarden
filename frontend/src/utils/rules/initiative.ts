@@ -30,7 +30,7 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
+import { abilityModifier, abilityTermOf, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
@@ -119,7 +119,7 @@ export function fifthEditionInitiativeModifier(data: unknown, mods: readonly Sou
 /** The initiative modifier with its terms: Dexterity, the other bonus, then the terms of effects (the checks of Dexterity and `initiative` bonuses, a half proficiency). */
 export function fifthEditionInitiativeBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   return breakdown([
-    { label: 'Dexterity', amount: fifthEditionDexModifier(data) },
+    abilityTermOf('dexterity', fifthEditionDexModifier(data)),
     { label: 'Other', amount: fifthEditionEffectiveInitiativeBonus(data) },
     ...checkTerms(data, 'dex', mods, ['initiative']),
   ]);

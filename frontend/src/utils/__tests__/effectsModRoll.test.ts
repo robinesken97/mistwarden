@@ -40,9 +40,9 @@ describe('Jack of All Trades (Bard 2) and Remarkable Athlete', () => {
   });
 
   it('counts for a plain ability check and for initiative', () => {
-    expect(checkTerms(base(), 'str', sheetModifiers(base()))).toEqual([{ label: 'Jack of All Trades', amount: 1 }]);
+    expect(checkTerms(base(), 'str', sheetModifiers(base()))).toEqual([{ label: 'Jack of All Trades', amount: 1, kind: 'feature', key: 'class:bard' }]);
     const init = fifthEditionInitiativeBreakdown(base());
-    expect(init.terms).toEqual([{ label: 'Dexterity', amount: 2 }, { label: 'Jack of All Trades', amount: 1 }]);
+    expect(init.terms).toEqual([{ label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }, { label: 'Jack of All Trades', amount: 1, kind: 'feature', key: 'class:bard' }]);
     expect(fifthEditionInitiativeModifier(base())).toBe(3);
   });
 
@@ -50,9 +50,9 @@ describe('Jack of All Trades (Bard 2) and Remarkable Athlete', () => {
     const champion = base({ class: 'Fighter', classes: [{ name: 'Fighter', level: 7 }], level: 7, featuresAndTraits: [{ name: 'Remarkable Athlete' }] });
     expect(labelled(fifthEditionSkillBreakdown(champion, 'athletics'), 'Remarkable Athlete')).toBe(2);
     expect(labelled(fifthEditionSkillBreakdown(champion, 'perception'), 'Remarkable Athlete')).toBeUndefined();
-    expect(fifthEditionInitiativeBreakdown(champion).terms[1]).toEqual({ label: 'Remarkable Athlete', amount: 2 });
+    expect(fifthEditionInitiativeBreakdown(champion).terms[1]).toEqual({ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'subclass' });
     const both = base({ featuresAndTraits: [{ name: 'Remarkable Athlete' }] });
-    expect(fifthEditionSkillBreakdown(both, 'athletics').terms.filter((t) => ['Jack of All Trades', 'Remarkable Athlete'].includes(t.label))).toEqual([{ label: 'Remarkable Athlete', amount: 2 }]);
+    expect(fifthEditionSkillBreakdown(both, 'athletics').terms.filter((t) => ['Jack of All Trades', 'Remarkable Athlete'].includes(t.label))).toEqual([{ label: 'Remarkable Athlete', amount: 2, kind: 'feature', key: 'subclass' }]);
   });
 
   it('leaves the stored initiative out: a stored total with effects would be read back as other bonus', () => {
@@ -85,7 +85,7 @@ describe('Draconic Resilience', () => {
   const sorcerer = (over: Record<string, unknown> = {}) => base({ class: 'Sorcerer', classes: [{ name: 'Sorcerer', level: 3 }], level: 3, featuresAndTraits: [{ name: 'Draconic Resilience' }], ...over });
   const armor = (kind: string, name: string) => ({ name, equipped: true, armor: { kind, base: kind === 'shield' ? 2 : 14 } });
   it('is 13 + Dexterity without armor, where that beats 10 + Dexterity', () => {
-    expect(fifthEditionArmorClassBreakdown(sorcerer()).terms).toEqual([{ label: 'Draconic Resilience', amount: 13 }, { label: 'Dexterity', amount: 2 }]);
+    expect(fifthEditionArmorClassBreakdown(sorcerer()).terms).toEqual([{ label: 'Draconic Resilience', amount: 13, base: true }, { label: 'Dexterity', amount: 2, kind: 'ability', key: 'dexterity' }]);
   });
   it('is not used in armor, and a shield adds to it as to any base', () => {
     expect(labelled(fifthEditionArmorClassBreakdown(sorcerer({ inventory: [armor('medium', 'Scale mail')] })), 'Draconic Resilience')).toBeUndefined();
@@ -175,7 +175,7 @@ describe('a built and levelled Bard counts Jack of All Trades once', () => {
     const bard = sheetOf({ class: 'Bard', level: 1, classes: [{ name: 'Bard', level: 1 }], initiative: 2, hitDice: [{ class: 'Bard', die: 'd8', maximum: 1, remaining: 1 }] });
     const next = levelUp(bard, { cls: BARD, hp: 'average' }).sheet;
     expect(next.initiative).toBe(2);
-    expect(fifthEditionInitiativeBreakdown(next).terms.filter((t) => t.label === 'Jack of All Trades')).toEqual([{ label: 'Jack of All Trades', amount: 1 }]);
+    expect(fifthEditionInitiativeBreakdown(next).terms.filter((t) => t.label === 'Jack of All Trades')).toEqual([{ label: 'Jack of All Trades', amount: 1, kind: 'feature', key: 'class:bard' }]);
   });
 });
 

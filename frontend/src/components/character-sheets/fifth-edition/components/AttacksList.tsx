@@ -25,6 +25,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
@@ -53,10 +54,10 @@ import { itemDisplayName } from '@/utils/libraryRowContent';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
-import { SHEET_CHIP, SHEET_LINE, CAP } from '../sheetStyle';
+import { SHEET_CHIP, SHEET_LINE, CAP, OUT_OF_USE } from '../sheetStyle';
 import { SheetHead } from './SheetHead';
 import ElementIcon from '@/components/ui/ElementIcon';
-import StandardActions from './StandardActions';
+import StandardActions, { StandardActionParts, TurnSlotWords } from './StandardActions';
 
 type Attack = FifthEditionAttack;
 
@@ -97,6 +98,10 @@ interface AttacksListProps {
   mods?: readonly SourcedModifier[];
   /** The character, to put Reckless on it; without one (or a table) Reckless Attack is not offered. */
   characterId?: string | null;
+  /** The attacks of a form's stat block: the creature's actions and reactions that are no attack, written out, stand first in each section. The standard actions are then a section of their own (StandardActionsSection). */
+  form?: { actions: React.ReactNode; reactions: React.ReactNode };
+  /** The character is in a form: said once under the title; `off` turns the attacks' dice off. None of these attacks is one for an Opportunity Attack then. */
+  outOfUse?: { note: React.ReactNode; off: boolean };
 }
 
 /** A name in a prose entry: bold, upright (no italics in UI text). */
@@ -290,17 +295,18 @@ const AttackEntry: React.FC<{
       <RollEntry
         key={key}
         expression={rolled.expression}
-        headline={headParts.join(' +')}
+        headline={headParts.map(formulaInWords).join(' + ')}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}
         onRoll={onRollDamage ? rollIt : undefined}
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
+        {/* Inline, not a flex row: the roll entry trims its second line to its capitals, which a flex row's words escape (they stood 4 px low). */}
         {(label || types.length > 0) && (
-          <span className="flex flex-wrap gap-x-2">
-            {label && <span>{label}</span>}
-            {types.map((t) => <TypeName key={t} type={t} />)}
+          <span>
+            {label && <><span className="mr-1">{label}</span>{' '}</>}
+            {types.map((t, i) => <React.Fragment key={t}><span className={i < types.length - 1 ? 'mr-1' : undefined}><TypeName type={t} /></span>{i < types.length - 1 && ' '}</React.Fragment>)}
           </span>
         )}
       </RollEntry>
@@ -308,29 +314,38 @@ const AttackEntry: React.FC<{
   };
   const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
   const properties = attack.properties?.filter(Boolean) ?? [];
+  // Half a phone's width holds "2d6 + 4" and no more.
+  const longRolls = shown.some(isOn) || [attack.damageRoll, ...extras.map((e) => e.damageRoll)].some((roll) => (roll?.length ?? 0) > 9);
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3 not-first:[&>p:first-child]:[text-box:trim-start_cap_alphabetic]">
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>
         <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
         {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
-        {attack.damageRoll && <> Hit: {attack.damageRoll}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
-        {properties.length > 0 && <> {properties.join(', ')}.</>}
+        {attack.damageRoll && <> Hit: {formulaInWords(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
+        {properties.length > 0 && <> {capital(properties.join(', '))}.</>}
         {attack.notes && <> {attack.notes}</>}
         {notes.map((line) => <React.Fragment key={line}> {line}.</React.Fragment>)}
       </p>
-      <div className="mt-4 flex flex-col gap-3">
-        <RollEntry
-          expression={expression}
-          headline={formatBonus(toHit)}
-          label={`To hit ${formatBonus(toHit)}`}
-          onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
-          // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
-          dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange) : {}) }}
-        >
-          To hit
-        </RollEntry>
-        {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
-        {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
+      <div className="@container mt-4 flex flex-col gap-3">
+        {/* To hit and damage side by side (a phone too, unless a long formula needs the width); a second damage line stands under the first. */}
+        <div className={cn('grid items-start gap-3', longRolls ? '@min-[28rem]:grid-cols-2' : '@min-[20rem]:grid-cols-2')}>
+          <RollEntry
+            expression={expression}
+            headline={formatBonus(toHit)}
+            label={`To hit ${formatBonus(toHit)}`}
+            onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
+            // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
+            dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange) : {}) }}
+          >
+            To hit
+          </RollEntry>
+          {(attack.damageRoll || extras.length > 0) && (
+            <div className="flex min-w-0 flex-col gap-3">
+              {attack.damageRoll && damageLine(attack.damageRoll, undefined, attack.damageType)}
+              {extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index))}
+            </div>
+          )}
+        </div>
         {/* In the roll entries' text column: a 44 px die slot, then the 12 px gap. */}
         {critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>)}
         {hit?.then === 'offer' && firstLine && onRollDamage && (
@@ -382,14 +397,23 @@ const AttackEntry: React.FC<{
   );
 };
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+
 /** The melee attacks to hand: an attack named as an inventory item counts while it is equipped; one named as none (a fist, a bite) always. */
 export function opportunityAttacks(attacks: readonly Attack[], inventory: readonly FifthEditionInventoryItem[] = []): string[] {
   const named = (attack: Attack) => inventory.filter((item) => item.name.trim().toLowerCase() === attack.name.trim().toLowerCase());
   return attacks.filter((attack) => isMelee(attack) && (named(attack).length === 0 || named(attack).some((item) => item.equipped))).map((attack) => attack.name);
 }
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack, onRollDamage, derived = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId }) => {
+/** "A", "A or B", "A, B or C". */
+export const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
+
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], onMakeManual, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse }) => {
   const list = attacks ?? [];
+  const [onRollAttack, onRollDamage] = outOfUse?.off ? [] : [rollsAttack, rollsDamage];
+  // A form's stat block lists the creature's attacks; what the character's own gear and features work out is on its own sheet.
+  const derived = form ? [] : workedOut;
   const tokens = useGameStore((s) => s.tokens);
   const socket = useOptionalWebSocket()?.socket;
   // Why the last switch-on was refused (a full effect list), said on the row until the next try.
@@ -409,7 +433,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
     },
   } : undefined;
   // The off-hand attack takes a bonus action, so it is no Opportunity Attack.
-  const reactions = [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
+  const reactions = outOfUse ? [] : [...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)];
   const crit = (name: string) => critFor !== null && critFor.trim().toLowerCase() === name.trim().toLowerCase();
   const kill = (name: string) => killFor !== null && killFor.trim().toLowerCase() === name.trim().toLowerCase();
   const hitOn = (name: string) => (hitFor !== null && hitFor.name.trim().toLowerCase() === name.trim().toLowerCase() ? hitFor : null);
@@ -425,14 +449,16 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
   };
   const firstWithRiders = riders.some((r) => r.effectId) ? 0 : -1;
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
-  const standardLine = <p className={cn(SHEET_LINE, '[text-box:trim-both_cap_alphabetic]')}><span className={NAME}>Dash, Disengage, Dodge, Help, Hide, Ready, Search, Use an Object.</span></p>;
+  const standardLine = <StandardActionParts />;
   return (
     <>
       <section>
         <SheetHead icon={Sword}>Actions</SheetHead>
         {/* 12 px of ink under the title's hairline, as above it (index.css .sheet-title + *). */}
-        <div>
-          {list.length === 0 && derived.length === 0 && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
+        {outOfUse && <div className="mb-6">{outOfUse.note}</div>}
+        <div className={cn(outOfUse && OUT_OF_USE, outOfUse?.off && '[&_button:disabled]:cursor-not-allowed! [&_button:disabled]:opacity-50')}>
+          {form?.actions}
+          {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
             <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} showRiderHint={index === firstWithRiders} mods={mods} reckless={reckless} sheet={turn?.data}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
@@ -444,17 +470,22 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           ))}
         </div>
       </section>
-      <section>
-        <SheetHead icon={Play}>Standard actions</SheetHead>
-        {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
-      </section>
-      {reactions.length > 0 && (
+      {!form && (
+        <section>
+          <SheetHead icon={Play}>Standard actions</SheetHead>
+          {turn ? <StandardActions characterId={turn.characterId} target={turn.target} fallback={standardLine} /> : standardLine}
+        </section>
+      )}
+      {(reactions.length > 0 || form?.reactions) && (
         <section>
           <SheetHead icon={<ElementIcon name="reaction" size={20} />}>Reactions</SheetHead>
-          <p className={SHEET_LINE}>
-            <span className={NAME}>Opportunity Attack.</span> {reactions.join(', ')}, when a creature you can see leaves your reach.
-          </p>
-          <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (action, bonus, reaction) are on the Spells tab.</p>
+          {form?.reactions}
+          {reactions.length > 0 && (
+            <p className={cn(SHEET_LINE, !!form?.reactions && 'mt-3')}>
+              <span className={NAME}>Opportunity Attack.</span> Use {orList(reactions)} when a creature you can see leaves your reach.
+            </p>
+          )}
+          {!form && <p className={cn(SHEET_LINE, 'mt-1.5 text-ink-secondary')}>Spells with their cost (<TurnSlotWords />) are on the Spells tab.</p>}
         </section>
       )}
     </>
@@ -478,6 +509,17 @@ export function useAttackTarget(characterId: string | null | undefined): (Attack
     };
   }, [token, characterId]);
 }
+
+/** The standard actions as a section of their own, beside a form's stat block. */
+export const StandardActionsSection: React.FC<{ characterId: string }> = ({ characterId }) => {
+  const target = useAttackTarget(characterId);
+  return (
+    <section>
+      <SheetHead icon={Play}>Standard actions</SheetHead>
+      <StandardActions characterId={characterId} target={target} fallback={<StandardActionParts />} />
+    </section>
+  );
+};
 
 type SheetAttacksProps = Omit<AttacksListProps, 'derived'> & { data: FifthEditionCharacterData; campaignId: string | null; characterId?: string | null };
 

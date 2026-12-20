@@ -15,7 +15,12 @@ export function dieForExpression(expression: string): DieFace | null {
   return FACES.has(size) ? (size as DieFace) : 6;
 }
 
-/** `1d20+7` as `1d20 +7`, the way a roll entry's headline reads; a sign inside a term (`2d6 -1 +1d4`) gets the same space. */
+/** `1d20+7` as `1d20 + 7`, the way a roll entry's headline reads; every sign between terms (`2d6 - 1 + 1d4`) gets the same spaces, a leading one stays on its number. */
 export function formatFormula(expression: string): string {
-  return expression.replace(/\s*([+-])\s*/g, ' $1').trim();
+  return expression.replace(/\s*([+-])\s*/g, (_, sign: string, at: number) => (at === 0 ? sign : ` ${sign} `)).trim();
+}
+
+/** `1d6+3` as `1d6 + 3`, the way a sentence reads it (an attack's "Hit: 1d6 + 3 piercing damage", as a creature's stat block writes it). */
+export function formulaInWords(expression: string): string {
+  return expression.replace(/\s*([+-])\s*/g, ' $1 ').trim();
 }

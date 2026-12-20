@@ -70,6 +70,9 @@ const KNOWN: ReadonlyMap<string, { icon: StateIcon; kind: StateKind }> = new Map
   flying: { icon: 'wing', kind: 'neutral' },
 }));
 
+/** The pictogram the table knows a condition or effect by name (Poisoned, Bless), or undefined where it has none of its own. */
+export const knownStateIcon = (name: string): StateIcon | undefined => KNOWN.get(conditionKey(name))?.icon;
+
 /** The pictogram of a state the table has none for, by its kind. */
 export const GENERIC_ICON: Readonly<Record<StateKind, StateIcon>> = { beneficial: 'boon', harmful: 'bane', neutral: 'neutral' };
 /** The badge of two or more states of one kind. */

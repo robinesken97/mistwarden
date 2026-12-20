@@ -9,6 +9,7 @@
 import { useId } from 'react';
 import { CirclePlus, Footprints, Sword, type LucideIcon } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 
 export type TurnSlot = 'action' | 'bonus' | 'reaction';
@@ -31,6 +32,15 @@ function Cropped({ k }: { k: keyof typeof CROP }) {
   const { box: [x, y, w, h], icon: Icon } = CROP[k];
   const scale = INK_H / h;
   return <Icon viewBox={`${x} ${y} ${w} ${h}`} style={{ width: `${(w * scale) / 16}rem`, height: `${INK_H / 16}rem` }} strokeWidth={1.6 / scale} aria-hidden="true" className="shrink-0" />;
+}
+/** "(action, bonus, reaction)" in a sentence: each word with the same symbols at 14 px before it. */
+export function TurnSlotWords() {
+  const icon = cn('mr-1 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
+  return (
+    <>
+      <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={icon} />action</span>, <span className="whitespace-nowrap"><CirclePlus aria-hidden="true" strokeWidth={1.6} className={icon} />bonus</span>, <span className="whitespace-nowrap"><ElementIcon name="reaction" size={14} className={icon} />reaction</span>
+    </>
+  );
 }
 function Symbol({ slot }: { slot: TurnSlot | 'move' }) {
   const glyph = slot === 'reaction' ? <ElementIcon name="reaction" size={24} /> : slot === 'move' ? <Cropped k="feet" /> : slot === 'action' ? <Cropped k="sword" /> : <Cropped k="plus" />;

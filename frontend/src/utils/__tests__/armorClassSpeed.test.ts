@@ -154,7 +154,7 @@ describe('a ring or cloak with a flat bonus', () => {
   });
   it('is a term of its own beside the armor', () => {
     const terms = fifthEditionArmorClassBreakdown(sheet({ inventory: [worn('Leather', { kind: 'light', base: 11 }), ring()] })).terms;
-    expect(terms[terms.length - 1]).toEqual({ label: 'Ring of Protection', amount: 1 });
+    expect(terms[terms.length - 1]).toEqual({ label: 'Ring of Protection', amount: 1, kind: 'item', key: 'ring' });
   });
 });
 
@@ -174,6 +174,6 @@ describe('class movement (SRD 5.1, Barbarian and Monk)', () => {
   });
   it('reads the level in a class from a multiclass sheet, and shows the term by its name', () => {
     const data = { classes: [{ name: 'Fighter', level: 3 }, { name: 'Monk', level: 6 }], level: 9 };
-    expect(fifthEditionSpeedBreakdown(sheet({ ...base, ...data }))?.terms).toEqual([{ label: 'Base', amount: 30 }, { label: 'Unarmored Movement', amount: 15 }]);
+    expect(fifthEditionSpeedBreakdown(sheet({ ...base, ...data }))?.terms).toEqual([{ label: 'Base', amount: 30 }, { label: 'Unarmored Movement', amount: 15, kind: 'feature', key: 'class:monk' }]);
   });
 });

@@ -58,10 +58,10 @@ describe('the 5E read-only header', () => {
   it('puts its buttons under the name on a phone and beside it once the header has room, never over it', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
     const edit = screen.getByRole('button', { name: 'Edit' });
-    // Edit and Print / PDF share a grid of three, in the flow.
+    // Edit and Print / PDF share a grid (three to a row, the last row filled), in the flow.
     const grid = edit.parentElement!;
     expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(grid);
-    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
+    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-6']));
     expect(classes(grid).some((c) => c.includes('absolute'))).toBe(false);
     expect(classes(edit)).toContain('pointer-coarse:min-h-11');
     stacksOnAPhone(around(screen.getByRole('heading', { level: 2 }), edit));

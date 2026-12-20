@@ -10,8 +10,14 @@ describe('RollEntry', () => {
     expect(grid.querySelector('button')).toBeNull();
   });
   it('a formula with dice shows its die', () => {
-    render(<RollEntry expression="1d8+2" headline="1d8 +2" label="Damage 1d8+2" />);
-    expect(screen.getByText('1d8 +2').closest('.grid')!.querySelector('button')).not.toBeNull();
+    render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage 1d8+2" />);
+    expect(screen.getByText('1d8 + 2').closest('.grid')!.querySelector('button')).not.toBeNull();
+  });
+  it('the line under the formula stands 12 px of ink below it and is trimmed to its capitals', () => {
+    render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage" >Slashing</RollEntry>);
+    const line = screen.getByText('Slashing');
+    expect(line).toHaveClass('mt-3');
+    expect(line.className).toContain('text-box:trim-both_cap_alphabetic');
   });
   describe('a fixed damage ("5 Bludgeoning")', () => {
     it('gets the die button\'s square with the damage type\'s symbol, and pressing it rolls', () => {
@@ -29,7 +35,7 @@ describe('RollEntry', () => {
       expect(screen.getByRole('button', { name: 'Damage 5' })).toBeDisabled();
     });
     it('keeps the die for a formula with dice, and the empty slot for a flat number with no type', () => {
-      const { unmount } = render(<RollEntry expression="1d8+2" headline="1d8 +2" label="Damage" damageType="fire" onRoll={vi.fn()} />);
+      const { unmount } = render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage" damageType="fire" onRoll={vi.fn()} />);
       expect(screen.getByRole('button', { name: 'Damage' }).querySelector('svg')).not.toBeNull();
       unmount();
       render(<RollEntry expression="5" headline="5" label="Damage 5" onRoll={vi.fn()} />);

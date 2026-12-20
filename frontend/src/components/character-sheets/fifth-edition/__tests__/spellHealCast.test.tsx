@@ -49,7 +49,7 @@ describe('casting a healing spell', () => {
   it('rolls the dice of the slot, the Wisdom modifier and Disciple of Life', () => {
     const cast = castAt(['Disciple of Life'], '2nd');
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({
-      heal: expect.objectContaining({ expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [{ label: 'Disciple of Life', amount: 4 }] }),
+      heal: expect.objectContaining({ expression: '2d8+3+4', purpose: 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', terms: [{ label: 'Disciple of Life', amount: 4, kind: 'feature', key: 'subclass' }] }),
     }));
   });
   it('puts the dice at their highest with Supreme Healing', () => {
@@ -73,7 +73,7 @@ describe('casting a healing spell', () => {
     open(['Disciple of Life', 'Supreme Healing']);
     fireEvent.click(screen.getByRole('radio', { name: '2nd' }));
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker).toHaveTextContent('2d8 +7at 2nd level');
+    expect(picker).toHaveTextContent('2d8 + 7at 2nd level');
     // The slots left stand in the level heads, never doubled in the note.
     expect(picker).toHaveTextContent('Upcast: +1d8 healing per level above 1st');
     expect(picker).not.toHaveTextContent('Left:');

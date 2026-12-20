@@ -40,7 +40,7 @@ import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
 import { SpellAreaCampaign } from '@/utils/spells';
 import { ItemDetails, LibraryChangedNotice, useLibraryReadable, useLinkedItems } from './LibraryLink';
-import { SHEET_CHIP, SHEET_FIELD, CAP } from '../sheetStyle';
+import { SHEET_CHIP, SHEET_FIELD, CAP, OUT_OF_USE } from '../sheetStyle';
 import { SheetHead } from './SheetHead';
 import { wholeNumber } from './LivePanels';
 import type { SheetLive } from '../sheetLive';
@@ -65,6 +65,8 @@ interface InventoryListProps {
   live?: SheetLive;
   /** Sizes larger the features count the character as for carrying (Powerful Build: 1), each doubling the capacity. */
   carrySizesLarger?: number;
+  /** A form is on: the rows of what is worn, held or attuned rest in the muted ink, as under Equipment. Loose items stay bright. */
+  restsWhileWorn?: boolean;
   /** No longer read here: the attunement count and its limit are the equipment block's. Kept so a caller that passes it still compiles. */
   attunementMax?: number;
 }
@@ -161,7 +163,9 @@ const ItemRow: React.FC<{
   onRollAttack?: InventoryListProps['onRollAttack']; live?: SheetLive; showWeight: boolean;
   /** The kind word of the group the row is under ("Potion"): its sub-header says it, so the grey line leaves it out. */
   dropKind?: string;
-}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind }) => {
+  /** The row rests (what is worn or held while a form is on). */
+  rests?: boolean;
+}> = ({ item, index, linked, campaignId, attack, proficiencies, onRollAttack, live, showWeight, dropKind, rests }) => {
   const [open, setOpen] = useState(false);
   const areaCampaign = useContext(SpellAreaCampaign);
   const [editingCharges, setEditingCharges] = useState(false);
@@ -223,7 +227,7 @@ const ItemRow: React.FC<{
     <StaticLibraryRow
       data-item-row
       // The open button covers the row (its ::after); the slots' controls sit above it.
-      className="[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]"
+      className={cn('[&>.library-row-static]:relative [&_.library-row-cell]:relative [&>.library-row-static]:hover:bg-ink/[.03]', rests && OUT_OF_USE)}
       symbol={opens ? (
         <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`Details of ${item.name}${item.equipped ? ', in use' : ''}`} onClick={() => setOpen(!open)}
           className="block size-10 rounded-full after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)">{disc}</button>
@@ -280,7 +284,7 @@ const ItemRow: React.FC<{
 
 const SORT_LABELS: Record<InventorySort, string> = { type: 'Type', name: 'Name', weight: 'Weight', recent: 'Recent' };
 
-const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, carrySizesLarger = 0 }) => {
+const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; linked: (ItemSummary | null)[] }> = ({ rows, linked, currency, strengthScore, showWeight = true, campaignId, characterId, attacks, proficiencies, onRollAttack, live, restsWhileWorn, carrySizesLarger = 0 }) => {
   // The schema lets an item go without either: one with no weight weighs
   // nothing, and one with no quantity is one item.
   const totalWeight = rows.reduce((sum, item) => sum + (item.weight ?? 0) * (item.quantity ?? 1), 0);
@@ -322,7 +326,7 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;
                   return (
-                    <ItemRow key={entry.index} item={entry.item} index={entry.index} linked={entry.linked} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight}
+                    <ItemRow key={entry.index} item={entry.item} index={entry.index} linked={entry.linked} campaignId={campaignId} live={live} proficiencies={proficiencies} onRollAttack={onRollAttack} showWeight={showWeight} rests={restsWhileWorn && (!!entry.item.equipped || !!entry.item.attuned)}
                       dropKind={kind ? itemKindWord(kind) : undefined}
                       attack={(attacks ?? []).find((a) => a.name.trim().toLowerCase() === entry.item.name.trim().toLowerCase())} />
                   );
