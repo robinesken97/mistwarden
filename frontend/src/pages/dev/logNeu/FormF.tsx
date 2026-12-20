@@ -75,6 +75,12 @@ const typesOf = (parts: readonly HitPart[]): DamageType[] => parts.flatMap((p) =
 export const leftSymbol = (parts: readonly HitPart[] = [], heal = false, dice = false) => heal || dice || typesOf(parts).length > 0;
 /** Two damage types: their symbols stand one above the other (round 12). */
 const stackOf = (parts: readonly HitPart[] = [], heal = false) => (!heal && typesOf(parts).length === 2 ? typesOf(parts) : null);
+/** A row's signs: those of a type that stands in the stack of two (alone, at its symbol's height) and the others (each with its own symbol beside it). */
+const signsOf = (t: Took | null) => {
+  const stack = t && t.value !== null ? stackOf(t.parts, t.heal === true) : null;
+  const pairs = t?.pairs ?? [];
+  return { stack, inStack: pairs.filter((p) => stack?.includes(p.type)), own: pairs.filter((p) => !stack?.includes(p.type)) };
+};
 /** ?sum=blend|stack|combine: the one symbol that stands for the sum of three types or more. */
 const SUM_ICONS = { blend: Blend, stack: SquareStack, combine: Combine } as const;
 const sumLook = (): keyof typeof SUM_ICONS => {
@@ -428,9 +434,7 @@ function TargetRow({ row, plan, stage, rolls, attack, wordIn = 'head', always = 
   const trail = leftCol || hasRoll;
   const marks = took?.marks ?? [];
   // Two types stand one above the other left of the number: a sign of a type then stands alone at the height of its symbol, across the hairline; else it keeps its symbol beside it.
-  const stack = took && took.value !== null ? stackOf(took.parts, took.heal === true) : null;
-  const pairs = stack ? [] : took?.pairs ?? [];
-  const stackSigns = stack ? took?.pairs ?? [] : [];
+  const { stack, inStack: stackSigns, own: pairs } = signsOf(took);
   const type = (took?.parts ?? []).filter((p) => p.type).length === 1 && !took?.heal ? took?.parts?.find((p) => p.type)?.type ?? undefined : undefined;
   const line = (
     <div data-target={row.key} className={cn('row row-lead row-flush', COLS[2 + Number(trail) + Number(signs)])}>
@@ -565,8 +569,8 @@ function measures(act: Act, lone: boolean, headFigure: boolean, wordIn: WordIn, 
   const digits = Math.max(1, ...numbers.map((n) => String(n).length));
   return {
     // A sign of a stacked row stands in a column of one sign (their symbols stand right of the hairline); the others keep their symbol beside them.
-    digits, marks: Math.max(0, ...took.map((t) => (t?.marks?.length ?? 0) + (t && stackOf(t.parts, t.heal === true) && (t.pairs?.length ?? 0) > 0 ? 1 : 0))), lineMarks: Math.max(0, ...rows.flatMap((r) => splitOf(r)?.map((l) => l.marks.length) ?? [])),
-    pairs: Math.max(0, ...took.map((t) => (t && stackOf(t.parts, t.heal === true) ? 0 : t?.pairs?.length ?? 0))),
+    digits, marks: Math.max(0, ...took.map((t) => (t?.marks?.length ?? 0) + (signsOf(t).inStack.length > 0 ? 1 : 0))), lineMarks: Math.max(0, ...rows.flatMap((r) => splitOf(r)?.map((l) => l.marks.length) ?? [])),
+    pairs: Math.max(0, ...took.map((t) => signsOf(t).own.length)),
     sym: [...head, ...figures].some(symbol), word: words.reduce((a, b) => (b.length > a.length ? b : a), ''),
     // The empty edge of the first glyph of the widest group (px, measured): a damage symbol, the heart, the symbols under a number, the outcome's symbol of an entry without numbers (inside its 25.6 px box).
     lead: rowSymbols.length > 0 ? (damage.length > 0 ? Math.min(...damage.map(edgeOf)) : 0.6)
