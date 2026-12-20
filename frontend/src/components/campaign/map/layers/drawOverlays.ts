@@ -12,6 +12,7 @@ import { cellCentre, tokenCentre } from '@/utils/tokenCentre';
 import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
 import type { SelectionRect } from '../mapSelection';
+import { hitLoops, drawHitLoops } from './drawHitCells';
 import { drawLabelPlate, NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 
 type Pt = { x: number; y: number };
@@ -348,7 +349,7 @@ export function drawRuler(
   ctx.restore();
 }
 
-import { aimAngle, areaBounds, placedAreaPath, traceArea, type AreaOutline, type AreaSpec, type ConeRule } from '../aoeGeometry';
+import { aimAngle, areaBounds, areaCellSetting, placedAreaPath, traceArea, type AreaHitSetting, type AreaOutline, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -401,6 +402,10 @@ export interface AoEOverlayState {
   turnEnd?: boolean;
   /** The tokens on the map: a circle's size plate leaves its top edge for the bottom one where it would cover one (areaPlateY). */
   avoid?: ReadonlyArray<{ position: { x: number; y: number }; size?: { width: number; height: number } }>;
+  /** This device shows the squares that are hit: the campaign's rules for who is in an area, by which the shape's squares are lit (areaGeometry.ts hitCells). Left out, none. */
+  hits?: { areaHit?: AreaHitSetting; lineHit?: LineHitSetting };
+  /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
+  lightMap?: boolean;
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -466,7 +471,8 @@ export function drawAoEOverlay(
   const spec = aoePreviewSpec(state, frame);
   if (!spec) return;
   const { zoom } = viewport;
-  const { outline, origin, reach } = placedAreaPath({ ...spec, damageWhen: state.turnEnd ? 'turnEnd' : null }, { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule });
+  const areaFrame = { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule, ...state.hits };
+  const { outline, origin, reach, hit } = placedAreaPath({ ...spec, damageWhen: state.turnEnd ? 'turnEnd' : null }, areaFrame);
   const { x: ox, y: oy } = origin;
 
   ctx.save();
@@ -477,6 +483,7 @@ export function drawAoEOverlay(
   ctx.fill();
   ctx.stroke();
   if (reach) drawReach(ctx, reach, 'rgba(147, 51, 234, 0.8)', zoom);
+  if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting(spec, areaFrame)), 'rgba(147, 51, 234, 0.8)', zoom, state.lightMap);
 
   // Size label: a circle's on its edge, else over the area's point.
   const label = areaSizeLabel(spec);

@@ -120,6 +120,7 @@ import { areasChanged, createAreaFxCache } from './map/layers/drawAreaFx';
 import { aimAngle, areaBounds, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, makesDifficult, placedAreaPath, pointInArea, tokensInPlacedArea, type AreaFrame } from './map/aoeGeometry';
 import { animateAreas, ANIMATE_AREAS_EVENT } from './map/areaAnimation';
 import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/areaDisplay';
+import { isLightPicture } from './map/mapLuma';
 import { useAreasOnScreen } from './map/areasOnScreen';
 import SpellAreaCard, { useAreaChoices } from './map/SpellAreaCard';
 import { PLACE_SPELL_AREA_EVENT, type SpellAoE } from '@/utils/spells';
@@ -2771,7 +2772,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }, viewport);
         }
         if (teleportOverlay) drawTeleport(ctx, teleportOverlay, viewport);
-        if (areaTargetOverlay) drawAreaMoveTarget(ctx, areaTargetOverlay, viewport);
+        if (areaTargetOverlay) drawAreaMoveTarget(ctx, { ...areaTargetOverlay, hits: areaShowRef.current.hits, lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current) }, viewport);
         if (showAoE) {
           drawAoEOverlay(ctx, {
             config: aoeConfig,
@@ -2789,6 +2790,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             coneRule,
             turnEnd: turnEndPlaced,
             avoid: aoeAvoidRef.current,
+            hits: areaShowRef.current.hits && areaFrame ? { areaHit: areaFrame.areaHit, lineHit: areaFrame.lineHit } : undefined,
+            lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
           }, viewport);
         }
 
@@ -2874,6 +2877,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           now: areasMoving ? performance.now() : null,
           selectedId: selectedAreaId, highlighted: areaHighlightRef.current, cache: areaFxCache,
           show: areaShowRef.current, dotTokens: areaDotTokensRef.current,
+          lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
         }, viewport);
       }
       drawMarkupLayer(ctx, { drawings: mapDrawings.drawings, showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);

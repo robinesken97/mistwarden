@@ -25,6 +25,7 @@ import { isHexGrid } from '@/utils/tokenCentre';
 import { FX_STILL, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
 import { areaPlateY, areaSizeLabel, drawReach } from './drawOverlays';
+import { areaHitLoops, drawHitLoops } from './drawHitCells';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
 import { drawStateGlyph } from '../stateBadges';
@@ -68,6 +69,8 @@ export function areaStyle(element: string): ElementStyle {
 const moves = (area: Pick<MapArea, 'animated' | 'element'>) => area.animated && lookFor(area.element) !== null;
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
+/** `box` grown by `by` on every side. */
+const grown = (box: Box, by: number): Box => ({ minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by });
 const overlaps = (a: Box, b: Box | null) => !b || (a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY);
 
 /**
@@ -120,6 +123,8 @@ export interface AreasLayerState {
   show?: AreaShow;
   /** The tokens this screen draws, by centre and radius, and where they stand: each gets a dot per area that hits it (areaHitFor). */
   dotTokens?: ReadonlyArray<DotToken>;
+  /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
+  lightMap?: boolean;
 }
 
 /** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
@@ -174,6 +179,8 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const builds = fx.builds;
   let movingMs = 0;
   let moved = false;
+  // The lit squares reach up to one square past an outline: with them on, an area is still drawn while only they are on the screen.
+  const view = state.show?.hits && state.visible ? grown(state.visible, state.frame.gridSize) : state.visible;
   const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string }> = [];
   for (const area of state.areas) {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
@@ -187,7 +194,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     const style = areaStyle(area.element);
     if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: style.stroke });
     const box = areaBounds(path.outline);
-    if (!overlaps(path.reach ? areaBounds(path.reach) : box, state.visible)) continue;
+    if (!overlaps(path.reach ? areaBounds(path.reach) : box, view)) continue;
     ctx.save();
     const now = moves(area) && level < FX_STILL ? state.now : null;
     const started = performance.now();
@@ -224,6 +231,8 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.setLineDash([]);
     if (shake) ctx.translate(-shake.x, -shake.y);
     if (path.reach) drawReach(ctx, path.reach, style.stroke, zoom);
+    // "Squares that are hit": the squares the area counts, above its effect and its edge, under the label (the label stands the same on and off).
+    if (state.show?.hits) drawHitLoops(ctx, areaHitLoops(area, path.hit, state.frame), style.stroke, zoom, state.lightMap);
 
     // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
     // so it leaves the token an aura follows free; over where a cone or line starts.
@@ -294,9 +303,10 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
  * Where Move would put the tapped area: its own outline at the square the server says it stops in (the placing preview's drawing, `areaPath`),
  * dashed in its element's colour over a light fill, so a pick is seen before it is sent.
  */
-export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame }, viewport: Viewport): void {
+export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame; /** This device shows the squares that are hit. */ hits?: boolean; lightMap?: boolean }, viewport: Viewport): void {
   const style = areaStyle(state.area.element);
-  const { outline, reach } = placedAreaPath({ ...state.area, anchorX: state.to.x, anchorY: state.to.y }, state.frame);
+  const moved = { ...state.area, anchorX: state.to.x, anchorY: state.to.y };
+  const { outline, reach, hit } = placedAreaPath(moved, state.frame);
   const px = 1 / viewport.zoom;
   ctx.save();
   traceArea(ctx, outline);
@@ -308,4 +318,5 @@ export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area:
   ctx.stroke();
   ctx.restore();
   if (reach) drawReach(ctx, reach, style.stroke, viewport.zoom);
+  if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), style.stroke, viewport.zoom, state.lightMap);
 }
