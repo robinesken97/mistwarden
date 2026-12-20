@@ -22,7 +22,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
 import { Users, Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { CharacterHpInfo } from '@/utils/characterHp';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
 import GmCharacterOverviewModal from './GmCharacterOverviewModal';
@@ -653,7 +653,9 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
 
             {/* HP bar + controls — shown when character has HP data and user can edit */}
             {(() => {
-              const hp = characterHpCache[character.id] ?? character.hp;
+              // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play, and the ones the buttons change.
+              const held = characterHpCache[character.id] ?? character.hp;
+              const hp = held && hpInPlay(held);
               const canAdjust = isGM || (canAdjustOwn && character.userId === currentUserId);
               if (!hp || hp.max === 0) return null;
               const pct = Math.max(0, Math.min(1, hp.current / hp.max));

@@ -4,7 +4,7 @@
 // ============================================
 
 import type { CampaignMembership, Token } from '@/types';
-import type { CharacterHpInfo } from '@/utils/characterHp';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
 import { placeholderColor } from '@/components/campaign/map/layers/drawTokens';
 import { useCharacterIcons } from '@/stores/gameStore';
@@ -28,7 +28,9 @@ export function tokenSheetLine(
   const parts: string[] = [];
   const standing = tokenControllerStanding(token.controlledBy, memberships);
   if (standing.kind === 'player') parts.push(token.controlledBy === viewerId ? 'Yours' : `${standing.name}'s`);
-  if (hp) parts.push(`${hp.current} / ${hp.max} HP${hp.temp > 0 ? ` +${hp.temp}` : ''}`);
+  // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play.
+  const shown = hp && hpInPlay(hp);
+  if (shown) parts.push(`${shown.current} / ${shown.max} HP${shown.temp > 0 ? ` +${shown.temp}` : ''}`);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 

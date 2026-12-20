@@ -31,6 +31,8 @@
  * then current hit points. Healing never refills it.
  */
 
+import { currentHpInPlay } from '../characterHp';
+
 export interface HitPoints {
   current: number;
   max: number;
@@ -154,8 +156,9 @@ export function deathSaveStatus(saves: DeathSaves | null | undefined, exhaustion
 }
 
 /** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead (exhaustion 6 included) nor stable. */
-export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
-  if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown; form?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
+  // In a form (Wild Shape, Polymorph) its hit points are the ones in play: none is made while it stands (characterHp.ts).
+  if (typeof hp?.maximum !== 'number' || currentHpInPlay(hp) !== 0) return false;
   const { dead, stable } = deathSaveStatus(saves, exhaustion);
   return !dead && !stable;
 }
