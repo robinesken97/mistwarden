@@ -137,6 +137,15 @@ describe('an area moved by its caster (Flaming Sphere)', () => {
     expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [{ x1: 200, y1: 0, x2: 200, y2: 1000 }], [], true)).toMatchObject({ to: { x: 3, y: 2 }, stoppedBy: 'wall' });
   });
 
+  it('counts the diagonal by the map\'s rule: 2 across and 6 down is 30 feet flat, 35 alternating (so it stops a square short there)', () => {
+    expect(walkArea({ x: 10, y: 6 }, { x: 8, y: 12 }, 30, frame, [], [], true)).toMatchObject({ to: { x: 8, y: 12 }, movedFt: 30, stoppedBy: null });
+    // Aimed past it, the walk stops at the 30 feet.
+    expect(walkArea({ x: 10, y: 6 }, { x: 8, y: 14 }, 30, frame, [], [], true)).toMatchObject({ movedFt: 30 });
+    const alternating = walkArea({ x: 10, y: 6 }, { x: 8, y: 12 }, 30, { ...frame, diagonalRule: 'alternating' }, [], [], true);
+    expect(alternating.movedFt).toBeLessThanOrEqual(30);
+    expect(alternating.to).not.toEqual({ x: 8, y: 12 });
+  });
+
   it('burns a creature within 5 feet of its square, a diagonal neighbour included', () => {
     const sphere = { anchorX: centre(10, 10).x, anchorY: centre(10, 10).y, sizeFt: 5 };
     expect(withinAreaReach(sphere, tok('t', 11, 11), FRAME)).toBe(true);

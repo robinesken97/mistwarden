@@ -271,3 +271,22 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.restore();
   }
 }
+
+/**
+ * Where Move would put the tapped area: its own outline at the square the server says it stops in (the placing preview's drawing, `areaPath`),
+ * dashed in its element's colour over a light fill, so a pick is seen before it is sent.
+ */
+export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame }, viewport: Viewport): void {
+  const style = areaStyle(state.area.element);
+  const { outline } = areaPath({ ...state.area, anchorX: state.to.x, anchorY: state.to.y }, state.frame);
+  const px = 1 / viewport.zoom;
+  ctx.save();
+  traceArea(ctx, outline);
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+  ctx.setLineDash([8 * px, 5 * px]);
+  ctx.lineWidth = 2 * px;
+  ctx.strokeStyle = style.stroke;
+  ctx.stroke();
+  ctx.restore();
+}
