@@ -36,7 +36,7 @@ export default function ReactionChoice({ variant }: { variant: 'a' | 'b' }) {
   };
   if (variant === 'a') {
     return (
-      <PromptCard {...common} ruled
+      <PromptCard {...common} leadAir
         row={(
           <li className="list-none">
             <RadioList label="Reaction">
@@ -53,7 +53,7 @@ export default function ReactionChoice({ variant }: { variant: 'a' | 'b' }) {
     );
   }
   return (
-    <PromptCard {...common} ruled
+    <PromptCard {...common} leadAir
       row={OPTIONS.map((o) => (
         <StaticLibraryRow key={o.key} symbol={disc(o.icon)} name={o.name} parts={o.parts}
           slots={[{ width: 72, node: <Button variant="soft-accent" className="w-full" onClick={none} aria-label={`Use ${o.name}`}>Use</Button> }]} />
