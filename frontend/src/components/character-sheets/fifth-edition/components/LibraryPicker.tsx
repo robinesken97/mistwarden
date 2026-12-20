@@ -27,6 +27,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
 import Modal, { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import Tooltip from '@/components/ui/Tooltip';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { cn } from '@/utils/cn';
@@ -87,7 +88,7 @@ export type PickReply = string | { refused: string };
 export interface PickerToggles {
   /** Takes a chosen row back (its check is the button, filled as the Choose beside it, so every row keeps the same air around its hairlines). Nothing is saved by a press: Done sends the whole draft. */
   onUnpick: (id: string) => void;
-  /** Under the search field: a line that says what keeps a choice from going on ("Remove one to choose another."), or a question a pick needs. */
+  /** Under the search field: a question a pick needs ("Name the humanoids to finish."). Never a line that comes and goes with the count: it would move the list under the finger. */
   summary?: React.ReactNode;
   /** The server's refusal, in the status line in place of what the last pick said. */
   problem?: string;
@@ -97,6 +98,8 @@ export interface PickerToggles {
   complete?: boolean;
   /** The id of the line that says why the Choose buttons or the closing button are off (the buttons' accessible description). */
   countId?: string;
+  /** Why the Choose buttons are off while the choice is full ("Remove one to choose another."): not drawn, but their tooltip, and the text `countId` names for a screen reader. Not with a `countId` that names a visible line. */
+  offReason?: string;
   /**
    * The choice's count. While it is not met the closing button is off and reads "1 of 3 chosen" (Robin 20.12.: no line of its own for the number); met,
    * or left out (a replace, a choice with nothing to count), it reads "Done".
@@ -378,6 +381,16 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   const count = toggles?.count;
   const label = off && count && count.picked !== count.of ? `${count.picked} of ${count.of} chosen` : 'Done';
   const reasonId = useId();
+  // The count said aloud when it changes, never when the dialog opens: "2 of 3 chosen", and "Complete" once nothing is open. The button's own words are read
+  // on focus only, so the two never read together.
+  const spoken = count ? `${count.picked} of ${count.of} chosen${toggles?.complete ? '. Complete.' : ''}` : '';
+  const [announced, setAnnounced] = useState('');
+  const lastSaid = useRef(spoken);
+  useEffect(() => {
+    if (lastSaid.current === spoken) return;
+    lastSaid.current = spoken;
+    setAnnounced(spoken);
+  }, [spoken]);
   const reason = off && count && count.picked !== count.of ? (count.picked < count.of ? `Choose ${count.of - count.picked} more to finish.` : `Remove ${count.picked - count.of} to finish.`) : '';
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
@@ -394,7 +407,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         {/* A choice with a target number: off until it is complete, then the primary button, as it is where there is no number. */}
         {onDone && <Button type="button" variant={off ? 'soft' : 'soft-accent'} disabled={off} loading={toggles?.busy} aria-describedby={off ? [reason && reasonId, toggles?.countId].filter(Boolean).join(' ') || undefined : undefined}
           // Off, its words stay readable (muted ink, 6.3:1), not the half-faded ink of any other off button.
-          className={off ? 'disabled:opacity-100 disabled:text-ink-muted' : undefined} onClick={onDone}>{label}</Button>}
+          // The fill as dimmed as an off Choose button's (opacity 50 % of fill over the card), the words not dimmed at all.
+          className={off ? 'disabled:opacity-100 disabled:bg-fill/50 disabled:text-ink-muted' : undefined} onClick={onDone}>{label}</Button>}
       </>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
@@ -472,7 +486,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                         ? <Button type="button" variant="soft" className="w-full px-0!" aria-pressed disabled={r.disabled} onClick={() => toggles.onUnpick(r.id)} aria-label={`Take back ${r.name}${where}`}><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /></Button>
                         : chosen
                         ? <span className="flex justify-center"><Check className="size-4 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
-                        : <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${r.action ?? action} ${r.name}${where}`}>{r.action ?? action}</Button>}
+                        : (() => {
+                          const choose = <Button type="button" variant="soft" className="w-full px-0!" disabled={r.disabled} aria-describedby={r.disabled ? r.describedBy : undefined} onClick={() => setSaid(onPick(r.id))} aria-label={`${r.action ?? action} ${r.name}${where}`}>{r.action ?? action}</Button>;
+                          // A button off for the count says why in a tooltip too (the line itself is not drawn: it would move the list).
+                          return r.disabled && r.describedBy && toggles?.offReason ? <Tooltip content={toggles.offReason} className="w-full">{choose}</Tooltip> : choose;
+                        })()}
                     </div>
                     {r.details && open.has(rk) && <div className="grid gap-x-3" style={{ gridTemplateColumns: columns }}><div id={domId} className={cn('picker-row-details min-w-0', symbols ? 'col-[2/-1]' : 'col-[1/-1]')}>{r.details}</div></div>}
                   </li>
@@ -492,6 +510,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       <Hint role="status" className={cn('mt-4 shrink-0 text-success-ink! empty:mt-0', OVER_FOOTER)}>{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
       <Hint role="alert" className={cn('mt-4 shrink-0 text-danger-ink! empty:mt-0', OVER_FOOTER)}>{refusal}</Hint>
       {reason && <span id={reasonId} className="sr-only">{reason}</span>}
+      {toggles?.offReason && toggles.countId && <span id={toggles.countId} className="sr-only">{toggles.offReason}</span>}
+      {count && <span role="status" className="sr-only">{announced}</span>}
       </div>
     </Modal>
   );

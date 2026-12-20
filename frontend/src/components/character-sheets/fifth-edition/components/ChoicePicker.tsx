@@ -12,8 +12,9 @@
  * worked out here; an option whose prerequisite is another option of the same list (none of the SRD's) stays off until that one is saved.
  *
  * The count is the closing button's: off it reads "1 of 3 chosen", complete it is "Done" in the primary colour (Robin 20.12.), so no line over the
- * list carries the number. What else the picker has to say stands where it belongs: "Remove one to choose another." and "Name the humanoids to finish." in a
- * line under the search field (only while they apply), a replace's notes directly under the sub-header of the group they explain, a refusal over the footer.
+ * list carries the number. What else the picker has to say stands where it belongs: "Name the humanoids to finish." in a line under the search field (only
+ * while it applies), a replace's notes directly under the sub-header of the group they explain, a refusal over the footer. "Remove one to choose another." is
+ * no line at all (it appeared with the last pick and pushed the list down by about 45 px): it is the off Choose buttons' description and tooltip.
  *
  * Where the server offers a swap (`swapOpen`: Eldritch Invocations on a warlock level) the count has a Replace one button, pressed
  * while it is on: the known options stand first, each to Replace (the one going out struck through, Keep takes that back), the
@@ -50,6 +51,7 @@ export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
   return parts;
 }
 
+/** Why the Choose buttons are off when the choice is full: their description and tooltip, never a line of its own (it would push the list down by the last pick). */
 const FULL = 'Remove one to choose another.';
 
 /** Saves a draft's changes: one request at a time, the dialog closed once it is written, the server's refusal kept until the next press. */
@@ -138,7 +140,7 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
         complete: full && (chosen.size <= learn.count || !draft.in.size),
         countId,
         count: { picked: chosen.size, of: learn.count },
-        summary: full ? <Hint id={countId} className="lining-nums">{FULL}</Hint> : undefined,
+        offReason: full ? FULL : undefined,
       }}
     />
   );
@@ -267,10 +269,10 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
     ? swap.in ? { group: 'Chosen', text: `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` }
       : swap.out ? { group: 'Others', text: 'Choose its replacement.' } : { group: 'Chosen', text: 'Choose one to replace.' }
     : undefined;
-  // Outside a replace: a text still missing is what keeps Done off, so the line says so before it says how to make room.
-  const note = swap ? undefined
-    : untold ? `Name the ${nameOf(asking.find((id) => !textOf(id).trim())!).toLowerCase()} to finish.`
-    : full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
+  // Outside a replace: a text still missing keeps Done off, so a line says so (the text field it asks for comes with it).
+  const note = swap || !untold ? undefined : `Name the ${nameOf(asking.find((id) => !textOf(id).trim())!).toLowerCase()} to finish.`;
+  // A full choice: the Choose buttons that are off say why in their description and tooltip, not in a line.
+  const offReason = !swap && !untold && full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
   return (
     <PickerDialog
       title={choice.name}
@@ -297,6 +299,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
         busy,
         complete,
         countId: untold ? `${countId} ${textId}` : countId,
+        offReason,
         // No count in a replace: its Done is off while the swap is open, and "3 of 3 chosen" on a grey button would read as done.
         count: swap ? undefined : { picked: chosen.size, of: choice.count },
         noSearch: rows.length < SEARCH_FROM,

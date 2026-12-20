@@ -68,7 +68,7 @@ describe('the picker of a choice', () => {
     render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
     // Complete: the button is "Done" in the primary colour; what is left to say stands in a line under the search field.
-    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(screen.queryByText('3 of 3 chosen')).toBeNull();
     expect(spy).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe('the picker of a choice', () => {
 
   it('takes a pick back, and the room it leaves opens the others', async () => {
     render(<Harness id="sorcerer" feature={METAMAGIC} />);
-    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     expect(screen.getByRole('button', { name: 'Choose Subtle Spell' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Twinned Spell' }));
     expect(await screen.findByRole('button', { name: '1 of 2 chosen' })).toBeDisabled();
@@ -136,7 +136,7 @@ describe('the picker of a choice', () => {
     // One Cancel in the dialog, the footer's.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     fireEvent.change(text, { target: { value: 'Gnolls, Orcs ' } });
-    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }]));
   });

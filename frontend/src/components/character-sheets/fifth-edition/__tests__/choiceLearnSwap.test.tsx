@@ -97,7 +97,7 @@ describe("Pact of the Tome's cantrips", () => {
     expect(await screen.findByText('Eldritch Blast is known already.')).toBeInTheDocument();
     // All or nothing: Light is not written either, and the draft stays to be changed.
     expect(cantrips(server)).toEqual(['Eldritch Blast', 'Guidance']);
-    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     fireEvent.click(screen.getByRole('button', { name: 'Take back Eldritch Blast' }));
     expect(screen.queryByText('Eldritch Blast is known already.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Sacred Flame' }));

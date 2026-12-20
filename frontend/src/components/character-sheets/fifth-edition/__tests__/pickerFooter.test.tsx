@@ -65,6 +65,33 @@ describe('Done of a choice', () => {
     expect(done()).toBeDisabled();
   });
 
+  it('draws no line when the last pick lands (the list would move): the sentence is the off Choose buttons\' description and tooltip, and the count is announced on a change only', async () => {
+    render(<Harness />);
+    press('Open');
+    const said = () => screen.getAllByRole('status').map((n) => n.textContent).join('|');
+    // Not on open.
+    expect(said()).not.toMatch(/chosen/);
+    press('Choose Beast Speech');
+    // Only the hidden description carries the sentence: nothing visible, so the dialog and the row under the finger stay where they are.
+    const sentences = screen.getAllByText('Remove one to choose another.');
+    expect(sentences).toHaveLength(1);
+    expect(sentences[0]).toHaveClass('sr-only');
+    expect(button('Choose Mire the Mind')).toHaveAccessibleDescription('Remove one to choose another.');
+    expect(said()).toMatch(/3 of 3 chosen\. Complete\./);
+    // Its tooltip, on hover of the off button.
+    fireEvent.mouseEnter(button('Choose Mire the Mind').parentElement!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Remove one to choose another.');
+    press('Take back Beast Speech');
+    expect(screen.queryByText('Remove one to choose another.')).toBeNull();
+    expect(said()).toMatch(/2 of 3 chosen(?!\. Complete)/);
+  });
+
+  it('the off closing button has the dimmed fill of an off Choose button and muted, undimmed words, in all its off forms', () => {
+    render(<Harness />);
+    press('Open');
+    expect(done()).toHaveClass('disabled:opacity-100', 'disabled:bg-fill/50', 'disabled:text-ink-muted');
+  });
+
   it('is accent at once where the choice opens complete, and closes without a request where nothing changed', () => {
     const send = vi.fn();
     render(<Harness id="sorcerer" feature="class:sorcerer:metamagic" send={send} />);
@@ -152,7 +179,7 @@ describe('saving the draft', () => {
     press('Done');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.'));
     // The list read again: the other device's pick beside the draft's.
-    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     expect(button('4 of 3 chosen')).toBeDisabled();
     expect(done()).toHaveAccessibleDescription(/^Remove 1 to finish\./);
     press('Take back Beast Speech');

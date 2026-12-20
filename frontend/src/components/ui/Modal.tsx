@@ -131,7 +131,10 @@ export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
  * panel (panelClassName) pads 16 on every side. A line that stands directly over the buttons (a refusal, what a pick did) is closer: 12 px of ink, so it
  * takes that much back from the footer's air with this negative margin.
  */
-export const OVER_FOOTER = '-mb-u4 sm:-mb-u12 empty:mb-0';
+export const OVER_FOOTER = 'mb-[calc(var(--spacing-u12)-var(--foot-air))] empty:mb-0';
+/** The footer's top air as a variable on the panel: the footer's padding and OVER_FOOTER both read it, so they cannot drift apart. A custom panel pads 16 at every width. */
+const FOOT_AIR = '[--foot-air:var(--spacing-u16)]';
+const FOOT_AIR_SM = 'sm:[--foot-air:var(--spacing-u24)]';
 
 /**
  * A scroll area that reaches the card's right edge while its content stays where it is: the bar stands in the card's free margin, never on the
@@ -272,6 +275,7 @@ export default function Modal({
               className={cn(
                 'w-full relative rounded-ui-lg border shadow-2xl',
                 panelClassName ?? cn('p-u16 sm:p-u24 border-ink/10 bg-surface', SIZE_CLASSES[size]),
+                FOOT_AIR, !panelClassName && FOOT_AIR_SM,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
               )}
@@ -349,7 +353,7 @@ export default function Modal({
               {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className={cn(DIALOG_ACTIONS, panelClassName ? 'pt-u16' : 'pt-u16 sm:pt-u24', 'shrink-0')}>{footer}</div>}
+              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

@@ -114,7 +114,7 @@ export default function CreateCampaignModal({
       }
     >
       {/* The body scrolls between the head and the buttons, and fades where there is more (as Assign to Campaign); 12 px of room each side for a focus ring, 4 above and below. */}
-      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         {/* Error Alert */}
         {error && (
           <div

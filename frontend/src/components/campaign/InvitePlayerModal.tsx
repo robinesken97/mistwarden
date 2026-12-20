@@ -168,7 +168,7 @@ export default function InvitePlayerModal({
     >
       {/* Only the list of matches scrolls (RadioList `scrolls`, as the transfer dialog's): the search field, the note about more matches and the email switch stay in sight. The outer box scrolls only where even the list at its smallest does not fit (a window a few lines high), so nothing is out of reach; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
-      <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         <BlockStack className="min-h-0 flex-1">
           {/* The note under the search field is 12 px from the block's first row, whose own 12 px of air make the 24 px of ink to the first ring. */}
           <Block className="min-h-0">
