@@ -152,7 +152,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
       open={open}
       onClose={close}
       title="Import book"
-      size="md"
+      size="lg"
       closeDisabled={busy !== null}
       phoneSheet
       footer={
