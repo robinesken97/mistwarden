@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (crossing cards do not pile up)
+- A creature dragged across a zone with dice (a drag names no path, so only the straight line shows it) gets one card for the DM per zone, creature and turn: a second crossing in the same turn refreshes that card and sends nothing, where each drag used to add one.
+- The turn's open crossing cards drop when the turn passes and when the fight ends, and a card whose zone is gone or whose creature has left the map drops with it, silently: no log line, no message, nothing to a player. Each DM page closes the card as a Skip does. A reload keeps the cards of the present turn. Resolve on a card whose zone or creature is gone deals nothing, and a card of a turn gone by never deals.
+- The card says it is a crossing: "Crossed Moonbeam", "Goblin passed through it. Resolve if its way led through.", and "crossed" in place of "set off" once resolved. Dev page `/dev/trig-item` shows both states.
+
 ### Changed (creature rows: one look, and the dialogs' second round of air)
 - A row that names a creature or token carries its ring through `CombatantPicture` and its name in the accent ink, bold: Start Combat, "Bring everyone here" and Covers on the spell area's card (a masked name never reaches the picture's alt text). Start Combat says why a ring is dimmed: a downed creature has the combat list's red "Down" line.
 - A pill after a row's name ("spirit", a controller) follows the name's last word in the same line, also when the name wraps, never at the row's end in one row and at the name in another. "Bring everyone here" in a dialog has no frame of its own, so names have 32 px more at 360 and wrap to two lines.

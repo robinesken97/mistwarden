@@ -65,7 +65,8 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { campaignSettings } from './turnEconomy';
-import { crossingEntry, frameOf, isBurningSide, zoneDamage } from './areaZones';
+import { crossingEntry, frameOf, isBurningSide, turnKey, zoneDamage } from './areaZones';
+import { getState as getCombatState } from '../websocket/initiativeState';
 import { campaignEffectsMode } from './effects';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
@@ -261,8 +262,41 @@ export async function proposeCrossing(io: Server, campaignId: string, area: MapA
     ...cardFor(area, token, await campaignEffectsMode(campaignId)),
     name: area.label ?? 'Area', hidden: area.audience === 'GM', onceOnly: false, triggerOn: 'enter', crossingTurn: turn,
   };
-  await prisma.$transaction((tx) => hold(tx, campaignId, [{ card, area, token }]));
-  await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
+  // One card per zone, creature and turn: under the map's lock, since a guessed crossing does not mark the turn's entry.
+  const fresh = await withMapsLocked([area.mapId], async (tx) => {
+    const open = await tx.triggerCard.findMany({ where: { campaignId, mapId: area.mapId }, select: { id: true, card: true } });
+    const same = open.find((r) => { const c = cardOf(r); return c.crossingTurn === turn && c.areaId === area.id && c.tokenId === token.id; });
+    // A second crossing refreshes the card it makes no second of: its snapshots and its place in the queue, nothing sent.
+    if (same) await tx.triggerCard.update({ where: { id: same.id }, data: { area: toJson(area), token: toJson(token), createdAt: new Date() } });
+    else await hold(tx, campaignId, [{ card, area, token }]);
+    return !same;
+  });
+  if (fresh) await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
+}
+
+/**
+ * Drop the crossing cards that are no more: their turn is over (a turn change, the fight's end), their zone is gone, or
+ * their creature has left the map. Silent as far as anyone but a DM page goes: no log line, no message, nothing to a
+ * player's socket; each DM page closes the card as a Skip does (`trigger.resolved`, no toast). Nothing is rolled, so
+ * damage left unanswered leaves no trace. A trigger's own card (no `crossingTurn`) is never touched.
+ */
+export async function dropStaleCrossings(io: Server, campaignId: string, quiet = false): Promise<void> {
+  const rows = (await prisma.triggerCard.findMany({ where: { campaignId }, select: { id: true, mapId: true, card: true } }))
+    .filter((r) => cardOf(r).crossingTurn !== undefined);
+  if (rows.length === 0) return;
+  const turn = turnKey(getCombatState(campaignId));
+  const zones = new Set((await prisma.mapArea.findMany({ where: { id: { in: rows.map((r) => cardOf(r).areaId) } }, select: { id: true } })).map((a) => a.id));
+  const maps = await prisma.map.findMany({ where: { campaignId, id: { in: [...new Set(rows.map((r) => r.mapId))] } }, select: { id: true, tokens: true } });
+  const present = new Map(maps.map((m) => [m.id, new Set(readTokens(m.tokens).map((t) => t.id))]));
+  const stale = rows.filter((r) => {
+    const c = cardOf(r);
+    return c.crossingTurn !== turn || !zones.has(c.areaId) || !present.get(r.mapId)?.has(c.tokenId ?? '');
+  });
+  if (stale.length === 0) return;
+  await prisma.triggerCard.deleteMany({ where: { campaignId, id: { in: stale.map((r) => r.id) } } });
+  if (!quiet) {
+    for (const r of stale) await toGms(io, campaignId, (s) => s.emit('trigger.resolved', { id: r.id, areaId: cardOf(r).areaId, mapId: r.mapId, choice: 'skip' } satisfies TriggerResolvedEvent));
+  }
 }
 
 /** A trigger that fires, and the creature that set it off (none: a door opened with nobody near, the GM's with nobody named). */
@@ -395,6 +429,8 @@ function cardOf(row: { card: Prisma.JsonValue }): TriggerFiredEvent {
 
 /** The open cards of one map, oldest first, for a DM page that asks for its areas again (a reload, a restart). */
 export async function openTriggers(campaignId: string, mapId: string): Promise<TriggerFiredEvent[]> {
+  // A crossing card whose turn went by while no page was listening is not brought back.
+  await bestEffort('trigger.stale', () => dropStaleCrossings(getSocketInstance(), campaignId, true));
   const rows = await prisma.triggerCard.findMany({ where: { campaignId, mapId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { card: true } });
   return rows.map(cardOf);
 }
@@ -422,14 +458,17 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   const held = card.tokenId ? (open.token as unknown as Token) : null;
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
   // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
-  // deals nothing where that turn has met the creature on entering already.
-  if (choice === 'resolve' && area.damage && !card.storedSpell && held && (!card.crossingTurn || crossingEntry(actor.campaignId, card.crossingTurn, card.areaId, held.id))) {
-    // The creature where it stands now; the one that set it off if it is gone from the map meanwhile.
+  // deals nothing where that turn has met the creature on entering already, nor where its zone or creature is gone.
+  if (choice === 'resolve' && area.damage && !card.storedSpell && held) {
+    // The creature where it stands now; the one that set it off if it is gone from the map meanwhile (a crossing's is not dealt to then).
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
-    const token = (map && readTokens(map.tokens).find((t) => t.id === card.tokenId)) ?? held;
+    const found = map && readTokens(map.tokens).find((t) => t.id === card.tokenId);
+    const live = card.crossingTurn ? await prisma.mapArea.findUnique({ where: { id: card.areaId } }) : area;
+    if (!live || (card.crossingTurn && (!found || !crossingEntry(actor.campaignId, card.crossingTurn, card.areaId, held.id)))) return { ok: true, id };
+    const token = found ?? held;
     // A trigger hidden from the players when it went off keeps its dice and save the GMs' (zoneDamage, effectClock.ts rollRowSave).
     const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: card.hidden === true, effect: { name: card.name } };
-    await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, target, token, undefined, 'trigger', card.mode));
+    await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, live, target, token, undefined, 'trigger', card.mode));
   }
   return { ok: true, id };
 }

@@ -106,4 +106,22 @@ describe('the DM\'s trigger card', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
     expect(screen.queryByRole('region', { name: 'Trigger Glyph of Warding' })).toBeNull();
   });
+
+  it('says a crossing as one: its own title and what the DM answers, a drop closes it without a word', async () => {
+    send('trigger.fired', { ...fired, id: 'x', tokenName: 'Goblin', name: 'Moonbeam', onceOnly: false, hidden: false, crossingTurn: 'turn-1' });
+    const card = screen.getByRole('region', { name: 'Crossed Moonbeam' });
+    expect(card).toHaveTextContent('Goblin passed through it. Resolve if its way led through.');
+    expect(screen.getByRole('heading', { name: 'Crossed Moonbeam' })).toBeTruthy();
+    await send('trigger.resolved', { id: 'x', areaId: 'a1', mapId: 'm1', choice: 'skip' });
+    expect(screen.queryByRole('region', { name: 'Crossed Moonbeam' })).toBeNull();
+    expect(socket.resolveTrigger).not.toHaveBeenCalled();
+  });
+
+  it('says what a resolved crossing did: the creature crossed the zone', async () => {
+    send('trigger.fired', { ...fired, id: 'y', tokenName: 'Goblin', name: 'Moonbeam', onceOnly: false, hidden: false, crossingTurn: 'turn-1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+    send('trigger.resolved', { id: 'y', areaId: 'a1', mapId: 'm1', choice: 'resolve' });
+    send('area.damage', { ...dealt, tokenId: 'brann' });
+    expect(screen.getByRole('region', { name: 'Crossed Moonbeam, resolved' })).toHaveTextContent('Goblin crossed Moonbeam and would take 26.');
+  });
 });

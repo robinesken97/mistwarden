@@ -217,6 +217,8 @@ export interface TriggerFiredEvent {
   burstFt?: number;
   /** The spell it holds (Glyph of Warding's spell glyph): Resolve deals nothing, the DM casts it at this creature. */
   storedSpell?: { id: string | null; name: string; level: number | null };
+  /** A creature crossed a zone with dice (a drag names no path, so only the straight line shows it): Resolve if its way led through. One card per zone, creature and turn; it drops with the turn. */
+  crossingTurn?: string;
 }
 
 /** `trigger.resolve`: the DM's answer to a card. */

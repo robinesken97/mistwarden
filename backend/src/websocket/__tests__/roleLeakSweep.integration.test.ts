@@ -1233,3 +1233,55 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
     }
   });
 });
+
+/**
+ * A crossing card (services/areaTriggers.ts proposeCrossing, dropStaleCrossings), the last stretch: the GM drags the orc
+ * across a GM-only zone with dice in a fight, drags it back (the same card, refreshed, nothing sent), and the turn passes (the
+ * card drops). The GM is sent the card once and its close; no member is sent a thing of it: no card, no close, no roll, no
+ * message, and the zone's name and the card's turn are nowhere in what they were sent.
+ */
+describe('a crossing card on a GM-only zone', () => {
+  const ZONE = 'Hidden Moonbeam';
+  const crossing = {} as Record<Who, Array<[string, unknown]>>;
+  /** The GM's drag; the orc is not sent to every member (a lit map), so only the GM's `token.moved` is waited for. */
+  const drag = async (x: number, y: number) => {
+    const before = of('gm', 'token.moved').length;
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x, y });
+    await until(() => of('gm', 'token.moved').length > before, 'the orc\'s drag');
+  };
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, position: { x: 3, y: 10 } } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre({ position: { x: 6, y: 10 }, size: { width: 1, height: 1 } }, FRAME);
+    expect(await ask('gm', 'area:add', {
+      mapId, area: { shape: 'sphere', sizeFt: 5, anchorX: x, anchorY: y, exact: true, element: 'none', label: ZONE, audience: 'GM', damage: '2d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 28 },
+    })).toMatchObject({ ok: true });
+    await drag(9, 10);
+    await until(() => of('gm', 'trigger.fired').length > 0, 'the crossing card');
+    await drag(3, 10);
+    await drag(9, 10);
+    expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'trigger.resolved').length > 0, 'the card dropping at the turn change');
+    await barrier();
+    for (const who of WHO) crossing[who] = [...heard[who]];
+  });
+
+  it('sends the GM the card once, though the orc crossed three times, and its close at the turn change', () => {
+    const fired = of('gm', 'trigger.fired').map((p) => p as { id: string; name: string; crossingTurn?: string });
+    expect(fired).toEqual([expect.objectContaining({ name: ZONE, crossingTurn: expect.any(String) })]);
+    expect(of('gm', 'trigger.resolved')).toEqual([expect.objectContaining({ id: fired[0].id, choice: 'skip' })]);
+  });
+
+  it('leaves no open card behind', async () => {
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it: no card, no close, no roll, no message, no name', (who) => {
+    // The barrier's own public roll (barrier()) is the one roll every socket gets.
+    const heardOf = crossing[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
+    expect(heardOf.map(([e]) => e).filter((e) => /trigger|area\.damage|dice\.rolled|chat|message/.test(e))).toEqual([]);
+    expect(JSON.stringify(crossing[who])).not.toMatch(new RegExp(`${ZONE}|crossingTurn`));
+  });
+});
