@@ -120,12 +120,14 @@ describe('the walls a line area makes', () => {
 });
 
 describe('the turn a zone meets a creature in on entering', () => {
-  const fight = { active: true, round: 2, currentTokenId: 'orc', turnsBegun: { orc: 2 } };
+  const fight = { active: true, round: 2, currentTokenId: 'orc', turnsBegun: { orc: 2 }, turnId: 't1' };
 
-  it('is the round, whose turn it is and that creature\'s turns begun; none outside a fight or before its first turn', () => {
-    expect(turnKey(fight)).toBe('2|orc|2');
+  it('is the turn id, round, whose turn it is and that creature\'s turns begun; none outside a fight or before its first turn', () => {
+    expect(turnKey(fight)).toBe('t1|2|orc|2');
     expect(turnKey({ ...fight, turnsBegun: { orc: 3 } })).not.toBe(turnKey(fight));
-    expect(turnKey({ ...fight, turnsBegun: undefined })).toBe('2|orc|0');
+    expect(turnKey({ ...fight, turnsBegun: undefined, turnId: undefined })).toBe('|2|orc|0');
+    // A new fight whose first turn has the same round, creature and count is a new turn: its id is new.
+    expect(turnKey({ ...fight, turnId: 't2' })).not.toBe(turnKey(fight));
     expect(turnKey({ ...fight, active: false })).toBeNull();
     expect(turnKey({ ...fight, currentTokenId: null })).toBeNull();
   });
@@ -154,15 +156,26 @@ describe('a Wall of Fire as stored: a line and its burning side', () => {
 
   it('pairs a side with its wall: same spell, aim and length, the nearest where two match', () => {
     const far = wall({ id: 'w2', anchorY: 900 });
-    expect(fireWalls([far, wall(), side()])).toEqual([{ side: side(), wall: wall() }]);
-    expect(fireWalls([wall({ spellId: 's2' }), side()])).toEqual([{ side: side(), wall: undefined }]);
-    expect(fireWalls([wall({ angle: 1 }), side()])[0].wall).toBeUndefined();
-    expect(fireWalls([wall({ concentrationOf: 'c1' }), side()])[0].wall).toBeUndefined();
+    expect(fireWalls([far, wall(), side()], frame)).toEqual([{ side: side(), wall: wall() }]);
+    expect(fireWalls([wall({ spellId: 's2' }), side()], frame)).toEqual([{ side: side(), wall: undefined }]);
+    expect(fireWalls([wall({ angle: 1 }), side()], frame)[0].wall).toBeUndefined();
+    expect(fireWalls([wall({ concentrationOf: 'c1' }), side()], frame)[0].wall).toBeUndefined();
+  });
+
+  it('pairs one to one, by where each wall\'s side would stand: two parallel walls 10 ft apart keep their own sides', () => {
+    // Wall B runs 10 ft behind wall A, so A's side stands nearer B's anchor than A's: the anchors alone would mispair them.
+    const a = wall();
+    const b = wall({ id: 'w2', anchorY: 575 });
+    const sideA = side();
+    const sideB = side({ id: 'b2', anchorY: 650 });
+    expect(fireWalls([b, a, sideA, sideB], frame).map((p) => [p.side.id, p.wall?.id])).toEqual([['b1', 'w1'], ['b2', 'w2']]);
+    // Two sides for one wall: the other has none.
+    expect(fireWalls([a, sideA, side({ id: 'b3', anchorY: 560 })], frame).map((p) => [p.side.id, p.wall?.id])).toEqual([['b1', 'w1'], ['b3', undefined]]);
   });
 
   it('reads a long label cut to fit, as the page cuts it, and a wall with none as "Wall"', () => {
     const long = 'A'.repeat(60);
-    expect(fireWalls([wall({ label: long }), side({ label: `${long.slice(0, 45)} (burning side)` })])[0].wall?.id).toBe('w1');
-    expect(fireWalls([wall({ label: null }), side({ label: 'Wall (burning side)' })])[0].wall?.id).toBe('w1');
+    expect(fireWalls([wall({ label: long }), side({ label: `${long.slice(0, 45)} (burning side)` })], frame)[0].wall?.id).toBe('w1');
+    expect(fireWalls([wall({ label: null }), side({ label: 'Wall (burning side)' })], frame)[0].wall?.id).toBe('w1');
   });
 });

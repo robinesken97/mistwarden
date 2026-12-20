@@ -13,8 +13,10 @@
  * - The round clock ends an area and its effects.
  * - A line that blocks sight is a wall in the map players are sent.
  * - A player may not place a wall, nor have an area follow a token not theirs.
- * - A zone with dice on entering (Moonbeam) deals at most once per creature, area and turn, judged by the path the
- *   move took (SRD 5.1): a walk through it counts, going in, out and in again on one turn does not count twice.
+ * - A zone with dice on entering (Moonbeam) deals at most once per creature, area and turn (SRD 5.1), a new fight
+ *   being a new turn. In a fight a walk through it counts, judged by the move's path; a drag names none, so a crossing
+ *   judged on the straight line is only proposed, also under auto. Outside a fight, and for the GM's REST placing,
+ *   only where a move lands counts.
  * - Wall of Fire: entering the wall for the first time on a turn, and ending a turn inside it or within 10 ft of its
  *   burning side, each deal its dice once; starting a turn there, or standing on its cool side, deals nothing.
  *
@@ -460,11 +462,63 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
   const moonbeam = () => { const { x, y } = centre(10, 10); return { effect: 'damage', label: 'Moonbeam', damage: '2d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 30, sizeFt: 5, anchorX: x, anchorY: y }; };
   afterEach(() => clearState(campaignId));
 
-  it('meets a creature that walks through it and stops behind it, once', async () => {
+  it('meets a creature that walks through it in a fight and stops behind it, once', async () => {
     await place(gm, moonbeam());
     await setGoblin(6, 10);
+    fightOn(goblin);
     const told = await damageDuring(async () => { await move(goblin, 14, 10); await sleep(QUIET_MS); });
     expect(onGoblin(told, 'enter')).toHaveLength(1);
+  });
+
+  it('under auto, only proposes a crossing a drag names no path for: no hit points change', async () => {
+    await setMode('auto');
+    await place(gm, moonbeam());
+    await setGoblin(6, 10);
+    fightOn(goblin);
+    const told = await damageDuring(async () => { await move(goblin, 14, 10); await sleep(QUIET_MS); });
+    expect(onGoblin(told, 'enter')).toEqual([expect.objectContaining({ mode: 'suggest', applied: false })]);
+    expect(await goblinHp()).toBe(60);
+  });
+
+  it('under auto, applies a crossing along a path the move names (a push)', async () => {
+    await setMode('auto');
+    await place(gm, moonbeam());
+    await setGoblin(14, 10);
+    fightOn(paladin);
+    const told = await damageDuring(() => afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 6, y: 10 }, to: { x: 14, y: 10 }, path: [7, 8, 9, 10, 11, 12, 13, 14].map((x) => ({ x, y: 10 })), kind: 'push' }));
+    const [hit] = onGoblin(told, 'enter');
+    expect(hit).toMatchObject({ mode: 'auto', applied: true });
+    expect(await goblinHp()).toBe(60 - hit.amount!);
+  });
+
+  it('meets a creature again in a new fight, though its first turn has the same round, creature and count', async () => {
+    await place(gm, moonbeam());
+    fightOn(goblin);
+    const first = await damageDuring(async () => { await move(goblin, 10, 10); });
+    expect(onGoblin(first, 'enter')).toHaveLength(1);
+    clearState(campaignId);
+    fightOn(goblin);
+    const second = await damageDuring(async () => {
+      await move(goblin, 14, 10);
+      await sleep(QUIET_MS);
+      await move(goblin, 10, 10);
+    });
+    expect(onGoblin(second, 'enter')).toHaveLength(1);
+  });
+
+  it('meets nobody the GM places across it over REST, only where one lands', async () => {
+    await place(gm, moonbeam());
+    fightOn(paladin);
+    const across = await damageDuring(async () => {
+      await setGoblin(14, 10);
+      await afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 6, y: 10 }, to: { x: 14, y: 10 }, kind: 'put' });
+    });
+    expect(onGoblin(across, 'enter')).toEqual([]);
+    const onto = await damageDuring(async () => {
+      await setGoblin(10, 10);
+      await afterTokenMoved({ campaignId, mapId, tokenId: goblin, from: { x: 14, y: 10 }, to: { x: 10, y: 10 }, kind: 'put' });
+    });
+    expect(onGoblin(onto, 'enter')).toHaveLength(1);
   });
 
   it('meets a creature that goes in, out and in again on one turn once', async () => {
@@ -519,8 +573,11 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
     expect(onGoblin(own, 'enter')).toHaveLength(1);
   });
 
-  it('outside a fight, meets a creature on each move into it: every move is a turn of its own', async () => {
+  it('outside a fight, meets nobody crossing it, and a creature on each move that lands in it', async () => {
     await place(gm, moonbeam());
+    await setGoblin(6, 10);
+    const crossed = await damageDuring(async () => { await move(goblin, 14, 10); });
+    expect(onGoblin(crossed, 'enter')).toEqual([]);
     const told = await damageDuring(async () => {
       await move(goblin, 10, 10);
       await sleep(QUIET_MS);
