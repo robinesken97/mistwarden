@@ -110,11 +110,18 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
  * the svg is a 26 px square (4 px of padding round the 18 px icon, the 8 px right padding pulls the glyph back to where it was), so both stand
  * centred on the glyph and 9 px from the card's edge on a phone, whatever the box's own position.
  */
-export const CLOSE_BUTTON = cn(
-  'relative left-4 grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+const CLOSE_BASE = cn(
+  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
   '[&>svg]:box-content [&>svg]:p-1 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
+export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
+
+/**
+ * The same X in a flex row with a control before it (a card's Pin, a tour's Fold): the box is pulled 16 px into the card's padding by a
+ * negative margin instead of being shifted, so the control before it moves with it and stands 44 px from the X's box, not 60.
+ */
+export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',

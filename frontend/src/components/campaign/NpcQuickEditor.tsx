@@ -662,7 +662,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       className="max-w-sm bg-paper-white shadow-2xl overflow-y-auto flex flex-col"
     >
       {/* ── Header ── */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
+      <div className="flex items-center gap-3 pl-5 pr-4 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
         {/* Hidden file input for image upload */}
         <input
           ref={imageFileRef}
@@ -725,7 +725,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         </span>
 
         {/* Close */}
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
+        <SlideOverClose title="Close" />
       </div>
 
       {/* ── Body ── */}

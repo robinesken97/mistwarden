@@ -50,6 +50,7 @@ const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/It
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
 const TurnRing         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TurnRing')) : null;
 const DialogAirDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DialogAir')) : null;
+const HeadsXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HeadsX')) : null;
 const ModalXDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ModalX')) : null;
 const MoveTele         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MoveTele')) : null;
 const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ForcedMove')) : null;
@@ -236,6 +237,7 @@ function App() {
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
           {TurnRing && <Route path="/dev/turn-ring" element={<TurnRing />} />}
           {DialogAirDev && <Route path="/dev/dialog-air" element={<DialogAirDev />} />}
+          {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}

@@ -17,7 +17,8 @@
  */
 
 import { Cloud } from 'lucide-react';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/SlideOver';
+import { PanelHeader } from '@/components/ui/PanelHeader';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -38,6 +39,12 @@ interface AtmospherePanelProps {
 // ============================================
 // Component
 // ============================================
+
+/** The head: the shared tall panel head (tile, title, line under it) with the dialogs' X; it names the dialog. */
+function AtmosphereHead({ subtitle }: { subtitle: string }) {
+  const titleId = useSlideOverTitleId();
+  return <PanelHeader icon={Cloud} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream" />;
+}
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
   const { campaign, activeAtmosphereEffect, userRole } = useCampaign();
@@ -69,21 +76,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
       className="max-w-md bg-soft-cream border-l border-moss-green/20 shadow-2xl overflow-y-auto"
     >
       {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-soft-cream border-b border-moss-green/20">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-moss-green/10">
-            <Cloud className="w-5 h-5 text-brand-ink" />
-          </div>
-          <div>
-            <SlideOverTitle className="text-lg font-bold text-brand-ink">Atmosphere</SlideOverTitle>
-            <p className="text-xs text-warm-gray">{isGM ? 'Moods, music and weather for the table' : 'The music at the table'}</p>
-          </div>
-        </div>
-        <SlideOverClose
-          className="p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
-          iconClassName="w-5 h-5 text-stone-gray"
-        />
-      </div>
+      <AtmosphereHead subtitle={isGM ? 'Moods, music and weather' : 'The music at the table'} />
 
       {isGM ? (
       <div className="p-6 space-y-6">

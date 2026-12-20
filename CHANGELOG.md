@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the last heads with their own X)
+- The map's rail cards (DM tools, Draw, Measure, Spell area, Spirit Layer, Active effects), the stat block cards, the Scene copy dialog, the AI writing help card, the AI help panel, the table tour's card and the three side panels that used `SlideOverClose` (NPC editor, Atmosphere, asset details) draw the dialogs' X (`CLOSE_BUTTON`): a small hover fill and keyboard ring on the icon, at least 8 px from the card's edge, with a 44 px hit area. A card with a control before its X (stat cards' Pin, the tour's fold) uses `CLOSE_BUTTON_IN_ROW`, which pulls the box out by a margin so the control moves with it.
+- Rail cards, the Scene copy dialog and the AI writing help card carry a title tile (icons of the rail's own buttons: Draw pencil, Measure ruler, Spell area bolt, DM tools layers; the copy icon of the Duplicate item; the wand of the AI button); the rail card's body starts 24 px under its head. Teleport has no tile yet (no icon in the app). The Scene copy dialog's panel uses the card surface, so the tile shows. Atmosphere's head is the shared tall panel head (`PanelHeader`), its line for a DM reads "Moods, music and weather".
+- `SlideOverClose` is the dialogs' X for every panel and no longer takes an icon class or a look of its own (`className` only places it).
+- Dev page `/dev/heads-x?c=rail|aiwrite|aihelp|tour|atmo` (dev builds only).
+
 ### Changed (air and pictures in dialog lists)
 - "Start Combat": each creature's row carries its token picture in the row's 40 px slot, drawn by the block the combat list uses (`CombatantPicture`, one source for both; the name is masked as there, and a creature someone else controls shows the same badge). The row's height follows the picture. The lead text is 24 px of ink from the head and 24 px from the first row (it was 12).
 - Every dialog's lead text (a `Hint` straight under the head, or `ModalLead`) is 24 px of ink from what it leads to: rows bring their own 12 px of air so the text keeps 12 there; a group with a sub-header under it has no hairline over it. The lead of Change icon, Import book, Keyboard shortcuts, New Character Template, Saved rolls and Import Template moves onto that rule (it was 16 to 26 px); "This character has changed" had 17.
