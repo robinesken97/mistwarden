@@ -70,17 +70,22 @@ export default function TokenTransferConfirmation({
 
         {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 27.25rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too; 25.25 without the frame's 2 rem) and fades where it scrolls. */}
         <CheckList label="Tokens to bring" scrolls={plain ? 'max-h-[max(12rem,calc(100dvh-25.25rem))]' : 'max-h-[max(12rem,calc(100dvh-27.25rem))]'}>
-          {tokens.map((token) => (
+          {tokens.map((token) => {
+            const down = token.hp ? token.hp.current <= 0 : false;
+            return (
             <CheckRow
               key={token.id}
               checked={selected.has(token.id)}
               onChange={() => toggleToken(token.id)}
               // The token's picture and its name in the accent ink, as the combat list and the Start Combat dialog show them.
-              lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot />}
+              lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={down} slot />}
               title={<span className="text-brand-ink">{token.name}</span>}
               pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
+              // As the Start Combat dialog: the dimmed picture says why.
+              line={down ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
             />
-          ))}
+            );
+          })}
         </CheckList>
 
         {/* One two-column grid at every width and in every state, as on dev. */}

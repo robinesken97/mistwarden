@@ -1005,7 +1005,7 @@ select:not([multiple], [size]) {
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
-.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; }
+.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; }
 .row-lead .row-title { font-weight: 700; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */

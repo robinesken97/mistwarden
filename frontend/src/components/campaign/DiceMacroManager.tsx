@@ -268,7 +268,7 @@ export default function DiceMacroManager({
                   trailing={(
                     <>
                       {/* One column of values, each centred on its own line (rules §2); the capitals are the text's box, so it centres on the row like the die. */}
-                      <span className="min-w-[4.5rem] text-center font-mono text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{macro.expression}</span>
+                      <span className="min-w-[3.25rem] text-center font-mono text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{macro.expression}</span>
                       <IconButton ghost size="hit" className="-my-px" icon={Pencil} label={`Edit ${macro.name}`} onClick={() => startEditing(macro)} />
                       <IconButton
                         ghost
@@ -295,7 +295,7 @@ export default function DiceMacroManager({
               <Input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Random weather"
+                placeholder="Name, e.g. Sneak attack"
                 aria-label="Macro name"
                 className="min-w-0"
                 onKeyDown={addOnEnter}

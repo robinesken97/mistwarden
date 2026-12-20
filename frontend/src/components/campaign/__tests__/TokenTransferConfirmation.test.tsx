@@ -23,6 +23,13 @@ describe('TokenTransferConfirmation', () => {
     expect(rows.find((r) => r.textContent?.includes('Ogre'))!.querySelector('.row-pill')).toBeNull();
   });
 
+  it('names a downed token on its second line, as Start Combat does', () => {
+    show(false, [{ id: 'a', name: 'Ogre', layer: 'token', hp: { current: 0, max: 9, temp: 0 } }, { id: 'b', name: 'Wisp', layer: 'token' }] as unknown as Token[]);
+    const rows = Array.from(document.querySelectorAll('.row'));
+    expect(rows.find((r) => r.textContent?.includes('Ogre'))).toHaveTextContent('Down');
+    expect(rows.find((r) => r.textContent?.includes('Wisp'))).not.toHaveTextContent('Down');
+  });
+
   it('chooses several tokens, takes one back, and sends the ones left chosen', () => {
     const { onConfirm } = show(false, three);
     const group = screen.getByRole('group', { name: 'Tokens to bring' });
