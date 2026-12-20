@@ -21,6 +21,7 @@ import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap,
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
+import { dropStaleCrossings } from './areaTriggers';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
 import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
@@ -479,6 +480,8 @@ async function afterAreasChanged(campaignId: string, mapId: string, wall: boolea
   } catch (error) {
     logger.warn('Zones not worked out again; the area change stands', { err: error, mapId });
   }
+  // A zone that is gone takes the crossing cards it had with it.
+  await bestEffort('areas.crossings', () => dropStaleCrossings(getSocketInstance(), campaignId));
   if (wall) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
 }
 
@@ -491,6 +494,7 @@ export async function dropAreas(campaignId: string, mapId: string, rows: Readonl
   if (rows.length === 0) return;
   await withMapsLocked([mapId], (tx) => tx.mapArea.deleteMany({ where: { mapId, id: { in: rows.map((r) => r.id) } } }));
   await announceRemoved(campaignId, mapId, rows);
+  await bestEffort('areas.crossings', () => dropStaleCrossings(getSocketInstance(), campaignId));
   if (rows.some(changesSight)) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
 }
 
