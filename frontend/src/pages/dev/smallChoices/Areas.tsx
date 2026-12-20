@@ -57,7 +57,7 @@ const area = (over: Partial<MapArea>): MapArea => ({
 /** Who is hit: today the creature's centre inside the outline; proposed, any one of the squares it stands on counted. */
 type Rule = 'centre' | 'any';
 type Cre = { name: string; col: number; row: number; size: 1 | 2 | 3; friendly?: boolean };
-interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string; cells?: CellRule; strongLine?: boolean }
+interface Scene { id: string; title: string; note: string; cols: number; rows: number; cell: number; area: MapArea; more?: MapArea[]; creatures?: Cre[]; gridType?: string; cells?: CellRule; strongLine?: boolean; anyOf?: boolean }
 /** Round 3 (20.12.): V = the complete square around the shape (whole grid squares), Z = only the squares whose middle lies in the shape. */
 type Variant = 'V' | 'Z' | 'H';
 
@@ -133,7 +133,9 @@ function hitByAny(a: MapArea, frame: AreaFrame, c: Cre): boolean {
 
 // ── Round 5: the squares a shape touches ──
 /** Which squares an area hits: `centre` today's rule (the square's middle inside), `touch` any shared area, `half` at least half of the square covered. */
-type CellRule = 'centre' | 'touch' | 'half';
+type CellRule = 'centre' | 'touch' | 'half' | 'third' | 'quarter';
+/** The share of a square a shape must cover, for the rules that ask for one. */
+const MIN_COVER: Partial<Record<CellRule, number>> = { half: 0.5, third: 1 / 3, quarter: 0.25 };
 
 /** A convex polygon for a polygon or a sector (the arc in 24 steps), else null (a circle). */
 function polyOf(o: AreaOutline): Pt[] | null {
@@ -163,20 +165,41 @@ export function touchesSquare(o: AreaOutline, x0: number, y0: number, x1: number
   });
 }
 
+/** The share (0 to 1) of the square the outline covers: a polygon or sector exactly (Sutherland-Hodgman), a circle by 60 x 60 samples. */
+export function coverOf(o: AreaOutline, x0: number, y0: number, x1: number, y1: number): number {
+  let pts = polyOf(o);
+  if (!pts) {
+    const N = 60;
+    let n = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (pointInArea(o, { x: x0 + ((i + 0.5) / N) * (x1 - x0), y: y0 + ((j + 0.5) / N) * (y1 - y0) })) n++;
+    return n / (N * N);
+  }
+  const edges: Array<(p: Pt) => number> = [(p) => p.x - x0, (p) => x1 - p.x, (p) => p.y - y0, (p) => y1 - p.y];
+  for (const d of edges) {
+    const out: Pt[] = [];
+    pts.forEach((a, i) => {
+      const b = (pts as Pt[])[(i + 1) % (pts as Pt[]).length], da = d(a), db = d(b);
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); out.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }); }
+    });
+    pts = out;
+    if (!pts.length) return 0;
+  }
+  let area = 0;
+  pts.forEach((a, i) => { const b = (pts as Pt[])[(i + 1) % (pts as Pt[]).length]; area += a.x * b.y - b.x * a.y; });
+  return Math.abs(area) / 2 / ((x1 - x0) * (y1 - y0));
+}
+
 /** The squares an area hits by `rule`, keys as `counted` (y from the bottom). A turn-end sphere keeps its own reach rule. */
 export function cellsBy(a: MapArea, frame: AreaFrame, rule: CellRule): Set<string> {
   if (rule === 'centre' || a.damageWhen === 'turnEnd' || frame.gridType !== 'square') return counted(a, frame);
   const gs = frame.gridSize, { outline } = areaPath(a, frame), b = areaBounds(outline), keys = new Set<string>();
-  const N = 40;
   for (let x = Math.max(0, Math.floor(b.minX / gs)); x <= Math.min(frame.width - 1, Math.floor(b.maxX / gs)); x++) {
     for (let r = Math.max(0, Math.floor(b.minY / gs)); r <= Math.min(frame.height - 1, Math.floor(b.maxY / gs)); r++) {
       const x0 = x * gs, y0 = r * gs;
       if (!touchesSquare(outline, x0, y0, x0 + gs, y0 + gs)) continue;
-      if (rule === 'half') {
-        let n = 0;
-        for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (pointInArea(outline, { x: x0 + ((i + 0.5) / N) * gs, y: y0 + ((j + 0.5) / N) * gs })) n++;
-        if (n < (N * N) / 2) continue;
-      }
+      const min = MIN_COVER[rule];
+      if (min !== undefined && coverOf(outline, x0, y0, x0 + gs, y0 + gs) < min - 1e-6) continue;
       keys.add(`${x},${frame.height - 1 - r}`);
     }
   }
@@ -448,7 +471,7 @@ function Stage({ scene, tint = TINT, fill = 'square', rule = RULE_PAGE, variant,
         ctx.fillStyle = c.friendly ? 'rgb(108, 157, 226)' : 'rgb(218, 134, 128)'; ctx.fill();
         ctx.fillStyle = 'rgb(20, 20, 19)'; ctx.font = `700 ${Math.round(cell * 0.3 * (c.size >= 2 ? 1.4 : 1))}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.name[0], m.x, m.y + 1);
-        if (hitSet && scene.area.damageWhen !== 'turnEnd' ? (scene.cells === 'centre' ? hitBy(scene.area, frame, c) : hitAnySquare(hitSet, frame, c)) : (rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
+        if (hitSet && scene.area.damageWhen !== 'turnEnd' ? (scene.cells === 'centre' && !scene.anyOf ? hitBy(scene.area, frame, c) : hitAnySquare(hitSet, frame, c)) : (rule === 'any' ? hitByAny : hitBy)(scene.area, frame, c)) {
           ctx.lineWidth = 3 / zoom; ctx.strokeStyle = light ? 'rgb(20, 20, 19)' : 'rgba(255, 255, 255, 0.95)';
           ctx.beginPath(); ctx.arc(m.x, m.y, c.size * cell * 0.4, 0, Math.PI * 2); ctx.stroke();
         }
@@ -718,6 +741,121 @@ function Round5() {
   return <div className="flex flex-col gap-6">{[...Object.keys(R5SCENE), 'aura'].map((id) => <Round5Pic key={id} id={id} />)}</div>;
 }
 
+// ── Round 6: where a narrow rule gets awkward for a line (20.12.). M = the square's middle inside, D = at least a third covered, V = at least a quarter. ──
+const R6RULE: Record<string, CellRule> = { m: 'centre', d: 'third', v: 'quarter' };
+const R6CELL = 52;
+
+/** A Lightning Bolt 5 x 40 ft: `at` in squares (x, y from the top), `exact` = placed on the point itself (a crossing), else it leaves the square it stands in. */
+function line6(angleDeg: number, cols: number, rows: number, at: [number, number], exact: boolean): Scene {
+  const s = mk(cols, rows, R6CELL);
+  return { id: 'line6', title: 'Linie', note: '', ...s, anyOf: true, area: A({ shape: 'line', sizeFt: 40, widthFt: 5, angle: (angleDeg * Math.PI) / 180, element: 'lightning', label: 'Lightning Bolt' }, s.cell, at, exact), creatures: [] };
+}
+
+interface Sq { x: number; y: number; cover: number }
+/** Every square the line touches, keys x,y with y from the bottom, with its covered share; `inRule` as the three sets. */
+function squares6(s: Scene) {
+  const frame = frameOf(s.cols, s.rows, s.cell), { outline } = areaPath(s.area, frame), gs = s.cell;
+  const sets = { m: cellsBy(s.area, frame, 'centre'), d: cellsBy(s.area, frame, 'third'), v: cellsBy(s.area, frame, 'quarter') };
+  const all: Sq[] = [];
+  for (let x = 0; x < s.cols; x++) for (let r = 0; r < s.rows; r++) { const c = coverOf(outline, x * gs, r * gs, (x + 1) * gs, (r + 1) * gs); if (c > 1e-6) all.push({ x, y: s.rows - 1 - r, cover: c }); }
+  return { frame, sets, all, key: (q: Sq) => `${q.x},${q.y}` };
+}
+const rowOf = (q: Sq, rows: number) => rows - 1 - q.y;
+const near = (a: Sq, b: Sq, d: number) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < d;
+
+/** The cases: scene, and the tokens found by their covered share, the same for all three rules. */
+function case6(id: string): Scene {
+  const mkS = (): Scene => {
+    switch (id) {
+      case 'g1': return line6(0, 12, 5, [1.5, 2.5], false);
+      case 'g2': case 'g6': return line6(12, 12, 6, [1.5, 1.5], false);
+      case 'g3': return line6(27, 12, 7, [1.5, 1.5], false);
+      case 'g3b': return line6(35, 12, 7, [1.5, 1.5], false);
+      case 'g4': return line6(45, 9, 8, [1, 1], true);
+      default: return line6(0, 12, 5, [1, 2], true);
+    }
+  };
+  const s = mkS();
+  const { frame, sets, all } = squares6(s);
+  const put = (name: string, q: Sq, size: 1 | 2 | 3 = 1): Cre => ({ name, col: q.x, row: rowOf(q, s.rows), size });
+  const used: Sq[] = [];
+  const pick = (list: Sq[], score: (q: Sq) => number): Sq => { const free = list.filter((q) => used.every((u) => !near(q, u, 2))); const q = [...(free.length ? free : list)].sort((a, b) => score(a) - score(b))[0]; if (!q) throw new Error(`${id}: no square for this token`); used.push(q); return q; };
+  const inM = (q: Sq) => sets.m.has(`${q.x},${q.y}`), inD = (q: Sq) => sets.d.has(`${q.x},${q.y}`), inV = (q: Sq) => sets.v.has(`${q.x},${q.y}`);
+  const mid = all.reduce((m, q) => ({ x: m.x + q.x / all.length, y: m.y + q.y / all.length }), { x: 0, y: 0 });
+  const creatures: Cre[] = [];
+  const scout = () => {
+    const free: Sq[] = [];
+    for (let x = 0; x < s.cols; x++) for (let y = 0; y < s.rows; y++) if (!all.some((q) => near(q, { x, y, cover: 0 }, 2))) free.push({ x, y, cover: 0 });
+    return put('Scout', pick(free, (q) => Math.hypot(q.x - mid.x, q.y - mid.y)));
+  };
+  if (id === 'g1') {
+    // Imp: a square beside the line with no share at all
+    const beside: Sq[] = [];
+    for (let x = 0; x < s.cols; x++) for (let y = 0; y < s.rows; y++) if (!all.some((q) => q.x === x && q.y === y) && all.some((a) => near(a, { x, y, cover: 0 }, 2))) beside.push({ x, y, cover: 0 });
+    creatures.push(put('Wolf', pick(all.filter(inM), (q) => Math.abs(q.x - mid.x))), put('Imp', pick(beside, (q) => Math.abs(q.x - mid.x))), scout());
+  } else if (id === 'g2') {
+    creatures.push(
+      put('Wolf', pick(all.filter((q) => q.cover >= 0.35 && q.cover <= 0.49), (q) => Math.abs(q.cover - 0.42))),
+      put('Gnoll', pick(all.filter((q) => q.cover >= 0.26 && q.cover < 1 / 3 - 0.01), (q) => Math.abs(q.cover - 0.29))),
+      put('Imp', pick(all.filter((q) => q.cover > 0.05 && q.cover < 0.25), (q) => Math.abs(q.cover - 0.15))),
+      scout(),
+    );
+  } else if (id === 'g3' || id === 'g3b') {
+    // the gap: a square the line cuts that the narrow rule leaves out (g3: M, g3b: M and D), with two squares of the rule touching it from the side
+    const narrow = id === 'g3b' ? inD : inM;
+    const side = (q: Sq) => all.filter((a) => narrow(a) && Math.abs(a.x - q.x) + Math.abs(a.y - q.y) === 1).length;
+    const gaps = all.filter((q) => !narrow(q) && inV(q));
+    const gap = pick(gaps, (q) => -(side(q) * 10 + q.cover));
+    creatures.push(put('Wolf', pick(all.filter(inM), (q) => Math.hypot(q.x - mid.x, q.y - mid.y) + 5 * (near(q, gap, 3) ? 1 : 0))), put('Gnoll', gap), scout());
+  } else if (id === 'g4') {
+    creatures.push(put('Wolf', pick(all.filter(inM), (q) => Math.hypot(q.x - mid.x, q.y - mid.y))), put('Gnoll', pick(all.filter((q) => inV(q) && !inM(q)), (q) => Math.hypot(q.x - mid.x, q.y - mid.y))), put('Imp', pick(all.filter((q) => !inV(q)), (q) => -q.cover)), scout());
+  } else if (id === 'g5') {
+    const row = (r: number) => all.filter((q) => rowOf(q, s.rows) === r);
+    creatures.push(put('Wolf', pick(row(1), (q) => Math.abs(q.x - mid.x))), put('Imp', pick(row(2), (q) => Math.abs(q.x - mid.x) + 3)), scout());
+  } else {
+    // g6: a Large creature (2 x 2) of which exactly one square is hit by M, its middle outside
+    let best: Cre | null = null, bestScore = Infinity;
+    for (let col = 0; col < s.cols - 1; col++) for (let row = 0; row < s.rows - 1; row++) {
+      const n = [[0, 0], [1, 0], [0, 1], [1, 1]].filter(([dx, dy]) => sets.m.has(`${col + dx},${s.rows - 1 - (row + dy)}`)).length;
+      if (n !== 1) continue;
+      const sc = Math.hypot(col + 1 - mid.x, row + 1 - (s.rows - 1 - mid.y));
+      if (sc < bestScore) { bestScore = sc; best = { name: 'Ogre', col, row, size: 2 }; }
+    }
+    if (best) creatures.push(best);
+    const free: Sq[] = [];
+    for (let x = 0; x < s.cols; x++) for (let y = 0; y < s.rows; y++) if (!all.some((q) => near(q, { x, y, cover: 0 }, 2)) && !(best && x >= best.col - 1 && x <= best.col + 2 && rowOf({ x, y, cover: 0 }, s.rows) >= best.row - 1 && rowOf({ x, y, cover: 0 }, s.rows) <= best.row + 2)) free.push({ x, y, cover: 0 });
+    creatures.push(put('Scout', free.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))[0]));
+  }
+  void frame;
+  return { ...s, id, creatures };
+}
+
+function Round6Pic({ id }: { id: string }) {
+  const [c, r] = id.split('-');
+  const s = { ...case6(c), cells: R6RULE[r] };
+  return <section data-pic={id}><Stage scene={s} variant="H" tint={false} light={LIGHT} maxPx={s.cols * s.cell} /></section>;
+}
+
+/** The numbers of the legend: per case the squares each rule hits, and the covered share of every token's square. */
+function Round6Stats() {
+  const rows = ['g1', 'g2', 'g3', 'g3b', 'g4', 'g5', 'g6'].map((id) => {
+    let s: Scene;
+    try { s = case6(id); } catch (e) { return { id, error: String(e) }; }
+    const { sets, all } = squares6(s);
+    const cover = (c: Cre) => [...Array(c.size * c.size).keys()].map((i) => { const q = all.find((a) => a.x === c.col + (i % c.size) && a.y === s.rows - 1 - (c.row + Math.floor(i / c.size))); return q ? Math.round(q.cover * 1000) / 10 : 0; });
+    return { id, m: sets.m.size, d: sets.d.size, v: sets.v.size, touch: all.length, tokens: (s.creatures ?? []).map((c) => ({ name: c.name, col: c.col, row: c.row, cover: cover(c) })) };
+  });
+  (window as unknown as { __stats6: unknown }).__stats6 = rows; 
+  return <pre data-pic="stats6" className="text-sm">{JSON.stringify(rows)}</pre>;
+}
+
+function Round6() {
+  const p = q.get('p');
+  if (WHICH === 'r6stats') return <Round6Stats />;
+  if (p) return <div className="w-fit"><Round6Pic id={p} /></div>;
+  return <div className="flex flex-col gap-6">{['g1-m', 'g2-m', 'g2-d', 'g2-v', 'g3-m', 'g3-d', 'g3-v', 'g3b-m', 'g3b-d', 'g3b-v', 'g4-m', 'g4-d', 'g4-v', 'g5-m', 'g6-m'].map((id) => <Round6Pic key={id} id={id} />)}</div>;
+}
+
 const R3 = ['paar', 'deckung', 'kegel', 'wuerfel'];
 
 export default function Areas() {
@@ -725,8 +863,8 @@ export default function Areas() {
   const one = SCENES.find((s) => s.id === WHICH) ?? extra[WHICH];
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
-      <div className={`mx-auto flex ${R3.includes(WHICH) || WHICH.startsWith('r4') || WHICH.startsWith('r5') ? 'max-w-[90rem]' : 'max-w-[72rem]'} flex-col gap-6`}>
-        {WHICH.startsWith('r5') ? <Round5 /> : WHICH === 'r4' || WHICH === 'r4all' || WHICH === 'r4schalter' ? <Round4 /> : R3.includes(WHICH) ? <Round3 which={WHICH} /> : WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
+      <div className={`mx-auto flex ${R3.includes(WHICH) || WHICH.startsWith('r4') || WHICH.startsWith('r5') || WHICH.startsWith('r6') ? 'max-w-[90rem]' : 'max-w-[72rem]'} flex-col gap-6`}>
+        {WHICH.startsWith('r6') ? <Round6 /> : WHICH.startsWith('r5') ? <Round5 /> : WHICH === 'r4' || WHICH === 'r4all' || WHICH === 'r4schalter' ? <Round4 /> : R3.includes(WHICH) ? <Round3 which={WHICH} /> : WHICH === 'stats' ? <Stats /> : WHICH === 'all' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-3">{SCENES.map((s) => <Panel key={s.id} scene={s} />)}</div>
         ) : WHICH === 'hex' ? (
           <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-2"><Panel scene={hexScene()} tint={false} /><Panel scene={hexScene()} fill="hex" /></div>
