@@ -18,21 +18,21 @@ describe('tableRules, kept in step', () => {
 
 describe('the table rules, read', () => {
   it('default to the SRD 5.1 rule, and areas to touched squares, whatever is stored or not', () => {
-    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, areaHit: 'touch', lineHit: 'centre' });
+    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, castInForm: false, areaHit: 'touch', lineHit: 'centre' });
     for (const stored of [undefined, null, {}, [], 'x', { exhaustion: '2024-stacking', equipCostWeapon: 'bonus' }]) expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('take each stored choice, and count one that is no choice as left out', () => {
-    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, areaHit: 'centre', lineHit: 'quarter' }))
-      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, areaHit: 'centre', lineHit: 'quarter' });
+    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, areaHit: 'centre', lineHit: 'quarter' }))
+      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, areaHit: 'centre', lineHit: 'quarter' });
     expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
     // `none` was the first name of slow natural healing: it still reads.
     expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
-    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off', unseenKillFeatures: 'no', playersPushFreely: 1, areaHit: 'corner', lineHit: 'half' })).toEqual(TABLE_RULE_DEFAULTS);
+    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off', unseenKillFeatures: 'no', playersPushFreely: 1, castInForm: 'yes', areaHit: 'corner', lineHit: 'half' })).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('name exactly their keys', () => {
-    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'encumbrance', 'freeFeatAtLevel1', 'levelUpHp', 'lineHit', 'longRestHealing', 'multiclassMinimums', 'playersPushFreely', 'restVariant', 'unseenKillFeatures']);
+    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'castInForm', 'encumbrance', 'freeFeatAtLevel1', 'levelUpHp', 'lineHit', 'longRestHealing', 'multiclassMinimums', 'playersPushFreely', 'restVariant', 'unseenKillFeatures']);
   });
 });
 

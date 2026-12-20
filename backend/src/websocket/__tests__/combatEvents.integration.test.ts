@@ -911,8 +911,8 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
   it('a transformed target is attacked against its form\'s Armor Class, its own once the form is gone', async () => {
     // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
     await new Promise((r) => setTimeout(r, 1000));
-    const strike = async () => {
-      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+29' }, damage: undefined });
+    const strike = async (extra: Record<string, unknown> = {}) => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden', roll: { expression: '1d1+29' }, damage: undefined, ...extra });
       await until(() => last('gm', eventId!)?.stage === 'resolved' || last('gm', eventId!)?.stage === 'applied', 'the event');
       return last('gm', eventId!)!.targets[0];
     };
@@ -926,12 +926,16 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     // Protection, +1; that it counts on the sheet is shown on the saves below) stays out of a Wild Shape.
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), activeEffects: [{ name: 'Shield of Faith', acBonus: 2 }] }) } });
     expect((await strike()).ac).toBe(52);
+    // Half cover on top, as for any other target.
+    expect(await strike({ cover: 'half' })).toMatchObject({ ac: 54, cover: { amount: 2 } });
     const cloak = { inventory: [{ name: 'Cloak of Protection', equipped: true }] };
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30, 0, 'own'), ...cloak }) } });
     expect((await strike()).ac).toBe(50);
   });
 
   it('a transformed target saves with its form\'s scores; a Wild Shape keeps its own save proficiencies', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
     const saveBonus = async (ability: string) => {
       const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability, dc: 39 });
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
