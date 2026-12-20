@@ -313,6 +313,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  // A Cast button on an attack's "Can be added" block: the Spells tab opens on that spell's own Cast button (SpellcastingBlock startCast).
+  const [castFor, setCastFor] = useState<{ spell: string; at: number } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [poolsOpen, setPoolsOpen] = useState(false);
   const sheetTabsId = useId();
@@ -1051,6 +1053,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id}
+            onCast={live && !onOwnPage && hasSpellcasting(data) ? (spell) => { setCastFor({ spell, at: Date.now() }); setActiveTab('spells'); } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
@@ -1093,7 +1096,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock outOfUse={onOwnPage && !castInForm ? { note: <Hint>{castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.`}</Hint>, off: castRefused } : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock outOfUse={onOwnPage && !castInForm ? { note: <Hint>{castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.`}</Hint>, off: castRefused } : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} startCast={castFor} onCastStarted={() => setCastFor(null)} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )

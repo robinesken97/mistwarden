@@ -73,3 +73,35 @@ describe('the Can be added block', () => {
     expect(within(dagger()).getAllByRole('listitem')).toHaveLength(2);
   });
 });
+
+describe('a spell that adds dice and is not running', () => {
+  const paladin = { ...rogue, class: 'Paladin', classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [], spellcasting: { slots: { 1: { total: 4, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] } } as unknown as FifthEditionCharacterData;
+  const favor: EffectView = { ...mark, id: 'fx-favor', effect: { ...srdSpellEffect('Divine Favor')! } };
+  const draw = (applied: EffectView[], onCast?: (spell: string) => void) => {
+    cleanup();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(paladin, [], { applied })} applied={applied} turn={{ data: paladin }} onCast={onCast} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
+  };
+
+  it('has a Cast button, in the switch\'s slot, and no switch; pressing it asks the sheet to cast the spell', async () => {
+    const onCast = vi.fn();
+    draw([], onCast);
+    const rows = within(screen.getByRole('list', { name: 'Can be added on Unarmed Strike' }));
+    expect(rows.queryByRole('switch')).toBeNull();
+    await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(onCast).toHaveBeenCalledWith('Divine Favor');
+    // Only a spell with a rider on weapon damage: no row for Fireball.
+    expect(rows.queryByText('Fireball')).toBeNull();
+  });
+
+  it('is a switch once the spell runs, and the Cast button is gone', () => {
+    draw([favor], vi.fn());
+    const rows = within(screen.getByRole('list', { name: 'Can be added on Unarmed Strike' }));
+    expect(rows.getByRole('switch', { name: 'Divine Favor on Unarmed Strike' })).toBeTruthy();
+    expect(rows.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
+  });
+
+  it('has no Cast row where the sheet cannot cast (no handler)', () => {
+    draw([]);
+    expect(screen.queryByRole('button', { name: /^Cast / })).toBeNull();
+  });
+});

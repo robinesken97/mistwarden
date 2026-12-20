@@ -75,6 +75,9 @@ interface SpellcastingBlockProps {
   campaignId?: string | null;
   /** The owner's and the GM's taps: slot gems and Cast. Absent, the tab is read-only. */
   live?: SheetLive;
+  /** A spell the Actions tab's Cast button asked for: its row presses its own Cast button once (the Cast at block opens), then `onCastStarted` clears it. */
+  startCast?: { spell: string; at: number } | null;
+  onCastStarted?: () => void;
   /** The campaign's edition ("2014" or "2024"): the 2024 rules have no prepared-spell table here, so their maximum is the typed one. */
   edition?: string;
   /** Rolls a spell attack (a d20 test, in the sheet's Roll mode) and a spell's damage; absent where the sheet cannot roll. */
@@ -528,10 +531,10 @@ const SPELL_EXPAND = 'grid size-11 place-items-center rounded-[10px] text-ink-se
  */
 interface CastBlock { reason: string; mode: SlotAutomation; id: string }
 
-interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+interface RowContext { startCast?: { spell: string; at: number } | null; onCastStarted?: () => void; castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
 /** `groupEnd` (r14h-2, ?line=none): the last row of a level's list brings the whole 16 px of air to the group hairline in every state, so the block carries no margin of its own. */
-const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boolean }> = ({ groupEnd, noLine, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
+const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boolean }> = ({ startCast, onCastStarted, groupEnd, noLine, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
@@ -652,6 +655,16 @@ const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boole
   const castsAtOnce = (spell.level === 0 || !!innate) && !cantripAsks && !innateAsks;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && spendMode === 'spend';
   const castNow = () => (castsAtOnce ? void casting.run('cast', () => live?.cast(build(null, !!innate && spendMode === 'spend', false))) : picking ? commit.current?.() : setPicking(true));
+  // Asked for from the Actions tab (a spell that adds dice to a weapon's damage): the row's own Cast button, once.
+  const pressCast = () => (castBlock?.mode === 'suggest' && !picking ? setAskingCast(true) : castNow());
+  useEffect(() => {
+    if (!live || !startCast || startCast.spell.trim().toLowerCase() !== spell.name.trim().toLowerCase() || castBlock?.mode === 'auto') return;
+    onCastStarted?.();
+    pressCast();
+    // The picker is inline in the list: bring it into view once it has drawn.
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('[data-cast-picker], [data-cast-confirm]')?.scrollIntoView?.({ block: 'center' })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [startCast?.at]);
   // The roll, the Concentrate chip, the higher levels and a sheet's own text: between a library spell's facts and its description.
   const middle = (
     <>
@@ -694,7 +707,7 @@ const SpellRow: React.FC<Row & RowContext & { groupEnd?: boolean; noLine?: boole
         ) : live && (
           <button type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking ? 'text-accent-ink' : 'text-ink')}
             disabled={castBlock?.mode === 'auto' || casting.pending('cast') || noUseLeft} title={noUseLeft ? 'No use left' : undefined} aria-describedby={castBlock?.id}
-            onClick={() => (castBlock?.mode === 'suggest' && !picking ? setAskingCast(true) : castNow())}>
+            onClick={pressCast}>
             <span className={CAP}>Cast</span>
           </button>
         )}
@@ -973,7 +986,7 @@ export const ConcentrationTile: React.FC<{ held: FifthEditionConcentration; live
     action={live && <button type="button" className={cn(TILE_PILL, 'w-full')} aria-label={`End concentration on ${held.spell}`} onClick={live.endConcentration}><span className={CAP}>End</span></button>} />
 );
 
-const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead, outOfUse }) => {
+const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | null)[] }> = ({ startCast, onCastStarted, spellcasting, character, campaignId, linked, live, edition, onRollAttack, onRollDamage, levelHead, outOfUse }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const [preparing, setPreparing] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -1041,7 +1054,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   let drawn = 0;
   const noCasting = sheet ? unproficientArmor(sheet) : [];
   const castBlock: CastBlock | null = outOfUse?.off ? { reason: '', mode: 'auto', id: formNoteId } : noCasting.length ? { reason: `Not proficient with ${noCasting.join(' and ')}, so no spellcasting`, mode: live?.equipSlots ?? 'suggest', id: castBlockId } : null;
-  const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
+  const ctx = { startCast, onCastStarted, castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
 
   return (
     <section>

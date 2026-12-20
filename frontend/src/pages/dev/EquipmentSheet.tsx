@@ -124,6 +124,11 @@ const TILE_SAMPLES: Sample[] = [
       effectOn('attacks', 'Divine Favor', [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }]),
       effectOn('attacks', "Hunter's Mark", [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }]),
     ].map((e, i) => ({ ...e, id: `fx-attacks-${i}` }))] },
+  // /dev/equipment?sheet&state=attacks-cast: a paladin whose Divine Favor and Hunter's Mark are prepared and not running (their rows in "Can be added" have Cast).
+  { id: 'attacks-cast', caption: 'A 5th-level paladin: Divine Favor and Hunter\'s Mark prepared, none running', weapons: 'Simple weapons, martial weapons',
+    inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('plate'), ...PACK],
+    data: { class: 'Paladin', level: 5, classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
+      spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: "Hunter's Mark", level: 1, prepared: true }] } } },
   { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2, speedMode: 'computed', baseSpeed: 30 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },

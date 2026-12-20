@@ -16,8 +16,9 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf } from '@/utils/termElement';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { canSneakAttack, critExpression, type DerivedAttack } from '@/utils/rules/effects';
-import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
 export interface ExtraDice { label: string; dice: string }
@@ -85,6 +86,28 @@ export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damage
 
 /** The class features the roll menu adds that this weapon allows (Sneak Attack needs a finesse or a ranged weapon): one row each in the weapon's "Can be added" block. */
 export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => o.name !== 'Sneak Attack' || canSneakAttack(a));
+
+/** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hex) and is not running: the "Cast" row of the weapon's block. */
+export interface CastableExtra { name: string; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }
+
+/**
+ * The spells the character can cast (a cantrip, a prepared spell, any known spell for a caster that does not prepare) whose effect carries a damage rider,
+ * left out where one is `running` (by name). The dice are the rider's as it would be worked out now, against `target`.
+ */
+export function castableExtras(sheet: FifthEditionCharacterData | undefined, running: readonly string[], target?: AttackTarget): CastableExtra[] {
+  if (!sheet) return [];
+  const prepares = fifthEditionPreparedMax(sheet).prepares;
+  const names = new Set(running.map((n) => n.trim().toLowerCase()));
+  const seen = new Set<string>();
+  return (sheet.spellcasting?.spells ?? []).flatMap((spell) => {
+    const key = spell.name?.trim().toLowerCase();
+    if (!key || seen.has(key) || names.has(key) || !((spell.level ?? 0) === 0 || !prepares || isPrepared(spell))) return [];
+    seen.add(key);
+    const effect = srdSpellEffect(spell.name);
+    const rider = effect && ridersOf(collectModifiers({ sheet, applied: [effect] }), sheet, target).find((r) => r.effectName === effect.name && 'expression' in r.damage);
+    return rider && 'expression' in rider.damage ? [{ name: spell.name, dice: rider.damage.expression.replace(/^\+/, ''), type: rider.type }] : [];
+  });
+}
 
 /** Dice as a figure: the die's symbol, then the dice in bold ("3d6"). `sign` is written before the symbol ('+' or the minus sign). */
 export function DiceFigure({ dice, sign }: { dice: string; sign?: string }) {

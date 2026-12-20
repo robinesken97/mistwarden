@@ -1424,7 +1424,7 @@ select:not([multiple], [size]) {
 .library-field > .library-row-parts { grid-row: 3; }
 /* Inside a .row's second line, which brings the 12 px itself; or a line of parts of its own (.parts-line: the party overview's conditions), spaced by what holds it. */
 :is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
-/* A symbol (a die, a damage type) reaches 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows, so the line's ink, not its words, is what is measured (rules §1). */
+/* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
