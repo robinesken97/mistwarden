@@ -33,7 +33,8 @@
  * and `character.form.ended { characterId, name, reason }` to those who may read
  * the character's hit points (services/sheetHp.ts emitToSheetHpReaders: a
  * polymorphed NPC's form and source reach no one its sheet is kept from), the
- * hit points again as `character.hp.updated` to the same readers, the sheet as `character:updated`,
+ * hit points again as `character.hp.updated` to the same readers (as it starts, with the form's beside
+ * the own ones, and as it ends, the own alone), the sheet as `character:updated`,
  * the maps whose tokens changed and the initiative order.
  */
 
@@ -63,6 +64,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
 import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
+import { extractCharacterHp, readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
@@ -111,7 +113,8 @@ const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 /** The form on a sheet, or null. */
 export function formOf(sheet: unknown): StoredForm | null {
   const form = rec(rec(sheet).hp).form;
-  return form && typeof form === 'object' && typeof (form as StoredForm).current === 'number' ? (form as StoredForm) : null;
+  // A form is one by its hit points, as the bars read it (utils/characterHp.ts readFormHp): a current and a positive maximum.
+  return readFormHp(form) ? (form as StoredForm) : null;
 }
 
 /** `sheet` without its form; its own hit points as they are. */
@@ -306,6 +309,9 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
 
   const view = (await formViewOf(outcome.updated.data, await effectsOn(campaignId, character.id, gm))) ?? formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
+  // The hit points with the form's beside them (utils/characterHp.ts), as damage to it sends them: the bars show the form's from now on.
+  const hp = extractCharacterHp(character.gameSystem, rec(outcome.updated.data));
+  if (hp) await emitToSheetHpReaders(io, campaignId, character.id, 'character.hp.updated', () => ({ characterId: character.id, hp }));
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: outcome.form, view };
 }

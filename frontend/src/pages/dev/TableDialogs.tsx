@@ -5,7 +5,7 @@
 // production build). Each is the real component; the requests it makes are
 // answered here, nothing is saved. Query: ?c=<component>&state=<state>.
 //   c=hp        state: (none) | current (has 5) | choice (keep or take) | long (long name, five-figure numbers, choice)
-//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names) | switching | modal (long, in the "Bring everyone here" dialog of PreparingBanner)
+//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names, four groups) | switching | modal (long, in the "Bring everyone here" dialog of PreparingBanner)
 //   c=invite    state: (none) | empty | error | loading | long (12 characters, long names, all chosen) | many (30 characters) | processing
 //   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
@@ -77,7 +77,8 @@ function Hp() {
 
 const names = ['Wolf', 'Giant Spider', 'Skeleton', 'Zombie', 'Ghoul', 'Dire Wolf', 'Owlbear', 'Gnoll', 'Harpy', 'Wight'];
 const tokensOf = (long: boolean): Token[] => long
-  ? Array.from({ length: 60 }, (_, i) => token(`t${i}`, i % 5 === 0 ? `Cultist Archer of the Frozen Lantern Order ${i}` : `${names[i % names.length]} ${i}`, TokenType.NPC, TokenDisposition.HOSTILE, i % 7 === 0 ? { layer: TokenLayer.SPIRIT } : {}))
+  // Four kinds in the long list too, so every group shows (the players are the first four).
+  ? Array.from({ length: 60 }, (_, i) => token(`t${i}`, i % 5 === 0 ? `Cultist Archer of the Frozen Lantern Order ${i}` : `${names[i % names.length]} ${i}`, i < 4 ? TokenType.PLAYER : TokenType.NPC, i < 4 ? TokenDisposition.FRIENDLY : i % 4 === 0 ? TokenDisposition.NEUTRAL : i % 9 === 0 ? TokenDisposition.FRIENDLY : TokenDisposition.HOSTILE, i % 7 === 0 ? { layer: TokenLayer.SPIRIT } : {}))
   : [
     token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
     token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),

@@ -11,8 +11,11 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
@@ -342,6 +345,109 @@ describe('who is told', () => {
     const toOther = waitForEvent<{ characterId: string }>(other, 'character.form.started');
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     expect((await toOther).characterId).toBe(druid);
+  });
+});
+
+/**
+ * What the token bars, the name plates and the party overview read (`character.hp.updated`, utils/characterHp.ts): while a
+ * form lasts its hit points beside the character's own, from its start, through temporary hit points, until it ends.
+ */
+describe('the hit points the bars read', () => {
+  beforeEach(() => reset());
+  type HpSent = { characterId: string; hp: Record<string, unknown> };
+  const nextHp = (socket: ClientSocket) => waitForEvent<HpSent>(socket, 'character.hp.updated');
+
+  it('are sent with the form\'s as it starts, to every member who reads them', async () => {
+    const toOwner = nextHp(owner);
+    const toOther = nextHp(other);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    for (const sent of [await toOwner, await toOther]) {
+      expect(sent).toEqual({ characterId: druid, hp: { current: 20, max: 27, temp: 0, form: { current: 11, max: 11 } } });
+    }
+  });
+
+  it('keep the form\'s when temporary hit points are taken in it', async () => {
+    // The start's own send first, so the next one is the grant's.
+    const started = nextHp(gm);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    await started;
+    const granted = nextHp(gm);
+    owner.emit('character.hp.temporary', { characterId: druid, temporary: 5 });
+    expect((await granted).hp).toEqual({ current: 20, max: 27, temp: 5, form: { current: 11, max: 11 } });
+  });
+
+  it('are the own ones again once it ends', async () => {
+    const started = nextHp(other);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    await started;
+    const back = nextHp(other);
+    expect(await call(owner, 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    expect((await back).hp).toEqual({ current: 20, max: 27, temp: 0 });
+  });
+});
+
+/**
+ * Death saves in a form taken at 0 (Polymorph may be: SRD 5.1 gives the form's hit points to the target): while the form
+ * has hit points, those are the ones in play, so no death save is made; a death save applied in it (a proposal from
+ * before) sends the hit points with the form's beside them, so the bars keep showing the form.
+ */
+describe('death saves in a form', () => {
+  const atZero = async () => {
+    await reset();
+    const sheet = (await sheetOf(druid)) as unknown as Record<string, unknown>;
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: { current: 0, maximum: 27, temporary: 0 }, deathSaves: { successes: 0, failures: 0 } }) } });
+  };
+  const polymorph = async () => {
+    const started = waitForEvent(gm, 'character.form.started');
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+    await started;
+  };
+  afterEach(() => prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }));
+
+  it('are not made while the form has hit points', async () => {
+    await atZero();
+    await polymorph();
+    const refused = waitForEvent<{ message: string }>(owner, 'error');
+    owner.emit('deathSave.roll', { characterId: druid });
+    expect((await refused).message).toBe('No death save: the character has hit points');
+  });
+
+  it('applied in the form, send the form\'s hit points beside the own', async () => {
+    await atZero();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'suggest' } } });
+    const proposed = waitForEvent<{ proposals: Array<{ id: string }> }>(gm, 'deathSave.proposals');
+    gm.emit('character.hp.update', { characterId: druid, delta: -1 });
+    const [proposal] = (await proposed).proposals;
+    await polymorph();
+    const applied = waitForEvent<{ hp: Record<string, unknown> }>(gm, 'character.hp.updated');
+    gm.emit('deathSave.accept', { characterId: druid, proposalId: proposal.id });
+    expect((await applied).hp).toEqual({ current: 0, max: 27, temp: 0, form: { current: 11, max: 11 } });
+  });
+});
+
+/** A character deleted in a form: the form ends first, as every other way does, so its bound tokens look as they did. */
+describe('a character deleted in a form', () => {
+  it('ends the form first: its token\'s picture and size come back, its row ends', async () => {
+    const owner2 = await createTestUser({ email: `form-deleter-${runId}@test.mistwarden.local`, displayName: 'Form deleter' });
+    const gone = (await prisma.character.create({ data: { userId: owner2.id, campaignId, name: 'Moss', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Moss', level: 5, hp: { current: 30, maximum: 30, temporary: 0 } }) } })).id;
+    await prisma.campaignMembership.create({ data: { userId: owner2.id, campaignId, role: 'PLAYER', characterIds: [gone] } });
+    const look = { imageUrl: '/api/assets/tokens/moss', size: { width: 1, height: 1 } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'moss', name: 'Moss', characterId: gone, ...look }]) } });
+    try {
+      expect((await call(gm, 'character.form.start', { characterId: gone, creatureId: bear, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
+      expect((await tokens()).find((t) => t.id === 'moss')).toMatchObject({ imageUrl: '/api/assets/tokens/bear', size: { width: 2, height: 2 } });
+      const agent = request.agent(createTestApp());
+      expect((await agent.post('/api/auth/login').send({ email: `form-deleter-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+      expect((await agent.delete(`/api/characters/${gone}`)).status).toBe(200);
+      expect((await tokens()).find((t) => t.id === 'moss')).toMatchObject(look);
+      expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: gone } })).toBe(0);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: gone } });
+      await prisma.campaignMembership.deleteMany({ where: { userId: owner2.id, campaignId } });
+      await prisma.character.deleteMany({ where: { id: gone } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+      await prisma.user.delete({ where: { id: owner2.id } });
+    }
   });
 });
 

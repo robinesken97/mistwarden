@@ -18,6 +18,7 @@ import { collectModifiers } from './evaluate';
 import { formulaValue } from './formula';
 import type { FeatureTurnHook } from './model';
 import { baseFeatureName } from './srdFeatures';
+import { readFormHp } from '../../characterHp';
 
 type TurnHookOf<D extends FeatureTurnHook['do']> = Extract<FeatureTurnHook, { do: D }>;
 
@@ -31,7 +32,9 @@ export function turnHooks<D extends FeatureTurnHook['do']>(sheet: unknown, kind:
 /** What each of the sheet's turn-start heals gives now: nothing at 0 hit points or above half. */
 export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: number }> {
   const hp = rec(rec(sheet).hp);
-  const [current, maximum] = [hp.current, hp.maximum];
+  // In a form (Wild Shape) its hit points are the ones in play, and the heal goes to them (utils/characterHp.ts).
+  const form = readFormHp(hp.form);
+  const [current, maximum] = form ? [form.current, form.max] : [hp.current, hp.maximum];
   if (typeof current !== 'number' || typeof maximum !== 'number' || current <= 0 || current * 2 > maximum) return [];
   return turnHooks(sheet, 'heal').flatMap(({ name, hook }) => {
     const amount = Math.floor(formulaValue(hook.amount, sheet));

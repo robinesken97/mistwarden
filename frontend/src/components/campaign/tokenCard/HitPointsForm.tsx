@@ -55,6 +55,7 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
 import type { DiceRollEvent } from '@/types';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { characterDamageRequest, fallRoll, FALL_PRONE_EFFECT, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
@@ -65,11 +66,14 @@ const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, ada
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
 const INLINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
-/** The hit points the GM changes here: a creature's on its token, a character's from the roster. Null: none to change. */
-export function useTokenHp(token: Token): { current: number; max: number; temp: number } | null {
+/** The hit points the GM changes here: a creature's on its token, a character's from the roster (a form's beside its own). Null: none to change. */
+export function useTokenHp(token: Token): CharacterHpInfo | null {
   const characterHp = useCharacterHp();
   return token.characterId ? characterHp[token.characterId] ?? null : token.hp ?? null;
 }
+
+/** Every hit point a hit can take: temporary ones, a form's (Wild Shape, Polymorph) and the own (utils/characterHp.ts). */
+const hpLayers = (hp: CharacterHpInfo): number => hp.temp + (hp.form?.current ?? 0) + hp.current;
 
 /** One result line's words after the target's name: muted words, amounts in full ink, a type with its symbol. */
 function Pieces({ pieces }: { pieces: Piece[] }) {
@@ -247,9 +251,10 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             onResult?.(hitResult(d.applied ? d.to : typed, { parts }, d.applied));
             return;
           }
-          // No defense said (none met, or a DM-only effect among its sources): the hit points lost say what it took.
-          const lost = hp.current + hp.temp - (e.hp.current + e.hp.temp);
-          onResult?.(lost === Math.min(typed, hp.current + hp.temp) ? [' takes ', { what: String(typed) }] : [' takes ', { what: String(lost) }]);
+          // No defense said (none met, or a DM-only effect among its sources): the hit points lost say what it took,
+          // every layer counted (temporary, a form's, the own: a form's end carries the rest over).
+          const lost = hpLayers(hp) - hpLayers(e.hp);
+          onResult?.(lost === Math.min(typed, hpLayers(hp)) ? [' takes ', { what: String(typed) }] : [' takes ', { what: String(lost) }]);
         };
         const timer = window.setTimeout(() => stop(), 10_000);
         const stop = () => { window.clearTimeout(timer); socket.off('character.hp.updated', told); waiting.current = null; };
@@ -260,7 +265,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
       } else if (token.characterId) {
         if (mode === 'heal') socket.emitCharacterHpUpdate({ characterId: token.characterId, delta: typed });
         else socket.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: typed });
-        onResult?.(mode === 'heal' ? [' heals ', { what: String(Math.min(typed, hp.max - hp.current)) }] : [' gains ', { what: String(typed) }, ' temporary hit points']);
+        onResult?.(mode === 'heal' ? [' heals ', { what: String(Math.min(typed, hpInPlay(hp).max - hpInPlay(hp).current)) }] : [' gains ', { what: String(typed) }, ' temporary hit points']);
       } else {
         if (!campaign || !mapId) throw new Error('The token\'s map is not loaded');
         // Sent as the change, made by the server on the hit points stored then (F13). Temporary hit points
@@ -301,7 +306,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             : mode === 'damage'
             ? <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />
             // What the amount does, beside it, so the box does not stand alone in an empty row.
-            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hp.max, hp.current + typed)} / ${hp.max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has` : 'Temporary HP do not add up'}</span>}
+            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has` : 'Temporary HP do not add up'}</span>}
         </div>
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (

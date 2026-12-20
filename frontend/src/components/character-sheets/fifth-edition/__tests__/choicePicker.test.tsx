@@ -32,7 +32,13 @@ const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^(C
 describe('the picker of a choice', () => {
   it('counts the picks and lists the picked options checked, the others to choose', () => {
     render(<Harness id="warlock" feature={INVOCATIONS} />);
-    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+    // The count is the closing button's, off and readable while a pick is open; no line of its own carries it.
+    const count = screen.getByRole('button', { name: '2 of 3 chosen' });
+    expect(count).toBeDisabled();
+    expect(count).toHaveClass('disabled:opacity-100', 'disabled:text-ink-muted');
+    expect(count).toHaveAccessibleDescription('Choose 1 more to finish.');
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.getAllByText('2 of 3 chosen')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Take back Agonizing Blast' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeEnabled();
   });
@@ -61,7 +67,10 @@ describe('the picker of a choice', () => {
     const onClose = vi.fn();
     render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    expect(screen.getByText('3 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
+    // Complete: the button is "Done" in the primary colour; what is left to say stands in a line under the search field.
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+    expect(screen.queryByText('3 of 3 chosen')).toBeNull();
     expect(spy).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
     // Full: every other option is off, with the count as the reason.
@@ -84,7 +93,7 @@ describe('the picker of a choice', () => {
     expect(screen.queryByText('No picks left.')).toBeNull();
     const defense = screen.getByRole('button', { name: 'Choose Defense' });
     expect(defense).toBeDisabled();
-    expect(defense).toHaveAccessibleDescription('1 of 1 chosen. Remove one to choose another.');
+    expect(defense).toHaveAccessibleDescription('Remove one to choose another.');
     // An option taken by another choice stays off and names its own reason, in red.
     expect(within(row('Archery')).getByText('Taken already')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Archery' })).toBeDisabled();
@@ -93,10 +102,11 @@ describe('the picker of a choice', () => {
 
   it('takes a pick back, and the room it leaves opens the others', async () => {
     render(<Harness id="sorcerer" feature={METAMAGIC} />);
-    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     expect(screen.getByRole('button', { name: 'Choose Subtle Spell' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Twinned Spell' }));
-    await screen.findByText('1 of 2 chosen');
+    expect(await screen.findByRole('button', { name: '1 of 2 chosen' })).toBeDisabled();
+    expect(screen.queryByText('Remove one to choose another.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Choose Twinned Spell' })).toBeEnabled();
   });
 
@@ -119,13 +129,14 @@ describe('the picker of a choice', () => {
     expect(spy).not.toHaveBeenCalled();
     const text = screen.getByLabelText('Which humanoids?');
     // The line says what keeps Done off, not how to make room.
-    expect(screen.getByText('2 of 2 chosen. Name the humanoids to finish.')).toBeInTheDocument();
+    expect(screen.getByText('Name the humanoids to finish.')).toBeInTheDocument();
+    // The count is met, so the off button still reads "Done": a grey "2 of 2 chosen" would say it is done.
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Done' })).toHaveAccessibleDescription(/Which humanoids\?/);
     // One Cancel in the dialog, the footer's.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     fireEvent.change(text, { target: { value: 'Gnolls, Orcs ' } });
-    expect(screen.getByText('2 of 2 chosen. Remove one to choose another.')).toBeInTheDocument();
+    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }]));
   });

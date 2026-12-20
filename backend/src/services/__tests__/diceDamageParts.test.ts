@@ -47,6 +47,19 @@ it('stores sound parts beside the dice and sends them with the roll', async () =
   expect(damageByType(row)?.map((p) => p.type)).toEqual(['piercing', 'radiant']);
 });
 
+it('reads a flat-only part (a fixed damage, no dice) back by its type', async () => {
+  const outcome = await roll({ expression: '5', purpose: 'Slam Damage (bludgeoning)', damageParts: [{ expression: '5', type: 'bludgeoning' }] });
+  if (!outcome.ok) throw new Error(outcome.error);
+  expect(damageByType(create.mock.calls[0][0].data)).toEqual([{ type: 'bludgeoning', amount: 5 }]);
+});
+
+it('reads a fixed damage with a rider by type', async () => {
+  const parts = [{ expression: '5', type: 'bludgeoning' }, { expression: '1d4', type: 'radiant' }];
+  const outcome = await roll({ expression: '5+1d4', purpose: 'Slam Damage (bludgeoning, radiant)', damageParts: parts });
+  if (!outcome.ok) throw new Error(outcome.error);
+  expect(damageByType(create.mock.calls[0][0].data)?.map((p) => p.type)).toEqual(['bludgeoning', 'radiant']);
+});
+
 const granted = { characterId: 'char-1', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration' };
 const feature = { characterId: 'char-1', featureIndex: 0, featureName: 'Second Chance' };
 it.each<[string, Record<string, unknown>]>([

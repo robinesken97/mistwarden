@@ -32,8 +32,6 @@ export interface PromptAction {
   loading?: boolean;
   /** The main action without the accent: nothing is asked of the reader yet (Resolve now, while the saves come in). */
   soft?: boolean;
-  /** The other action as plain words, no fill: it does not compete with a soft main action (Later beside Resolve now). */
-  ghost?: boolean;
 }
 
 export interface PromptCardProps {
@@ -102,7 +100,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       <div className={cn('grid gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
-        {secondary && <Button variant={secondary.ghost ? 'soft-ghost' : 'soft'} onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
+        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
       {children && <div className="-mt-1 flex flex-col gap-3">{children}</div>}
