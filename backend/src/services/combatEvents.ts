@@ -667,20 +667,25 @@ export async function requestCombat(io: Server, member: CombatMember, request: C
     if (!taken.ok) return taken;
     await resendInitiativeState(io, campaignId);
   }
-  await storeEvent(campaignId, event);
   const asked: Asked = { member, table, actor };
-  // A save answered at once must not be overwritten by this request's later, older copy.
-  return oneAtATime(event.id, async () => {
-    const audience = await audiences(campaignId, event);
-    if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at))) {
-      await prisma.combatEvent.delete({ where: { id: event.id } });
-      // The event is undone: so is its reaction.
-      if (reacting && changeEconomy(campaignId, reacting.id, (e) => (e.reaction ? { ...e, reaction: false } : null)).ok) await resendInitiativeState(io, campaignId);
-      return refuse('The attack could not be rolled');
+  try {
+    await storeEvent(campaignId, event);
+    // A save answered at once must not be overwritten by this request's later, older copy.
+    return await oneAtATime(event.id, async () => {
+      const audience = await audiences(campaignId, event);
+      if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at))) {
+        await prisma.combatEvent.delete({ where: { id: event.id } });
+        return refuse('The attack could not be rolled');
+      }
+      if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
+      return { ok: true as const, eventId: event.id, groupId: event.groupId };
+    });
+  } finally {
+    // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
+    if (reacting && !event.roll && changeEconomy(campaignId, reacting.id, (e) => (e.reaction ? { ...e, reaction: false } : null)).ok) {
+      await resendInitiativeState(io, campaignId);
     }
-    if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast);
-    return { ok: true as const, eventId: event.id, groupId: event.groupId };
-  });
+  }
 }
 
 /**
@@ -776,7 +781,9 @@ async function gripReroll(asked: Asked, request: CombatAttackRequest): Promise<C
   const range = request.weaponAttack?.range;
   if (!damage?.weapon || !request.weaponAttack?.twoHanded || typeof range !== 'number' || range > 10 || request.spell) return undefined;
   if (!asked.actor?.characterId || asked.member.role === 'GM') return undefined;
-  const own = damage.parts?.[0]?.expression ?? damage.expression;
+  // Without parts nothing says which dice are the weapon's own: a rider's may stand in the expression too.
+  const own = damage.parts?.[0]?.expression;
+  if (!own) return undefined;
   if (!damage.expression.startsWith(own) || !/^(?:$|[+-])/.test(damage.expression.slice(own.length))) return undefined;
   const rules = rerollsFor((await featuresOf(asked.actor.characterId)).filter((f) => f.reroll?.weaponOnly), 'damage', true);
   const terms = (own.match(/\d*d\d+/gi) ?? []).length;

@@ -68,6 +68,9 @@ describe('CombatRequestSchema', () => {
     const longsword = { ...attackRequest, weapon: { name: 'Longsword' }, reaction: true, weaponAttack: { range: 5, properties: ['versatile (1d10)'], ability: 'str', twoHanded: true } };
     expect(CombatRequestSchema.safeParse(longsword).success).toBe(true);
     expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: '' } }).success).toBe(false);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: ' \t ' } }).success).toBe(false);
+    const padded = CombatRequestSchema.parse({ ...attackRequest, weapon: { name: '  Longsword ' } });
+    expect(padded.kind === 'attack' && padded.weapon).toEqual({ name: 'Longsword' });
     expect(CombatRequestSchema.safeParse({ ...attackRequest, weapon: { name: 'Longsword', damage: '1d8' } }).success).toBe(false);
     // Only `true`: a request never says it is no reaction.
     expect(CombatRequestSchema.safeParse({ ...attackRequest, reaction: false }).success).toBe(false);

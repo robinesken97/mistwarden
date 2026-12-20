@@ -45,7 +45,8 @@ const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
 /** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
-const weapon = z.object({ name }).strict();
+// Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
+const weapon = z.object({ name: z.string().trim().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH) }).strict();
 const traits = z.object({ magical: z.boolean().optional(), silvered: z.boolean().optional(), adamantine: z.boolean().optional() }).strict();
 const tokenIds = z.array(id).max(EFFECT_TARGETS_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Each target once' });
 /** A cast's options (CombatCasting); whether the sheet has them and how many it may name is the server's check. */

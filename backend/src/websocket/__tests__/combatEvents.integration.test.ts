@@ -1002,15 +1002,30 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(before);
   });
 
+  it('gives the reaction back where the event cannot be stored, as nothing was rolled', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { opportunityAttacks: 'manual' } } });
+    fight({ reaction: false });
+    const before = await prisma.combatEvent.count({ where: { campaignId } });
+    const store = jest.spyOn(prisma.combatEvent, 'upsert').mockRejectedValueOnce(new Error('the database is gone'));
+    try {
+      expect(await ask('alice', 'combat.request', { ...attack, mapId, reaction: true })).toMatchObject({ ok: false, error: 'That did not work. Try again.' });
+    } finally {
+      store.mockRestore();
+    }
+    expect(reactionSpent()).toBe(false);
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(before);
+    // The same request goes through once the store does, and spends it.
+    expect(await ask('alice', 'combat.request', { ...attack, mapId, reaction: true })).toMatchObject({ ok: true });
+    expect(reactionSpent()).toBe(true);
+  });
+
   it('rerolls Great Weapon Fighting\'s low dice on the weapon\'s own part only, two-handed only; a one-handed melee crit keeps its extra die', async () => {
     const gwf = { name: 'Fighting Style: Great Weapon Fighting', reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } };
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'], featuresAndTraits: [gwf] }) } });
     // Every d1 shows 1: a die Great Weapon Fighting rerolls is listed in its term's `rerolls`.
-    const swing = async (twoHanded: boolean, autoCrit = false) => {
-      const { eventId } = await ask('alice', 'combat.request', {
-        ...attack, mapId, ...(autoCrit && { autoCrit: true }), weaponAttack: { range: 5, twoHanded },
-        damage: { expression: '2d1+3+1d1', parts: [{ expression: '2d1+3', type: 'slashing' }, { expression: '1d1', type: 'radiant' }], weapon: true },
-      });
+    const riders = { expression: '2d1+3+1d1', parts: [{ expression: '2d1+3', type: 'slashing' }, { expression: '1d1', type: 'radiant' }], weapon: true };
+    const swing = async (twoHanded: boolean, autoCrit = false, damage: object = riders) => {
+      const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId, ...(autoCrit && { autoCrit: true }), weaponAttack: { range: 5, twoHanded }, damage });
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
       const roll = await prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: eventId!, kind: 'damage' } });
       const terms = (roll.breakdown as { rolls: Array<{ type: string; rerolls?: unknown[] }> }).rolls.filter((r) => r.type === 'dice');
@@ -1020,6 +1035,8 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     expect(two.rerolled).toEqual([2, 0]);
     expect(two.purpose).toContain('Great Weapon Fighting');
     expect((await swing(false)).rerolled).toEqual([0, 0]);
+    // Without parts nothing says which dice are the weapon's own (a rider may be in the expression): nothing rerolled.
+    expect((await swing(true, false, { expression: '2d1+3+1d1', weapon: true })).rerolled).toEqual([0, 0]);
     // One-handed, critical: the weapon's dice doubled plus Savage Attacks' die, the rider's doubled; nothing rerolled.
     const crit = await swing(false, true);
     expect(crit).toMatchObject({ rerolled: [0, 0], total: 5 + 3 + 2 });
