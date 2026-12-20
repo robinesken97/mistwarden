@@ -32,6 +32,7 @@ import type { SheetLive } from './sheetLive';
 import { SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
+import { HitPointsLine } from './components/HitPointsLine';
 import { VITAL_SYMBOLS, VitalLabel } from './components/VitalLabel';
 import { groupFeatures, originNames } from '@/utils/featureGroups';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
@@ -549,9 +550,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <VitalLabel {...VITAL_SYMBOLS.hp} label="HP" className={stacked} fullWords={stackLabels} />
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
-              <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-baseline justify-center gap-x-1')} data-hit-points>
-                <span className={CAP}>{hp.current}<span className={VITAL_UNIT}> / {max}</span></span>
-                {hp.temporary > 0 && <span className={cn(CAP, 'text-sm font-normal text-info-ink')}>+{hp.temporary} temp</span>}
+              <div data-tile-value className={cn(VITAL_VALUE, 'flex justify-center')} data-hit-points>
+                <HitPointsLine current={hp.current} max={max} temporary={hp.temporary} />
               </div>
             </div>
           </>

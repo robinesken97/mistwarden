@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (temporary hit points)
+- The Hit Points tile shows the temporary points on the figures' line, "38 / 44 +5", in the party overview and on the sheet alike: the line is centred as a whole, "+5" in the info blue at the size of "/ 44". In the party overview's narrowest tiles (360 px) the figures of every tile take the next smaller size, with or without temporary points.
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

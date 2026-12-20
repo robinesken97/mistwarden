@@ -147,6 +147,12 @@ const OVERVIEW = () => STATE === 'empty' ? [] : [
   ] : []),
   // ?temp3: three-digit temporary hit points (round 14c-2).
   ...(query.has('temp3') ? [character('char-t1', 'Titan', 'p7', 'Ben', 'Barbarian', 20, 280, 300, { hp: { maximum: 300, current: 280, temporary: 120 } })] : []),
+  // ?hpmax: the widest hit points (999 / 999 and 99 temporary), one with none, one with a few (temporary-hit-points round).
+  ...(query.has('hpmax') ? [
+    character('char-m1', 'Widest', 'p8', 'Ben', 'Barbarian', 20, 999, 999, { hp: { maximum: 999, current: 999, temporary: 99 } }),
+    character('char-m2', 'Plain', 'p9', 'Ben', 'Fighter', 5, 38, 44),
+    character('char-m3', 'Few', 'p10', 'Ben', 'Fighter', 5, 38, 44, { hp: { maximum: 44, current: 38, temporary: 5 } }),
+  ] : []),
   ...(STATE === 'long' ? Array.from({ length: 12 }, (_, i) => character(`char-x${i}`, `Wanderer ${i + 1}`, 'p1', 'Ilse', 'Rogue', 3, 20, 20)) : []),
 ];
 

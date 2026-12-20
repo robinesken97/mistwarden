@@ -33,6 +33,7 @@ import FramedPicture from '@/components/assets/FramedPicture';
 import { Avatar } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { HitPointsLine } from '@/components/character-sheets/fifth-edition/components/HitPointsLine';
 import { VitalLabel } from '@/components/character-sheets/fifth-edition/components/VitalLabel';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import {
@@ -127,21 +128,18 @@ function readHitDice(data: FifthEditionCharacterData): { remaining: number; maxi
  * One of the sheet's vital tiles (look B, sheetStyle VITAL_*): the label on its capitals with the element's symbol (ui-design-rules §5),
  * 12 px of ink under it the figures. Pinned to the top, so the tiles of a row are as high as the Hit Points tile with its bar.
  * `name`: the full word of an abbreviated label (AC, HP), in the styled tooltip (a tap on a touch screen), with `nameNote` under it.
- * `corner`: a fact in the tile's top right corner on the label's line (the temporary hit points), so no tile gains a line and the label stays centred.
  */
-function VitalTile({ icon: Icon, inkY = 0, label, name, nameNote, corner, said, foot, className, children }: {
+function VitalTile({ icon: Icon, inkY = 0, label, name, nameNote, said, foot, className, children }: {
   icon: LucideIcon;
   /** How far the glyph's ink sits below the middle of its 24-unit box: the box is moved by it, so the ink centres on the capitals (rules §3: the icon's ink box, never a nudge). */
   inkY?: number;
   label: string; said: string; foot?: React.ReactNode; className?: string; children: React.ReactNode;
   name?: string;
   nameNote?: string;
-  corner?: React.ReactNode;
 }) {
   const tile = (
-    <div className={cn(VITAL_TILE, name && 'h-full w-full', !name && className)} role="group" aria-label={said}>
+    <div className={cn(VITAL_TILE, '@container/vt', name && 'h-full w-full', !name && className)} role="group" aria-label={said}>
       <VitalLabel icon={Icon} inkY={inkY} label={label} />
-      {corner && <span className={cn(CAP, 'absolute top-4 right-2 text-xs whitespace-nowrap text-info-ink')} aria-hidden="true">{corner}</span>}
       <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)} aria-hidden="true">
         <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-center justify-center gap-x-1.5')}>{children}</div>
       </div>
@@ -433,7 +431,7 @@ export default function GmCharacterOverviewModal({
                     <div className="row row-lead row-flush col-span-full self-start">{identity}</div>
                   )}
 
-                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar under the figures, the temporary points in its top right corner), AC, passive Perception and hit dice (the class's die, no "d6" written).
+                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar under the figures, the temporary points after the maximum on the same line), AC, passive Perception and hit dice (the class's die, no "d6" written).
                       They are items of the card's own subgrid, so each tile row is as high as the tallest card's: the pairs line up across siblings (rules §3). */}
                   <VitalTile
                     className="mt-u12"
@@ -443,9 +441,6 @@ export default function GmCharacterOverviewModal({
                     label="HP"
                     name="Hit Points"
                     nameNote={hpTemp > 0 ? `Plus ${hpTemp} temporary hit points.` : undefined}
-                    // The temporary hit points on the label's line, top right, so the tile has the same lines with and without them. "+5 temp" does not fit beside the
-                    // centred label in a 141 px tile (measured at 360 and in three columns: it overlaps by 4 to 9 px), so the word is in the tooltip and the reader's name.
-                    corner={hpTemp > 0 ? `+${hpTemp}` : undefined}
                     said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
                     // The bar in a slot as high as a fact line's capitals, so HP and the tile beside it (a fact line) have the same lines.
                     foot={(
@@ -455,7 +450,7 @@ export default function GmCharacterOverviewModal({
                       </div>
                     )}
                   >
-                    <span className={CAP}>{hpKnown ? <>{hpCurrent}<span className={VITAL_UNIT}> / {hpMax}</span></> : '—'}</span>
+                    {hpKnown ? <HitPointsLine current={hpCurrent} max={hpMax} temporary={hpTemp} /> : <span className={CAP}>—</span>}
                   </VitalTile>
                   <VitalTile
                     className="mt-u12"

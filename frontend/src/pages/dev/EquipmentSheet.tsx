@@ -122,6 +122,8 @@ const TILE_SAMPLES: Sample[] = [
   { id: 'speed-wide-flag', caption: 'Speed typed by hand, three figures, with its flag', inventory: KNIGHT, data: { speedMode: 'manual', speed: 120, baseSpeed: 30 } },
   { id: 'init-cancelled', caption: 'Advantage on initiative cancelled by exhaustion', inventory: KNIGHT, data: { initiativeAdvantage: true, exhaustionLevel: 1 } },
   { id: 'hp-big', caption: 'Three-figure hit points with temporary ones', inventory: KNIGHT, data: { hp: { maximum: 312, current: 298, temporary: 15 } } },
+  { id: 'hp-max', caption: 'The widest hit points: 999 / 999 and 99 temporary', inventory: KNIGHT, data: { hp: { maximum: 999, current: 999, temporary: 99 } } },
+  { id: 'hp-temp', caption: 'Hit points with temporary ones', inventory: KNIGHT, data: { hp: { maximum: 44, current: 38, temporary: 5 } } },
   { id: 'exhausted', caption: 'Exhaustion level 4 halves the maximum', inventory: KNIGHT, data: { exhaustionLevel: 4, hp: { maximum: 44, current: 20, temporary: 0 } } },
 ];
 
