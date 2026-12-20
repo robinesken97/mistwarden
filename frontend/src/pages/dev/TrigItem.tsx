@@ -115,7 +115,7 @@ function SampleMap() {
       for (const [x, y, ring] of [[2.5, 4.5, 'rgb(59, 130, 246)'], [7.5, 1.5, 'rgb(239, 68, 68)']] as const) {
         ctx.beginPath();
         ctx.arc(x * CELL, y * CELL, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
+        ctx.fillStyle = themeRgb('bg-surface', '13 13 12');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = ring;
