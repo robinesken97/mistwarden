@@ -41,8 +41,6 @@ const STEP =
 export default function HpStepper({ current, max, temp, label, onSet, onStep, onAmount, className }: HpStepperProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const keep = useRef(false);
-  // A press on − or + has begun: the field's blur that comes first must not commit what is typed, the press applies it.
-  const pressing = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   const typed = draft ?? '';
   // With `onAmount`, typed text stands alone in the field: a typed "+5" would read as the temporary points beside it.
@@ -56,7 +54,6 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
     return amount === 0 ? null : amount;
   };
   const commit = () => {
-    if (pressing.current) return;
     setDraft(null);
     if (keep.current || draft === null || draft === '') { keep.current = false; return; }
     if (signed) {
@@ -68,21 +65,14 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
     if (Number.isFinite(value) && value !== current) onSet(value);
   };
   const press = (sign: 1 | -1) => {
-    pressing.current = false;
     if (!onAmount || typed === '') { onStep(sign === 1 ? 1 : -1); return; }
     // A number is typed: it is the amount, in the button's direction when it has no sign of its own. A lone sign or a 0 does nothing.
     setDraft(document.activeElement === field.current ? '' : null);
     const amount = amountOf(sign);
     if (amount !== null) onAmount(amount);
   };
-  // With `onAmount` a press keeps the field's focus (no blur first), and holds the commit back as a finger's tap may blur anyway.
-  const hold = onAmount ? {
-    onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault(),
-    onPointerDown: () => { pressing.current = true; },
-    // The click clears it; a press let go off the button has no click.
-    onPointerUp: () => { setTimeout(() => { pressing.current = false; }, 500); },
-    onPointerCancel: () => { pressing.current = false; },
-  } : {};
+  // With `onAmount` a press on − or + keeps the field's focus: no blur commits the typed number before the press applies it.
+  const hold = onAmount ? { onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } : {};
   const shown = draft ?? String(current);
   return (
     <div

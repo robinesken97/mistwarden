@@ -157,14 +157,31 @@ describe('typing damage or healing into the field of a row', () => {
     const input = await field();
     fireEvent.change(input, { target: { value: '8' } });
     const button = screen.getByTitle(sign === '−' ? '−1 HP' : '+1 HP');
-    // As a browser does it: the press begins, the field blurs, the click follows.
-    fireEvent.pointerDown(button);
-    fireEvent.blur(input);
+    // The press keeps the focus in the field (its default is prevented), so no blur commits the 8 as the new hit points first.
+    expect(fireEvent.mouseDown(button)).toBe(false);
     fireEvent.click(button);
 
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledTimes(1);
     expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta });
     expect(input.value).toBe('');
+  });
+
+  it('still commits after a press let go off the button', async () => {
+    const input = await field();
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.pointerDown(screen.getByTitle('+1 HP'));
+    fireEvent.mouseDown(screen.getByTitle('+1 HP'));
+    type(input, '-8');
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -8 });
+  });
+
+  it('commits what is typed when the chevron closes the row (an iPad sends no blur for the tap)', async () => {
+    const input = await field();
+    input.focus();
+    fireEvent.change(input, { target: { value: '-8' } });
+    fireEvent.click(screen.getByRole('button', { name: /close hit points of Aria/i }));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -8 });
+    expect(screen.queryByLabelText(/^Hit points of Aria/)).toBeNull();
   });
 
   it('steps one point with nothing typed', async () => {
