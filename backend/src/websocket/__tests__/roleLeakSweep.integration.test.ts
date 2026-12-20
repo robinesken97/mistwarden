@@ -1319,7 +1319,8 @@ describe('a creature\'s stat block action named by the action, one secret, one b
     const masked = await ask('gm', 'combat.request', action(HIDDEN_TOKEN, 'orc', 2, MASKED_ACTION, { secret: false }));
     for (const reply of [open, secret, masked]) expect(reply).toMatchObject({ ok: true });
     Object.assign(made3, { open: open.eventId!, secret: secret.eventId!, masked: masked.eventId! });
-    await until(() => Object.values(made3).every((id) => last('gm', id)?.stage === 'resolved'), 'the three actions resolved');
+    // Each action misses (a total of 2): resolved, or applied once a miss goes straight there (attack-miss-applied).
+    await until(() => Object.values(made3).every((id) => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? '')), 'the three actions resolved');
     await barrier();
     for (const who of WHO) acted[who] = [...heard[who]];
   });
