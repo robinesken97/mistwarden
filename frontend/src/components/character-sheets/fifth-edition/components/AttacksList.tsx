@@ -358,6 +358,8 @@ const AttackEntry: React.FC<{
     ...(attack.damageRoll ? [damageLine(attack.damageRoll, undefined, attack.damageType, -1)] : []),
     ...extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index)),
   ];
+  // Once per weapon, a row of its own after its last damage row on the weapon's text line (the rows' 12 / hairline / 12): the dice that can come on top and are not in any number.
+  const addableLine = addable.length > 0 && <AddableLine extras={addable} />;
   // Rows ruled by a hairline with 12 px of ink on both sides (rules 2).
   const RULED = 'flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3';
   // The shapeshift branch's layout (ui-transform-2, AttackEntry): to hit and damage side by side from half a phone's width (a long formula needs more), a second damage line under the first.
@@ -369,15 +371,15 @@ const AttackEntry: React.FC<{
         <div className={cn(longRolls ? '@max-[27.99rem]:border-b @max-[27.99rem]:border-ink/12 @max-[27.99rem]:pb-3' : '@max-[19.99rem]:border-b @max-[19.99rem]:border-ink/12 @max-[19.99rem]:pb-3')}>{toHitEntry}</div>
         {damageEntries.length > 0 && <div className={cn('min-w-0', RULED)}>{damageEntries}</div>}
       </div>
+      {addableLine}
     </div>
   ) : (
     <div className={cn('mt-4', sheetLook ? RULED : 'flex flex-col gap-3')}>
       {toHitEntry}
       {damageEntries}
+      {addableLine}
     </div>
   );
-  // Once per weapon, after its last damage row, in the rows' text column (44 px die slot, 12 px gap): the dice that can come on top and are not in any number. A note, no row: no hairline.
-  const addableLine = addable.length > 0 && <div className="mt-3 grid grid-cols-[2.75rem_1fr] gap-x-3"><div className="col-start-2"><AddableLine extras={addable} /></div></div>;
   const after = [
     // In the roll entries' text column: a 44 px die slot, then the 12 px gap.
     ...critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>),
@@ -412,7 +414,7 @@ const AttackEntry: React.FC<{
       ) : (
       <p className={cn('text-sm leading-5 text-ink-muted', derived && 'lining-nums')}>{sentence}</p>
       )}
-      {rolls}{addableLine}{afterRolls}
+      {rolls}{afterRolls}
       {derived && !autoLook && (
         <div className="mt-3 flex flex-wrap gap-2">
           <AutoSource attack={derived} open={open} onToggle={() => setOpen(!open)} />

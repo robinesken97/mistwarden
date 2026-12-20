@@ -97,9 +97,17 @@ export function Parts({ group, lead, notes = [], center }: { group: WorkGroup; l
   return !extras && said.length === 0 ? line : <div className="flex flex-col gap-3">{line}{extras}{said}</div>;
 }
 
-/** "Can be added" muted, then each extra as a part with its symbol and dice: one line under a weapon's last damage row (opened), or in the damage menu. */
+/**
+ * "Can be added" muted, then each extra as a part with its symbol and dice: one row under a weapon's last damage row (opened), or in the damage menu.
+ * The label is a column of its own (its hairline stands beside it), so a wrapped line starts under the first extra, not under the label.
+ */
 export function AddableLine({ extras }: { extras: readonly ExtraDice[] }) {
-  return extras.length === 0 ? null : <PartsLine parts={[<span key="t" className="whitespace-nowrap text-ink-muted">Can be added</span>, ...extras.map((d) => <DicePart key={d.label} extra={d} bare />)]} />;
+  return extras.length === 0 ? null : (
+    <div className="grid grid-cols-[auto_1fr] gap-x-4 text-sm">
+      <span className="relative whitespace-nowrap text-ink-muted [text-box:trim-both_cap_alphabetic] after:absolute after:left-[calc(100%+.46875rem)] after:top-[calc((1cap-.875rem)/2)] after:h-3.5 after:w-px after:bg-ink/18 after:content-['']">Can be added</span>
+      <PartsLine parts={extras.map((d) => <DicePart key={d.label} extra={d} bare />)} />
+    </div>
+  );
 }
 
 /** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */

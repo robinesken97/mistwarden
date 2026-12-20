@@ -49,7 +49,9 @@ function attacks(): DerivedAttack[] {
   const short = all.find((a) => a.name === 'Shortsword')!;
   // Faked: the running effect's rider, off on every weapon (the app gives it to each weapon attack, on or off against the target).
   const hunters = { name: "Hunter's Mark", effectName: "Hunter's Mark", on: false, type: null, damage: { expression: '+1d6', dice: 1, sides: 6, bonus: 0, label: "Hunter's Mark" } };
-  return [{ ...staff, riders: [hunters] }, { ...sword, toHitDice: [{ label: 'Bless', dice: '1d4' }], riders: [hunters] }, { ...short, riders: [hunters] }];
+  // Faked: Bless adds its die to every attack roll, so every weapon carries it.
+  const bless = [{ label: 'Bless', dice: '1d4' }];
+  return [{ ...staff, toHitDice: bless, riders: [hunters] }, { ...sword, toHitDice: bless, riders: [hunters] }, { ...short, toHitDice: bless, riders: [hunters] }];
 }
 
 const params = new URLSearchParams(window.location.search);
@@ -137,7 +139,7 @@ export default function AutoButton() {
         {shown.map(([name, title, render]) => (
           <section key={name} className="flex min-w-0 flex-col gap-3">
             {!one && <h2 className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{title}</h2>}
-            <div data-state={name} className="min-w-0">{render()}</div>
+            <div data-state={name} className="min-w-0 @container">{render()}</div>
           </section>
         ))}
       </div>
