@@ -56,10 +56,8 @@ import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
 import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
-import { dispositionWord } from '@/utils/tokenColours';
 import { groupCreatures } from '@/utils/creatureGroups';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import { MORE_BUTTON, type FlatMenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
@@ -74,8 +72,7 @@ import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { playedGameSystem } from '@/constants/game-systems';
-import FramedPicture from '@/components/assets/FramedPicture';
-import CombatantPicture, { combatantDown } from './CombatantPicture';
+import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantPicture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -119,46 +116,39 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 
   return (
     <Modal icon={UserPlus} open={open} onClose={onClose} title="Add Combatant" size="sm">
-      <div className="row-list -mx-u8 px-u8 max-h-80 overflow-y-auto">
+      {/* The scroll area reaches the card's edge by its own bleed; the wrapper keeps the block on the card's text line. */}
+      <div>
+      <div className="-mx-u8 px-u8 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
             All visible tokens are already in initiative.
           </p>
         ) : (
-          available.map((token) => (
-            <div key={token.id} data-row-item="">
-              <button
-                type="button"
-                onClick={() => { onAdd(token); onClose(); }}
-                className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10"
-              >
-                <span className="row-ring">
-                  {token.imageUrl ? (
-                    <FramedPicture
-                      src={token.imageUrl}
-                      alt=""
-                      className="w-8 h-8 rounded-full object-cover border border-moss-green/20 shrink-0"
+          // Party first, then Friendly, Indifferent, Hostile and Objects with their counts, as Start Combat lists them (one group alone has no head).
+          groupCreatures(available, (t) => ({ type: t.type, disposition: t.disposition, name: t.name })).map((group, _i, groups) => (
+            <RowGroup key={group.key} as="div" title={groups.length > 1 ? group.label : undefined} count={groups.length > 1 ? group.items.length : undefined}>
+              {group.items.map((token) => (
+                <div key={token.id} data-row-item="">
+                  <button
+                    type="button"
+                    onClick={() => { onAdd(token); onClose(); }}
+                    className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10"
+                  >
+                    <span className="row-ring">
+                      <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />
+                    </span>
+                    <RowText
+                      title={<span className="text-brand-ink">{token.name}</span>}
+                      tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
                     />
-                  ) : (
-                    <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} />
-                  )}
-                </span>
-                <RowText
-                  title={<span className="text-brand-ink">{token.name}</span>}
-                  tag={TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
-                  line={token.disposition ? <span>{dispositionWord(token.disposition)}</span> : undefined}
-                />
-              </button>
-              {/*
-                No initiative is shown here on purpose. A token keeps its last
-                rolled value, but adding it to the order no longer carries that
-                value in — a combatant joins as "—" and takes its place when
-                something rolls. Advertising the old number on the button that
-                adds it promised something the tracker would not deliver.
-              */}
-            </div>
+                  </button>
+                  {/* No initiative is shown here on purpose: a combatant joins as "—" and takes its place when something rolls. */}
+                </div>
+              ))}
+            </RowGroup>
           ))
         )}
+      </div>
       </div>
     </Modal>
   );

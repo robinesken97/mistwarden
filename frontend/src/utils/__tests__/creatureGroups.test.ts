@@ -34,11 +34,11 @@ describe('groupCreatures', () => {
     expect(groupCreatures<C>([], read)).toEqual([]);
   });
 
-  it('files an object, or a creature with no disposition, as Indifferent', () => {
-    const groups = groupCreatures<C>([{ name: 'Crate', type: 'object', disposition: null }, { name: 'Stranger', type: 'npc' }], read);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].label).toBe('Indifferent');
-    expect(groups[0].items.map((i) => i.name)).toEqual(['Crate', 'Stranger']);
+  it('gives an object a group of its own, last, and files a creature with no disposition as Indifferent', () => {
+    const groups = groupCreatures<C>([{ name: 'Crate', type: 'object', disposition: null }, { name: 'Stranger', type: 'npc' }, { name: 'Ogre', type: 'npc', disposition: 'hostile' }], read);
+    expect(groups.map((g) => g.label)).toEqual(['Indifferent', 'Hostile', 'Objects']);
+    expect(groups[0].items.map((i) => i.name)).toEqual(['Stranger']);
+    expect(groups[2].items.map((i) => i.name)).toEqual(['Crate']);
   });
 
   it('keeps every item once and does not change the input', () => {
