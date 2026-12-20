@@ -2,7 +2,7 @@
 /** SRD 5.1, Sneak Attack: only a finesse or a ranged weapon. One check for the roll menu's "Applies" and for the extras line. */
 import { describe, expect, it } from 'vitest';
 import { sheetDerivedAttacks } from '../sheetAttacks';
-import { canSneakAttack } from '../rules/effects';
+import { canSneakAttack, sneakWeaponOf } from '../rules/effects';
 import { appliesOnTarget, targetContext, type ContextToken } from '../rules/targetContext';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -24,6 +24,20 @@ describe('canSneakAttack', () => {
 
   it('reads a library row\'s capitalised property', () => {
     expect(canSneakAttack({ range: 5, properties: ['Finesse', 'Light'] })).toBe(true);
+  });
+});
+
+describe('sneakWeaponOf (the roll menu)', () => {
+  it('a stored row with no properties and no long range tells nothing, so the menu rules nothing out', () => {
+    expect(sneakWeaponOf({ range: 5, properties: [] }, false)).toBeUndefined();
+    expect(sneakWeaponOf({ range: 5 }, false)).toBeUndefined();
+  });
+
+  it('a stored row that lists properties, or a long range, or a worked-out row, is read', () => {
+    expect(sneakWeaponOf({ range: 5, properties: ['light'] }, false)).toBe(false);
+    expect(sneakWeaponOf({ range: 5, properties: ['finesse'] }, false)).toBe(true);
+    expect(sneakWeaponOf({ range: 80 }, false)).toBe(true);
+    expect(sneakWeaponOf({ range: 5, properties: [] }, true)).toBe(false);
   });
 });
 
