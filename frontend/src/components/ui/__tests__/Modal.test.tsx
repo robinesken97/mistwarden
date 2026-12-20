@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import Modal from '../Modal';
 import { Sparkles } from 'lucide-react';
 
@@ -97,6 +97,17 @@ describe('Modal on a phone', () => {
       'sm:not-in-data-[narrow]:justify-end', 'sm:not-in-data-[narrow]:*:grow-0', 'sm:not-in-data-[narrow]:*:basis-auto', 'sm:not-in-data-[narrow]:*:min-w-24',
       'sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row',
     ]));
+  });
+
+  it('has as much air over the footer buttons as the card has under them: 16 px, 24 from sm up (a panel of its own pads 16 on every side)', () => {
+    const { dialog, footer } = show();
+    expect(classes(footer)).toEqual(expect.arrayContaining(['pt-u16', 'sm:pt-u24']));
+    // The card's bottom padding is the same pair.
+    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
+    cleanup();
+    const custom = show({ panelClassName: 'p-u16 border-ink/10 bg-surface' });
+    expect(classes(custom.footer)).toContain('pt-u16');
+    expect(classes(custom.footer)).not.toContain('sm:pt-u24');
   });
 
   it('marks the narrow sizes (sm, md), whose footer buttons fill the row at every screen size, and no wide one', () => {

@@ -11,6 +11,10 @@
  * whole; its refusal is shown and the draft stays. Cancel, the X and Escape drop the draft. Only "full" and "room again" are
  * worked out here; an option whose prerequisite is another option of the same list (none of the SRD's) stays off until that one is saved.
  *
+ * The count is the closing button's: off it reads "1 of 3 chosen", complete it is "Done" in the primary colour (Robin 20.12.), so no line over the
+ * list carries the number. What else the picker has to say stands where it belongs: "Remove one to choose another." and "Name the humanoids to finish." in a
+ * line under the search field (only while they apply), a replace's notes directly under the sub-header of the group they explain, a refusal over the footer.
+ *
  * Where the server offers a swap (`swapOpen`: Eldritch Invocations on a warlock level) the count has a Replace one button, pressed
  * while it is on: the known options stand first, each to Replace (the one going out struck through, Keep takes that back), the
  * others under them for its replacement. Done sends it as `swap`, which the server allows once per class level.
@@ -19,7 +23,7 @@
  * as a second step of the same draft: one Cancel, one request. LearnPicker is that step alone, for an option picked before.
  */
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Hint } from '@/components/ui/Block';
@@ -28,7 +32,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { ChoiceGlyph, choiceDisc } from '@/components/campaign/OptionIcon';
 import type { ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
-import { PickerDialog, SpellPicker, type PickerToggles } from './LibraryPicker';
+import { PickerDialog, SpellPicker } from './LibraryPicker';
 
 /** From this many options the search field is drawn (rules §4: a search from about 8). */
 const SEARCH_FROM = 8;
@@ -46,32 +50,7 @@ export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
   return parts;
 }
 
-/** What stands beside a picker's list: the count, what there is to say beyond it, the server's refusal, the Replace one button. */
-export interface PickerHint {
-  /** For the line that says why a button is off. */
-  id: string;
-  picked: number;
-  count: number;
-  /** Beyond the count: how to make room, or the step of a swap. */
-  note?: string;
-  /** In a swap the note stands alone, without the count. */
-  swapping: boolean;
-  problem?: string;
-  button?: ReactNode;
-}
-/** Where the hint's parts stand (looks under review, dev pages only: pages/dev/pickerHints.tsx). */
-export type HintLook = (hint: PickerHint) => Pick<PickerToggles, 'summary' | 'lead' | 'foot' | 'beside'>;
-
 const FULL = 'Remove one to choose another.';
-export const chosenLine = (h: Pick<PickerHint, 'picked' | 'count'>) => `${h.picked} of ${h.count} chosen`;
-/** The line as one: "2 of 3 chosen", "3 of 3 chosen. Remove one to choose another.", "Choose one to replace.". */
-export const hintLine = (h: PickerHint) => (h.swapping ? h.note! : h.note ? `${chosenLine(h)}. ${h.note}` : chosenLine(h));
-
-/** The app's look: the line under the search field, the button at its right keeping its own width. */
-const lineLook: HintLook = (h) => {
-  const line = <Hint id={h.id} className="lining-nums">{hintLine(h)}</Hint>;
-  return { summary: h.button ? <div className="flex items-center justify-between gap-3">{line}<div className="shrink-0">{h.button}</div></div> : line };
-};
 
 /** Saves a draft's changes: one request at a time, the dialog closed once it is written, the server's refusal kept until the next press. */
 function useSave(change: Change, onClose: () => void) {
@@ -113,13 +92,13 @@ const spellChanges = (draft: SpellDraft, saved: readonly string[], of: { feature
 ];
 
 /** The shared spell picker over the campaign's library, up to the level the server gives (0: cantrips only) and on the list it names (any where none), over a draft. */
-function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone, look = lineLook }: {
+function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone }: {
   choice: ChoiceView; option: string; name: string;
   learn: NonNullable<ChoiceOptionView['learn']>;
   /** The spells the sheet has from this option. */
   saved: readonly string[];
   draft: SpellDraft; onDraft: (draft: SpellDraft) => void;
-  campaignId: string | null; busy: boolean; problem?: string; onClose: () => void; onDone: () => void; look?: HintLook;
+  campaignId: string | null; busy: boolean; problem?: string; onClose: () => void; onDone: () => void;
 }) {
   const countId = useId();
   const chosen = new Set([...saved.map(low).filter((n) => !draft.out.has(n)), ...draft.in.keys()]);
@@ -158,21 +137,21 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
         // Off while picks are open; SpellPicker turns it on where the whole library has nothing left to choose.
         complete: full && (chosen.size <= learn.count || !draft.in.size),
         countId,
-        ...look({ id: countId, picked: chosen.size, count: learn.count, swapping: false, problem, ...(full && { note: FULL }) }),
+        count: { picked: chosen.size, of: learn.count },
+        summary: full ? <Hint id={countId} className="lining-nums">{FULL}</Hint> : undefined,
       }}
     />
   );
 }
 
 /** The spells of an option picked before (its row on the sheet). */
-export function LearnPicker({ choice, option, campaignId, change, onClose, look }: {
+export function LearnPicker({ choice, option, campaignId, change, onClose }: {
   choice: ChoiceView;
   /** The picked option (its id) whose spells these are. */
   option: string;
   campaignId: string | null;
   change: Change;
   onClose: () => void;
-  look?: HintLook;
 }) {
   const [draft, setDraft] = useState(NO_SPELLS);
   const { busy, problem, save, clear } = useSave(change, onClose);
@@ -181,7 +160,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose, look 
   if (!pick || !learn) return null;
   return (
     <SpellStep choice={choice} option={option} name={pick.name} learn={learn} saved={learn.spells} draft={draft} onDraft={(d) => { clear(); setDraft(d); }}
-      campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} look={look}
+      campaignId={campaignId} busy={busy} problem={problem} onClose={onClose}
       onDone={() => void save(spellChanges(draft, learn.spells, { feature: choice.feature, option: pick.name }))} />
   );
 }
@@ -191,7 +170,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose, look 
 /** Options going out and coming in (ids), and the swap being made (null: none; `out` first, then `in`). An option both out and in is a picked one whose text is written anew. */
 interface Draft { out: ReadonlySet<string>; in: ReadonlySet<string>; swap: { out?: string; in?: string } | null }
 
-export function ChoicePicker({ choice, change, campaignId, onClose, replacing = false, look = lineLook }: {
+export function ChoicePicker({ choice, change, campaignId, onClose, replacing = false }: {
   choice: ChoiceView;
   change: Change;
   /** Whose library the spells of an option come from (null: the instance's). */
@@ -199,7 +178,6 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   onClose: () => void;
   /** Opens with Replace one on, where the choice offers a swap (the dev page's picture of it). */
   replacing?: boolean;
-  look?: HintLook;
 }) {
   const countId = useId();
   const textId = useId();
@@ -253,7 +231,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   if (lesson) {
     return (
       <SpellStep key={lesson.id} choice={choice} option={lesson.id} name={nameOf(lesson.id)} learn={lesson.learn} saved={[]} draft={spells[lesson.id] ?? NO_SPELLS}
-        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} look={look} />
+        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} />
     );
   }
 
@@ -283,17 +261,16 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
     return { ...row, ...(swap && { group: 'Others' }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (unmet || off)), ...(!chosen.has(id) && off && !unmet && { describedBy: countId }) };
   }).sort((a, b) => Number(known.includes(b.id)) - Number(known.includes(a.id)) || a.name.localeCompare(b.name));
 
-  // A swap ready to go names both options: their rows may be a screen apart.
-  const note = swap
-    ? swap.in ? `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` : swap.out ? 'Choose its replacement.' : 'Choose one to replace.'
-    // A text still missing is what keeps Done off: the line says so before it says how to make room.
+  // A replace's notes belong to the group they explain: the one to replace under "Chosen", the replacement under "Others" (the known options stand first),
+  // and a swap ready to go names both options, as their rows may be a screen apart.
+  const groupNote = swap
+    ? swap.in ? { group: 'Chosen', text: `Replacing ${nameOf(swap.out!)} with ${nameOf(swap.in)}.` }
+      : swap.out ? { group: 'Others', text: 'Choose its replacement.' } : { group: 'Chosen', text: 'Choose one to replace.' }
+    : undefined;
+  // Outside a replace: a text still missing is what keeps Done off, so the line says so before it says how to make room.
+  const note = swap ? undefined
     : untold ? `Name the ${nameOf(asking.find((id) => !textOf(id).trim())!).toLowerCase()} to finish.`
     : full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
-  const { summary, ...look2 } = look({
-    id: countId, picked: chosen.size, count: choice.count, note, swapping: !!swap, problem,
-    // Pressed again it leaves the swap; the rest of the draft stays.
-    button: (choice.swapOpen || swap) && <Button type="button" variant="soft" aria-pressed={!!swap} className={swap ? 'bg-fill-on!' : undefined} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}>Replace one</Button>,
-  });
   return (
     <PickerDialog
       title={choice.name}
@@ -319,12 +296,16 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
         problem,
         busy,
         complete,
-        countId: untold ? textId : countId,
+        countId: untold ? `${countId} ${textId}` : countId,
+        // No count in a replace: its Done is off while the swap is open, and "3 of 3 chosen" on a grey button would read as done.
+        count: swap ? undefined : { picked: chosen.size, of: choice.count },
         noSearch: rows.length < SEARCH_FROM,
-        ...look2,
+        // Pressed again it leaves the swap; the rest of the draft stays.
+        beside: (choice.swapOpen || swap) && <Button type="button" variant="soft" aria-pressed={!!swap} className={swap ? 'bg-fill-on!' : undefined} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}>Replace one</Button>,
+        groupNote: groupNote && { ...groupNote, id: countId },
         summary: (
           <>
-            {summary}
+            {note && <Hint id={countId} className="lining-nums">{note}</Hint>}
             {asking.length > 0 && (
               <div id={textId} className="mt-3 flex flex-col gap-6">
                 {asking.map((id) => (

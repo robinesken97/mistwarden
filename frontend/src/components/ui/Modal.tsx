@@ -126,6 +126,22 @@ export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
  */
 export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
 
+/**
+ * The air over a dialog's footer buttons equals the card's padding under them (16 px, 24 from sm; Robin 20.12.): the footer's own top padding. A custom
+ * panel (panelClassName) pads 16 on every side. A line that stands directly over the buttons (a refusal, what a pick did) is closer: 12 px of ink, so it
+ * takes that much back from the footer's air with this negative margin.
+ */
+export const OVER_FOOTER = '-mb-u4 sm:-mb-u12 empty:mb-0';
+
+/**
+ * A scroll area that reaches the card's right edge while its content stays where it is: the bar stands in the card's free margin, never on the
+ * trailing controls (Robin 20.12.: it lay on the Choose buttons). The margin and the padding are the card's own (16 px, 24 from sm); a hairline
+ * that must stay on the text line belongs to the area's parent.
+ */
+export const SCROLL_TO_EDGE = '-mr-u16 pr-u16 sm:-mr-u24 sm:pr-u24';
+/** The same for a card that pads 16 px at every width (a prompt card, a token card, the area card). */
+export const SCROLL_TO_EDGE_CARD = '-mr-u16 pr-u16';
+
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
@@ -333,7 +349,7 @@ export default function Modal({
               {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-u16 shrink-0')}>{footer}</div>}
+              {footer && <div className={cn(DIALOG_ACTIONS, panelClassName ? 'pt-u16' : 'pt-u16 sm:pt-u24', 'shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

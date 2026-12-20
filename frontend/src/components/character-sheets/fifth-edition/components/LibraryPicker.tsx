@@ -22,10 +22,10 @@
  * has no `onDone` and so only Cancel.
  */
 
-import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Children, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Package, Search, Sparkles, type LucideIcon } from 'lucide-react';
-import Modal from '@/components/ui/Modal';
+import Modal, { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -87,23 +87,27 @@ export type PickReply = string | { refused: string };
 export interface PickerToggles {
   /** Takes a chosen row back (its check is the button, filled as the Choose beside it, so every row keeps the same air around its hairlines). Nothing is saved by a press: Done sends the whole draft. */
   onUnpick: (id: string) => void;
-  /** Under the search field: the count ("2 of 3 chosen"), or a question a pick needs. */
+  /** Under the search field: a line that says what keeps a choice from going on ("Remove one to choose another."), or a question a pick needs. */
   summary?: React.ReactNode;
   /** The server's refusal, in the status line in place of what the last pick said. */
   problem?: string;
   /** A short list (up to 8 options) needs no search field. */
   noSearch?: boolean;
-  /** The choice has a target number: false while a pick is open (the closing button is off, described by `countId`), true once it is complete or nothing is left to choose (the button is primary). Left out: no number, the button stays as it is. */
+  /** The choice has a target number: false while a pick is open (the closing button is off), true once it is complete or nothing is left to choose (the button is primary). Left out: no number, the button stays as it is. */
   complete?: boolean;
-  /** The id of the count line, the off closing button's description (as the Choose buttons' since #453). */
+  /** The id of the line that says why the Choose buttons or the closing button are off (the buttons' accessible description). */
   countId?: string;
+  /**
+   * The choice's count. While it is not met the closing button is off and reads "1 of 3 chosen" (Robin 20.12.: no line of its own for the number); met,
+   * or left out (a replace, a choice with nothing to count), it reads "Done".
+   */
+  count?: { picked: number; of: number };
   /** The draft is being saved: no way out until the server has answered. */
   busy?: boolean;
-  /** Looks under review (dev pages only): a part left of the filters, and a line over the footer's buttons, which then shows the refusal too. */
-  lead?: React.ReactNode;
-  foot?: React.ReactNode;
-  /** Looks under review: a button on the search field's row, at its right (the hit count gives way to it on a phone). */
+  /** A button on the search field's row, at its right (Replace one); on a list without a search field, a row of its own at the right. */
   beside?: React.ReactNode;
+  /** A line directly under one group's sub-header that explains the whole group (Replace: "Choose one to replace."); it carries the id the Choose buttons it holds back are described by. */
+  groupNote?: { group: string; text: string; id: string };
 }
 
 interface PickerProps<T> {
@@ -368,6 +372,13 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
     observer?.observe(scroller);
     return () => { window.removeEventListener('resize', fit); observer?.disconnect(); };
   }, [whole, height, rows.length]);
+  // A choice with a target number: the closing button is off until it is complete and says how far the count is, "1 of 3 chosen" (Robin 20.12.); a met count (the
+  // choice is held back by something else) and a replace read "Done", off.
+  const off = toggles?.complete === false;
+  const count = toggles?.count;
+  const label = off && count && count.picked !== count.of ? `${count.picked} of ${count.of} chosen` : 'Done';
+  const reasonId = useId();
+  const reason = off && count && count.picked !== count.of ? (count.picked < count.of ? `Choose ${count.of - count.picked} more to finish.` : `Remove ${count.picked - count.of} to finish.`) : '';
   return (
     // Over the editor, which may itself be a dialog; Escape closes this one only.
     <Modal
@@ -381,7 +392,9 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       footer={<>
         <Button type="button" variant="soft" disabled={toggles?.busy} onClick={onClose}>Cancel</Button>
         {/* A choice with a target number: off until it is complete, then the primary button, as it is where there is no number. */}
-        {onDone && <Button type="button" variant={toggles?.complete === false ? 'soft' : 'soft-accent'} disabled={toggles?.complete === false} loading={toggles?.busy} aria-describedby={toggles?.complete === false ? toggles.countId : undefined} onClick={onDone}>Done</Button>}
+        {onDone && <Button type="button" variant={off ? 'soft' : 'soft-accent'} disabled={off} loading={toggles?.busy} aria-describedby={off ? [reason && reasonId, toggles?.countId].filter(Boolean).join(' ') || undefined : undefined}
+          // Off, its words stay readable (muted ink, 6.3:1), not the half-faded ink of any other off button.
+          className={off ? 'disabled:opacity-100 disabled:text-ink-muted' : undefined} onClick={onDone}>{label}</Button>}
       </>}
     >
       {campaignId !== undefined && <RefreshLibraryLists campaignId={campaignId} />}
@@ -395,20 +408,25 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           {/* One group says its own count: the hit count is left out then, so no number stands twice. */}
           {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className={cn('text-sm whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]', !!toggles?.beside && 'max-sm:hidden')}>{hits(found, what)}</span>}
         </label>{toggles?.beside && <div className="shrink-0">{toggles.beside}</div>}</div>}
+        {/* No search field: the lone button has a row of its own, at the right. */}
+        {toggles?.noSearch && toggles.beside && <div className="flex justify-end">{toggles.beside}</div>}
         {toggles?.summary}
         {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
-        {toggles?.lead}
         {/* Under a hint line the filter's fill (open, 44 px) stands 12 px from it, so it never runs into the words (rules §3, the pending ghost select under a label: 12 to the fill). Otherwise the Library's row: the words 4 px of box from the field. */}
         {filterList.length > 0 && <div className={cn('-mb-2', !toggles?.summary && '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto border-y border-ink/12">
+      {/* The hairlines stand on the text line (this box); the scroll area inside reaches the card's edge, so the bar is in the margin and not on the Choose buttons. */}
+      <div className="flex min-h-0 flex-1 flex-col border-y border-ink/12">
+      <div ref={scrollRef} className={cn('relative min-h-0 flex-1 overflow-y-auto', SCROLL_TO_EDGE)}>
       <div ref={listRef} className="flow-root">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
         {query.isError && <p className="py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${what}.`}</p>}
         {!query.isLoading && !query.isError && rows.length === 0 && (
           <p className="py-6 text-sm text-ink-muted">{total === 0 ? `The library has no ${what} yet.` : `No ${what} match.`}</p>
         )}
-        {byGroup.map(({ group, rows: list }, g, groups) => (
+        {byGroup.map(({ group, rows: list }, g, groups) => {
+          const note = group !== undefined && toggles?.groupNote?.group === group ? toggles.groupNote.text : undefined;
+          return (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
           <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0 last:pb-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
             {group && (
@@ -419,8 +437,10 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                 // The first group, under the filter row or not: the group break's 16 of ink under the list's hairline.
                 'mt-(--grp-line)',
                 // A filled first row (the chosen one) starts at its frame, which is its ink: the whole 16 px, not the 4 that its own air completes.
-                !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
+                note ? 'mb-3' : !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
             )}
+            {/* A note on the whole group: 12 px of ink under the sub-header's words (describing text under its title), then the sub-header's 16 to the first row. */}
+            {note && <Hint id={toggles!.groupNote!.id} className="mb-[calc(var(--sub-gap)-var(--row-air))] lining-nums">{note}</Hint>}
             {/* No hairline over the first row, under a sub-header or not (ROWS). */}
             <ul className="[&>li:first-child]:border-t-0">
               {list.map((r, i) => {
@@ -460,15 +480,18 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
               })}
             </ul>
           </section>
-        ))}
+          );
+        })}
         {rows.length > SHOWN_MAX && (
           <p className="py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}
       </div>
       </div>
-      {/* A refusal or what was done: 16 px of ink under the list's hairline, 16 over the footer (Modal's own); empty it takes no room, so the hairline is 16 over Done like any dialog's body. */}
-      <Hint role="status" className="mt-4 shrink-0 text-success-ink! empty:mt-0">{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
-      {toggles?.foot !== undefined ? toggles.foot : <Hint role="alert" className="mt-4 shrink-0 text-danger-ink! empty:mt-0">{refusal}</Hint>}
+      </div>
+      {/* A refusal or what was done: 16 px of ink under the list's hairline, 12 over the footer's buttons (OVER_FOOTER); empty it takes no room, so the hairline is as far over Done as the card's padding under it, like any dialog's body. */}
+      <Hint role="status" className={cn('mt-4 shrink-0 text-success-ink! empty:mt-0', OVER_FOOTER)}>{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
+      <Hint role="alert" className={cn('mt-4 shrink-0 text-danger-ink! empty:mt-0', OVER_FOOTER)}>{refusal}</Hint>
+      {reason && <span id={reasonId} className="sr-only">{reason}</span>}
       </div>
     </Modal>
   );

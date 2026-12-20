@@ -9,7 +9,7 @@ import { CampaignRole, type CharacterSummary, type Campaign } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import api from '@/services/api';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
-import { Button, Modal } from '@/components/ui';
+import { Button, Modal, SCROLL_TO_EDGE } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import RadioRow, { RadioList } from './RadioRow';
@@ -137,7 +137,7 @@ export default function AssignCharacterModal({
       }
     >
       {/* The body scrolls between the head and the buttons, and fades where there is more; 12 px of room each side for a row's fill (RadioList), 4 above and below so the trimmed first line keeps its tops. */}
-      <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
       <RowGroup
         title="Character"
         note={currentCampaign && <><strong className="text-spirit-ink">Currently assigned to:</strong> {currentCampaign.name}</>}

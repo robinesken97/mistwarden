@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (picker footer, count in Done, scrollbar)
+- A dialog's footer buttons have as much air over them as the card has under them (16 px, 24 from sm up); a refusal line over them keeps 12 px of ink to the buttons.
+- The count of a choice picker is the closing button's: while a pick is open it is off and reads "1 of 3 chosen" (muted, readable, with a screen-reader reason), complete it reads "Done" in the primary colour. The count line under the search field is gone; "Remove one to choose another." and "Name the humanoids to finish." stand there only while they apply, a Replace's notes directly under their group's sub-header, "Replace one" beside the search field.
+- The scroll area of the pickers, dialog bodies, the prompt cards' target list, the token card and the area card reaches the card's edge while its content stays put, so the scrollbar stands in the margin and no longer lies on the Choose buttons. Hairlines stay on the text line.
+- "Later" on the GM's saves card has the same fill as on the result card. The saved-roll name field's example is "Random weather".
+- Removed the draft looks of the hint lines (`/dev/choices?hint=`).
+
 ### Fixed (advantage mark)
 - The mode arrow reads the d20 term of a roll: `2d20kh1+1d4` (Bless) shows it in the log as on the card, `2d20dl1` counts as advantage and `2d20dh1` as disadvantage, and only the d20 is marked kept.
 

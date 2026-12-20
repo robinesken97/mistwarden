@@ -25,7 +25,8 @@ const INVOCATIONS = 'class:warlock:eldritch invocations';
 const PACT = 'class:warlock:pact boon';
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => fireEvent.click(button(name));
-const done = () => button('Done');
+/** The closing button: "Done", or off it reads how far the count is ("2 of 3 chosen"). */
+const done = () => screen.getByRole('button', { name: /^(Done|\d+ of \d+ chosen)$/ });
 const withClient = (node: React.ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>;
 
 type Server = ReturnType<typeof choiceServer>;
@@ -54,7 +55,8 @@ describe('Done of a choice', () => {
     render(<Harness />);
     press('Open');
     expect(done()).toBeDisabled();
-    expect(done()).toHaveAccessibleDescription('2 of 3 chosen');
+    expect(done()).toHaveAccessibleName('2 of 3 chosen');
+    expect(done()).toHaveAccessibleDescription('Choose 1 more to finish.');
     expect(done()).toHaveClass('bg-fill');
     press('Choose Beast Speech');
     expect(done()).toBeEnabled();
@@ -112,7 +114,7 @@ describe('Cancel, the X and Escape', () => {
     expect(send).not.toHaveBeenCalled();
     press('Open');
     expect(button('Take back Agonizing Blast')).toBeInTheDocument();
-    expect(screen.getByText('2 of 3 chosen')).toBeInTheDocument();
+    expect(button('2 of 3 chosen')).toBeDisabled();
   });
 });
 
@@ -150,8 +152,9 @@ describe('saving the draft', () => {
     press('Done');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.'));
     // The list read again: the other device's pick beside the draft's.
-    expect(screen.getByText('4 of 3 chosen. Remove one to choose another.')).toBeInTheDocument();
-    expect(button('Done')).toBeDisabled();
+    expect(screen.getByText('Remove one to choose another.')).toBeInTheDocument();
+    expect(button('4 of 3 chosen')).toBeDisabled();
+    expect(done()).toHaveAccessibleDescription(/^Remove 1 to finish\./);
     press('Take back Beast Speech');
     press('Done');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -231,7 +234,8 @@ describe('an option that teaches spells (Pact of the Tome), chosen in one draft'
     await toSpells();
     expect(send).not.toHaveBeenCalled();
     expect(done()).toBeDisabled();
-    expect(done()).toHaveAccessibleDescription('0 of 3 chosen');
+    expect(done()).toHaveAccessibleName('0 of 3 chosen');
+    expect(done()).toHaveAccessibleDescription('Choose 3 more to finish.');
     for (const name of ['Light', 'Mage Hand', 'Sacred Flame']) choose(name);
     press('Done');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -280,7 +284,8 @@ describe('an option that teaches spells (Pact of the Tome), chosen in one draft'
     press('Open');
     await screen.findAllByRole('button', { name: /^Choose Light/ });
     expect(done()).toBeDisabled();
-    expect(done()).toHaveAccessibleDescription('1 of 3 chosen');
+    expect(done()).toHaveAccessibleName('1 of 3 chosen');
+    expect(done()).toHaveAccessibleDescription('Choose 2 more to finish.');
     choose('Light');
     choose('Mage Hand');
     expect(done()).toHaveClass('bg-accent');
