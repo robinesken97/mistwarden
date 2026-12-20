@@ -10,13 +10,14 @@
 // ============================================
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Copy, X } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_ACTIONS } from '@/components/ui/Modal';
+import TitleTile from '@/components/ui/TitleTile';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
 import { MAP_LIMITS } from '@/constants/mapLimits';
@@ -100,7 +101,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           data-narrow=""
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
+            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface p-4 shadow-2xl',
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
           )}
         >
@@ -122,17 +123,12 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             </div>
           )}
           <form onSubmit={(e) => { void submit(e); }} className="contents">
-            <div className="-mt-3 -mr-3 flex items-center gap-2">
+            {/* 24 px of ink from the tile to the first label: the dialog's 8 px gap and 16 more. */}
+            <div className="mb-u16 flex min-h-10 items-center gap-u12">
+              <TitleTile icon={Copy} />
               <h2 id={titleId} className="min-w-0 flex-1 font-heading text-lg leading-6 font-bold text-brand-ink">{TEXT[kind].title}</h2>
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                aria-label="Close"
-                title="Close"
-                className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
+              <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
+                <X className="size-[1.125rem]" aria-hidden="true" />
               </button>
             </div>
             <BlockStack>

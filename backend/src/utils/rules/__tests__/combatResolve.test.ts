@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -96,5 +96,17 @@ describe('keptD20', () => {
   it('reads the kept d20 of a roll with advantage, null without a d20', () => {
     expect(keptD20({ rolls: [{ type: 'dice', sides: 20, results: [4, 17], kept: [17] }, { type: 'modifier' }] })).toBe(17);
     expect(keptD20({ rolls: [{ type: 'dice', sides: 6, results: [3], kept: [3] }] })).toBeNull();
+  });
+});
+
+describe('d20Mode', () => {
+  const d20 = (modifier?: 'kh' | 'kl' | 'dl', count = 2, modifierCount = 1) => ({ rolls: [{ type: 'dice', sides: 20, count, modifier, modifierCount }, { type: 'modifier' }] });
+  it('names advantage and disadvantage, nothing for a plain or another roll', () => {
+    expect(d20Mode(d20('kh'))).toBe('advantage');
+    expect(d20Mode(d20('kl'))).toBe('disadvantage');
+    expect(d20Mode(d20(undefined, 1, undefined))).toBeNull();
+    expect(d20Mode(d20('kh', 3, 2))).toBeNull();
+    expect(d20Mode({ rolls: [{ type: 'dice', sides: 6, count: 2, modifier: 'kh', modifierCount: 1 }] })).toBeNull();
+    expect(d20Mode(null)).toBeNull();
   });
 });

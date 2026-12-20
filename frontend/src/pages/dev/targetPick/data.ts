@@ -13,7 +13,6 @@ import { TokenDisposition, TokenLayer, TokenType, type DiceRolledEvent, type Tok
 import { rollDice } from '@/utils/dice-parser';
 import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
-import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { damageAfterDefenses, statBlockDefenses } from '@/utils/rules/effects/res';
 import { calcGridDistance } from '@/utils/geometry';
 import { tokensInArea, areaPath } from '@/components/campaign/map/aoeGeometry';
@@ -182,20 +181,6 @@ const FACES: Record<SpellKey, Record<string, number>> = {
 
 const WAITING: Record<SpellKey, string[]> = { fireball: [], hold: [], meteor: [], delayed: [] };
 
-/**
- * What a target's save bonus is made of, for the row's breakdown (Robin 18.12., 04). The server sends no parts for a save (its roll
- * carries the sum only), so: a sheet's terms as fifthEditionSaveBreakdown names them (the fixture's, Tamsin's DEX +3 made of
- * her ability, her cloak and Bless), a stat block's one line.
- */
-export function saveTerms(spell: SpellKey, id: string): BreakdownTerm[] {
-  const s = SPELLS[spell];
-  const word = s.ability === 'dex' ? 'DEX' : 'WIS';
-  // Tamsin: DEX 8 (-1), proficient in DEX saves (+2), a Cloak of Protection (+1 to saves) and Bless (its 1d4 came up 1): +3, as FACTS has it.
-  if (spell === 'fireball' && id === 'tamsin') return [{ label: 'DEX modifier', amount: -1 }, { label: 'Proficiency', amount: 2 }, { label: 'Cloak of Protection', amount: 1 }, { label: 'Bless (1d4)', amount: 1 }];
-  const bonus = s.ability === 'dex' ? FACTS[id].dexBonus : FACTS[id].wisBonus;
-  return tokenById(id).characterId ? [{ label: `${word} modifier`, amount: bonus }] : [{ label: `${word} save`, amount: bonus }];
-}
-
 /** `waiting`: who has not rolled yet at stage `rolled` (step 4), by creature id. */
 export function buildEvent(spell: SpellKey, stage: CombatEventStage, waiting: readonly string[] = WAITING[spell]): CombatEvent {
   const s = SPELLS[spell];
@@ -279,5 +264,3 @@ export function sentTo(event: CombatEvent, viewer: Viewer, flags: TableFlags = {
   const against = event.against?.kind === 'dc' ? { kind: 'dc' as const, ability: event.against.ability, ...((own || flags.playersSeeTargetNumbers) && { dc: event.against.dc }) } : event.against;
   return { ...event, against, targets };
 }
-
-export const sumDamage = (event: CombatEvent) => event.targets.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);

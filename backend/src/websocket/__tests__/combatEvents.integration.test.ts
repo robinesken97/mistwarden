@@ -151,6 +151,7 @@ describe('a player\'s attack', () => {
     const gm = last('gm', id) as CombatEvent;
     expect(gm.targets[0]).toMatchObject({ ac: 87, outcome: 'hit', damage: { amount: 10, applied: false, defenses: ['resistance'] } });
     expect(gm.roll).toMatchObject({ total: 110 });
+    expect(gm.roll).not.toHaveProperty('mode');
     const alice = last('alice', id)!;
     expect(alice.targets[0]).toMatchObject({ outcome: 'hit', damage: { applied: false } });
     expect(alice.targets[0].ac).toBeUndefined();
@@ -170,6 +171,17 @@ describe('a player\'s attack', () => {
     }
     expect(JSON.stringify(heard.gm)).toMatch(AC_LEAK);
     expect(JSON.stringify(heard.gm)).toMatch(HIDDEN_LEAK);
+  });
+
+  it('carries the mode of a roll with advantage or disadvantage, to everyone who is sent the roll', async () => {
+    const adv = await ask('alice', 'combat.request', { ...attack, mapId, roll: { expression: '2d20kh1+109' }, weapon: { name: 'Longsword' } });
+    const dis = await ask('alice', 'combat.request', { ...attack, mapId, roll: { expression: '2d20kl1+109' } });
+    await until(() => !!last('carl', adv.eventId!)?.roll && !!last('carl', dis.eventId!)?.roll, 'both events');
+    for (const who of ['gm', 'alice', 'carl'] as const) {
+      expect(last(who, adv.eventId!)!.roll).toMatchObject({ mode: 'advantage' });
+      expect(last(who, dis.eventId!)!.roll).toMatchObject({ mode: 'disadvantage' });
+    }
+    expect(last('gm', adv.eventId!)).toMatchObject({ weapon: { name: 'Longsword' } });
   });
 
   it('is sent again after a reload while it waits for the GM, each member their own copy; once applied outside a fight, not', async () => {

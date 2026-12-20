@@ -18,6 +18,8 @@ import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketCon
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { CombatSavePrompts } from '@/components/campaign/combat/CombatPrompts';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
@@ -227,6 +229,13 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           </CharacterSheetErrorBoundary>
         </InstanceLibraryContext.Provider>
       </div>
+      {/* A save the table asks of this player's creature (a Fireball): the table page's card. A GM is sent every one and answers at the table. */}
+      {role === 'PLAYER' && socket && joined && (
+        <>
+          <TableNoticeHost />
+          <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
+        </>
+      )}
       {actions.dialogs}
     </main>
   );
