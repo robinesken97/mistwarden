@@ -876,7 +876,7 @@ export function SpellSlotStrip({ spellcasting, live }: { spellcasting: Spellcast
   if (levels.length === 0) return null;
   const open = live ? levels.find((slot) => slot.pool === stepping && !drawsPips(slot.total, slot.label)) : undefined;
   return (
-    <div data-slot-strip className="@container mb-6 pt-3">
+    <div data-slot-strip className="@container mb-6 pt-6">
       <div role="group" aria-label="Spell slots" className="flex flex-wrap gap-2">
         {levels.map((slot) => (
           <SlotChip key={slot.pool} level={slot.level} {...(slot.label ? { label: slot.label } : {})} name={slot.label ? `${slot.label} level ${slot.level}` : `Level ${slot.level}`} left={slot.left} total={slot.total}

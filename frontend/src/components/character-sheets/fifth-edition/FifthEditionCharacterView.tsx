@@ -10,7 +10,7 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
 import { AlertTriangle, Box, Check, Eye, Minus, NotebookPen, PawPrint, Pencil, Plus, Target, X } from 'lucide-react';
@@ -103,6 +103,8 @@ import { classPicture } from '@/utils/libraryRowContent';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import AbilityWord from '@/components/ui/AbilityWord';
+import type { Ability } from '@/utils/levelUp';
 import { DieIcon } from '@/components/ui/DieButton';
 import Tooltip from '@/components/ui/Tooltip';
 import { dieForExpression } from '@/utils/rollFormula';
@@ -142,8 +144,8 @@ const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
  * Points tile also has its bar (12 px under the figures); from 45 rem the bar, its 4 px and 8 px to the edge are the 24 px of air under the figures, so the row is no higher than without it.
  * A tile that opens or rolls is a button with a styled tooltip (never a native title), so a flag on it is a plain symbol: its words are in that tooltip.
  */
-/** The form's hit points beside its facts (formTop `facts`): the large figures of the wide sheet (40 px), its content centred beside the taller facts. */
-const FORM_HP = '[--vline:1.78125rem]! justify-center';
+/** The form's hit points beside its facts: the large figures of the wide sheet (40 px), its content centred beside the taller facts. */
+const FORM_HP = '[--vline:2.125rem]! justify-center';
 /** The dev variant ?stack=1 (set only by the harness): a label with its symbol over the word (sheet width in rem: 45 up to where seven or six tiles are 128 px wide, 8 px of air to the longest word), with no letter-spacing left. Written out so Tailwind finds the classes. */
 const STACK_7 = '@min-[45rem]/sheet:@max-[61rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[61rem]/sheet:flex-col @min-[45rem]/sheet:@max-[61rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[61rem]/sheet:tracking-[0em]!';
 const STACK_6 = '@min-[45rem]/sheet:@max-[50.5rem]/sheet:h-auto! @min-[45rem]/sheet:@max-[50.5rem]/sheet:flex-col @min-[45rem]/sheet:@max-[50.5rem]/sheet:[&>svg]:my-0! @min-[45rem]/sheet:@max-[50.5rem]/sheet:tracking-[0em]!';
@@ -168,8 +170,8 @@ interface FifthEditionCharacterViewProps {
    * beside it (sheetForm.ts). Without it the sheet is the character's own.
    */
   form?: SheetForm;
-  /** Dev variant (set only by the harness, ?top=tiles) of the form's page: `facts`, its hit points beside a card of its facts; `tiles`, the sheet's own tile row with the form's numbers, senses and type under it. */
-  formTop?: 'facts' | 'tiles';
+  /** Dev variant (set only by the harness, ?mark=): how the form's page marks the abilities it takes over from the form. `field`, the default: the cells on a quiet tint; `text`: only symbol, short name and score in the colour. */
+  markTaken?: 'field' | 'text';
   /**
    * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
    * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
@@ -253,6 +255,14 @@ const ABILITIES: Array<[string, string, keyof FifthEditionCharacterData['stats']
   ['CHA', 'Charisma', 'charisma'],
 ];
 
+/** "STR, DEX and CON" as inline ability words (symbol and short name), for the lines under the abilities. */
+const abilityWords = (keys: readonly Ability[]) => keys.map((key, i) => (
+  <Fragment key={key}>{i > 0 && (i === keys.length - 1 ? ' and ' : ', ')}<AbilityWord ability={key} /></Fragment>
+));
+const BODY_SCORES: readonly Ability[] = ['strength', 'dexterity', 'constitution'];
+const MIND_SCORES: readonly Ability[] = ['intelligence', 'wisdom', 'charisma'];
+const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+
 const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:bg-(--sheet-accent-bg) focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** The portrait's place: 72 by 90 px on a phone, 96 by 120 from 40 rem. */
 const PORTRAIT = 'h-22.5 w-18 shrink-0 rounded-xl border border-(--sheet-accent)/50 @min-[40rem]:h-30 @min-[40rem]:w-24';
@@ -285,7 +295,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, formTop = 'facts', castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, markTaken = 'field', castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -573,7 +583,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // ── The vital numbers ──
   const renderTiles = () => {
-    const formFacts = !!form && formTop === 'facts';
+    const formFacts = !!form;
     const con = data.stats?.constitution?.modifier ?? 0;
     const pools = (data.hitDice ?? []).map((hd, index) => {
       const die = hitDieExpression(hd, con);
@@ -630,19 +640,19 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <>
             <VitalLabel {...VITAL_SYMBOLS.hp} label="HP" className={stacked} fullWords={stackLabels} />
             <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)}>
-              <div data-tile-value className={cn(VITAL_VALUE, 'flex justify-center', formFacts && 'text-[2.5rem]!')} data-hit-points>
-                <HitPointsLine current={shown.current} max={shown.max} temporary={data.hp!.temporary} />
+              <div data-tile-value className={cn(VITAL_VALUE, 'flex justify-center', formFacts && 'text-[3rem]!')} data-hit-points>
+                <HitPointsLine current={shown.current} max={shown.max} temporary={data.hp!.temporary} restClassName={formFacts ? 'text-[2rem]' : undefined} />
               </div>
             </div>
           </>
         ),
         foot: (
           <>
-            <div className={VITAL_HP_BAR} role="presentation">
-              <div className={VITAL_HP_FILL} style={{ width: `${shown.share}%` }} />
+            <div className={cn(VITAL_HP_BAR, formFacts && 'mt-6 h-2 w-[calc(100%-2rem)] @min-[45rem]:h-2')} role="presentation">
+              <div className={cn(VITAL_HP_FILL, formFacts && 'h-2 @min-[45rem]:h-2')} style={{ width: `${shown.share}%` }} />
             </div>
             {/* The character's own hit points wait under the form's. */}
-            {form && <p data-own-hit-points className={cn('mt-4 text-sm text-ink-secondary tabular-nums', CAP)}>{own}</p>}
+            {form && <p data-own-hit-points className={cn('mt-6 text-base text-ink-secondary tabular-nums', CAP)}>{own}</p>}
           </>
         ),
       });
@@ -708,7 +718,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Darkvision is with the senses; a tile only for what most characters have.
 
     // The form's stat block says its other numbers itself (renderFormPage).
-    if (form) tiles.splice(0, tiles.length, ...tiles.filter((t) => t.hp || (!formFacts && ['ac', 'speed', 'init'].includes(t.key))));
+    if (form) tiles.splice(0, tiles.length, ...tiles.filter((t) => t.hp));
     const others = tiles.filter((t) => !t.hp);
     const spanOf = (t: (typeof tiles)[number]) => (t.hp ? 'order-first col-span-6 @min-[45rem]:order-none @min-[45rem]:col-span-2' : `${phoneSpan(others.indexOf(t), others.length)} @min-[45rem]:col-span-1`);
     const formDamage = `Damage past 0 goes to ${data.characterName || 'you'}, and the form ends.`;
@@ -864,7 +874,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderAbilities = () => data.stats && (
     <div>
       <div className="@container rounded-xl border border-(--sheet-accent)/25 bg-(--sheet-accent-bg) p-3">
-        <div className="grid grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-6">
+        <div className={cn('grid grid-cols-3 gap-y-3 @min-[34rem]:grid-cols-6', form && markTaken === 'field' ? 'gap-x-1' : 'gap-x-2')}>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
@@ -884,13 +894,17 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${proficient ? ' (proficient)' : ''}` : '';
+            // On the form's page the scores the form gives (all six in a Polymorph, STR, DEX and CON in a Wild Shape) are marked in the palette's teal (`check`):
+            // the cell on a quiet tint, or (`markTaken` text) only the symbol, the short name and the score.
+            const taken = !!form && (form.mind === 'form' || (BODY_SCORES as readonly string[]).includes(key));
+            const textMark = taken && markTaken === 'text';
             const ability = (
               <>
                 {/* The symbol, 14 px, then the short name on its capitals; the line keeps its 1.2 em. */}
-                <b className="flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em] text-(--sheet-accent)" title={fullName}>
+                <b className={cn('flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em]', textMark ? 'text-check-ink' : 'text-(--sheet-accent)')} title={fullName}>
                   <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
                 </b>
-                <span className="text-lg leading-[1.2] text-ink lining-nums tabular-nums">{stat.score} <span className="text-ink-secondary">({formatModifier(stat.modifier)})</span></span>
+                <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', textMark ? 'text-check-ink' : 'text-ink')}>{stat.score} <span className={textMark ? undefined : 'text-ink-secondary'}>({formatModifier(stat.modifier)})</span></span>
               </>
             );
             const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
@@ -905,7 +919,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </>
             );
             return (
-              <div key={key} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE)}>
+              <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE, form && markTaken === 'field' && cn('rounded-xl p-1.5', taken && 'bg-check-ink/10 ring-1 ring-inset ring-check-ink/35'))}>
                 {rolls ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
                     onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, checkWorked.terms.length > 1 ? workingsOf(checkWorked, { kind: 'check', ability: abilityKey }) : undefined)}>
@@ -927,14 +941,15 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onOwnPage && (
-        <Hint className="mt-3 text-center">AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : ', STR, DEX and CON'} rest until you revert from {held.name}.</Hint>
+        <Hint className="mt-3 text-center">While you are {withArticle(held.name)}, its AC, Speed, Initiative{held.mind === 'form' ? ' and all six abilities' : <>, {abilityWords(BODY_SCORES)}</>} count.</Hint>
       )}
-      {/* The beast's page says the reverse: the scores of the mind the form leaves to the character (Wild Shape; Polymorph leaves none). */}
-      {form && form.mind === 'own' && (
-        <Hint className="mt-3 text-center">INT, WIS and CHA are {data.characterName || 'the character'}&apos;s own.</Hint>
-      )}
-      {onRoll && (
-        <Hint className="mt-3 text-center">Click to roll. Right-click or long-press: advantage, disadvantage, breakdown.</Hint>
+      {/* The beast's page says the reverse: which scores are the form's (marked) and which the character's own (Wild Shape; Polymorph leaves none). */}
+      {form && (
+        <Hint className="mt-3 text-center">
+          {form.mind === 'own'
+            ? <>{abilityWords(BODY_SCORES)} (marked) are the {form.name}&apos;s, {abilityWords(MIND_SCORES)} are {data.characterName || 'the character'}&apos;s own.</>
+            : <>All six abilities (marked) are the {form.name}&apos;s, none are {data.characterName || 'the character'}&apos;s own.</>}
+        </Hint>
       )}
     </div>
   );
@@ -1084,7 +1099,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         abilities: renderAbilities(),
         skills: <SkillsList skills={skills} customSkills={ownSkillRows()} onRoll={onRoll ? rollCheck : undefined} />,
         initiative: formatModifier(fifthEditionInitiativeBreakdown(data, tableMods).total),
-        tiles: formTop === 'tiles',
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
           <SheetAttacksList form={{ actions, reactions }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
@@ -1097,7 +1111,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <section>
               <SheetHead icon={<ItemKindIcon kind="condition" size={20} />} end={conditionsEdit}>Conditions</SheetHead>
               <FactList>
-                <Fact label="Conditions" icon={<ItemKindIcon kind="condition" className={FACT_ICON} />} parts>{conditionLines()}</Fact>
+                {/* Under the head of the same name: no label or symbol of its own. */}
+                <Fact label="Conditions" bare parts>{conditionLines()}</Fact>
                 {exhaustionFact()}
               </FactList>
             </section>
@@ -1163,7 +1178,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderAbilities()}
       {renderDeathSaves()}
       {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. */}
-      <div className="@container">
+      {/* 24 px of ink from the tab row to what is under it: the strip's own top air, or (no strip) the grid's 16 and 8 more. */}
+      <div className={cn('@container', !(hasSpellcasting(data) && data.spellcasting) && 'mb-2')}>
         <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
         {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
       </div>

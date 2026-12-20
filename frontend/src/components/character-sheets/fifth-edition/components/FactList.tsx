@@ -33,12 +33,15 @@ export function FactList({ children, className, ...rest }: { children: ReactNode
   return <dl {...rest} data-fact-list="" className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-sm leading-5', className)}>{children}</dl>;
 }
 
-/** One fact: its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves. */
-export function Fact({ icon, label, children, parts = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean }) {
+/**
+ * One fact: its symbol and label (muted), its value (ink). `parts`: the value is a line of parts, which trim themselves.
+ * `bare`: the value has the whole row, no label or symbol shown (the label stays for a screen reader), for a row under a head of the same name.
+ */
+export function Fact({ icon, label, children, parts = false, bare = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean; bare?: boolean }) {
   return (
-    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 first:border-t-0', icon ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
-      <dt className={cn('whitespace-nowrap text-ink-muted', TRIM)}>{icon}{label}</dt>
-      <dd className={cn('min-w-0 text-ink', !parts && TRIM)}>{children}</dd>
+    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
+      <dt className={bare ? 'sr-only' : cn('whitespace-nowrap text-ink-muted', TRIM)}>{bare ? label : <>{icon}{label}</>}</dt>
+      <dd className={cn('min-w-0 text-ink', !parts && TRIM, bare && 'col-span-2')}>{children}</dd>
     </div>
   );
 }
