@@ -13,7 +13,7 @@
  *   `automation.standardActions`: `auto` marks it, `suggest` marks it unless
  *   the client says `spend: false` (the card asked the player), `manual`
  *   never does; the player marks it by hand (`economy.set`).
- * - `economy.set` changes the economy by hand (a yellow chip tapped back).
+ * - `economy.set` changes the economy by hand (a turn field tapped by hand).
  *   While the campaign's movement rule is on (utils/movementCost.ts
  *   movementRule) Dash is not taken back once the feet moved need it, and the
  *   feet moved are the GM's alone to put right.

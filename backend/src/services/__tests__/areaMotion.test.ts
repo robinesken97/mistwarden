@@ -61,9 +61,9 @@ describe('dice along a path (Spike Growth)', () => {
   it('counts the feet travelled with the centre inside, the start left out', () => {
     const outline = areaPath(area(), FRAME).outline;
     const t = tok('t', 5, 10);
-    expect(feetInside(t, { x: 5, y: 10 }, straightPath({ x: 5, y: 10 }, { x: 15, y: 10 }), outline, FRAME)).toBe(25);
-    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 11, y: 10 }], outline, FRAME)).toBe(5);
-    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 13, y: 10 }], outline, FRAME)).toBe(0);
+    expect(feetInside(t, { x: 5, y: 10 }, straightPath({ x: 5, y: 10 }, { x: 15, y: 10 }), outline, FRAME, 'footprint')).toBe(25);
+    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 11, y: 10 }], outline, FRAME, 'footprint')).toBe(5);
+    expect(feetInside(t, { x: 10, y: 10 }, [{ x: 13, y: 10 }], outline, FRAME, 'footprint')).toBe(0);
   });
 
   it('keeps no zone row for dice by their own rule', () => {
