@@ -149,13 +149,16 @@ export function movementRule(automation: unknown): 'auto' | 'manual' {
   return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
 }
 
-/** The feet a combatant may move this turn: its speed for how it moves, the same again once it has taken Dash. */
-export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
-  return speedFt * (economy.dashed ? 2 : 1);
+/** What a turn's Dashes leave on the economy: `dashed`, and how many (`dashes`, one where only the flag says so). */
+type Dashed = { dashed?: boolean; dashes?: number };
+
+/** The feet a combatant may move this turn: its speed for how it moves, and the same again for each Dash it took. */
+export function movementBudgetFt(speedFt: number, economy: Dashed): number {
+  return speedFt * (economy.dashed ? 1 + (economy.dashes ?? 1) : 1);
 }
 
 /** The feet left this turn; below 0 where the speed dropped after the move. */
-export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
+export function movementLeftFt(speedFt: number, economy: Dashed & { movementFt: number }): number {
   return movementBudgetFt(speedFt, economy) - economy.movementFt;
 }
 
@@ -171,7 +174,7 @@ export function standUpCostFt(speedFt: number): number {
  * Why the creature cannot stand up now, or null: "You can't stand up if you don't have enough movement left, or if
  * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
  */
-export function standUpRefusal(speedFt: number, economy: { dashed?: boolean; movementFt: number }): string | null {
+export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }): string | null {
   if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up.';
   const cost = standUpCostFt(speedFt);
   if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;

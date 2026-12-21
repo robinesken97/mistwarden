@@ -168,6 +168,15 @@ describe('a move on the creature\'s own turn', () => {
     expect(getState(campaignId).combatants[0].economy).toMatchObject({ dashed: true, action: true });
   });
 
+  it('gets its speed once more for each Dash, the second with the bonus action', async () => {
+    const dash = (slot: 'action' | 'bonus') => call(player, 'economy.use', { tokenId: 'brann', action: 'dash', slot });
+    expect((await dash('action')).ok).toBe(true);
+    expect((await dash('bonus')).ok).toBe(true);
+    expect(getState(campaignId).combatants[0].economy).toMatchObject({ dashed: true, dashes: 2 });
+    expect(await drop(player, 'brann', { x: 20, y: 1 })).toBe('That is 95 ft, 90 ft left this turn');
+    expect(await drop(player, 'brann', { x: 19, y: 1 })).toBeNull();
+  });
+
   it('counts difficult terrain double, and says so only where it made the cost', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 3, y: 1 }, { x: 4, y: 1 }]) } });
     expect(await drop(player, 'brann', { x: 6, y: 1 })).toBe('That is 35 ft, 30 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it');
