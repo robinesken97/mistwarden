@@ -606,14 +606,19 @@ export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: Cen
   if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame));
   if (isHexGrid(frame)) return cellTouched(outline, frame, token.position, hit);
   const { x, y } = token.position;
-  const w = Math.max(1, Math.ceil(token.size?.width ?? 1));
-  const h = Math.max(1, Math.ceil(token.size?.height ?? 1));
-  for (let dx = 0; dx < w; dx++) {
-    for (let dy = 0; dy < h; dy++) {
-      if (cellTouched(outline, frame, { x: x + dx, y: y + dy }, hit)) return true;
-    }
-  }
-  return false;
+  const ys = sideCells(y, token.size?.height);
+  return sideCells(x, token.size?.width).some((cx) => ys.some((cy) => cellTouched(outline, frame, { x: cx, y: cy }, hit)));
+}
+
+/**
+ * The squares a creature's side stands on, from `at`: its own, the fraction kept. A side of a part square (Tiny; Medium on a
+ * 10-ft map) stands in the map's squares it covers, never in one it only borders.
+ */
+function sideCells(at: number, side = 1): number[] {
+  const whole = Number.isInteger(side);
+  const from = whole ? at : Math.floor(at);
+  const count = Math.max(1, whole ? side : Math.ceil(at + side) - from);
+  return Array.from({ length: count }, (_, i) => from + i);
 }
 
 /**

@@ -783,7 +783,7 @@ describe('an area and the concentration that holds it', () => {
   afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
   beforeEach(() => { for (const s of [gm, player, other]) s.removeAllListeners('area:removed').removeAllListeners('character.updated').removeAllListeners('area:added'); });
 
-  it('erased by hand by the GM: ends the concentration and its effects, and the caster\'s other areas of the spell, each announced once', async () => {
+  it('erased by hand by the GM: the last area of the cast ends the concentration and its effects, an earlier one keeps both', async () => {
     await concentrateOn('Wall of Fire');
     const first = await wall();
     // Through the socket and placed one after the other, as the map places a cast's pieces.
@@ -791,12 +791,26 @@ describe('an area and the concentration that holds it', () => {
     const held = await holdEffect();
     const [removedOther, updatedPlayer] = [hear<Removed>(other, 'area:removed'), hear<Updated>(player, 'character.updated')];
     expect(await call(gm, 'area:remove', { mapId, areaId: first.id })).toMatchObject({ ok: true });
-    await eventually(async () => removedOther.length, (n) => n >= 2);
+    expect((await sheetOf()).concentration).toMatchObject({ spell: 'Wall of Fire' });
+    expect(await areaIds()).toEqual([second.id]);
+    expect(await prisma.activeEffect.findUnique({ where: { id: held.id } })).not.toBeNull();
+    expect(await call(gm, 'area:remove', { mapId, areaId: second.id })).toMatchObject({ ok: true });
     await eventually(sheetOf, (sheet) => sheet.concentration === null);
-    expect(await areaIds()).toEqual([]);
+    await eventually(async () => updatedPlayer.length, (n) => n >= 1);
     expect(await prisma.activeEffect.findUnique({ where: { id: held.id } })).toBeNull();
     expect(removedOther.map((r) => r.areaId).sort()).toEqual([first.id!, second.id!].sort());
     expect(updatedPlayer.at(-1)?.character).toMatchObject({ id: charId, data: { concentration: null } });
+  });
+
+  it('erasing one of two walls ends its own burning side with it, and only that one', async () => {
+    await concentrateOn('Wall of Fire');
+    const side = (anchorX: number) => wall({ kind: 'trigger', label: 'Wall of Fire (burning side)', anchorX, anchorY: 130, widthFt: 10, damage: '5d8' });
+    const [first, firstSide, second, secondSide] = [await wall(), await side(100), await wall({ anchorX: 600 }), await side(600)];
+    expect([first, firstSide, second, secondSide]).toEqual(Array(4).fill(expect.objectContaining({ ok: true })));
+    expect(await call(gm, 'area:remove', { mapId, areaId: first.id })).toMatchObject({ ok: true });
+    await eventually(areaIds, (ids) => ids.length === 2);
+    expect((await areaIds()).sort()).toEqual([second.id!, secondSide.id!].sort());
+    expect((await sheetOf()).concentration).toMatchObject({ spell: 'Wall of Fire' });
   });
 
   it('an NPC caster\'s sheet is sent to the GM only: a player gets no character.updated', async () => {

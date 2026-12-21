@@ -27,6 +27,9 @@
  *   with the pick (`fromChoice`); `learnChoiceSpell` and `forgetChoiceSpell`
  *   change one, and taking the option back takes them. Only the marked row
  *   goes: a cantrip the character knows from anything else stays.
+ * - An option the sheet lists as a feature without a stored pick (a sheet from
+ *   before the choice block) counts as picked (`sheetPicks`); reading writes
+ *   nothing, the next change stores it.
  * - `changeChoices` makes a list of changes as one, or none of them (a picker's
  *   whole draft, sent by its Done).
  *
@@ -193,6 +196,46 @@ export interface ChoiceView {
   swapOpen?: boolean;
 }
 
+/** The options of `r` the sheet's entries name: each in its own ("Fighting Style: Defense"), or in the feature's ("Favored Enemy (Beasts, Undead)"). */
+function listedOptions(sheet: Record<string, unknown>, r: Resolved): Array<{ option: string; detail?: string }> {
+  if ((r.choice.write ?? 'entry') === 'entry') {
+    const names = listedNames(sheet);
+    return r.choice.options.filter((o) => names.includes(mappingName(o.name))).map((o) => ({ option: optionId(o.name) }));
+  }
+  const known = new Set(r.choice.options.map((o) => optionId(o.name)));
+  const out: Array<{ option: string; detail?: string }> = [];
+  for (const entry of [...readFeatureEntries(sheet.featuresAndTraits), ...readFeatureEntries(sheet.features)]) {
+    if (mappingName(entry.name) !== mappingName(r.choice.name)) continue;
+    for (const part of /\(([^()]*)\)\W*$/.exec(entry.name)?.[1].split(',') ?? []) {
+      const [head, ...rest] = part.split(':');
+      const last = out[out.length - 1];
+      if (known.has(optionId(head))) out.push({ option: optionId(head), ...(rest.length && { detail: rest.join(':').trim() }) });
+      // A detail's own comma ("Humanoids: orcs, goblins").
+      else if (last?.detail) last.detail += `, ${part.trim()}`;
+    }
+  }
+  return out;
+}
+
+/**
+ * The stored picks, and one for every option the sheet lists without a pick (a sheet from before the choice block): in its
+ * group's first choice with room, else the first that offers it.
+ */
+function sheetPicks(sheet: Record<string, unknown>, all: readonly Resolved[]): ChoicePick[] {
+  const picks = readChoicePicks(sheet.choices);
+  const group = (r: Resolved) => r.choice.group ?? r.key;
+  const room = (r: Resolved) => picks.filter((p) => p.feature === r.key).length < formulaValue(r.choice.count, sheet);
+  for (const r of all) {
+    const mates = all.filter((x) => group(x) === group(r));
+    for (const { option, detail } of listedOptions(sheet, r)) {
+      if (picks.some((p) => p.option === option && mates.some((x) => x.key === p.feature))) continue;
+      const offering = mates.filter((x) => x.choice.options.some((o) => optionId(o.name) === option));
+      picks.push({ feature: (offering.find(room) ?? offering[0]).key, option, ...(detail && { detail }) });
+    }
+  }
+  return picks;
+}
+
 /** Whether the sheet knows a spell by name, as a cantrip or a spell row. */
 function knowsSpell(sheet: Record<string, unknown>, spell: string): boolean {
   const casting = rec(sheet.spellcasting);
@@ -281,7 +324,7 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
 export function sheetChoices(data: unknown, rows: readonly MappingRow[]): ChoiceView[] {
   const sheet = rec(data);
   const all = sheetChoiceFeatures(sheet, rows);
-  const picks = readChoicePicks(sheet.choices);
+  const picks = sheetPicks(sheet, all);
   return all.map((r) => viewOf(sheet, r, all, picks, rows));
 }
 
@@ -296,8 +339,30 @@ const refuse = (error: string): ChoiceResult => ({ ok: false, error: `${error}.`
 const featureList = (sheet: Record<string, unknown>): unknown[] =>
   (Array.isArray(sheet.featuresAndTraits) ? [...sheet.featuresAndTraits] : readFeatureEntries(sheet.featuresAndTraits));
 const entryName = (raw: unknown): string => (typeof raw === 'string' ? raw : typeof rec(raw).name === 'string' ? (rec(raw).name as string) : '');
+const namesOption = (raw: unknown, option: string): boolean => mappingName(entryName(raw)) === mappingName(option);
 /** A detail as written in a name: no parenthesis, so the name's own still reads. */
 const plainDetail = (detail: string): string => detail.replace(/[()]/g, '').trim();
+
+/** A further entry of a suffix choice's feature without the option taken back (listed, it would count as picked again), its other words kept. */
+function unlisted(raw: unknown, r: Resolved, removed: string): unknown {
+  const name = entryName(raw);
+  const listed = /\s*\(([^()]*)\)\W*$/.exec(name);
+  if (!listed || mappingName(name) !== mappingName(r.choice.name)) return raw;
+  const known = new Set(r.choice.options.map((o) => optionId(o.name)));
+  const parts = listed[1].split(',');
+  let itsDetail = false;
+  const kept = parts.filter((part) => {
+    const [head, ...rest] = part.split(':');
+    // The removed option's own comma goes with it ("Humanoids: orcs, goblins").
+    if (!known.has(optionId(head))) return !itsDetail;
+    const gone = optionId(head) === optionId(removed);
+    itsDetail = gone && rest.length > 0;
+    return !gone;
+  });
+  if (kept.length === parts.length) return raw;
+  const left = name.slice(0, listed.index) + (kept.length ? ` (${kept.join(',').trim()})` : '');
+  return typeof raw === 'string' ? left : { ...rec(raw), name: left };
+}
 
 /** The option's mapping: by the choice's owner first, then any class's ("class:*:archery" for the Champion's second style). */
 function optionMapping(r: Resolved, name: string, rows: readonly MappingRow[]) {
@@ -311,13 +376,10 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const list = featureList(sheet);
   const origin: FeatureOrigin = { kind: r.kind, owner: r.className && r.kind === 'class' ? r.className : r.owner, ...(r.kind !== 'species' && { level: r.classLevel }) };
   if ((r.choice.write ?? 'entry') === 'entry') {
-    if (change.remove) {
-      const name = lower(`${r.choice.prefix ?? ''}${change.remove.name}`);
-      const at = list.findIndex((raw) => lower(entryName(raw)) === name);
-      if (at >= 0) list.splice(at, 1);
-    }
-    // An entry of that name typed before (an example sheet's "Fighting Style: Defense") is the pick's: none added beside it.
-    if (change.add && !list.some((raw) => lower(entryName(raw)) === lower(`${r.choice.prefix ?? ''}${change.add!.name}`))) {
+    // Every entry naming the option, typed with the prefix or without: one left would count as picked again.
+    if (change.remove) return list.filter((raw) => !namesOption(raw, change.remove!.name));
+    // No entry of that name is listed here: a listed one counts as picked (sheetPicks) and is refused before.
+    if (change.add) {
       const entry: FeatureEntry = { name: `${r.choice.prefix ?? ''}${change.add.name}`, description: '', origin };
       const resolved = optionMapping(r, change.add.name, rows);
       list.push(resolved ? applyMapping(entry, resolved, sheet).entry : entry);
@@ -330,9 +392,9 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const name = names.length ? `${r.choice.name} (${names.join(', ')})` : r.choice.name;
   const base = mappingName(r.choice.name);
   const at = list.findIndex((raw) => mappingName(entryName(raw)) === base);
-  if (at < 0) list.push({ name, description: '', origin });
-  else list[at] = typeof list[at] === 'string' ? { name, description: '' } : { ...rec(list[at]), name };
-  return list;
+  const own = at < 0 ? list.push({ name, description: '', origin }) - 1 : at;
+  if (at >= 0) list[at] = typeof list[at] === 'string' ? { name, description: '' } : { ...rec(list[at]), name };
+  return change.remove ? list.map((raw, i) => (i === own ? raw : unlisted(raw, r, change.remove!.name))) : list;
 }
 
 function findChoice(sheet: Record<string, unknown>, rows: readonly MappingRow[], feature: string): { r: Resolved; all: Resolved[] } | undefined {
@@ -363,7 +425,7 @@ export function pickChoice(data: unknown, rows: readonly MappingRow[], input: { 
   const found = findChoice(sheet, rows, input.feature);
   if (!found) return refuse(`The character has no choice ${input.feature}`);
   const { r, all } = found;
-  const picks = readChoicePicks(sheet.choices);
+  const picks = sheetPicks(sheet, all);
   const why = pickRefusal(sheet, r, all, picks, rows, input.option, input.detail);
   if (why) return refuse(why);
   const option = r.choice.options.find((o) => optionId(o.name) === optionId(input.option))!;
@@ -381,7 +443,7 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const found = findChoice(sheet, rows, input.feature);
   if (!found) return refuse(`The character has no choice ${input.feature}`);
   const { r, all } = found;
-  const picks = readChoicePicks(sheet.choices);
+  const picks = sheetPicks(sheet, all);
   const id = optionId(input.option);
   const at = picks.findIndex((p) => p.feature === r.key && p.option === id);
   if (at < 0) return refuse(`${input.option} is not picked for ${r.choice.name}`);
@@ -392,7 +454,11 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const option = r.choice.options.find((o) => optionId(o.name) === id) ?? { name: input.option };
   const nextPicks = picks.filter((_, i) => i !== at);
   // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
-  const next = { ...sheet, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
+  // An entry of the old `features` field would count as the pick again: it goes, or no longer lists it.
+  const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
+    ? sheet.features.filter((raw) => !namesOption(raw, option.name))
+    : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
+  const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }
 
@@ -408,7 +474,7 @@ export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { 
   if (!found) return refuse(`The character has no choice ${input.feature}`);
   const { r, all } = found;
   if (r.choice.swap !== 'classLevel') return refuse(`${r.choice.name} options are not replaced`);
-  const notNow = swapRefusal(r, readChoicePicks(sheet.choices));
+  const notNow = swapRefusal(r, sheetPicks(sheet, all));
   if (notNow) return refuse(notNow);
   if (optionId(input.out) === optionId(input.option)) return refuse('An option is replaced by another');
   const taken = unpickChoice(sheet, rows, { feature: input.feature, option: input.out });
@@ -450,7 +516,7 @@ function learningPick(sheet: Record<string, unknown>, rows: readonly MappingRow[
   const found = findChoice(sheet, rows, input.feature);
   if (!found) return { error: `The character has no choice ${input.feature}` };
   const { r, all } = found;
-  const picks = readChoicePicks(sheet.choices);
+  const picks = sheetPicks(sheet, all);
   const at = picks.findIndex((p) => p.feature === r.key && p.option === optionId(input.option));
   if (at < 0) return { error: `${input.option} is not picked for ${r.choice.name}` };
   const name = r.choice.options.find((o) => optionId(o.name) === picks[at].option)?.name ?? input.option;

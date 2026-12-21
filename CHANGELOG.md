@@ -7,6 +7,21 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
 
+### Changed (continuous integration)
+- The same checks in less time: a new push cancels a pull request's older run, coverage is collected on pushes only, the backend tests are transpiled without a second type check, and the frontend's tests run in two shards beside its other checks.
+
+### Fixed (LIVE 2 review)
+- Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
+- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.
+- A favored enemy or similar pick typed in a second entry of the same feature can be taken back and stays open.
+- A drag through a locked door a player cannot see is refused without saying that there is a door.
+- A token dragged round a locked door through an open way is no longer refused as walking through it. Points off the map do not count as a way round.
+- A creature smaller than a square is no longer hit by an area that only borders it.
+- A druid of level 20 (Archdruid) takes Wild Shape any number of times.
+- Dueling no longer adds its +2 to an unarmed strike.
+- A Fighting Style, invocation, Pact Boon or similar option a sheet already lists as a feature counts as picked, so it cannot be taken a second time.
+- Security: `mysql2`, which the `prisma` command line tool brings along (Mistwarden itself uses PostgreSQL only), is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
+
 ### Changed (calculation look B)
 - Attacks: a spell that adds damage dice and is not running (Divine Favor, Hunter's Mark) has "Cast" in the weapon's "Can be added" block, which opens the Spells tab's cast window right there: slot or ritual, casting options, the questions the rules ask. One window at a time, no jump to the other tab. A slot spent elsewhere meanwhile no longer stays chosen. Divine Smite and Improved Divine Smite say their damage type (radiant). While the window is open, the button that finishes the cast is filled.
 - Attacks: "Can be added" is one block under each weapon, closed or opened, a row of its own for every extra that can come on top of the damage (symbol, name, damage type, dice, one key fact). A running spell's rider (Divine Favor, Hunter's Mark) keeps its switch; a feature (Sneak Attack, Divine Smite) has Add, which puts its dice on the weapon's next damage roll, and Undo until then. Nothing appears twice (the "Riders" block and the Hunter's Mark entry in the old line are gone). Divine Smite and Improved Divine Smite stand only under melee weapon attacks, and dice that were added leave the roll a damage roll with its types. The last line of parts keeps 12 px of ink to the next hairline, symbols included.
@@ -25,6 +40,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Form sheet, round 9: every section of the form's page has the sheet's one head (All skills, Traits, Conditions and the rest), and Standard actions is a section on both pages. On the character's own page the worn and held items rest in the Inventory too; the group heads under Equipment keep their colour. An attack's properties start with a capital ("Finesse, light.") and its dice read "1d6 + 3". Proficiencies & senses is a calm list on the sheet and in the form's facts: Senses with a symbol before each passive score and distance, Languages, Armor, Weapons and Tools with their symbols, Conditions with their state symbols and a tooltip; Skills is left out where All skills stands on the page. A creature's resistances, vulnerabilities and immunities carry the damage-type symbols, and the spellcasting ability in the Spells head is the ability symbol with its short name.
 - Form sheet, round 11: the form's page lists its values (Armor Class, Speed, Initiative, Senses, Type) beside a hit point box that fills its height with a larger figure and bar; the abilities the form gives are marked in the palette's teal (their cells on a quiet tint; all six in a Polymorph, STR, DEX and CON in a Wild Shape), with one sentence under them naming the form and the character. The own page says "While you are a Black Bear, its AC, Speed, Initiative, STR, DEX and CON count." The "Click to roll. Right-click or long-press" line is gone from every 5E sheet (the menu and the tooltips stay). Tab row to sheet is 24 px of air with and without the spell slot strip, and the form's Conditions row has no label of its own.
 - Sheet, round 10: Exhaustion is a fact row of its own (its symbol, the level, 0 muted) on the normal sheet and in a form's Conditions section; the Conditions head takes the condition symbol. A fact row with a 14 px symbol keeps its 12 px of air to the symbol's top and bottom. Standard actions out of a fight are inline parts with the turn card's symbols (the rows' gist as tooltip), and the sentence under Reactions names action, bonus and reaction with theirs. The slot strip under the tabs stands 40 px above the next head. The condition symbol's ink sits on the middle of the capitals. Dev sample data carry item weights and kinds.
+
+### Fixed (the same spell does not stack)
+- The same spell cast again by the same caster takes the place of its effect on the target, instead of a second one that counted too (Longstrider twice gave +20 feet). From two casters both stay on the target and the one cast with the higher slot counts (SRD 5.1, Combining Magical Effects). Features, items and changes with no duration still add up.
 
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.

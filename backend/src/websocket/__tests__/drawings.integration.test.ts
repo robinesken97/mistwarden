@@ -41,6 +41,15 @@ const cookies: Record<keyof typeof ids, string> = { gm: '', p1: '', p2: '', spec
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The flood ceilings count by Date.now(), and the server runs in this process:
+// moving that clock on gives a fresh allowance without waiting for it.
+const realNow = Date.now.bind(Date);
+let skipped = 0;
+function skipAhead(ms: number): void {
+  skipped += ms;
+  jest.spyOn(Date, 'now').mockImplementation(() => realNow() + skipped);
+}
+
 const line = (points: Array<[number, number]> = [[10, 10], [200, 120]]) => ({ kind: 'line', color: '#3d8bd9', width: 4, points });
 
 /** Send an event with an acknowledgement, and the answer. */
@@ -116,7 +125,7 @@ beforeEach(async () => {
   await prisma.mapDrawing.deleteMany({ where: { mapId: { in: [shownId, preparedId, foreignId] } } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE', playersMayDraw: true } });
   // The flood ceilings are per user; a second apart, every case starts with its allowance.
-  await sleep(1100);
+  skipAhead(1100);
 });
 
 afterAll(async () => {
@@ -596,7 +605,7 @@ describe('drawing:clear', () => {
 describe('drawing:clear naming one member', () => {
   // Five clears every ten seconds from one user: this describe starts with
   // the GM's whole allowance, and uses four.
-  beforeAll(() => sleep(10100));
+  beforeAll(() => skipAhead(10100));
 
   it('erases one member\'s drawings for everyone when it names them, and nobody else\'s', async () => {
     const theirs = [await stored(shownId, ids.p1), await stored(shownId, ids.p1)];
