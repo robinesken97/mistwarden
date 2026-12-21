@@ -14,7 +14,9 @@
  *   out ends one (areaZones.ts endAreas).
  * - The other way round: an area that ends otherwise (dispelled by another
  *   spell, erased by hand, its clock ran out) ends the caster's concentration
- *   on that spell as a failed save ends it (endConcentrationOfAreas).
+ *   on that spell as a failed save ends it (endConcentrationOfAreas). One
+ *   erased by hand does so only as the last main area of the spell
+ *   (anotherAreaOfSpellLies).
  * - A spell cast again from the sheet while its concentration is held starts
  *   it afresh (a new `startedAt`): the areas of the cast before end when that
  *   sheet is saved (areasOfRecast, PUT /characters/:id). Not when the map
@@ -187,6 +189,16 @@ async function areasLetGoWhere(campaignId: string, characterId: string, sheet: u
  */
 const COMPANION_SUFFIXES = [' (outline)', ' (burning side)'];
 export const isCompanionArea = (area: Pick<MapArea, 'label'>): boolean => COMPANION_SUFFIXES.some((s) => area.label?.endsWith(s));
+
+/**
+ * Whether another main area of this caster's spell still lies: one cast placed as several (Dancing Lights, a wall in
+ * two lines) is held while one of them is left, so erasing one of them ends nothing.
+ */
+export async function anotherAreaOfSpellLies(campaignId: string, area: Pick<MapArea, 'concentrationOf' | 'spellId' | 'label'>): Promise<boolean> {
+  if (!area.concentrationOf) return false;
+  const rest = await prisma.mapArea.findMany({ where: { concentrationOf: area.concentrationOf, spellId: area.spellId, map: { campaignId } }, select: { label: true } });
+  return rest.some((r) => !isCompanionArea(r) && (area.spellId !== null || r.label === area.label));
+}
 
 /**
  * These areas have just ended (dispelled, erased, their clock ran out): each caster's concentration on that spell ends

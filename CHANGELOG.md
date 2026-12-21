@@ -7,6 +7,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (lasting changes on a character: the server and the rules)
 - The DM can give a 5E character a lasting change over the API: a lowered hit point maximum, an ability score lowered or set, a resistance or an immunity, each with its source, how it ends (a long rest, Greater Restoration, Remove Curse, or by hand) and when it was given. Current hit points never exceed the lowered maximum, a maximum of 0 is told to the DM, and a player's save, a copy, an export and an import keep them. The screen for it follows.
 
+### Fixed (LIVE 2 review)
+- Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
+- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.
+- A favored enemy or similar pick typed in a second entry of the same feature can be taken back and stays open.
+- A drag through a locked door a player cannot see is refused without saying that there is a door.
+- A token dragged round a locked door through an open way is no longer refused as walking through it. Points off the map do not count as a way round.
+- A creature smaller than a square is no longer hit by an area that only borders it.
+- A druid of level 20 (Archdruid) takes Wild Shape any number of times.
+- Dueling no longer adds its +2 to an unarmed strike.
+- A Fighting Style, invocation, Pact Boon or similar option a sheet already lists as a feature counts as picked, so it cannot be taken a second time.
+- Security: `mysql2`, which the `prisma` command line tool brings along (Mistwarden itself uses PostgreSQL only), is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
+
 ### Changed (calculation look B)
 - Attacks: a spell that adds damage dice and is not running (Divine Favor, Hunter's Mark) has "Cast" in the weapon's "Can be added" block, which opens the Spells tab's cast window right there: slot or ritual, casting options, the questions the rules ask. One window at a time, no jump to the other tab. A slot spent elsewhere meanwhile no longer stays chosen. Divine Smite and Improved Divine Smite say their damage type (radiant). While the window is open, the button that finishes the cast is filled.
 - Attacks: "Can be added" is one block under each weapon, closed or opened, a row of its own for every extra that can come on top of the damage (symbol, name, damage type, dice, one key fact). A running spell's rider (Divine Favor, Hunter's Mark) keeps its switch; a feature (Sneak Attack, Divine Smite) has Add, which puts its dice on the weapon's next damage roll, and Undo until then. Nothing appears twice (the "Riders" block and the Hunter's Mark entry in the old line are gone). Divine Smite and Improved Divine Smite stand only under melee weapon attacks, and dice that were added leave the roll a damage roll with its types. The last line of parts keeps 12 px of ink to the next hairline, symbols included.

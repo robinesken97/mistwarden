@@ -115,9 +115,10 @@ function gmHears(matches: (door: WallSegment) => boolean): Promise<WallSegment> 
 }
 
 /** A drop of a token from where it stands: the refusal (after the token is put back), or null once `token.moved` says it went there. */
-function drop(socket: ClientSocket, tokenId: string, x: number, y: number): Promise<string | null> {
+function drop(socket: ClientSocket, tokenId: string, x: number, y: number, carried: Array<[number, number]> = []): Promise<string | null> {
   const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y);
   socket.emit('token.move.start', { tokenId, mapId });
+  for (const [cx, cy] of carried) socket.emit('token.move', { tokenId, mapId, x: cx, y: cy });
   socket.emit('token.move.end', { tokenId, mapId, x, y });
   return answer;
 }
@@ -191,6 +192,79 @@ describe('a locked door', () => {
 
     expect(await drop(gm, rogueToken, 6, 5)).toBeNull();
     expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('lets a drag carried round it through, judged by the way the token was carried', async () => {
+    // Straight from start to drop the line crosses the door; through it, so does the way carried.
+    expect(await drop(rogue, rogueToken, 6, 5, [[5, 5]])).toBe('That door is locked');
+    // North past the door's end, east, and back down.
+    const round: Array<[number, number]> = [[4, 6], [4, 7], [5, 7], [6, 7], [6, 6]];
+    expect(await drop(rogue, rogueToken, 6, 5, round)).toBeNull();
+    expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('takes no way through a wall for a way round', async () => {
+    // A wall from the door's end northwards, across row 7.
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(), { id: WALL, x1: 250, y1: 500, x2: 250, y2: 650, type: 'wall' }]) } });
+    expect(await drop(rogue, rogueToken, 6, 5, [[4, 7], [6, 7]])).toBe('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
+  });
+
+  it('takes no way off the map for a way round', async () => {
+    // Walls from the door to the map's edges.
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(), { id: WALL, x1: 250, y1: 0, x2: 250, y2: 650, type: 'wall' }, { id: randomUUID(), x1: 250, y1: 750, x2: 250, y2: 1000, type: 'wall' }]) } });
+    // The frames off the map are answered with errors of their own, so all the drop's answers are read.
+    const errors: string[] = [];
+    const heard = (e: { message: string }) => errors.push(e.message);
+    rogue.on('error', heard);
+    try {
+      await drop(rogue, rogueToken, 6, 5, [[4, -3], [6, -3]]);
+    } finally {
+      rogue.off('error', heard);
+    }
+    expect(errors).toContain('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
+  });
+
+  /** Walls from the door to the map's top and foot. */
+  const edgeToEdge = () => [door(), { id: WALL, x1: 250, y1: 0, x2: 250, y2: 650, type: 'wall' }, { id: randomUUID(), x1: 250, y1: 750, x2: 250, y2: 1000, type: 'wall' }];
+
+  it('keeps a token dragged beside the carried one on the map', async () => {
+    const beside = `beside-${runId}`;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(rogueToken, 4, 5, { controlledBy: rogueUserId }), tok(beside, 2, 5, { controlledBy: rogueUserId })]) } });
+    // West to x = 1, north past the door's end, east: two squares further west, the other one would leave the map.
+    const round: Array<[number, number]> = [[1, 5], [1, 7], [7, 7]];
+    const answer = answered(rogue, 'token.moved', (d) => d.tokenId === rogueToken && d.x === 7);
+    rogue.emit('token.move.start', { tokenId: rogueToken, mapId });
+    for (const [x, y] of round) rogue.emit('token.move', { tokenId: rogueToken, mapId, x, y });
+    rogue.emit('token.move.end', { tokenId: rogueToken, mapId, x: 7, y: 5, with: [{ tokenId: beside, x: 5, y: 5 }] });
+    expect(await answer).toBeNull();
+    expect(await positionOf(beside)).toEqual({ x: 5, y: 5 });
+  });
+
+  it('judges the way by the token\'s centre: a large one passes no wall beyond the map\'s edge', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson([tok(rogueToken, 2, 5, { controlledBy: rogueUserId, size: { width: 3, height: 3 } })]),
+      wallSegments: toJson(edgeToEdge()),
+    } });
+    // At y = 19 its square is on the map, its centre half a square above the wall's end.
+    expect(await drop(rogue, rogueToken, 6, 5, [[2, 19], [6, 19]])).toBe('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 2, y: 5 });
+  });
+
+  it('tells nothing of a door the player cannot see, by the socket and REST', async () => {
+    // Manual fog with nothing revealed: the door is covered on their screen.
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    try {
+      expect(await drop(rogue, rogueToken, 6, 5)).toBe('Something blocks the way');
+      const agent = request.agent(createTestApp());
+      expect((await agent.post('/api/auth/login').send({ email: `lock-rogue-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+      const rest = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${rogueToken}`).send({ position: { x: 6, y: 5 } });
+      expect(rest.status).toBe(403);
+      expect(rest.body.message).toBe('Something blocks the way');
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
   });
 
   it('reaches a player as a closed door with nothing of its lock', async () => {
