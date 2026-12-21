@@ -288,7 +288,6 @@ jobs:
           path: backend/.jest-cache
           key: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-${{ github.sha }}
           restore-keys: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-
-      - run: nproc
       - run: npx jest --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
         if: env.COVERAGE == 'true'
