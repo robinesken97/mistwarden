@@ -12,7 +12,7 @@ import type { ItemKindSymbol } from '@/utils/termElement';
 
 /** Each symbol's ink box in its 512 frame (x, y, w, h). */
 const ICON_INK: Record<string, readonly [number, number, number, number]> = {
-  weapon: [21, 23, 471, 471], armor: [20, 67, 473, 403], wondrous: [19, 88, 472, 327], shield: [49, 20, 417, 472], potion: [19, 22, 466, 465],
+  weapon: [21, 23, 471, 471], bow: [105.25, 20.25, 301.5, 471.5], armor: [20, 67, 473, 403], wondrous: [19, 88, 472, 327], shield: [49, 20, 417, 472], potion: [19, 22, 466, 465],
   scroll: [31, 18, 459, 474], ring: [46, 123, 421, 266], rod: [17, 21, 471, 474], staff: [18, 20, 473, 473], wand: [19, 22, 473, 470],
   gear: [63, 18, 384, 475], tool: [33, 57, 446, 432], mount: [24, 20, 459, 473], vehicle: [24, 118, 465, 368], trade: [20, 95, 472, 322],
   condition: [21, 22, 474, 450],

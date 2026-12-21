@@ -7,6 +7,9 @@ import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
+
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
   concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(), concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), setCharges: vi.fn(), addEffect: vi.fn(), endEffect: vi.fn(), recoverSlots: vi.fn(),
@@ -85,13 +88,13 @@ describe('concentration', () => {
     render(<FifthEditionCharacterView character={holding()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
+    await userEvent.click(footCast());
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('End concentration on Fly?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: true, concentration: { spell: 'Haste' } }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
+    await userEvent.click(footCast());
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: false }));
   });
@@ -101,7 +104,7 @@ describe('concentration', () => {
       const { unmount } = render(<FifthEditionCharacterView character={sheet} live={l} />);
       await spellsTab();
       await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
-      await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
+      await userEvent.click(footCast());
       expect(screen.queryByText(/End concentration on/)).toBeNull();
       expect(l.cast).toHaveBeenCalledTimes(1);
       unmount();

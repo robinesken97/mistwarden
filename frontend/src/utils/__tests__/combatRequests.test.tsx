@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
@@ -28,6 +28,9 @@ import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import fixtures from './fixtures/combatRequests.json';
+
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
@@ -510,7 +513,7 @@ describe('spellRequests', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     fireEvent.click(screen.getByRole('radio', { name: '4th' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    fireEvent.click(footCast());
     const sent = cast.mock.calls[0][0].damage as { expression: string; damageParts: Array<{ expression: string; type: string }> };
 
     const built = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, sheet: data, mods: sheetModifiers(data), attackBonus: 0, targets: ['a', 'b', 'c'] });
