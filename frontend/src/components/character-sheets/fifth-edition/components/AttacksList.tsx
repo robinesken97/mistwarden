@@ -232,7 +232,7 @@ const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({
       symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={knownStateIcon(extra.name) ?? 'boon'} size={20} /></SymbolDisc>}
       name={<span className={CAP}>{extra.name}</span>}
       parts={extraParts(extra.type, extra.dice, 'Not running')}
-      slots={[{ width: EXTRA_SLOT, center: true, node: <span className="w-18">{button}</span> }]}
+      slots={[{ width: EXTRA_SLOT, center: true, node: button }]}
     >
       {panel}
     </StaticLibraryRow>
