@@ -53,12 +53,16 @@ export function SymbolGlyph({ src, className = 'size-5', ref }: { src: string; c
  * word. A class shows its Library symbol, anything else the line icon of its Options row.
  */
 export function OriginGlyph({ kind, name }: { kind: OptionKind; name: string }) {
-  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(.25rem_-_var(--ink-tail,0)*1.125rem)]',
+  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',
     '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
   const src = kind === 'class' ? classPicture({ name }) : undefined;
-  if (src) return <SymbolGlyph ref={pictureInkRef(src)} src={src} className={box} />;
   const Glyph = ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
-  return <Glyph ref={inkRef} strokeWidth={1.8} className={box} />;
+  // The 4 px to the word sit on a wrapper: the glyph's own margins only take its ink insets off.
+  return (
+    <span className="mr-1">
+      {src ? <SymbolGlyph ref={pictureInkRef(src)} src={src} className={box} /> : <Glyph ref={inkRef} strokeWidth={1.8} className={box} />}
+    </span>
+  );
 }
 
 /**

@@ -17,7 +17,7 @@ const head = (data: Record<string, unknown>) => {
   return { said: line.querySelector('.sr-only')!.textContent, parts };
 };
 const words = (parts: Element[]) => parts.map((part) => part.textContent!.replace(/\u00a0/g, ' '));
-const symbol = (part: Element) => part.firstElementChild;
+const symbol = (part: Element) => part.firstElementChild?.firstElementChild ?? null; // inside the wrapper that holds the gap
 
 /** The drawing a line icon renders, to tell two icons apart. */
 const drawing = (name: string) => {
