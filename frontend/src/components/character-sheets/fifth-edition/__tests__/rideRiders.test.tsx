@@ -63,6 +63,24 @@ describe('riders on an attack', () => {
     expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
   });
 
+  it('puts a mark that is on nobody yet on the creature selected, from the row under the weapon', async () => {
+    const unmarked = view('fx-mark', "Hunter's Mark");
+    const draw = (target?: { tokenId: string; characterId: string | null; name: string }) => render(<AttacksList attacks={[]} applied={[unmarked]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
+      derived={sheetDerivedAttacks(sheet, [], { applied: [unmarked], target })} turn={{ data: sheet, characterId: 'char-1', target }} />);
+    // Nobody selected: the switch, off, saying what is missing.
+    const { unmount } = draw();
+    expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Off: pick the marked target')).toBeTruthy();
+    unmount();
+    draw({ tokenId: 'captain', characterId: null, name: 'Bandit Captain' });
+    expect(screen.queryByRole('switch', { name: "Hunter's Mark on Longbow" })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: "Mark Bandit Captain with Hunter's Mark" }));
+    expect(socket.emitEffectMark).toHaveBeenCalledWith('fx-mark', { tokenId: 'captain' });
+    socket.emitEffectMark.mockResolvedValueOnce({ ok: false, error: 'You cannot move that mark' } as never);
+    await userEvent.click(screen.getByRole('button', { name: "Mark Bandit Captain with Hunter's Mark" }));
+    expect(screen.getByText('You cannot move that mark')).toBeTruthy();
+  });
+
   it('rides on a stored attack row too, where the sheet works out no attack of its own', async () => {
     const onRollDamage = vi.fn();
     const stored = { name: 'Longbow', attackBonus: 7, damageRoll: '1d8+4', damageType: 'piercing', range: 150 };

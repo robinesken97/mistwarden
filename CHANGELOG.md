@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a cast puts its effect in force)
+- Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself.
+
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
 

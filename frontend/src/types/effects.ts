@@ -106,7 +106,7 @@ export interface EffectControlRequest {
 }
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
-export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string };
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };

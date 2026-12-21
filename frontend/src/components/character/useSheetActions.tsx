@@ -51,6 +51,9 @@ import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
+import { casterEffect, marksTarget } from '@/utils/castEffect';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
@@ -191,6 +194,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
   const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
   const showToast = useOptionalToast();
+  // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
+  const mappings = useFeatureMappingsQuery().data;
+  const attackTarget = useAttackTarget(character.id);
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -339,6 +345,20 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (hint) await say(lineText('uses', spell, hint));
   };
 
+  // The effect of a spell that is only ever the caster's own (utils/castEffect.ts), put in force at the table. What went wrong, or null: the slot
+  // is spent by then, so the player has to hear of it. By hand (the Effects rule on manual) and without a joined table nothing is put in force.
+  const putInForce = async (request: CastRequest): Promise<string | null> => {
+    if (!socket || (automation as { effects?: string } | null | undefined)?.effects === 'manual') return null;
+    const effect = casterEffect(request, mappings);
+    if (!effect) return null;
+    const markTarget = marksTarget(effect) && attackTarget
+      ? attackTarget.characterId ? { characterId: attackTarget.characterId } : { tokenId: attackTarget.tokenId! } : undefined;
+    const answer = await socket.emitEffectApply({ targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect, ...(markTarget && { markTarget }) });
+    if (answer.ok) return null;
+    return answer.local ? `${request.name} was cast, but its effect may not have started: ${answer.error} Check the active effects.`
+      : `${request.name} was cast, but its effect did not start: ${answer.error}`;
+  };
+
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
     // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
@@ -382,6 +402,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         noteCast(character.id, turn, turnCast);
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
+        // After the save, which ends the effects of the concentration held before (the same spell's too), and before any dice.
+        const notInForce = await putInForce(request);
+        if (notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;

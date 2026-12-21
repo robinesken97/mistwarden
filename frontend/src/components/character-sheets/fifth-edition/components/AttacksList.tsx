@@ -44,6 +44,7 @@ import { effectState, knownStateIcon } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { useGameStore } from '@/stores/gameStore';
+import { usePending } from '@/hooks/usePending';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -107,7 +108,7 @@ interface AttacksListProps {
   /** A spell's school by name, for its ring (the sheet's spell list). */
   schoolOf?: (spell: string) => string | undefined;
   /** The sheet in a fight: the turn card (StandardActions) takes the standard actions' line. */
-  turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; name: string } };
+  turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; characterId?: string | null; name: string } };
   /** The sheet's modifiers with the table's effects (sheetAttackModifiers): the options offered on each attack and the lines said with it. */
   mods?: readonly SourcedModifier[];
   /** Casting from a weapon's block, in place; absent (read only, not a caster), a spell that is not running has no Cast row. */
@@ -153,6 +154,8 @@ interface RiderContext {
   viewOf: (effectId: string) => EffectView | undefined;
   nameOf: (creatureId: string) => string | undefined;
   schoolOf?: (spell: string) => string | undefined;
+  /** Puts an effect's mark on the creature selected on the map: its name, and the press. Undefined with none selected, or no table. */
+  mark?: { name: string; busy: boolean; refused: string | null; put: (effectId: string) => void };
 }
 
 /** "Piercing" with its symbol, then the dice with theirs, then one key fact: the second line of every row of the "Can be added" block. */
@@ -174,14 +177,16 @@ const ExtraDisc: React.FC<{ name: string; school?: string; icon: React.Component
 /**
  * A running spell's rider on this attack (ride mock legend 3): the effect's symbol, the spell's name, under it the damage type, the rider's
  * dice and one key fact (the marked creature, or the time left), or in yellow why it is off; a switch at the right. On by default where the
- * target fits (AttackRider.on); the switch is the player's either way.
+ * target fits (AttackRider.on); the switch is the player's either way. A mark that is on no creature yet (cast with none selected on the map)
+ * has Mark in the switch's place once one is selected.
  */
 const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; context: RiderContext; onChange: (on: boolean) => void }> = ({ rider, on, attackName, context, onChange }) => {
   const view = rider.effectId ? context.viewOf(rider.effectId) : undefined;
   const dice = 'expression' in rider.damage ? rider.damage.expression.replace(/^\+/, '') : null;
   const icon = view ? effectState(view).icon : 'boon';
   const school = context.schoolOf?.(rider.name);
-  const fact = !on && rider.reasonOff
+  const mark = !on && rider.reasonOff && !rider.markTargetId && view?.canEnd ? context.mark : undefined;
+  const fact = mark ? <span key="off" className="text-warning-ink">{mark.refused ?? 'No mark yet'}</span> : !on && rider.reasonOff
     ? <span key="off" className="text-warning-ink">{rider.reasonOff}</span>
     : (rider.markTargetId ? context.nameOf(rider.markTargetId) : undefined) ?? riderTime(view);
   return (
@@ -191,7 +196,9 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
       symbol={<ExtraDisc name={rider.name} school={school} icon={icon} />}
       name={<span className={CAP}>{rider.name}</span>}
       parts={extraParts(rider.type, dice, fact)}
-      slots={[{ width: EXTRA_SLOT, center: true, node: <OnOff label={`${rider.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
+      slots={[{ width: EXTRA_SLOT, center: true, node: mark
+        ? <Button variant="soft" className="w-18" disabled={mark.busy} aria-label={`Mark ${mark.name} with ${rider.name}`} onClick={() => mark.put(rider.effectId!)}>Mark</Button>
+        : <OnOff label={`${rider.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
     />
   );
 };
@@ -536,6 +543,8 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
   const socket = useOptionalWebSocket()?.socket;
   // Why the last switch-on was refused (a full effect list), said on the row until the next try.
   const [recklessRefused, setRecklessRefused] = React.useState<string | null>(null);
+  const marking = usePending();
+  const [markRefused, setMarkRefused] = React.useState<string | null>(null);
   // Reckless Attack: on while the Reckless effect is on the character (until its next turn starts, on its own clock); switched on, it is put
   // there as the character's own (the server applies it at once), switched off, ended. One switch for every attack it is offered on.
   const recklessView = applied.find((v) => v.effect.name === RECKLESS && !v.pending);
@@ -557,7 +566,15 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
   const hitOn = (name: string) => (hitFor !== null && hitFor.name.trim().toLowerCase() === name.trim().toLowerCase() ? hitFor : null);
   // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
   const riders = given ?? derived[0]?.riders ?? [];
+  const target = turn?.target;
   const riderContext: RiderContext = {
+    mark: socket && target?.tokenId ? {
+      name: target.name, busy: marking.pending('mark'), refused: markRefused,
+      put: (id) => void marking.run('mark', async () => {
+        const answer = await socket.emitEffectMark(id, target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! });
+        setMarkRefused(answer.ok ? null : answer.error);
+      }),
+    } : undefined,
     schoolOf,
     viewOf: (id) => applied.find((v) => v.id === id),
     nameOf: (id) => {
