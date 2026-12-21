@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (continuous integration)
+- The same checks in less time: a new push cancels a pull request's older run, coverage is collected on pushes only, the backend tests are transpiled without a second type check, and the frontend's tests run in two shards beside its other checks.
+
 ### Fixed (LIVE 2 review)
 - Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
 - Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.

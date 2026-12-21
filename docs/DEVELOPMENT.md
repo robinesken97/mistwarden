@@ -864,8 +864,10 @@ also does what self-hosters run and a developer usually does not:
   its own, which Prisma empties: the command is in the workflow, and the
   scratch database is the one "Running Migrations" above creates, named by
   `SHADOW_DATABASE_URL`.
-- **Collects test coverage** in both projects and shows it in the job
-  summary, per folder under `src/`. A report only: no threshold fails yet.
+- **Collects test coverage** in both projects on a push or a manual start and
+  shows it in the job summary, per folder under `src/`. A report only: no
+  threshold fails yet. A pull request's run leaves it out, as it is slow, and
+  a new push to a pull request cancels the run of the commit before.
 - **Builds both production images** with `docker compose build`, after
   reading `docker-compose.yml` with the example settings, then starts the
   stack and runs the browser smoke tests against it (see Browser smoke tests
@@ -894,6 +896,19 @@ also does what self-hosters run and a developer usually does not:
   naming the package that asks for it. `keepInStep.test.ts`
   fails once an update of that package asks for the held version or a newer
   one, which is when the override has to go.
+
+A run is kept short by work side by side: the frontend's type check, lint and
+build are one job (`Frontend checks`), its tests run in two shards, and
+`Frontend` passes only when those three jobs did. The backend tests run in four
+shards. ts-jest only transpiles (`backend/jest.config.js`), so a type error in
+a backend test is found by `npx tsc --noEmit` (`Backend checks`), not by
+`npx jest`.
+
+A pull request into `dev` that changes nothing but `frontend/src`,
+`CHANGELOG.md` and `THIRD_PARTY_CREDITS.md` skips `Backend checks` and the
+shards. The backend tests that read those files are listed in
+`backend/cross-project-tests.txt` and run in `Cross-project checks`, which
+always runs.
 
 Every action the workflow uses is pinned to a commit, with its version in a
 comment, and `.github/dependabot.yml` asks for a weekly pull request into
