@@ -51,11 +51,12 @@ describe('the Spells tab', () => {
     expect(container.querySelectorAll('[data-slot]').length).toBe(4);
   });
 
-  it('keeps a level without a spell in reach: one quiet line with its slots, no head', () => {
+  it('keeps a level without a spell in reach: its head with the slots, then a sentence', () => {
     const { container } = render(
       <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 0 }), spells: [] })} />
     );
-    expect(container.querySelector('[data-empty-level]')).toHaveTextContent('1st level,2 of 2,no spell prepared');
+    expect(screen.getByRole('heading', { name: '1st level' })).toBeInTheDocument();
+    expect(container.querySelector('[data-spell-level="1"]')).toHaveTextContent('1st level2 of 2No spell prepared.');
   });
 
   it('never shows fewer than none left', () => {

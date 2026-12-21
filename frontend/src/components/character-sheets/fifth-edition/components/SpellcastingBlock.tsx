@@ -48,7 +48,7 @@ import { cn } from '@/utils/cn';
 import { PlaceSpellArea } from './PlaceSpellArea';
 import { LibraryChangedNotice, useLibraryReadable, useLinkedSpells } from './LibraryLink';
 import { UsePips } from './FeatureUses';
-import { CAP, EX, LINE_LABEL, SHEET_CHIP, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
+import { CAP, EX, LINE_LABEL, SHEET_CHIP, SHEET_LABEL, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL, TILE_NOTE, TILE_PILL, TILE_VALUE } from '../sheetStyle';
 import { sheetRoll } from '../../useSheetRolls';
 import type { SheetLive } from '../sheetLive';
 import type {
@@ -225,8 +225,8 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   const saveFacts = save && (
     <div data-spell-save role="group" className="flex h-11 shrink-0 flex-col justify-center text-sm" aria-label={`${save.ability} save${save.dc !== undefined ? `, DC ${save.dc}` : ''}`}>
       <span className="flex h-[.72em] items-center justify-end text-xl supports-[height:1cap]:h-[1cap]">
-        <span className="flex items-center justify-end gap-1.5 text-sm whitespace-nowrap">
-          <span className={cn('font-bold uppercase tracking-[.05em]', CAP, KIND_INK.save?.text)}>Save</span><AbilityWord ability={save.ability} />
+        <span className="flex items-center justify-end gap-1.5 text-xs whitespace-nowrap">
+          <span className={cn('font-bold uppercase tracking-[.05em]', CAP, KIND_INK.save?.text)}>Save</span><AbilityWord ability={save.ability} className={cn('text-xs', CAP)} />
         </span>
       </span>
       {/* Without a DC the second line stays as an empty box, so the first one keeps the formula's place. */}
@@ -245,7 +245,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       <div data-spell-box className="flex flex-col gap-4 rounded-xl border border-ink/12 p-4">
         {top}
         {top && upcast && <hr className="m-0 border-0 border-t border-ink/12" />}
-        {upcast && <UpcastLine words={upcast} />}
+        {upcast && <UpcastLine words={upcast} trim />}
       </div>
     </div>
   );
@@ -372,11 +372,11 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
         }
       />
       {(open || panelOpen) && (
-        <li style={cell} className="@min-[64.5rem]:col-span-2 @min-[64.5rem]:col-start-1 @min-[64.5rem]:row-start-(--below)">
+        <li data-row-item style={cell} className="@min-[64.5rem]:col-span-2 @min-[64.5rem]:col-start-1 @min-[64.5rem]:row-start-(--below)">
           {panel}
           {open && (
             // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-            <div className="mb-3 ml-13 space-y-3 text-sm text-ink empty:hidden [text-box:trim-end_cap_alphabetic]">
+            <div className="mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]">
               {kind && <p className="text-ink-secondary">{kind}</p>}
               {innate?.uses && (
                 <div className="flex flex-wrap items-center gap-x-3">
@@ -421,8 +421,8 @@ const gems = (total: number, left: number, onTap?: (use: boolean) => void, name?
     </button>
   ) : <SlotGem key={i} left={i < left} slotMark strong />));
 
-/** A level's slots at its head: the gems and "3 of 4", one group, 8 px apart. `quiet`: in the line of a level without a spell. */
-function Slots({ slot, pool, live, quiet = false }: { slot: SpellSlot; pool: SlotPool; live?: SheetLive; quiet?: boolean }) {
+/** A level's slots at its head: the gems and "3 of 4", one group, 8 px apart. */
+function Slots({ slot, pool, live }: { slot: SpellSlot; pool: SlotPool; live?: SheetLive }) {
   const { total, left } = slotCount(slot);
   const name = pool === 'pact' ? 'Pact' : `Level ${pool}`;
   const words = `${left} of ${total}${pool === 'pact' ? ' pact' : ''}`;
@@ -434,7 +434,7 @@ function Slots({ slot, pool, live, quiet = false }: { slot: SpellSlot; pool: Slo
           {gems(total, left, live && ((use) => live.markSlot(pool, use)), name)}
         </span>
       )}
-      <span data-slots-left className={cn(quiet ? 'text-sm' : HEAD_NOTE, CAP, 'whitespace-nowrap tabular-nums')}>{words}{quiet ? ',' : ''}</span>
+      <span data-slots-left className={cn(HEAD_NOTE, CAP, 'whitespace-nowrap tabular-nums')}>{words}</span>
     </span>
   );
 }
@@ -621,10 +621,9 @@ const SpellTileWords: React.FC<TileProps> = ({ label, value, note }) => (
 
 /** A worked-out figure's terms as symbols and numbers on one line, each term's name in its tooltip and for screen readers. */
 function SymbolTerms({ terms }: { terms: readonly BreakdownTerm[] }) {
-  // Three tiles on a phone are 106 px wide: 4 px of air beside each hairline there, so the terms keep their one line.
   return (
     <span className="parts-line parts-center block w-full">
-      <span className="library-row-parts flex-nowrap! @max-[34rem]:*:px-1!">
+      <span className="library-row-parts flex-nowrap!">
         {terms.map((term, i) => (
           <span key={term.label} data-line-start={i === 0 ? '' : undefined}>
             <Tooltip content={term.label} tap>
@@ -719,13 +718,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const preparedWords = {
     label: 'Prepared',
     value: <span className={cn(over && 'text-warning-ink')}>{limit.max === undefined ? prepared : `${prepared} / ${limit.max}`}</span>,
-    note: !live ? <span className={CAP}>spells</span> : <span className={CAP}>{preparingNow ? <Check className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" /> : <Pencil className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />}{preparingNow ? 'Done' : 'Change'}</span>,
+    note: !live ? <span className={CAP}>spells</span> : <span className={cn(SHEET_LABEL, CAP)}>{preparingNow ? <Check className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" /> : <Pencil className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />}{preparingNow ? 'Done' : 'Change'}</span>,
   };
   const castBlockId = useId();
   const formNoteId = useId();
   const castBlock = castBlockOf(sheet, live, castBlockId, outOfUse?.off ? { id: formNoteId } : undefined);
   const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
-  // A level with slots keeps them in reach even without a row to show: a quiet line in place of its head.
+  // A level with slots keeps them in reach even without a row to show: its head, and a sentence in place of the rows.
   const groups = levels.map((level) => {
     const inLevel = rows.filter((row) => groupOf(row) === level);
     return { level, inLevel: inLevel.length, shown: inLevel.filter(shows), pools: slots.get(level) };
@@ -736,8 +735,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       <SheetHead icon={Sparkles}>Spells</SheetHead>
       {outOfUse && <div id={formNoteId} className="mt-4">{outOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
+      {/* Three tiles on a phone are 106 px wide: 4 px of air beside each hairline of their terms there, or the line does not fit. */}
       {(tileCount > 0 || held || recovery) && (
-        <div data-spell-tiles className={cn('mt-4 grid gap-2', tileCount === 3 ? 'grid-cols-3' : 'grid-cols-2', tileCount === 4 && '@min-[34rem]:grid-cols-4')}>
+        <div data-spell-tiles className={cn('mt-4 grid gap-2', tileCount === 3 ? 'grid-cols-3 @max-[34rem]:[&_.library-row-parts>*]:px-1!' : 'grid-cols-2', tileCount === 4 && '@min-[34rem]:grid-cols-4')}>
           {tiles.map(({ key, ...words }) => <div key={key} data-spell-tile={key} className={cn(SPELL_TILE, 'bg-ink/5')}><SpellTileWords {...words} /></div>)}
           {limit.prepares && (live ? (
             <button type="button" data-spell-tile="prepared" aria-expanded={preparingNow} aria-label={`${countText}. ${preparingNow ? 'Close prepare mode' : 'Prepare spells'}`}
@@ -761,15 +761,15 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
           <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'shrink-0')} onClick={() => setPreparing(false)}><span className={CAP}>Done</span></button>
         </div>
       )}
-      <div role="group" aria-label="Filter spells" className={cn('mt-4 grid grid-cols-[repeat(3,auto)] gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px] @min-[26rem]:grid-cols-3', filters.length > 3 && '@min-[50rem]:grid-cols-6')}>
-        {/* Under 26 rem of the sheet body (a phone) the columns are as wide as their longest word and the rest is shared equally: every word has the same air, "Concentration" at least 8 px at 360 (equal thirds left it 4 px from the edge). From 26 rem equal thirds (a third still leaves "Concentration" 8 px at the 16 px touch size), six filters from 50 rem. Needs the body's `@container` above it. */}
+      <div role="group" aria-label="Filter spells" className={cn('mt-4 grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 && '@min-[34rem]:grid-cols-[repeat(6,auto)] @min-[50rem]:grid-cols-6')}>
+        {/* Three equal columns on a phone. Six on one line from 34 rem of the sheet body, each as wide as its word and the rest shared equally (a sixth is too narrow for "Concentration" at the 16 px touch size), equal sixths from 50 rem. Needs the body's `@container` above it. */}
         {filters.map(([value, label]) => (
           <button
             key={value}
             type="button"
             aria-pressed={filter === value}
             onClick={() => setFilter(value)}
-            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-md px-2 text-[13px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
+            className={cn('inline-flex min-h-8.5 items-center justify-center rounded-md px-1 text-[13px] pointer-coarse:text-base pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)',
               filter === value ? 'bg-(--sheet-fill) font-semibold text-(--sheet-on-fill)' : 'font-medium text-ink-secondary hover:bg-ink/10')}
           >
             <span className={CAP}>{label}</span>
@@ -779,25 +779,25 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       {groups.map(({ level, inLevel, shown, pools }) => {
         const name = level === 0 ? 'Cantrips' : ordinal(level);
         // The group break of rows: 16 px of ink on both sides of its hairline, 16 from the head to its first row.
+        // One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
+        const head = (
+          <div className="row-sub flex h-auto! min-h-(--row-sub) flex-wrap items-center gap-x-3 gap-y-5 text-base [--row-sub:1cap]">
+            <BlockHeader tone="sub" as="h4" size={16}>{name}</BlockHeader>
+            {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}
+          </div>
+        );
         if (shown.length === 0) {
           return (
             <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
-              <div data-empty-level className="flex min-h-[.72em] flex-wrap items-center gap-x-2 gap-y-5 text-sm text-ink-muted supports-[height:1cap]:min-h-[1cap]">
-                <h4 className={cn('m-0 font-body text-sm font-normal whitespace-nowrap', CAP)}>{name},</h4>
-                {pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} quiet />)}
-                <span className={cn('min-w-0 whitespace-nowrap', CAP)}>{inLevel > 0 ? 'no match' : limit.prepares ? 'no spell prepared' : 'no spell known'}</span>
-              </div>
+              {head}
+              <Hint className="group-empty">{inLevel > 0 ? 'No match.' : limit.prepares ? 'No spell prepared.' : 'No spell known.'}</Hint>
             </RowGroup>
           );
         }
         const places = columnPlaces(shown.length);
         return (
           <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
-            {/* One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows. */}
-            <div className="row-sub flex h-auto! min-h-(--row-sub) flex-wrap items-center gap-x-3 gap-y-5 text-base [--row-sub:1cap]">
-              <BlockHeader tone="sub" as="h4" size={16}>{name}</BlockHeader>
-              {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}
-            </div>
+            {head}
             <ul className="grid grid-cols-1 gap-x-6 @min-[64.5rem]:grid-cols-2">
               {shown.map((entry, i) => <SpellRow key={`${entry.spell.name}-${entry.index}-${i}`} {...entry} {...ctx} place={places[i]} first={i === 0} />)}
             </ul>

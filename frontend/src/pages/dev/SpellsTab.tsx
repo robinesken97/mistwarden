@@ -138,7 +138,7 @@ let stored = { id: 'brann', name: 'Brann', userId: 'u1', gameSystem: 'FIFTH_EDIT
 Object.assign(api, {
   listCampaignItems: async () => [],
   listCampaignSpells: async () => LIBRARY,
-  getCampaignSpell: async (_c: string | null, id: string): Promise<SpellTemplate> => ({ ...LIBRARY.find((s) => s.id === id)!, description: 'A short sample description of what the spell does.\n\n**At Higher Levels.** A higher slot adds to it.' } as SpellTemplate),
+  getCampaignSpell: async (_c: string | null, id: string): Promise<SpellTemplate> => ({ ...LIBRARY.find((s) => s.id === id)!, description: 'Pale figures circle you out to 15 feet and slow every enemy inside to half speed. A creature that enters the area or starts its turn there makes a Wisdom saving throw, taking 3d8 radiant damage on a failure and half as much on a success.\n\n**At Higher Levels.** A higher slot adds to it.' } as SpellTemplate),
   getCharacter: async () => ({ character: stored }),
   updateCharacter: async (_id: string, patch: { data: Character['data'] }) => { stored = { ...stored, data: patch.data, updatedAt: String(Number(stored.updatedAt) + 1) } as Character; return { character: stored }; },
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),

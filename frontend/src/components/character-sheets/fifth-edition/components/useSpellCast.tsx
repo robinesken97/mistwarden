@@ -499,7 +499,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const pressCast = () => (castBlock?.mode === 'suggest' ? show('ask') : castNow());
 
   const button = live ? (
-    <button ref={trigger} type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, (picking || askingCast) && 'invisible')}
+    <button ref={trigger} type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, (picking || askingCast) && 'invisible -my-0.5')}
       disabled={castBlock?.mode === 'auto' || casting.pending('cast') || noUseLeft} title={noUseLeft ? 'No use left' : undefined} aria-describedby={castBlock?.id}
       onClick={pressCast}>
       <span className={CAP}>Cast</span>
