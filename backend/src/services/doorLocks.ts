@@ -40,6 +40,8 @@ export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
 export const ARCANE_LOCK_DC_BONUS = 10;
 
 export const DOOR_LOCKED = 'That door is locked';
+/** A move refused at a locked door the player cannot see: nothing of a door. */
+export const WAY_BLOCKED = 'Something blocks the way';
 export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
 export const KNOCK_GM_ONLY = 'Only the DM can cast Knock on a door; ask them to';

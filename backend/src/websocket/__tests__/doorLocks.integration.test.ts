@@ -210,6 +210,37 @@ describe('a locked door', () => {
     expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
   });
 
+  it('takes no way off the map for a way round', async () => {
+    // Walls from the door to the map's edges.
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(), { id: WALL, x1: 250, y1: 0, x2: 250, y2: 650, type: 'wall' }, { id: randomUUID(), x1: 250, y1: 750, x2: 250, y2: 1000, type: 'wall' }]) } });
+    // The frames off the map are answered with errors of their own, so all the drop's answers are read.
+    const errors: string[] = [];
+    const heard = (e: { message: string }) => errors.push(e.message);
+    rogue.on('error', heard);
+    try {
+      await drop(rogue, rogueToken, 6, 5, [[4, -3], [6, -3]]);
+    } finally {
+      rogue.off('error', heard);
+    }
+    expect(errors).toContain('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
+  });
+
+  it('tells nothing of a door the player cannot see, by the socket and REST', async () => {
+    // Manual fog with nothing revealed: the door is covered on their screen.
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    try {
+      expect(await drop(rogue, rogueToken, 6, 5)).toBe('Something blocks the way');
+      const agent = request.agent(createTestApp());
+      expect((await agent.post('/api/auth/login').send({ email: `lock-rogue-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+      const rest = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${rogueToken}`).send({ position: { x: 6, y: 5 } });
+      expect(rest.status).toBe(403);
+      expect(rest.body.message).toBe('Something blocks the way');
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
   it('reaches a player as a closed door with nothing of its lock', async () => {
     await setDoor({ arcaneLock: true, lockPasses: [wizardChar], lockDc: 15 });
     const playerWalls = waitForEvent<{ segments: WallSegment[] }>(rogue, 'walls:replaced');

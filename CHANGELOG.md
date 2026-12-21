@@ -6,8 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (LIVE 2 review)
 - Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
-- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it.
-- A token dragged round a locked door through an open way is no longer refused as walking through it.
+- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.
+- A favored enemy or similar pick typed in a second entry of the same feature can be taken back and stays open.
+- A drag through a locked door a player cannot see is refused without saying that there is a door.
+- A token dragged round a locked door through an open way is no longer refused as walking through it. Points off the map do not count as a way round.
 - A creature smaller than a square is no longer hit by an area that only borders it.
 - A druid of level 20 (Archdruid) takes Wild Shape any number of times.
 - Dueling no longer adds its +2 to an unarmed strike.

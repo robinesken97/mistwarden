@@ -16,6 +16,7 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsD
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
+import { lockedDoorRefusal } from './walls';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
@@ -750,13 +751,16 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             if (!was) continue;
             const from = centreAt(t, was);
             const to = tokenCentre(t, fresh);
-            if (!lockedDoorCrossed(walls, from, to)) continue;
-            if (held && carried?.length) {
-              const start = centreAt(held, stood.get(held.id)!);
+            const door = lockedDoorCrossed(walls, from, to);
+            if (!door) continue;
+            const origin = held && stood.get(held.id)!;
+            // No way round off the map; a token dragged beside the carried one went the same way, shifted.
+            if (held && origin && carried?.length && carried.every((p) => cellOnMap({ x: p.x + was.x - origin.x, y: p.y + was.y - origin.y }, fresh))) {
+              const start = centreAt(held, origin);
               const way = carried.map((p) => centreAt(held, p)).map((c) => ({ x: c.x - start.x + from.x, y: c.y - start.y + from.y }));
               if (wayIsClear(walls, [from, ...way, to])) continue;
             }
-            return { refused: DOOR_LOCKED, putBack: true };
+            return { refused: DOOR_LOCKED, putBack: true, door };
           }
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
@@ -779,7 +783,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
         // on no screen, so the mover and those the frames reached keep the token where it was carried. Put it
         // back as the refusals above do, judged from the map as read under the lock.
-        socket.emit('error', { message: dropped.refused });
+        const door = 'door' in dropped ? dropped.door : undefined;
+        socket.emit('error', { message: door ? await lockedDoorRefusal(mapId, campaignId, socket.role, socket.userId!, door) : dropped.refused });
         if ('putBack' in dropped) await putBack();
         return;
       }
