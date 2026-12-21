@@ -21,7 +21,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
-import OptionIcon, { choiceDisc } from '@/components/campaign/OptionIcon';
+import OptionIcon, { choiceDisc, OriginGlyph } from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import Button from '@/components/ui/Button';
@@ -47,6 +47,8 @@ const RING: Record<OriginKind, string> = {
   Class: 'var(--color-info-ink)', Subclass: 'var(--color-info-ink)', Species: 'var(--color-success-ink)',
   Background: 'var(--color-damage-ink)', Feat: 'var(--color-warning-ink)', Other: 'var(--color-ink-muted)',
 };
+/** The kind whose symbol a group's head shows before its name; a feature typed by hand has no group to picture. */
+const HEAD_SYMBOL = { Class: 'class', Subclass: 'class', Species: 'species', Background: 'background', Feat: 'feat' } as const;
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
@@ -194,7 +196,8 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
 const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
 
 /**
- * An origin's header: its name (a class with its level) at the left, the one block header (16/20 semibold), and at the right the
+ * An origin's header: its symbol, its name and a class's level (the head's muted count) at the left, the one block header
+ * (16/20 semibold), and at the right the
  * ghost button that opens the origin's description (no height of its own), or a plain note. An origin is a group, not a section: its
  * sub-header has no line, 16 px of ink to the first row (a row's 12 and 4 here); 12 px above the first header, under the section's line,
  * and the group break (16 / hairline / 16) above the others.
@@ -203,13 +206,15 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const readable = useLibraryReadable(campaignId);
-  const label = group.level ? `${group.name} ${group.level}` : group.name;
+  const symbol = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
   // The chip only where there is a library entry this sheet can read; else the kind in plain words.
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
       <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-ink/12 pt-4')}>
-        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">{label}</BlockHeader>
+        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0" count={group.level || undefined}>
+          {symbol && <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} />}{group.name}
+        </BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}

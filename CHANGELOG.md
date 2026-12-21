@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (class and species with their symbols)
+- 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.
+- Features & traits: the group heads show the symbol of their class, species, background or feats, and a class's level stands beside its name. The four SRD subraces (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome) show their species' symbol.
+
 ### Fixed (LIVE 2 review)
 - Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
 - Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.

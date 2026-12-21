@@ -9,18 +9,20 @@
  * name's own), the generic line icon where it has none.
  */
 
-import type { ComponentType } from 'react';
+import type { ComponentType, Ref } from 'react';
 import { Feather, Footprints, GraduationCap, HeartPulse, Leaf, Mountain, ScrollText, Star, User, Users, Wrench } from 'lucide-react';
 import { SymbolDisc } from './TokenSymbol';
 import { OPTION_RING, choiceSymbol, optionIconKey, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
-import type { OptionKind } from '@/utils/libraryRowContent';
+import { classPicture, type OptionKind } from '@/utils/libraryRowContent';
+import { inkRef } from '@/components/ui/inkInset';
+import { cn } from '@/utils/cn';
 
-type Icon = ComponentType<{ className?: string; strokeWidth?: number }>;
+type Icon = ComponentType<{ className?: string; strokeWidth?: number; ref?: Ref<SVGSVGElement> }>;
 
 /** One of Mistwarden's own icons from its paths. */
-const own = (paths: string[]): Icon => function OwnIcon({ className, strokeWidth = 1.8 }) {
+const own = (paths: string[]): Icon => function OwnIcon({ className, strokeWidth = 1.8, ref }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <svg ref={ref} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
       {paths.map((d) => <path key={d} d={d} />)}
     </svg>
   );
@@ -43,6 +45,19 @@ export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[option
 export function SymbolGlyph({ src, className = 'size-5' }: { src: string; className?: string }) {
   const mask = `url("${src}") center / contain no-repeat`;
   return <span aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
+}
+
+/**
+ * A species', class', background's or feat's symbol inline before its word (rules §5): 18 px, centred on the word's capitals, its ink
+ * starting where the box would (the line icons' inset is taken off). A class shows its Library symbol, anything else the line icon of
+ * its Options row.
+ */
+export function OriginGlyph({ kind, name }: { kind: OptionKind; name: string }) {
+  const box = cn('mr-1 inline-block size-[1.125rem]', '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
+  const src = kind === 'class' ? classPicture({ name }) : undefined;
+  if (src) return <SymbolGlyph src={src} className={box} />;
+  const Glyph = ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
+  return <Glyph ref={inkRef} strokeWidth={1.8} className={cn(box, 'ml-[calc(var(--ink-lead,0)*-1.125rem)]')} />;
 }
 
 /**
