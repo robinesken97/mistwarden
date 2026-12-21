@@ -211,6 +211,19 @@ describe('deathSave.roll', () => {
     expect(saves.successes + saves.failures).toBeGreaterThanOrEqual(roll.result === 20 ? 0 : 1);
   });
 
+  it('rolls a natural 1 again for a halfling (Lucky)', async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet(0), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } }] }) } });
+    const owner = await connect('owner');
+    const result = waitForEvent<{ d20: number }>(owner, 'deathSave.result');
+    // The check of the expression, the 1, the die rolled again.
+    const shown = [0.3, 0, 0.5];
+    const real = Math.random;
+    const random = jest.spyOn(Math, 'random').mockImplementation(() => (shown.length ? shown.shift()! : real()));
+    owner.emit('deathSave.roll', { characterId });
+    expect((await result).d20).toBe(11);
+    random.mockRestore();
+  });
+
   it('counts the table\'s effects (Aura of Protection, Bless, Beacon of Hope), exhaustion 3 and the switch for conditions on rolls', async () => {
     const roll = async () => {
       const owner = await connect('owner');
@@ -231,14 +244,18 @@ describe('deathSave.roll', () => {
       expect(plain.said.d20).toBeLessThanOrEqual(20);
 
       await setSheet(0);
-      await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet(0), exhaustionLevel: 3 }) } });
+      // Set afresh before each roll: a natural 20 brings the character back up.
+      const exhausted = () => prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet(0), exhaustionLevel: 3 }) } });
+      await exhausted();
       expect((await roll()).roll.expression).toBe('2d20kl1+1d4+3');
+      await exhausted();
       // Advantage on death saves against it: a normal roll.
       await on([{ kind: 'roll', on: { kind: 'death' }, mode: 'adv' }]);
       expect((await roll()).roll.expression).toBe('1d20+1d4+3');
       await setSheet(0);
       expect((await roll()).roll.expression).toBe('2d20kh1+1d4+3');
       await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'auto', conditionsOnRolls: 'manual' } } });
+      await setSheet(0);
       expect((await roll()).roll.expression).toBe('1d20+1d4+3');
     } finally {
       await prisma.activeEffect.deleteMany({ where: { campaignId } });

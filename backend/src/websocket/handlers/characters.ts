@@ -1151,7 +1151,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         d20 = byHand;
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-          expression: save.expression, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          expression: save.expression, characterId, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
           ...(secret && { secret: true }),
         }, socket);
         if (!rolled.ok) {
@@ -1357,7 +1357,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
         expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
-        characterName: character.name,
+        characterId, characterName: character.name,
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
